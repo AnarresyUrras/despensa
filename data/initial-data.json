@@ -1,0 +1,329 @@
+{
+  "freezerMeals": [
+    {
+      "id": 1,
+      "name": "Boloñesa",
+      "date": "2026-11-28",
+      "portions": 9,
+      "location": "Congelador grande",
+      "box": "",
+      "photo": "1795970696472.jpg",
+      "recipeUrl": "",
+      "recipeText": ""
+    },
+    {
+      "id": 2,
+      "name": "Erbsen M",
+      "date": "2026-11-21",
+      "portions": 2,
+      "location": "Congelador grande",
+      "box": "",
+      "photo": "1795970571980.jpg",
+      "recipeUrl": "",
+      "recipeText": ""
+    },
+    {
+      "id": 3,
+      "name": "Erbsen S",
+      "date": "2026-11-21",
+      "portions": 2,
+      "location": "Congelador grande",
+      "box": "",
+      "photo": "1795970578102.jpg",
+      "recipeUrl": "",
+      "recipeText": ""
+    },
+    {
+      "id": 4,
+      "name": "Party bohnen",
+      "date": "2026-10-29",
+      "portions": 2,
+      "location": "Congelador grande",
+      "box": "",
+      "photo": "1795970103879.jpg",
+      "recipeUrl": "",
+      "recipeText": ""
+    },
+    {
+      "id": 5,
+      "name": "Chili con carne",
+      "date": "2026-10-29",
+      "portions": 2,
+      "location": "Congelador grande",
+      "box": "",
+      "photo": "1795970234736.jpg",
+      "recipeUrl": "",
+      "recipeText": ""
+    },
+    {
+      "id": 6,
+      "name": "Thai erdnuss",
+      "date": "2026-10-30",
+      "portions": 1,
+      "location": "Congelador grande",
+      "box": "",
+      "photo": "1795970380622.jpg",
+      "recipeUrl": "",
+      "recipeText": ""
+    },
+    {
+      "id": 7,
+      "name": "Fabada",
+      "date": "2026-11-20",
+      "portions": 10,
+      "location": "Congelador grande",
+      "box": "",
+      "photo": "1795970474151.jpg",
+      "recipeUrl": "",
+      "recipeText": ""
+    }
+  ],
+  "catalog": [
+    {
+      "id": "seed-1",
+      "name": "REWE Beste Wahl stückige Tomaten 400g",
+      "packSize": 400,
+      "unit": "g",
+      "usualPrice": 1.16,
+      "bestPrice": 1.16,
+      "targetPrice": 0.93,
+      "bought8Weeks": 32,
+      "defaultLocation": "Despensa"
+    },
+    {
+      "id": "seed-2",
+      "name": "REWE Beste Wahl Passierte Tomaten 500g",
+      "packSize": 500,
+      "unit": "g",
+      "usualPrice": 1.16,
+      "bestPrice": 1.16,
+      "targetPrice": 0.93,
+      "bought8Weeks": 4,
+      "defaultLocation": "Despensa"
+    },
+    {
+      "id": "seed-3",
+      "name": "ja! Kidney-Bohnen rot 255g",
+      "packSize": 255,
+      "unit": "g",
+      "usualPrice": 0.69,
+      "bestPrice": 0.69,
+      "targetPrice": 0.55,
+      "bought8Weeks": 14,
+      "defaultLocation": "Despensa"
+    },
+    {
+      "id": "seed-4",
+      "name": "REWE Beste Wahl Weiße Riesenbohnen extra groß 400g",
+      "packSize": 400,
+      "unit": "g",
+      "usualPrice": 1.49,
+      "bestPrice": 1.49,
+      "targetPrice": 1.19,
+      "bought8Weeks": 13,
+      "defaultLocation": "Despensa"
+    },
+    {
+      "id": "seed-5",
+      "name": "REWE Beste Wahl Kokosmilch fettreduziert 400ml",
+      "packSize": 400,
+      "unit": "ml",
+      "usualPrice": 1.34,
+      "bestPrice": 1.34,
+      "targetPrice": 1.07,
+      "bought8Weeks": 8,
+      "defaultLocation": "Despensa"
+    },
+    {
+      "id": "seed-6",
+      "name": "ja! Basmati Reis 1kg",
+      "packSize": 1000,
+      "unit": "g",
+      "usualPrice": 2.49,
+      "bestPrice": 2.49,
+      "targetPrice": 1.99,
+      "bought8Weeks": 7,
+      "defaultLocation": "Despensa"
+    },
+    {
+      "id": "seed-7",
+      "name": "Oro di Parma Tomatenmark 3fach konzentriert 200g",
+      "packSize": 200,
+      "unit": "g",
+      "usualPrice": 1.89,
+      "bestPrice": 1.89,
+      "targetPrice": 1.51,
+      "bought8Weeks": 3,
+      "defaultLocation": "Despensa"
+    },
+    {
+      "id": "seed-8",
+      "name": "Müller’s Mühle Teller-Linsen 500g",
+      "packSize": 500,
+      "unit": "g",
+      "usualPrice": 1.97,
+      "bestPrice": 1.97,
+      "targetPrice": 1.58,
+      "bought8Weeks": 4,
+      "defaultLocation": "Despensa"
+    },
+    {
+      "id": "seed-9",
+      "name": "REWE Bio Gemüsebrühe 140g",
+      "packSize": 140,
+      "unit": "g",
+      "usualPrice": 1.25,
+      "bestPrice": 1.25,
+      "targetPrice": 1.0,
+      "bought8Weeks": 4,
+      "defaultLocation": "Despensa"
+    },
+    {
+      "id": "seed-10",
+      "name": "REWE Beste Wahl Rote Curry-Paste würzig-scharf 110g",
+      "packSize": 110,
+      "unit": "g",
+      "usualPrice": 1.49,
+      "bestPrice": 1.49,
+      "targetPrice": 1.19,
+      "bought8Weeks": 4,
+      "defaultLocation": "Despensa"
+    },
+    {
+      "id": "seed-11",
+      "name": "REWE Beste Wahl Ajvar mild 195g",
+      "packSize": 195,
+      "unit": "g",
+      "usualPrice": 1.69,
+      "bestPrice": 1.52,
+      "targetPrice": 1.35,
+      "bought8Weeks": 5,
+      "defaultLocation": "Despensa"
+    },
+    {
+      "id": "seed-12",
+      "name": "REWE Bio Spaghetti Hartweizen 500g",
+      "packSize": 500,
+      "unit": "g",
+      "usualPrice": 0.85,
+      "bestPrice": 0.85,
+      "targetPrice": 0.68,
+      "bought8Weeks": 3,
+      "defaultLocation": "Despensa"
+    },
+    {
+      "id": "seed-13",
+      "name": "Tuc Cracker Original 100g",
+      "packSize": 100,
+      "unit": "g",
+      "usualPrice": 1.34,
+      "bestPrice": 1.29,
+      "targetPrice": 1.07,
+      "bought8Weeks": 10,
+      "defaultLocation": "Despensa"
+    },
+    {
+      "id": "seed-14",
+      "name": "ja! Hackfleisch gemischt 500g",
+      "packSize": 500,
+      "unit": "g",
+      "usualPrice": 4.49,
+      "bestPrice": 4.49,
+      "targetPrice": 3.59,
+      "bought8Weeks": 4,
+      "defaultLocation": "Congelador"
+    },
+    {
+      "id": "seed-15",
+      "name": "ja! Junge Erbsen sehr fein 1kg",
+      "packSize": 1000,
+      "unit": "g",
+      "usualPrice": 2.39,
+      "bestPrice": 2.39,
+      "targetPrice": 1.91,
+      "bought8Weeks": 6,
+      "defaultLocation": "Congelador"
+    },
+    {
+      "id": "seed-16",
+      "name": "REWE Beste Wahl Stremellachs Natur 125g",
+      "packSize": 125,
+      "unit": "g",
+      "usualPrice": 3.29,
+      "bestPrice": 2.79,
+      "targetPrice": 2.63,
+      "bought8Weeks": 4,
+      "defaultLocation": "Congelador"
+    },
+    {
+      "id": "seed-17",
+      "name": "ja! Blattspinat 1kg",
+      "packSize": 1000,
+      "unit": "g",
+      "usualPrice": 2.39,
+      "bestPrice": 2.39,
+      "targetPrice": 1.91,
+      "bought8Weeks": 1,
+      "defaultLocation": "Congelador"
+    },
+    {
+      "id": "seed-18",
+      "name": "REWE Feine Welt Chorizo Duroc 220g",
+      "packSize": 220,
+      "unit": "g",
+      "usualPrice": 3.29,
+      "bestPrice": 3.29,
+      "targetPrice": 2.63,
+      "bought8Weeks": 2,
+      "defaultLocation": "Congelador"
+    },
+    {
+      "id": "seed-19",
+      "name": "REWE Beste Wahl 4-Käse-Tortelloni 1kg",
+      "packSize": 1000,
+      "unit": "g",
+      "usualPrice": 4.99,
+      "bestPrice": 4.99,
+      "targetPrice": 3.99,
+      "bought8Weeks": 2,
+      "defaultLocation": "Congelador"
+    },
+    {
+      "id": "seed-20",
+      "name": "Sinnack Kaiserbrötchen 220g",
+      "packSize": 220,
+      "unit": "g",
+      "usualPrice": 0.99,
+      "bestPrice": 0.99,
+      "targetPrice": 0.79,
+      "bought8Weeks": 8,
+      "defaultLocation": "Congelador"
+    },
+    {
+      "id": "seed-21",
+      "name": "Paprika rot 500g",
+      "packSize": 500,
+      "unit": "g",
+      "usualPrice": 1.99,
+      "bestPrice": 1.49,
+      "targetPrice": 1.59,
+      "bought8Weeks": 5,
+      "defaultLocation": "Despensa"
+    },
+    {
+      "id": "seed-22",
+      "name": "Broccoli 500g",
+      "packSize": 500,
+      "unit": "g",
+      "usualPrice": 1.99,
+      "bestPrice": 1.49,
+      "targetPrice": 1.59,
+      "bought8Weeks": 2,
+      "defaultLocation": "Despensa"
+    }
+  ],
+  "stock": [],
+  "offers": [],
+  "shopping": [],
+  "capacityLiters": 200
+}
