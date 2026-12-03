@@ -533,6 +533,7 @@ function App() {
   });
   const [mealSort, setMealSort] = useState('age');
   const [mealCat, setMealCat] = useState('');
+  const [mealStatus, setMealStatus] = useState('all'); // 'all' | 'in' | 'empty'
   const [openRecipes, setOpenRecipes] = useState({});
 
   const [offerPrice, setOfferPrice] = useState({}); // key: `${id}|${shop}`
@@ -1396,7 +1397,10 @@ function App() {
 
   const mealsView = useMemo(() => {
     const list = data.freezerMeals.filter(
-      x => x.name.toLowerCase().includes(q) && (!mealCat || x.category === mealCat)
+      x => x.name.toLowerCase().includes(q) &&
+        (!mealCat || x.category === mealCat) &&
+        (mealStatus === 'all' ||
+          (mealStatus === 'in' ? x.portions > 0 : x.portions <= 0))
     );
     if (mealSort === 'age') list.sort((a, b) => a.date.localeCompare(b.date));
     else if (mealSort === 'name') list.sort((a, b) => a.name.localeCompare(b.name, 'de'));
@@ -1406,8 +1410,10 @@ function App() {
         a.date.localeCompare(b.date)
       );
     }
+    // Leere Gerichte immer ans Ende (stabile Sortierung)
+    list.sort((a, b) => (a.portions <= 0) - (b.portions <= 0));
     return list;
-  }, [data.freezerMeals, search, mealSort, mealCat]);
+  }, [data.freezerMeals, search, mealSort, mealCat, mealStatus]);
 
   const freezerLog = useMemo(
     () => data.freezerLog.filter(
@@ -1673,7 +1679,7 @@ function App() {
               <div className="stat">
                 <span>Eingefrorene Portionen</span>
                 <b>{totalPortions}</b>
-                <small>{data.freezerMeals.length} zubereitete Gerichte</small>
+                <small>{data.freezerMeals.filter(m => m.portions > 0).length} vorrätig · {data.freezerMeals.length} Gerichte gesamt</small>
               </div>
 
               <div className="stat">
@@ -2162,6 +2168,23 @@ function App() {
                   {searchBox('Gericht suchen…')}
                 </div>
 
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                  {[
+                    ['all', 'Alle'],
+                    ['in', 'Vorrätig'],
+                    ['empty', `Leer (${data.freezerMeals.filter(m => m.portions <= 0).length})`]
+                  ].map(([k, label]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      style={chipStyle(mealStatus === k)}
+                      onClick={() => setMealStatus(k)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
                 <div
                   style={{
                     display: 'flex', gap: 8, flexWrap: 'wrap',
@@ -2270,9 +2293,10 @@ function App() {
                   }
 
                   const age = ageKey(x.date);
+                  const empty = x.portions <= 0;
 
                   return (
-                    <div className="item-row card" key={x.id} style={{ flexWrap: 'wrap' }}>
+                    <div className="item-row card" key={x.id} style={{ flexWrap: 'wrap', opacity: empty ? 0.72 : 1 }}>
                       <div className="item-main">
                         {fileUrls[x.photoPath] ? (
                           <a href={fileUrls[x.photoPath]} target="_blank" rel="noreferrer" title="Rezeptfoto öffnen">
@@ -2292,19 +2316,20 @@ function App() {
                         <div>
                           <b>
                             <span
-                              title={AGE_LABEL[age] || 'frisch'}
+                              title={empty ? 'leer' : AGE_LABEL[age] || 'frisch'}
                               style={{
                                 display: 'inline-block', width: 10, height: 10,
                                 borderRadius: '50%', marginRight: 6,
-                                background: AGE_COLOR[age]
+                                background: empty ? '#bdbdbd' : AGE_COLOR[age]
                               }}
                             />
                             {x.name}
+                            {empty && <span style={badgeStyle('warn')}>Leer</span>}
                           </b>
                           <small>
-                            {fmtDate(x.date)} · {x.location}
+                            {empty ? 'zuletzt zubereitet ' : ''}{fmtDate(x.date)} · {x.location}
                             {x.box ? ' · ' + x.box : ''}
-                            {' · '}{daysSince(x.date)} Tage
+                            {!empty && <>{' · '}{daysSince(x.date)} Tage</>}
                             {x.category && <span style={badgeStyle('info')}>{x.category}</span>}
                           </small>
 
@@ -2346,30 +2371,53 @@ function App() {
                       </div>
 
                       <div className="actions">
-                        <button
-                          disabled={x.portions <= 0}
-                          onClick={() => update(d => {
-                            const m = d.freezerMeals.find(m => m.id === x.id);
-                            if (m && m.portions > 0) {
-                              m.portions--;
-                              logMove(d, m, 'out', 1, '', 'freezer');
-                            }
-                          })}
-                        >
-                          <Minus size={16}/> 1 entnehmen
-                        </button>
+                        {empty ? (
+                          <button
+                            className="primary"
+                            title="Gericht erneut zubereitet: Portionen eintragen, Datum = heute"
+                            onClick={() => {
+                              const a = prompt('Wie viele Portionen habt ihr eingefroren?', '4');
+                              const n = Math.round(num(a));
+                              if (!n) return;
+                              update(d => {
+                                const m = d.freezerMeals.find(m => m.id === x.id);
+                                if (m) {
+                                  m.portions = n;
+                                  m.date = today();
+                                  logMove(d, m, 'in', n, 'Neu zubereitet', 'freezer');
+                                }
+                              });
+                            }}
+                          >
+                            <Plus size={16}/> Neu gekocht
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => update(d => {
+                              const m = d.freezerMeals.find(m => m.id === x.id);
+                              if (m && m.portions > 0) {
+                                m.portions--;
+                                logMove(d, m, 'out', 1, m.portions === 0 ? 'Letzte Portion' : '', 'freezer');
+                              }
+                            })}
+                          >
+                            <Minus size={16}/> 1 entnehmen
+                          </button>
+                        )}
 
-                        <button
-                          onClick={() => update(d => {
-                            const m = d.freezerMeals.find(m => m.id === x.id);
-                            if (m) {
-                              m.portions++;
-                              logMove(d, m, 'in', 1, '', 'freezer');
-                            }
-                          })}
-                        >
-                          <Plus size={16}/> Hinzufügen
-                        </button>
+                        {!empty && (
+                          <button
+                            onClick={() => update(d => {
+                              const m = d.freezerMeals.find(m => m.id === x.id);
+                              if (m) {
+                                m.portions++;
+                                logMove(d, m, 'in', 1, '', 'freezer');
+                              }
+                            })}
+                          >
+                            <Plus size={16}/> Hinzufügen
+                          </button>
+                        )}
 
                         <button title="Bearbeiten" onClick={() => startEdit('meal', x.id)}>
                           <Pencil size={16}/>
@@ -2379,7 +2427,7 @@ function App() {
                           className="danger-icon"
                           title="Gericht löschen"
                           onClick={() => {
-                            if (!confirm(`„${x.name}“ wirklich löschen?`)) return;
+                            if (!confirm(`„${x.name}“ endgültig löschen? Leere Gerichte bleiben sonst als Vorlage erhalten (inkl. Rezept).`)) return;
                             removeFromStorage(x.photoPath);
                             removeFromStorage(x.pdfPath);
                             update(d => {
