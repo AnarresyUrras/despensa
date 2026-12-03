@@ -4,7 +4,7 @@ import {
   Archive, Snowflake, Tags, ShoppingCart, LayoutDashboard,
   Plus, Search, Minus, Trash2, Check, Cloud, CloudOff,
   LogOut, RefreshCw, Package, AlertTriangle, ArrowDownToLine,
-  ArrowUpFromLine, History, Pencil, X, ScanLine, ExternalLink, Clock
+  ArrowUpFromLine, History, Pencil, X, ScanLine, ExternalLink, Clock, FileText
 } from 'lucide-react';
 import initial from '../data/initial-data.json';
 
@@ -27,6 +27,7 @@ const MEAL_LOCATIONS = [LOC_FREEZER_BIG, LOC_FREEZER_SMALL];
 const CATALOG_LOCATIONS = [LOC_PANTRY, LOC_FREEZER];
 const STOCK_UNITS = ['Packungen', 'Dosen', 'Gläser', 'Beutel', 'Stück', 'Kartons'];
 const CATALOG_UNITS = ['g', 'ml', 'Stk'];
+const SHOPS = ['Rewe', 'Kaufland', 'Lidl', 'Norma'];
 const MEAL_CATS = [
   'Suppe', 'Eintopf', 'Fleisch', 'Fisch', 'Vegetarisch',
   'Sauce', 'Brot & Gebäck', 'Dessert', 'Sonstiges'
@@ -102,13 +103,14 @@ const withId = x => ({ ...x, id: x.id || crypto.randomUUID() });
 
 const normalize = (d = {}) => ({
   stock: (d.stock || []).map(s => ({
-    min: 0, ean: '', notes: '', photoPath: '',
+    min: 0, ean: '', notes: '',
     ...withId(s),
     location: tr(s.location),
     unit: tr(s.unit)
   })),
   freezerMeals: (d.freezerMeals || []).map(m => ({
     category: '', box: '', recipeUrl: '', recipeText: '',
+    photoPath: '', pdfPath: '',
     ...withId(m),
     location: tr(m.location)
   })),
@@ -233,7 +235,6 @@ const defaultStock = (name, location = LOC_PANTRY) => ({
   unit: 'Packungen',
   expiry: '',
   notes: '',
-  photoPath: '',
   min: 0,
   ean: ''
 });
@@ -279,12 +280,9 @@ async function lookupEan(ean) {
     if (j.status !== 1 || !j.product) return null;
     const p = j.product;
     const base = (p.product_name_de || p.product_name || '').trim();
-    const brand = (p.brands || '').split(',')[0].trim();
     const unit = p.product_quantity_unit;
     return {
-      name: brand && base && !base.toLowerCase().includes(brand.toLowerCase())
-        ? `${base} (${brand})`
-        : base,
+      name: base, // generischer Name ohne Marke
       size: Number(p.product_quantity) || '',
       unit: unit === 'g' || unit === 'ml' ? unit : 'Stk'
     };
@@ -293,7 +291,12 @@ async function lookupEan(ean) {
   }
 }
 
-const photoError = f => {
+const fileError = (f, kind) => {
+  if (kind === 'pdf') {
+    if (f.type !== 'application/pdf') return 'Bitte eine PDF-Datei auswählen.';
+    if (f.size > 15 * 1024 * 1024) return 'Das PDF darf höchstens 15 MB groß sein.';
+    return '';
+  }
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.type)) {
     return 'Ungültiges Format. Bitte JPG, PNG oder WebP verwenden.';
   }
@@ -532,9 +535,8 @@ function App() {
   const [mealCat, setMealCat] = useState('');
   const [openRecipes, setOpenRecipes] = useState({});
 
-  const [offerPrice, setOfferPrice] = useState({});
-  const [offerSize, setOfferSize] = useState({});
-  const [offerShop, setOfferShop] = useState({});
+  const [offerPrice, setOfferPrice] = useState({}); // key: `${id}|${shop}`
+  const [openHistory, setOpenHistory] = useState({});
   const [shoppingName, setShoppingName] = useState('');
 
   const [catalogForm, setCatalogForm] = useState({
@@ -546,13 +548,17 @@ function App() {
   const [scanTarget, setScanTarget] = useState(null); // 'stock' | 'catalog'
 
   // Fotos
-  const [photoFile, setPhotoFile] = useState(null);
-  const [photoPreview, setPhotoPreview] = useState('');
-  const [photoUrls, setPhotoUrls] = useState({}); // photoPath -> signed URL
-  const [photoTick, setPhotoTick] = useState(0);
-  const [photoBusy, setPhotoBusy] = useState(false);
+  const [mealPhotoFile, setMealPhotoFile] = useState(null);
+  const [mealPhotoPreview, setMealPhotoPreview] = useState('');
+  const [mealPdfFile, setMealPdfFile] = useState(null);
+  const [mealFileKey, setMealFileKey] = useState(0); // leert die Datei-Felder
+  const [fileUrls, setFileUrls] = useState({}); // Speicherpfad -> signierte URL
+  const [fileTick, setFileTick] = useState(0);
+  const [mealBusy, setMealBusy] = useState(false);
   const [editPhotoFile, setEditPhotoFile] = useState(null);
   const [editPhotoRemove, setEditPhotoRemove] = useState(false);
+  const [editPdfFile, setEditPdfFile] = useState(null);
+  const [editPdfRemove, setEditPdfRemove] = useState(false);
 
   const userName = session?.user?.email?.split('@')[0] || '';
 
@@ -681,14 +687,14 @@ function App() {
 
   // Vorschau des gewählten Fotos
   useEffect(() => {
-    if (!photoFile) {
-      setPhotoPreview('');
+    if (!mealPhotoFile) {
+      setMealPhotoPreview('');
       return;
     }
-    const preview = window.URL.createObjectURL(photoFile);
-    setPhotoPreview(preview);
+    const preview = window.URL.createObjectURL(mealPhotoFile);
+    setMealPhotoPreview(preview);
     return () => window.URL.revokeObjectURL(preview);
-  }, [photoFile]);
+  }, [mealPhotoFile]);
 
   // Authentifizierung
   useEffect(() => {
@@ -735,12 +741,14 @@ function App() {
     })();
   }, [session?.user?.id]);
 
-  // Signierte Foto-URLs nur für neue Fotos holen
+  // Signierte URLs (Rezeptfotos + PDFs) nur für neue Dateien holen
   useEffect(() => {
     if (!supabase || !household) return;
 
     const missing = [...new Set(
-      data.stock.map(x => x.photoPath).filter(p => p && !photoUrls[p])
+      data.freezerMeals
+        .flatMap(m => [m.photoPath, m.pdfPath])
+        .filter(p => p && !fileUrls[p])
     )];
     if (!missing.length) return;
 
@@ -750,7 +758,7 @@ function App() {
         .from(BUCKET)
         .createSignedUrls(missing, 3600);
       if (error || !active) return;
-      setPhotoUrls(prev => ({
+      setFileUrls(prev => ({
         ...prev,
         ...Object.fromEntries(
           res.filter(r => r.signedUrl).map(r => [r.path, r.signedUrl])
@@ -759,13 +767,13 @@ function App() {
     })();
 
     return () => { active = false; };
-  }, [data.stock, household, photoTick]);
+  }, [data.freezerMeals, household, fileTick]);
 
   // Signierte URLs laufen nach 1 h ab -> alle 50 Minuten erneuern
   useEffect(() => {
     const t = setInterval(() => {
-      setPhotoUrls({});
-      setPhotoTick(x => x + 1);
+      setFileUrls({});
+      setFileTick(x => x + 1);
     }, 50 * 60 * 1000);
     return () => clearInterval(t);
   }, []);
@@ -928,12 +936,22 @@ function App() {
     }
   }
 
-  /* ----- Fotos ----- */
+  /* ----- Dateien (Rezeptfoto / PDF) ----- */
 
-  async function uploadPhoto(file, id) {
+  function assertUpload(file, kind) {
+    if (!supabase || !household) {
+      throw new Error('Für Fotos und PDFs muss ein Haushalt verbunden sein.');
+    }
+    const pe = fileError(file, kind);
+    if (pe) throw new Error(pe);
+  }
+
+  async function uploadFile(file, id) {
     const ext =
-      file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
-    const path = `${household.id}/products/${id}-${Date.now()}.${ext}`;
+      file.type === 'application/pdf' ? 'pdf'
+        : file.type === 'image/png' ? 'png'
+          : file.type === 'image/webp' ? 'webp' : 'jpg';
+    const path = `${household.id}/recipes/${id}-${Date.now()}.${ext}`;
     const { error } = await supabase.storage
       .from(BUCKET)
       .upload(path, file, { contentType: file.type, upsert: false });
@@ -977,120 +995,62 @@ function App() {
 
   /* ----- Aktionen: Vorrat ----- */
 
-  const addStock = async e => {
+  const addStock = e => {
     e.preventDefault();
 
     if (!stockForm.name.trim()) return;
 
-    if (photoFile) {
-      if (!supabase || !household) {
-        setMessage('Für Fotos muss ein Haushalt verbunden sein.');
-        return;
-      }
-      const pe = photoError(photoFile);
-      if (pe) {
-        setMessage(pe);
-        return;
-      }
-    }
+    update(d => {
+      const s = {
+        ...defaultStock(stockForm.name.trim(), stockForm.location),
+        closed: Math.max(0, +stockForm.closed || 0),
+        opened: Math.max(0, +stockForm.opened || 0),
+        unit: stockForm.unit,
+        expiry: stockForm.expiry,
+        min: Math.max(0, +stockForm.min || 0),
+        ean: stockForm.ean
+      };
+      d.stock.push(s);
+      logMove(d, s, 'in', s.closed + s.opened, 'Neues Produkt', 'stock');
+    });
 
-    setPhotoBusy(true);
-    setMessage('');
-
-    const id = crypto.randomUUID();
-    let photoPath = '';
-
-    try {
-      if (photoFile) photoPath = await uploadPhoto(photoFile, id);
-
-      update(d => {
-        const s = {
-          ...defaultStock(stockForm.name.trim(), stockForm.location),
-          id,
-          closed: Math.max(0, +stockForm.closed || 0),
-          opened: Math.max(0, +stockForm.opened || 0),
-          unit: stockForm.unit,
-          expiry: stockForm.expiry,
-          min: Math.max(0, +stockForm.min || 0),
-          ean: stockForm.ean,
-          photoPath
-        };
-        d.stock.push(s);
-        logMove(d, s, 'in', s.closed + s.opened, 'Neues Produkt', 'stock');
-      });
-
-      setStockForm({
-        ...stockForm,
-        name: '', closed: '1', opened: '0', expiry: '', min: '0', ean: ''
-      });
-      setPhotoFile(null);
-      setMessage('Produkt erfolgreich gespeichert.');
-    } catch (error) {
-      setMessage('Fehler beim Speichern des Fotos: ' + error.message);
-    } finally {
-      setPhotoBusy(false);
-    }
+    setStockForm({
+      ...stockForm,
+      name: '', closed: '1', opened: '0', expiry: '', min: '0', ean: ''
+    });
+    setMessage('Produkt erfolgreich gespeichert.');
   };
 
   const startEdit = (kind, id) => {
     setEditing({ kind, id });
     setEditPhotoFile(null);
     setEditPhotoRemove(false);
+    setEditPdfFile(null);
+    setEditPdfRemove(false);
   };
   const cancelEdit = () => setEditing(null);
 
-  const saveStock = async (id, f) => {
-    const cur = dataRef.current.stock.find(s => s.id === id);
-    if (!cur) return;
+  const saveStock = (id, f) => {
+    update(d => {
+      const s = d.stock.find(x => x.id === id);
+      if (!s) return;
+      const before = s.closed + s.opened;
 
-    setPhotoBusy(true);
-    setMessage('');
+      s.name = f.name.trim() || s.name;
+      s.location = f.location;
+      s.closed = Math.round(num(f.closed));
+      s.opened = Math.round(num(f.opened));
+      s.unit = f.unit;
+      s.expiry = f.expiry;
+      s.min = Math.round(num(f.min));
+      s.notes = f.notes;
 
-    try {
-      let photoPath = cur.photoPath || '';
-
-      if (editPhotoFile) {
-        if (!supabase || !household) {
-          throw new Error('Für Fotos muss ein Haushalt verbunden sein.');
-        }
-        const pe = photoError(editPhotoFile);
-        if (pe) throw new Error(pe);
-
-        const newPath = await uploadPhoto(editPhotoFile, id);
-        await removeFromStorage(photoPath);
-        photoPath = newPath;
-      } else if (editPhotoRemove && photoPath) {
-        await removeFromStorage(photoPath);
-        photoPath = '';
+      const diff = s.closed + s.opened - before;
+      if (diff !== 0) {
+        logMove(d, s, diff > 0 ? 'in' : 'out', Math.abs(diff), 'Korrektur', 'stock');
       }
-
-      update(d => {
-        const s = d.stock.find(x => x.id === id);
-        if (!s) return;
-        const before = s.closed + s.opened;
-
-        s.name = f.name.trim() || s.name;
-        s.location = f.location;
-        s.closed = Math.round(num(f.closed));
-        s.opened = Math.round(num(f.opened));
-        s.unit = f.unit;
-        s.expiry = f.expiry;
-        s.min = Math.round(num(f.min));
-        s.notes = f.notes;
-        s.photoPath = photoPath;
-
-        const diff = s.closed + s.opened - before;
-        if (diff !== 0) {
-          logMove(d, s, diff > 0 ? 'in' : 'out', Math.abs(diff), 'Korrektur', 'stock');
-        }
-      });
-
-      setEditing(null);
-    } catch (error) {
-      setMessage('Fehler beim Speichern: ' + error.message);
-    } finally {
-      setPhotoBusy(false);
-    }
+    });
+    setEditing(null);
   };
 
   const consumeStock = (id, which) =>
@@ -1108,7 +1068,7 @@ function App() {
 
   const deleteStock = x => {
     if (!confirm(`„${x.name}“ wirklich löschen?`)) return;
-    removeFromStorage(x.photoPath);
+    removeFromStorage(x.photoPath); // alte Produktfotos aufräumen
     update(d => {
       const s = d.stock.find(i => i.id === x.id);
       if (s && s.closed + s.opened > 0) {
@@ -1125,56 +1085,123 @@ function App() {
     return t && !/^https?:\/\//i.test(t) ? 'https://' + t : t;
   };
 
-  const addMeal = e => {
+  const addMeal = async e => {
     e.preventDefault();
 
     if (!mealForm.name.trim()) return;
 
-    const meal = {
-      id: crypto.randomUUID(),
-      name: mealForm.name.trim(),
-      date: mealForm.date,
-      portions: Math.max(0, +mealForm.portions || 0),
-      location: mealForm.location,
-      box: mealForm.box,
-      category: mealForm.category,
-      photo: '',
-      recipeUrl: normUrl(mealForm.recipeUrl),
-      recipeText: mealForm.recipeText
-    };
+    setMealBusy(true);
+    setMessage('');
 
-    update(d => {
-      d.freezerMeals.push(meal);
-      logMove(d, meal, 'in', meal.portions, 'Neues Gericht', 'freezer');
-    });
+    const id = crypto.randomUUID();
+    let photoPath = '';
+    let pdfPath = '';
 
-    setMealForm({
-      ...mealForm,
-      name: '', portions: '1', box: '', recipeUrl: '', recipeText: ''
-    });
+    try {
+      if (mealPhotoFile) {
+        assertUpload(mealPhotoFile, 'image');
+        photoPath = await uploadFile(mealPhotoFile, id);
+      }
+      if (mealPdfFile) {
+        assertUpload(mealPdfFile, 'pdf');
+        pdfPath = await uploadFile(mealPdfFile, id);
+      }
+
+      const meal = {
+        id,
+        name: mealForm.name.trim(),
+        date: mealForm.date,
+        portions: Math.max(0, +mealForm.portions || 0),
+        location: mealForm.location,
+        box: mealForm.box,
+        category: mealForm.category,
+        photoPath,
+        pdfPath,
+        recipeUrl: normUrl(mealForm.recipeUrl),
+        recipeText: mealForm.recipeText
+      };
+
+      update(d => {
+        d.freezerMeals.push(meal);
+        logMove(d, meal, 'in', meal.portions, 'Neues Gericht', 'freezer');
+      });
+
+      setMealForm({
+        ...mealForm,
+        name: '', portions: '1', box: '', recipeUrl: '', recipeText: ''
+      });
+      setMealPhotoFile(null);
+      setMealPdfFile(null);
+      setMealFileKey(k => k + 1);
+    } catch (error) {
+      // bereits hochgeladene Dateien wieder entfernen
+      removeFromStorage(photoPath);
+      removeFromStorage(pdfPath);
+      setMessage('Fehler beim Speichern: ' + (error.message || error));
+    } finally {
+      setMealBusy(false);
+    }
   };
 
-  const saveMeal = (id, f) => {
-    update(d => {
-      const m = d.freezerMeals.find(x => x.id === id);
-      if (!m) return;
-      const before = m.portions;
+  const saveMeal = async (id, f) => {
+    const cur = dataRef.current.freezerMeals.find(x => x.id === id);
+    if (!cur) return;
 
-      m.name = f.name.trim() || m.name;
-      m.date = f.date || m.date;
-      m.portions = Math.round(num(f.portions));
-      m.location = f.location;
-      m.box = f.box;
-      m.category = f.category;
-      m.recipeUrl = normUrl(f.recipeUrl);
-      m.recipeText = f.recipeText;
+    setMealBusy(true);
+    setMessage('');
 
-      const diff = m.portions - before;
-      if (diff !== 0) {
-        logMove(d, m, diff > 0 ? 'in' : 'out', Math.abs(diff), 'Korrektur', 'freezer');
+    try {
+      let photoPath = cur.photoPath || '';
+      let pdfPath = cur.pdfPath || '';
+
+      if (editPhotoFile) {
+        assertUpload(editPhotoFile, 'image');
+        const np = await uploadFile(editPhotoFile, id);
+        await removeFromStorage(photoPath);
+        photoPath = np;
+      } else if (editPhotoRemove && photoPath) {
+        await removeFromStorage(photoPath);
+        photoPath = '';
       }
-    });
-    setEditing(null);
+
+      if (editPdfFile) {
+        assertUpload(editPdfFile, 'pdf');
+        const np = await uploadFile(editPdfFile, id);
+        await removeFromStorage(pdfPath);
+        pdfPath = np;
+      } else if (editPdfRemove && pdfPath) {
+        await removeFromStorage(pdfPath);
+        pdfPath = '';
+      }
+
+      update(d => {
+        const m = d.freezerMeals.find(x => x.id === id);
+        if (!m) return;
+        const before = m.portions;
+
+        m.name = f.name.trim() || m.name;
+        m.date = f.date || m.date;
+        m.portions = Math.round(num(f.portions));
+        m.location = f.location;
+        m.box = f.box;
+        m.category = f.category;
+        m.recipeUrl = normUrl(f.recipeUrl);
+        m.recipeText = f.recipeText;
+        m.photoPath = photoPath;
+        m.pdfPath = pdfPath;
+
+        const diff = m.portions - before;
+        if (diff !== 0) {
+          logMove(d, m, diff > 0 ? 'in' : 'out', Math.abs(diff), 'Korrektur', 'freezer');
+        }
+      });
+
+      setEditing(null);
+    } catch (error) {
+      setMessage('Fehler beim Speichern: ' + (error.message || error));
+    } finally {
+      setMealBusy(false);
+    }
   };
 
   /* ----- Aktionen: Angebote ----- */
@@ -1236,52 +1263,59 @@ function App() {
     });
   };
 
-  const savePrice = p => {
-    const v = parsePrice(offerPrice[p.id]);
+  const savePrice = (p, shop) => {
+    const key = p.id + '|' + shop;
+    const v = parsePrice(offerPrice[key]);
     if (!v) return;
-
-    const size = parsePrice(offerSize[p.id]) || p.packSize || 1;
-    const equivalent = (v / size) * (p.packSize || 1); // Preis für unsere Packungsgröße
 
     update(d => {
       const c = d.catalog.find(x => x.id === p.id);
       if (!c) return;
       c.priceHistory = [
         ...(c.priceHistory || []),
-        { date: today(), price: v, size, shop: (offerShop[p.id] || '').trim() }
-      ].slice(-30);
-      if (equivalent < c.bestPrice) {
-        c.bestPrice = Math.round(equivalent * 100) / 100;
-      }
+        { date: today(), price: v, size: c.packSize, shop }
+      ].slice(-150);
+      if (v < c.bestPrice) c.bestPrice = Math.round(v * 100) / 100;
     });
 
-    setOfferPrice(o => ({ ...o, [p.id]: '' }));
-    setOfferSize(o => ({ ...o, [p.id]: '' }));
-    setOfferShop(o => ({ ...o, [p.id]: '' }));
-    setMessage('Preis gespeichert.');
+    setOfferPrice(o => ({ ...o, [key]: '' }));
   };
 
-  const checkOffer = p => {
-    const v = parsePrice(offerPrice[p.id]);
-    if (!v) return null;
+  const deletePrice = (p, entry) =>
+    update(d => {
+      const c = d.catalog.find(x => x.id === p.id);
+      if (!c) return;
+      const i = (c.priceHistory || []).findIndex(
+        h => h.date === entry.date && h.shop === entry.shop &&
+          h.price === entry.price
+      );
+      if (i >= 0) c.priceHistory.splice(i, 1);
+    });
 
-    // Vergleich über den Grundpreis (pro g / ml / Stk), damit Packungsgrößen egal sind
-    const size = parsePrice(offerSize[p.id]) || p.packSize || 1;
+  // Bewertung eines Preises (über den Grundpreis, damit Packungsgrößen egal sind)
+  const verdictFor = (p, v, size) => {
     const ps = p.packSize || 1;
-    const offerU = v / size;
+    const offerU = v / (size || ps);
     const usualU = p.usualPrice / ps;
     const targetU = p.targetPrice / ps;
 
-    if (offerU <= targetU) {
-      return { kind: 'good', label: 'Sehr gutes Angebot: kaufen, falls nötig' };
-    }
-    if (offerU <= usualU * 0.92) {
-      return { kind: 'mid', label: 'Mäßiger Rabatt' };
-    }
-    if (offerU < usualU) {
-      return { kind: 'mid', label: 'Kleiner Rabatt; nicht auf Vorrat kaufen' };
-    }
-    return { kind: 'bad', label: 'Kein echtes Angebot' };
+    if (offerU <= targetU) return { kind: 'good', label: 'Top-Preis' };
+    if (offerU <= usualU * 0.92) return { kind: 'mid', label: 'Guter Preis' };
+    if (offerU < usualU) return { kind: 'mid', label: 'Kleiner Rabatt' };
+    return { kind: 'bad', label: 'Kein Angebot' };
+  };
+
+  // Letzter bekannter Preis pro Geschäft
+  const lastPrice = (p, shop) =>
+    [...(p.priceHistory || [])]
+      .reverse()
+      .find(h => (h.shop || '').toLowerCase() === shop.toLowerCase());
+
+  const shopsOf = p => {
+    const extra = [...new Set(
+      (p.priceHistory || []).map(h => (h.shop || '').trim()).filter(Boolean)
+    )].filter(n => !SHOPS.some(x => x.toLowerCase() === n.toLowerCase()));
+    return [...SHOPS, ...extra];
   };
 
   const offerStock = p =>
@@ -1507,6 +1541,14 @@ function App() {
 
   return (
     <div className="app">
+      <style>{`
+        .offer-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:20px;align-items:start}
+        @media(max-width:860px){.offer-grid{grid-template-columns:1fr}}
+        .price-table{width:100%;border-collapse:collapse;font-size:14px}
+        .price-table th{text-align:left;font-weight:600;font-size:12px;color:#6b7068;padding:6px 8px;border-bottom:1px solid #dfe2d8;white-space:nowrap}
+        .price-table td{padding:6px 8px;border-bottom:1px solid #eceee6;white-space:nowrap;vertical-align:middle}
+        .price-table tr.best td{background:#eef6f0}
+      `}</style>
 
       <header>
         <div className="brand">
@@ -1842,44 +1884,11 @@ function App() {
                       />
                     </label>
 
-                    <label>
-                      Foto des Produkts
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        capture="environment"
-                        onChange={e => setPhotoFile(e.target.files?.[0] || null)}
-                      />
-                    </label>
                   </div>
 
-                  {photoPreview && (
-                    <div style={{ margin: '12px 0' }}>
-                      <p>Vorschau:</p>
-
-                      <img
-                        src={photoPreview}
-                        alt="Vorschau des Produkts"
-                        style={{
-                          width: 120, height: 120,
-                          objectFit: 'cover', borderRadius: 12
-                        }}
-                      />
-
-                      <button
-                        type="button"
-                        className="secondary"
-                        onClick={() => setPhotoFile(null)}
-                      >
-                        Foto entfernen
-                      </button>
-                    </div>
-                  )}
-
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <button className="primary" disabled={photoBusy}>
-                      <Plus size={16}/>
-                      {photoBusy ? 'Speichern…' : 'Im Bestand speichern'}
+                    <button className="primary">
+                      <Plus size={16}/> Im Bestand speichern
                     </button>
 
                     <button
@@ -1908,36 +1917,8 @@ function App() {
                         key={x.id}
                         fields={STOCK_FIELDS}
                         initial={x}
-                        busy={photoBusy}
                         onCancel={cancelEdit}
                         onSave={f => saveStock(x.id, f)}
-                        extra={
-                          <div style={{ margin: '8px 0' }}>
-                            <label>
-                              Foto ändern
-                              <input
-                                type="file"
-                                accept="image/jpeg,image/png,image/webp"
-                                capture="environment"
-                                onChange={e => {
-                                  setEditPhotoFile(e.target.files?.[0] || null);
-                                  setEditPhotoRemove(false);
-                                }}
-                              />
-                            </label>
-
-                            {x.photoPath && !editPhotoFile && (
-                              <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                                <input
-                                  type="checkbox"
-                                  checked={editPhotoRemove}
-                                  onChange={e => setEditPhotoRemove(e.target.checked)}
-                                />
-                                Aktuelles Foto entfernen
-                              </label>
-                            )}
-                          </div>
-                        }
                       />
                     );
                   }
@@ -1948,18 +1929,7 @@ function App() {
                   return (
                     <div className="item-row card" key={x.id}>
                       <div className="item-main">
-                        {photoUrls[x.photoPath] ? (
-                          <img
-                            src={photoUrls[x.photoPath]}
-                            alt={x.name}
-                            style={{
-                              width: 64, height: 64,
-                              objectFit: 'cover', borderRadius: 10
-                            }}
-                          />
-                        ) : (
-                          <Package/>
-                        )}
+                        <Package/>
 
                         <div>
                           <b>{x.name}</b>
@@ -2138,10 +2108,52 @@ function App() {
                         placeholder="Optional"
                       />
                     </label>
+
+                    <label key={'ph' + mealFileKey}>
+                      Foto der Rezept (optional)
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        capture="environment"
+                        onChange={e => setMealPhotoFile(e.target.files?.[0] || null)}
+                      />
+                    </label>
+
+                    <label key={'pd' + mealFileKey}>
+                      Rezept als PDF (optional)
+                      <input
+                        type="file"
+                        accept="application/pdf"
+                        onChange={e => setMealPdfFile(e.target.files?.[0] || null)}
+                      />
+                    </label>
                   </div>
 
-                  <button className="primary">
-                    <Plus size={16}/> Gericht speichern
+                  {mealPhotoPreview && (
+                    <div style={{ margin: '12px 0' }}>
+                      <img
+                        src={mealPhotoPreview}
+                        alt="Vorschau des Rezeptfotos"
+                        style={{
+                          width: 120, height: 120,
+                          objectFit: 'cover', borderRadius: 12
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() => {
+                          setMealPhotoFile(null);
+                          setMealFileKey(k => k + 1);
+                        }}
+                      >
+                        Foto entfernen
+                      </button>
+                    </div>
+                  )}
+
+                  <button className="primary" disabled={mealBusy}>
+                    <Plus size={16}/> {mealBusy ? 'Speichern…' : 'Gericht speichern'}
                   </button>
                 </form>
 
@@ -2200,8 +2212,59 @@ function App() {
                         key={x.id}
                         fields={MEAL_FIELDS}
                         initial={x}
+                        busy={mealBusy}
                         onCancel={cancelEdit}
                         onSave={f => saveMeal(x.id, f)}
+                        extra={
+                          <div style={{ margin: '8px 0', display: 'grid', gap: 8 }}>
+                            <label>
+                              Foto der Rezept ändern
+                              <input
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp"
+                                capture="environment"
+                                onChange={e => {
+                                  setEditPhotoFile(e.target.files?.[0] || null);
+                                  setEditPhotoRemove(false);
+                                }}
+                              />
+                            </label>
+
+                            {x.photoPath && !editPhotoFile && (
+                              <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                                <input
+                                  type="checkbox"
+                                  checked={editPhotoRemove}
+                                  onChange={e => setEditPhotoRemove(e.target.checked)}
+                                />
+                                Aktuelles Foto entfernen
+                              </label>
+                            )}
+
+                            <label>
+                              Rezept als PDF ändern
+                              <input
+                                type="file"
+                                accept="application/pdf"
+                                onChange={e => {
+                                  setEditPdfFile(e.target.files?.[0] || null);
+                                  setEditPdfRemove(false);
+                                }}
+                              />
+                            </label>
+
+                            {x.pdfPath && !editPdfFile && (
+                              <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                                <input
+                                  type="checkbox"
+                                  checked={editPdfRemove}
+                                  onChange={e => setEditPdfRemove(e.target.checked)}
+                                />
+                                Aktuelles PDF entfernen
+                              </label>
+                            )}
+                          </div>
+                        }
                       />
                     );
                   }
@@ -2211,7 +2274,20 @@ function App() {
                   return (
                     <div className="item-row card" key={x.id} style={{ flexWrap: 'wrap' }}>
                       <div className="item-main">
-                        <Snowflake/>
+                        {fileUrls[x.photoPath] ? (
+                          <a href={fileUrls[x.photoPath]} target="_blank" rel="noreferrer" title="Rezeptfoto öffnen">
+                            <img
+                              src={fileUrls[x.photoPath]}
+                              alt={'Rezept: ' + x.name}
+                              style={{
+                                width: 64, height: 64,
+                                objectFit: 'cover', borderRadius: 10
+                              }}
+                            />
+                          </a>
+                        ) : (
+                          <Snowflake/>
+                        )}
 
                         <div>
                           <b>
@@ -2232,14 +2308,22 @@ function App() {
                             {x.category && <span style={badgeStyle('info')}>{x.category}</span>}
                           </small>
 
-                          {(x.recipeUrl || x.recipeText) && (
-                            <small>
+                          {(x.pdfPath || x.recipeUrl || x.recipeText) && (
+                            <small style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                              {x.pdfPath && (
+                                fileUrls[x.pdfPath]
+                                  ? (
+                                    <a href={fileUrls[x.pdfPath]} target="_blank" rel="noreferrer">
+                                      <FileText size={12}/> Rezept (PDF)
+                                    </a>
+                                  )
+                                  : <span className="muted">PDF lädt…</span>
+                              )}
                               {x.recipeUrl && (
                                 <a href={x.recipeUrl} target="_blank" rel="noreferrer">
-                                  <ExternalLink size={12}/> Rezept
+                                  <ExternalLink size={12}/> Rezept-Link
                                 </a>
                               )}
-                              {x.recipeUrl && x.recipeText ? ' · ' : ''}
                               {x.recipeText && (
                                 <button
                                   type="button"
@@ -2296,6 +2380,8 @@ function App() {
                           title="Gericht löschen"
                           onClick={() => {
                             if (!confirm(`„${x.name}“ wirklich löschen?`)) return;
+                            removeFromStorage(x.photoPath);
+                            removeFromStorage(x.pdfPath);
                             update(d => {
                               const m = d.freezerMeals.find(m => m.id === x.id);
                               if (m) logMove(d, m, 'out', m.portions, 'Gericht gelöscht', 'freezer');
@@ -2464,140 +2550,218 @@ function App() {
                   );
                 }
 
-                const result = checkOffer(p);
-                const offerV = parsePrice(offerPrice[p.id]);
-                const offerSz = parsePrice(offerSize[p.id]) || p.packSize || 1;
-                const history = (p.priceHistory || []).slice(-5).reverse();
+                const shops = shopsOf(p);
+                const rows = shops.map(shop => ({ shop, last: lastPrice(p, shop) }));
+                const cheapest = Math.min(
+                  ...rows.filter(r => r.last).map(r => r.last.price / (r.last.size || p.packSize || 1)),
+                  Infinity
+                );
+                const history = [...(p.priceHistory || [])].reverse();
 
                 return (
                   <div className="card offer" key={p.id}>
-                    <div className="offer-top">
-                      <div>
-                        <b>{p.name}</b>
+                    <div className="offer-grid">
 
-                        <small>
+                      {/* Links: Produkt */}
+                      <div>
+                        <b style={{ fontSize: 17 }}>{p.name}</b>
+
+                        <small style={{ display: 'block', marginTop: 4 }}>
                           Üblich {euro(p.usualPrice)}
                           {' · '}Bester Preis {euro(p.bestPrice)}
                           {' · '}Ziel {euro(p.targetPrice)}
                         </small>
 
-                        <small>
+                        <small style={{ display: 'block' }}>
                           Grundpreis üblich: {fmtUnitPrice(p.usualPrice, p.packSize, p.unit)}
-                          {' · '}Packung: {p.packSize} {p.unit}
                         </small>
+
+                        <div style={{ margin: '10px 0' }}>
+                          <span className="stock-tag">{offerStock(p)} zu Hause</span>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            className="secondary"
+                            onClick={() => addToStock(p)}
+                          >
+                            <Plus size={15}/> 1 zum Vorrat
+                          </button>
+
+                          <button
+                            type="button"
+                            className="secondary"
+                            onClick={() =>
+                              setOpenHistory(o => ({ ...o, [p.id]: !o[p.id] }))
+                            }
+                          >
+                            <History size={15}/> Preisverlauf ({history.length})
+                          </button>
+
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            title="Bearbeiten"
+                            onClick={() => startEdit('catalog', p.id)}
+                          >
+                            <Pencil size={15}/>
+                          </button>
+
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            title="Löschen"
+                            onClick={() => {
+                              if (!confirm(`„${p.name}“ aus der Beobachtung entfernen?`)) return;
+                              update(d => {
+                                d.catalog = d.catalog.filter(x => x.id !== p.id);
+                              });
+                            }}
+                          >
+                            <Trash2 size={15}/>
+                          </button>
+                        </div>
                       </div>
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span className="stock-tag">{offerStock(p)} zu Hause</span>
+                      {/* Rechts: Preise je Supermarkt */}
+                      <div style={{ overflowX: 'auto' }}>
+                        <table className="price-table">
+                          <thead>
+                            <tr>
+                              <th>Supermarkt</th>
+                              <th>Letzter Preis</th>
+                              <th>Grundpreis</th>
+                              <th>Stand</th>
+                              <th>Neuer Preis (€)</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {rows.map(({ shop, last }) => {
+                              const key = p.id + '|' + shop;
+                              const size = last ? (last.size || p.packSize || 1) : 0;
+                              const unitP = last ? last.price / size : 0;
+                              const v = last ? verdictFor(p, last.price, size) : null;
+                              const isBest = last && unitP === cheapest;
+                              const typed = parsePrice(offerPrice[key]);
 
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          title="Bearbeiten"
-                          onClick={() => startEdit('catalog', p.id)}
-                        >
-                          <Pencil size={15}/>
-                        </button>
-
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          title="Löschen"
-                          onClick={() => {
-                            if (!confirm(`„${p.name}“ aus der Beobachtung entfernen?`)) return;
-                            update(d => {
-                              d.catalog = d.catalog.filter(x => x.id !== p.id);
-                            });
-                          }}
-                        >
-                          <Trash2 size={15}/>
-                        </button>
+                              return (
+                                <tr key={shop} className={isBest ? 'best' : ''}>
+                                  <td><b>{shop}</b></td>
+                                  <td>
+                                    {last ? (
+                                      <>
+                                        {euro(last.price)}
+                                        <span style={badgeStyle(
+                                          v.kind === 'good' ? 'info' : v.kind === 'mid' ? 'warn' : 'bad'
+                                        )}>
+                                          {isBest ? '★ ' : ''}{v.label}
+                                        </span>
+                                      </>
+                                    ) : <span className="muted">–</span>}
+                                  </td>
+                                  <td>
+                                    {last
+                                      ? fmtUnitPrice(last.price, size, p.unit)
+                                      : <span className="muted">–</span>}
+                                  </td>
+                                  <td>
+                                    {last ? fmtDate(last.date) : <span className="muted">–</span>}
+                                  </td>
+                                  <td>
+                                    <div style={{ display: 'flex', gap: 4 }}>
+                                      <input
+                                        inputMode="decimal"
+                                        placeholder="0,89"
+                                        style={{ width: 80 }}
+                                        value={offerPrice[key] || ''}
+                                        onChange={e =>
+                                          setOfferPrice(o => ({ ...o, [key]: e.target.value }))
+                                        }
+                                        onKeyDown={e => {
+                                          if (e.key === 'Enter') {
+                                            e.preventDefault();
+                                            savePrice(p, shop);
+                                          }
+                                        }}
+                                      />
+                                      <button
+                                        type="button"
+                                        className="secondary"
+                                        title="Preis speichern"
+                                        disabled={!typed}
+                                        onClick={() => savePrice(p, shop)}
+                                      >
+                                        <Check size={15}/>
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
                       </div>
                     </div>
 
-                    <div className="offer-input" style={{ flexWrap: 'wrap' }}>
-                      <label>
-                        Angebotspreis (€)
-                        <input
-                          inputMode="decimal"
-                          placeholder="z. B. 0,89"
-                          value={offerPrice[p.id] || ''}
-                          onChange={e =>
-                            setOfferPrice(o => ({ ...o, [p.id]: e.target.value }))
-                          }
-                        />
-                      </label>
+                    {/* Preisverlauf */}
+                    {openHistory[p.id] && (
+                      <div style={{ marginTop: 12, overflowX: 'auto' }}>
+                        <h3 style={{ margin: '0 0 6px' }}>Preisverlauf</h3>
 
-                      <label>
-                        Packung im Angebot ({p.unit})
-                        <input
-                          inputMode="decimal"
-                          placeholder={String(p.packSize)}
-                          value={offerSize[p.id] || ''}
-                          onChange={e =>
-                            setOfferSize(o => ({ ...o, [p.id]: e.target.value }))
-                          }
-                        />
-                      </label>
+                        {!history.length && (
+                          <p className="muted">
+                            Noch keine Preise gespeichert. Trage rechts einen Preis ein
+                            und bestätige mit ✓ oder Enter.
+                          </p>
+                        )}
 
-                      <label>
-                        Geschäft
-                        <input
-                          placeholder="Optional"
-                          value={offerShop[p.id] || ''}
-                          onChange={e =>
-                            setOfferShop(o => ({ ...o, [p.id]: e.target.value }))
-                          }
-                        />
-                      </label>
-                    </div>
-
-                    {offerV > 0 && (
-                      <small className="muted">
-                        Grundpreis Angebot: {fmtUnitPrice(offerV, offerSz, p.unit)}
-                      </small>
-                    )}
-
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-                      <button
-                        type="button"
-                        className="secondary"
-                        disabled={!offerV}
-                        onClick={() => savePrice(p)}
-                      >
-                        <Check size={15}/> Preis merken
-                      </button>
-
-                      <button
-                        type="button"
-                        className="secondary"
-                        onClick={() => addToStock(p)}
-                      >
-                        <Plus size={15}/> 1 zum Vorrat
-                      </button>
-                    </div>
-
-                    {result && (
-                      <div className={'verdict ' + result.kind}>
-                        {result.label}
-                        {result.kind === 'good' && offerStock(p) > 0
-                          ? ' · Ihr habt noch Vorrat, prüft, ob ihr mehr braucht.'
-                          : ''}
+                        {history.length > 0 && (
+                          <table className="price-table">
+                            <thead>
+                              <tr>
+                                <th>Datum</th>
+                                <th>Supermarkt</th>
+                                <th>Preis</th>
+                                <th>Grundpreis</th>
+                                <th>Bewertung</th>
+                                <th></th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {history.map((h, i) => {
+                                const size = h.size || p.packSize || 1;
+                                const v = verdictFor(p, h.price, size);
+                                return (
+                                  <tr key={i}>
+                                    <td>{fmtDate(h.date)}</td>
+                                    <td>{h.shop || '–'}</td>
+                                    <td>{euro(h.price)}</td>
+                                    <td>{fmtUnitPrice(h.price, size, p.unit)}</td>
+                                    <td>
+                                      <span style={badgeStyle(
+                                        v.kind === 'good' ? 'info' : v.kind === 'mid' ? 'warn' : 'bad'
+                                      )}>
+                                        {v.label}
+                                      </span>
+                                    </td>
+                                    <td>
+                                      <button
+                                        type="button"
+                                        className="icon-btn"
+                                        title="Eintrag löschen"
+                                        onClick={() => deletePrice(p, h)}
+                                      >
+                                        <Trash2 size={14}/>
+                                      </button>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        )}
                       </div>
-                    )}
-
-                    {history.length > 0 && (
-                      <small className="muted" style={{ display: 'block', marginTop: 8 }}>
-                        Preisverlauf:{' '}
-                        {history.map((h, i) => (
-                          <span key={i}>
-                            {i > 0 ? ' · ' : ''}
-                            {fmtDate(h.date)} {euro(h.price)}
-                            {h.size && h.size !== p.packSize ? ` (${h.size} ${p.unit})` : ''}
-                            {h.shop ? ` @ ${h.shop}` : ''}
-                          </span>
-                        ))}
-                      </small>
                     )}
                   </div>
                 );
