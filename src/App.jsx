@@ -64,7 +64,8 @@ const stockFields = cats => [
 const MEAL_FIELDS = [
   ['name', 'Name des Gerichts', 'text'],
   ['date', 'Zubereitungsdatum', 'date'],
-  ['portions', 'Portionen', 'number'],
+  ['portionsM', 'Portionen M (normal)', 'number'],
+  ['portionsS', 'Portionen S (klein)', 'number'],
   ['location', 'Lagerort', 'select', MEAL_LOCATIONS],
   ['box', 'Box', 'text'],
   ['category', 'Kategorie', 'select', ['', ...MEAL_CATS]],
@@ -145,6 +146,10 @@ const normalize = (d = {}) => ({
     photoPath: '', pdfPath: '', ingredients: [],
     ...withId(m),
     location: tr(m.location)
+  })).map(m => ({
+    ...m,
+    // small = Anzahl der kleinen (S) Portionen; der Rest sind M-Portionen
+    small: Math.max(0, Math.min(Math.round(Number(m.small)) || 0, Number(m.portions) || 0))
   })),
   catalog: (d.catalog || []).map(c => ({
     priceHistory: [], ean: '',
@@ -411,6 +416,36 @@ const addDays = (iso, n) => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000)
     .toISOString().slice(0, 10);
 };
+const localDay = iso => {
+  const t = new Date(iso);
+  return new Date(t.getTime() - t.getTimezoneOffset() * 60000)
+    .toISOString().slice(0, 10);
+};
+const uniqJoin = (a, b, sep) =>
+  [...new Set([...(a || '').split(sep), ...(b || '').split(sep)].filter(Boolean))].join(sep);
+
+// Bewegungen desselben Tages und Produkts (gleiche Richtung) zusammenfassen
+function groupLog(entries) {
+  const map = new Map();
+  for (const e of entries) {
+    const key = [e.scope, e.type, e.name, localDay(e.ts)].join('|');
+    const g = map.get(key);
+    if (!g) {
+      map.set(key, { ...e, count: e.count || 1 });
+    } else {
+      g.qty += e.qty;
+      g.count += e.count || 1;
+      if (String(e.ts) > String(g.ts)) {
+        g.ts = e.ts;
+        g.location = e.location;
+      }
+      g.note = uniqJoin(g.note, e.note, ' · ');
+      g.by = uniqJoin(g.by, e.by, ', ');
+    }
+  }
+  return [...map.values()].sort((a, b) => String(b.ts).localeCompare(String(a.ts)));
+}
+
 const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
 const dayLabel = iso => {
   const d = new Date(iso + 'T00:00:00');
@@ -823,6 +858,7 @@ function PlanPicker({ day, current, meals, availableOf, fileUrls, expiring, onSa
                     }}
                   />
                   {daysSince(m.date)} Tage{m.category ? ' · ' + m.category : ''}
+                  {m.small > 0 ? ` · ${m.portions - m.small}× M, ${m.small}× S` : ''}
                 </small>
               </div>
 
@@ -934,7 +970,8 @@ function LogList({ entries, empty }) {
         <div>
           <b>{x.name}</b>
           <small>
-            {fmtDateTime(x.ts)} · {x.location}
+            {x.count > 1 ? fmtDate(localDay(x.ts)) : fmtDateTime(x.ts)} · {x.location}
+            {x.count > 1 ? ` · ${x.count} Buchungen` : ''}
             {x.by ? ' · ' + x.by : ''}
             {x.note ? ' · ' + x.note : ''}
           </small>
@@ -1086,12 +1123,13 @@ function App() {
   });
 
   const [mealForm, setMealForm] = useState({
-    name: '', date: today(), portions: '1', location: LOC_FREEZER_BIG,
+    name: '', date: today(), portions: '1', portionsS: '0', location: LOC_FREEZER_BIG,
     box: '', category: '', recipeUrl: '', recipeText: ''
   });
   const [mealSort, setMealSort] = useState('age');
   const [mealCat, setMealCat] = useState('');
   const [mealStatus, setMealStatus] = useState('all'); // 'all' | 'in' | 'empty'
+  const [showMealForm, setShowMealForm] = useState(false);
   const [mealIngredients, setMealIngredients] = useState([]);
   const [editIngredients, setEditIngredients] = useState([]);
   const [showStockForm, setShowStockForm] = useState(false);
@@ -1234,18 +1272,37 @@ function App() {
   // Bewegung protokollieren (innerhalb von update())
   const logMove = (d, item, type, qty, note = '', scope = 'freezer') => {
     if (!qty) return;
-    d.freezerLog.unshift({
-      id: crypto.randomUUID(),
-      ts: new Date().toISOString(),
-      scope,
-      type, // 'in' | 'out'
-      name: item.name,
-      qty,
-      unit: scope === 'stock' ? (item.unit || '') : 'Portionen',
-      location: item.location,
-      note,
-      by: userName
-    });
+    const ts = new Date().toISOString();
+    const day = localDay(ts);
+
+    // Gleicher Tag + gleiches Produkt + gleiche Richtung -> Menge aufsummieren
+    const ex = d.freezerLog.find(
+      x => x.scope === scope && x.type === type &&
+        x.name === item.name && localDay(x.ts) === day
+    );
+
+    if (ex) {
+      ex.qty += qty;
+      ex.count = (ex.count || 1) + 1;
+      ex.ts = ts;
+      ex.location = item.location;
+      ex.note = uniqJoin(ex.note, note, ' · ');
+      ex.by = uniqJoin(ex.by, userName, ', ');
+    } else {
+      d.freezerLog.unshift({
+        id: crypto.randomUUID(),
+        ts,
+        scope,
+        type, // 'in' | 'out'
+        name: item.name,
+        qty,
+        count: 1,
+        unit: scope === 'stock' ? (item.unit || '') : 'Portionen',
+        location: item.location,
+        note,
+        by: userName
+      });
+    }
     let n = 0;
     d.freezerLog = d.freezerLog.filter(x => x.scope !== scope || ++n <= 500);
   };
@@ -1790,11 +1847,15 @@ function App() {
         pdfPath = await uploadFile(mealPdfFile, id);
       }
 
+      const nM = Math.max(0, Math.round(+mealForm.portions || 0));
+      const nS = Math.max(0, Math.round(+mealForm.portionsS || 0));
+
       const meal = {
         id,
         name: mealForm.name.trim(),
         date: mealForm.date,
-        portions: Math.max(0, +mealForm.portions || 0),
+        portions: nM + nS,
+        small: nS,
         location: mealForm.location,
         box: mealForm.box,
         category: mealForm.category,
@@ -1808,18 +1869,23 @@ function App() {
       let res = { used: [], missing: [] };
       update(d => {
         d.freezerMeals.push(meal);
-        logMove(d, meal, 'in', meal.portions, 'Neues Gericht', 'freezer');
+        logMove(
+          d, meal, 'in', meal.portions,
+          nS > 0 ? `Neues Gericht (${nM}× M, ${nS}× S)` : 'Neues Gericht',
+          'freezer'
+        );
         res = consumeIngredients(d, meal, 'Gekocht: ' + meal.name);
       });
 
       setMealForm({
         ...mealForm,
-        name: '', portions: '1', box: '', recipeUrl: '', recipeText: ''
+        name: '', portions: '1', portionsS: '0', box: '', recipeUrl: '', recipeText: ''
       });
       setMealPhotoFile(null);
       setMealPdfFile(null);
       setMealFileKey(k => k + 1);
       setMealIngredients([]);
+      setShowMealForm(false);
       offerMissing(res);
     } catch (error) {
       // bereits hochgeladene Dateien wieder entfernen
@@ -1869,7 +1935,10 @@ function App() {
 
         m.name = f.name.trim() || m.name;
         m.date = f.date || m.date;
-        m.portions = Math.round(num(f.portions));
+        const nM = Math.round(num(f.portionsM));
+        const nS = Math.round(num(f.portionsS));
+        m.portions = nM + nS;
+        m.small = nS;
         m.location = f.location;
         m.box = f.box;
         m.category = f.category;
@@ -2236,7 +2305,11 @@ function App() {
           if (!m) return;
           const n = Math.min(e.portions, m.portions);
           if (n > 0) {
+            // zuerst M-Portionen, dann S-Portionen abbuchen
+            const medium = m.portions - (m.small || 0);
+            const takeS = Math.max(0, n - medium);
             m.portions -= n;
+            m.small = Math.max(0, (m.small || 0) - takeS);
             logMove(d, m, 'out', n, 'Geplant: ' + fmtDate(e.date), 'freezer');
           }
         });
@@ -2251,6 +2324,49 @@ function App() {
       processingRef.current = false;
     }
   }
+
+  /* ----- Portionsgrößen (M / S) ----- */
+
+  // 1 Portion entnehmen; ohne Größe zuerst M, sonst die vorhandene Größe
+  const takeMeal = (id, size) =>
+    update(d => {
+      const m = d.freezerMeals.find(x => x.id === id);
+      if (!m || m.portions <= 0) return;
+      const small = Math.min(m.small || 0, m.portions);
+      const medium = m.portions - small;
+      if (size === 'S' && small <= 0) return;
+      if (size === 'M' && medium <= 0) return;
+      const useS = size ? size === 'S' : medium <= 0;
+      const mixed = small > 0;
+
+      m.portions--;
+      m.small = useS ? small - 1 : small;
+      logMove(
+        d, m, 'out', 1,
+        [m.portions === 0 ? 'Letzte Portion' : '', mixed ? 'Größe ' + (useS ? 'S' : 'M') : '']
+          .filter(Boolean).join(' · '),
+        'freezer'
+      );
+    });
+
+  const addMealPortion = (id, size) =>
+    update(d => {
+      const m = d.freezerMeals.find(x => x.id === id);
+      if (!m) return;
+      const small = m.small || 0;
+      m.portions++;
+      m.small = size === 'S' ? small + 1 : small;
+      logMove(d, m, 'in', 1, small > 0 || size === 'S' ? 'Größe ' + size : '', 'freezer');
+    });
+
+  // Fragt M- und S-Portionen ab; null = abgebrochen
+  const askPortions = (textM, defM) => {
+    const aM = prompt(textM, defM);
+    if (aM === null) return null;
+    const aS = prompt('Wie viele S-Portionen (klein)?', '0');
+    if (aS === null) return null;
+    return { nM: Math.round(num(aM)), nS: Math.round(num(aS)) };
+  };
 
   /* ----- Kochen diese Woche ----- */
 
@@ -2274,9 +2390,10 @@ function App() {
   const cookDone = slot => {
     const c = dataRef.current.cooks.find(x => x.id === 'cook:' + slot);
     if (!c) return;
-    const a = prompt('Wie viele Portionen friert ihr ein? (0 = keine)', '0');
-    if (a === null) return;
-    const n = Math.round(num(a));
+    const ask = askPortions('Wie viele M-Portionen (normal) friert ihr ein? (0 = keine)', '0');
+    if (!ask) return;
+    const { nM, nS } = ask;
+    const n = nM + nS;
 
     let res = { used: [], missing: [] };
     update(d => {
@@ -2285,11 +2402,17 @@ function App() {
         if (n > 0) {
           if (m.portions <= 0) {
             m.portions = n;
+            m.small = nS;
             m.date = today();
           } else {
             m.portions += n;
+            m.small = (m.small || 0) + nS;
           }
-          logMove(d, m, 'in', n, 'Gekocht (Wochenrezept)', 'freezer');
+          logMove(
+            d, m, 'in', n,
+            nS > 0 ? `Gekocht (Wochenrezept) (${nM}× M, ${nS}× S)` : 'Gekocht (Wochenrezept)',
+            'freezer'
+          );
         }
         res = consumeIngredients(d, m, 'Gekocht: ' + m.name);
       }
@@ -2319,6 +2442,7 @@ function App() {
         name: name.trim(),
         date: today(),
         portions: 0,
+        small: 0,
         location: LOC_FREEZER_BIG,
         box: '',
         category: '',
@@ -2430,18 +2554,28 @@ function App() {
     return list;
   }, [data.freezerMeals, search, mealSort, mealCat, mealStatus]);
 
+  const freezerLogAll = useMemo(
+    () => groupLog(data.freezerLog.filter(x => x.scope === 'freezer')),
+    [data.freezerLog]
+  );
+  const stockLogAll = useMemo(
+    () => groupLog(data.freezerLog.filter(x => x.scope === 'stock')),
+    [data.freezerLog]
+  );
   const freezerLog = useMemo(
-    () => data.freezerLog.filter(
-      x => x.scope === 'freezer' && x.name.toLowerCase().includes(q)
-    ),
-    [data.freezerLog, search]
+    () => freezerLogAll.filter(x => x.name.toLowerCase().includes(q)),
+    [freezerLogAll, search]
+  );
+  const stockLog = useMemo(
+    () => stockLogAll.filter(x => x.name.toLowerCase().includes(q)),
+    [stockLogAll, search]
   );
 
-  const stockLog = useMemo(
-    () => data.freezerLog.filter(
-      x => x.scope === 'stock' && x.name.toLowerCase().includes(q)
-    ),
-    [data.freezerLog, search]
+  const catalogView = useMemo(
+    () => data.catalog
+      .filter(p => p.name.toLowerCase().includes(q))
+      .sort((a, b) => a.name.localeCompare(b.name, 'de')),
+    [data.catalog, search]
   );
 
   const expiring = useMemo(
@@ -2640,6 +2774,10 @@ function App() {
         .cook-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:12px}
         .cook-card{border:1px solid #dfe2d8;border-radius:12px;padding:12px;background:#fff;display:flex;flex-direction:column;gap:8px;min-height:140px}
         .cook-ings{margin:0;padding-left:18px;font-size:13px}
+        .meal-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+        .meal-card{border:1px solid #dfe2d8;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px;min-height:230px;background:#fff}
+        .meal-card .plan-photo{height:84px}
+        .meal-card .meal-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}
         .plan-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px}
         .plan-card{border:1px solid #dfe2d8;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:4px;min-height:170px;background:#fff}
         .plan-card.today{border:2px solid #2f6f4f}
@@ -3068,11 +3206,7 @@ function App() {
               </div>
             </div>
 
-            {viewSwitch(
-              stockView,
-              setStockView,
-              data.freezerLog.filter(x => x.scope === 'stock').length
-            )}
+            {viewSwitch(stockView, setStockView, stockLogAll.length)}
 
             {stockView === 'stock' && (
               <>
@@ -3427,10 +3561,23 @@ function App() {
               </div>
             </div>
 
-            {viewSwitch(freezerView, setFreezerView, data.freezerLog.filter(x => x.scope === 'freezer').length)}
+            {viewSwitch(freezerView, setFreezerView, freezerLogAll.length)}
 
             {freezerView === 'stock' && (
               <>
+                <div style={{ marginBottom: 12 }}>
+                  <button
+                    type="button"
+                    className={showMealForm ? 'secondary' : 'primary'}
+                    onClick={() => setShowMealForm(v => !v)}
+                  >
+                    {showMealForm
+                      ? <><X size={16}/> Schließen</>
+                      : <><Plus size={16}/> Zubereitung erfassen</>}
+                  </button>
+                </div>
+
+                {showMealForm && (
                 <form className="form-card card" onSubmit={addMeal}>
                   <h2><Plus size={18}/> Zubereitung erfassen</h2>
 
@@ -3459,13 +3606,25 @@ function App() {
                     </label>
 
                     <label>
-                      Portionen
+                      Portionen M (normal)
                       <input
                         type="number"
                         min="0"
                         value={mealForm.portions}
                         onChange={e =>
                           setMealForm({ ...mealForm, portions: e.target.value })
+                        }
+                      />
+                    </label>
+
+                    <label>
+                      Portionen S (klein)
+                      <input
+                        type="number"
+                        min="0"
+                        value={mealForm.portionsS}
+                        onChange={e =>
+                          setMealForm({ ...mealForm, portionsS: e.target.value })
                         }
                       />
                     </label>
@@ -3582,6 +3741,7 @@ function App() {
                     <Plus size={16}/> {mealBusy ? 'Speichern…' : 'Gericht speichern'}
                   </button>
                 </form>
+                )}
 
                 <div className="list-head">
                   <h2>Bestand ({data.freezerMeals.length})</h2>
@@ -3648,13 +3808,15 @@ function App() {
                   <span style={{ color: AGE_COLOR.old }}>●</span> über 6 Monate
                 </p>
 
+                <div className="meal-grid">
                 {mealsView.map(x => {
                   if (isEditing('meal', x.id)) {
                     return (
+                      <div key={x.id} style={{ gridColumn: '1 / -1' }}>
                       <EditForm
                         key={x.id}
                         fields={MEAL_FIELDS}
-                        initial={x}
+                        initial={{ ...x, portionsM: x.portions - (x.small || 0), portionsS: x.small || 0 }}
                         busy={mealBusy}
                         onCancel={cancelEdit}
                         onSave={f => saveMeal(x.id, f)}
@@ -3715,114 +3877,142 @@ function App() {
                           </div>
                         }
                       />
+                      </div>
                     );
                   }
 
                   const age = ageKey(x.date);
                   const empty = x.portions <= 0;
+                  const url = fileUrls[x.photoPath];
+                  const pdf = fileUrls[x.pdfPath];
+                  const open = openRecipes[x.id];
+                  const small = Math.min(x.small || 0, x.portions);
+                  const medium = x.portions - small;
 
                   return (
-                    <div className="item-row card" key={x.id} style={{ flexWrap: 'wrap', opacity: empty ? 0.72 : 1 }}>
-                      <div className="item-main">
-                        {fileUrls[x.photoPath] ? (
-                          <a href={fileUrls[x.photoPath]} target="_blank" rel="noreferrer" title="Rezeptfoto öffnen">
-                            <img
-                              src={fileUrls[x.photoPath]}
-                              alt={'Rezept: ' + x.name}
-                              style={{
-                                width: 64, height: 64,
-                                objectFit: 'cover', borderRadius: 10
-                              }}
-                            />
+                    <div
+                      className="meal-card"
+                      key={x.id}
+                      style={{ opacity: empty ? 0.75 : 1 }}
+                    >
+                      <div className="plan-head">
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span
+                            title={empty ? 'leer' : AGE_LABEL[age] || 'frisch'}
+                            style={{
+                              display: 'inline-block', width: 10, height: 10,
+                              borderRadius: '50%',
+                              background: empty ? '#bdbdbd' : AGE_COLOR[age]
+                            }}
+                          />
+                          <small title={fmtDate(x.date)}>
+                            {empty ? 'zuletzt ' + fmtDate(x.date) : daysSince(x.date) + ' Tage'}
+                          </small>
+                        </span>
+                        {empty && <span style={badgeStyle('warn')}>Leer</span>}
+                      </div>
+
+                      <div className="plan-photo">
+                        {url ? (
+                          <a href={url} target="_blank" rel="noreferrer" title="Rezeptfoto öffnen" style={{ width: '100%', height: '100%' }}>
+                            <img src={url} alt={'Rezept: ' + x.name}/>
                           </a>
                         ) : (
-                          <Snowflake/>
+                          <Snowflake size={26}/>
                         )}
+                      </div>
 
-                        <div>
-                          <b>
-                            <span
-                              title={empty ? 'leer' : AGE_LABEL[age] || 'frisch'}
-                              style={{
-                                display: 'inline-block', width: 10, height: 10,
-                                borderRadius: '50%', marginRight: 6,
-                                background: empty ? '#bdbdbd' : AGE_COLOR[age]
-                              }}
-                            />
-                            {x.name}
-                            {empty && <span style={badgeStyle('warn')}>Leer</span>}
-                          </b>
-                          <small>
-                            {empty ? 'zuletzt zubereitet ' : ''}{fmtDate(x.date)} · {x.location}
-                            {x.box ? ' · ' + x.box : ''}
-                            {!empty && <>{' · '}{daysSince(x.date)} Tage</>}
-                            {x.category && <span style={badgeStyle('info')}>{x.category}</span>}
+                      <b className="plan-name">{x.name}</b>
+
+                      {x.category && (
+                        <span style={{ ...badgeStyle('info'), marginLeft: 0, alignSelf: 'flex-start' }}>
+                          {x.category}
+                        </span>
+                      )}
+
+                      <div>
+                        <b style={{ fontSize: 20 }}>{x.portions}</b>{' '}
+                        <small>Portionen</small>
+                        {small > 0 && (
+                          <small style={{ display: 'block', fontWeight: 600 }}>
+                            {medium > 0 ? `${medium}× M · ${small}× S` : 'alle S (klein)'}
                           </small>
+                        )}
+                        {plannedByMeal[x.id] > 0 && (
+                          <small style={{ display: 'block' }}>{plannedByMeal[x.id]} geplant</small>
+                        )}
+                      </div>
 
+                      <small style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                        {x.pdfPath && (
+                          pdf
+                            ? (
+                              <a href={pdf} target="_blank" rel="noreferrer">
+                                <FileText size={12}/> PDF
+                              </a>
+                            )
+                            : <span className="muted">PDF lädt…</span>
+                        )}
+                        {x.recipeUrl && (
+                          <a href={x.recipeUrl} target="_blank" rel="noreferrer">
+                            <ExternalLink size={12}/> Link
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          className="link"
+                          onClick={() =>
+                            setOpenRecipes(o => ({ ...o, [x.id]: !o[x.id] }))
+                          }
+                        >
+                          {open ? 'Weniger' : 'Details'}
+                        </button>
+                      </small>
+
+                      {open && (
+                        <div style={{ fontSize: 13 }}>
+                          <small style={{ display: 'block' }}>
+                            {fmtDate(x.date)} · {x.location}
+                            {x.box ? ' · ' + x.box : ''}
+                          </small>
                           {x.ingredients?.length > 0 && (
-                            <small>
+                            <small style={{ display: 'block' }}>
                               Zutaten: {x.ingredients
                                 .map(i => i.name + (i.qty > 1 ? ' ×' + i.qty : ''))
                                 .join(' · ')}
                             </small>
                           )}
-
-                          {(x.pdfPath || x.recipeUrl || x.recipeText) && (
-                            <small style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                              {x.pdfPath && (
-                                fileUrls[x.pdfPath]
-                                  ? (
-                                    <a href={fileUrls[x.pdfPath]} target="_blank" rel="noreferrer">
-                                      <FileText size={12}/> Rezept (PDF)
-                                    </a>
-                                  )
-                                  : <span className="muted">PDF lädt…</span>
-                              )}
-                              {x.recipeUrl && (
-                                <a href={x.recipeUrl} target="_blank" rel="noreferrer">
-                                  <ExternalLink size={12}/> Rezept-Link
-                                </a>
-                              )}
-                              {x.recipeText && (
-                                <button
-                                  type="button"
-                                  className="link"
-                                  onClick={() =>
-                                    setOpenRecipes(o => ({ ...o, [x.id]: !o[x.id] }))
-                                  }
-                                >
-                                  {openRecipes[x.id] ? 'Notizen ausblenden' : 'Notizen anzeigen'}
-                                </button>
-                              )}
-                            </small>
+                          {x.recipeText && (
+                            <p style={{ whiteSpace: 'pre-wrap', margin: '6px 0 0' }}>
+                              {x.recipeText}
+                            </p>
                           )}
                         </div>
-                      </div>
+                      )}
 
-                      <div className="portion">
-                        <b>{x.portions}</b>
-                        <small>Portionen</small>
-                        {plannedByMeal[x.id] > 0 && (
-                          <small>{plannedByMeal[x.id]} geplant</small>
-                        )}
-                      </div>
-
-                      <div className="actions">
+                      <div className="meal-actions">
                         {empty ? (
                           <button
                             className="primary"
                             title="Gericht erneut zubereitet: Portionen eintragen, Datum = heute"
                             onClick={() => {
-                              const a = prompt('Wie viele Portionen habt ihr eingefroren?', '4');
-                              const n = Math.round(num(a));
+                              const ask = askPortions('Wie viele M-Portionen (normal) habt ihr eingefroren?', '4');
+                              if (!ask) return;
+                              const { nM, nS } = ask;
+                              const n = nM + nS;
                               if (!n) return;
                               let res = { used: [], missing: [] };
                               update(d => {
                                 const m = d.freezerMeals.find(m => m.id === x.id);
                                 if (m) {
                                   m.portions = n;
+                                  m.small = nS;
                                   m.date = today();
-                                  logMove(d, m, 'in', n, 'Neu zubereitet', 'freezer');
+                                  logMove(
+                                    d, m, 'in', n,
+                                    nS > 0 ? `Neu zubereitet (${nM}× M, ${nS}× S)` : 'Neu zubereitet',
+                                    'freezer'
+                                  );
                                   res = consumeIngredients(d, m, 'Gekocht: ' + m.name);
                                 }
                               });
@@ -3832,31 +4022,29 @@ function App() {
                             <Plus size={16}/> Neu gekocht
                           </button>
                         ) : (
-                          <button
-                            onClick={() => update(d => {
-                              const m = d.freezerMeals.find(m => m.id === x.id);
-                              if (m && m.portions > 0) {
-                                m.portions--;
-                                logMove(d, m, 'out', 1, m.portions === 0 ? 'Letzte Portion' : '', 'freezer');
-                              }
-                            })}
-                          >
-                            <Minus size={16}/> 1 entnehmen
-                          </button>
-                        )}
+                          <>
+                            {small > 0 && medium > 0 ? (
+                              <>
+                                <button title="1 M-Portion entnehmen" onClick={() => takeMeal(x.id, 'M')}>
+                                  <Minus size={16}/> 1 M entnehmen
+                                </button>
+                                <button title="1 S-Portion entnehmen" onClick={() => takeMeal(x.id, 'S')}>
+                                  <Minus size={16}/> 1 S entnehmen
+                                </button>
+                              </>
+                            ) : (
+                              <button onClick={() => takeMeal(x.id)}>
+                                <Minus size={16}/> 1 entnehmen
+                              </button>
+                            )}
 
-                        {!empty && (
-                          <button
-                            onClick={() => update(d => {
-                              const m = d.freezerMeals.find(m => m.id === x.id);
-                              if (m) {
-                                m.portions++;
-                                logMove(d, m, 'in', 1, '', 'freezer');
-                              }
-                            })}
-                          >
-                            <Plus size={16}/> Hinzufügen
-                          </button>
+                            <button title="1 M-Portion hinzufügen" onClick={() => addMealPortion(x.id, 'M')}>
+                              <Plus size={16}/> M
+                            </button>
+                            <button title="1 S-Portion hinzufügen" onClick={() => addMealPortion(x.id, 'S')}>
+                              <Plus size={16}/> S
+                            </button>
+                          </>
                         )}
 
                         <button title="Bearbeiten" onClick={() => startEdit('meal', x.id)}>
@@ -3880,20 +4068,10 @@ function App() {
                           <Trash2 size={16}/>
                         </button>
                       </div>
-
-                      {openRecipes[x.id] && x.recipeText && (
-                        <p
-                          style={{
-                            flexBasis: '100%', whiteSpace: 'pre-wrap',
-                            margin: '8px 0 0', fontSize: 14
-                          }}
-                        >
-                          {x.recipeText}
-                        </p>
-                      )}
                     </div>
                   );
                 })}
+                </div>
               </>
             )}
 
@@ -4024,8 +4202,17 @@ function App() {
               )}
             </form>
 
+            <div className="list-head">
+              <h2>Beobachtete Produkte ({data.catalog.length})</h2>
+              {searchBox('Produkt suchen…')}
+            </div>
+
+            {!catalogView.length && (
+              <p className="muted">Keine Produkte gefunden.</p>
+            )}
+
             <div className="catalog">
-              {data.catalog.map(p => {
+              {catalogView.map(p => {
                 if (isEditing('catalog', p.id)) {
                   return (
                     <EditForm
