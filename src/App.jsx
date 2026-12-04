@@ -16,19 +16,33 @@ const LOCAL_KEY = 'vorratsmanager-v1';
 const BUCKET = 'household-files';
 
 /* ---------- Konstanten (Deutsch) ---------- */
-const LOC_PANTRY = 'Speisekammer';
+const LOC_PANTRY = 'Schrank 1';
 const LOC_FRIDGE = 'Kühlschrank';
 const LOC_FREEZER = 'Gefrierschrank';
 const LOC_FREEZER_BIG = 'Großer Gefrierschrank';
 const LOC_FREEZER_SMALL = 'Kleiner Gefrierschrank';
 
-const STOCK_LOCATIONS = [LOC_PANTRY, LOC_FREEZER, LOC_FRIDGE];
 const MEAL_LOCATIONS = [LOC_FREEZER_BIG, LOC_FREEZER_SMALL];
-const CATALOG_LOCATIONS = [LOC_PANTRY, LOC_FREEZER];
 const STOCK_UNITS = ['Packungen', 'Dosen', 'Gläser', 'Beutel', 'Stück', 'Kartons'];
 const CATALOG_UNITS = ['g', 'ml', 'Stk'];
 const SHOPS = ['Rewe', 'Kaufland', 'Lidl', 'Norma'];
-const PURCHASE_SHOPS = [...SHOPS, 'Andere'];
+const PURCHASE_SHOPS = [...SHOPS, 'Aldi', 'Andere'];
+const SHOP_COLORS = {
+  Rewe: '#d32f2f',      // rot
+  Kaufland: '#7b1e3a',  // granat
+  Lidl: '#1565c0',      // blau
+  Aldi: '#1565c0',      // blau
+  Norma: '#f9c800',     // gelb
+  Andere: '#9e9e9e'
+};
+const shopColor = sh => SHOP_COLORS[sh] || '#9e9e9e';
+const shopKeys = byShop =>
+  Object.keys(byShop).sort((a, b) => {
+    const ia = PURCHASE_SHOPS.indexOf(a);
+    const ib = PURCHASE_SHOPS.indexOf(b);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
+const COOK_SLOTS = 2;
 const PLAN_DAYS = 10;
 const DEFAULT_PORTIONS = 2;
 const MEAL_CATS = [
@@ -37,9 +51,9 @@ const MEAL_CATS = [
 ];
 
 /* Felder für die generischen Bearbeitungsformulare */
-const STOCK_FIELDS = [
+const stockFields = cats => [
   ['name', 'Produkt', 'text'],
-  ['location', 'Lagerort', 'select', STOCK_LOCATIONS],
+  ['location', 'Kategorie', 'select', cats],
   ['closed', 'Geschlossene Packungen', 'number'],
   ['opened', 'Geöffnete Packungen', 'number'],
   ['unit', 'Einheit', 'select', STOCK_UNITS],
@@ -57,14 +71,14 @@ const MEAL_FIELDS = [
   ['recipeUrl', 'Rezept-Link', 'text'],
   ['recipeText', 'Rezepttext / Notizen', 'textarea']
 ];
-const CATALOG_FIELDS = [
+const catalogFields = cats => [
   ['name', 'Name', 'text'],
   ['packSize', 'Packungsgröße', 'number'],
   ['unit', 'Einheit', 'select', CATALOG_UNITS],
   ['usualPrice', 'Üblicher Preis (€)', 'number'],
   ['bestPrice', 'Bester Preis (€)', 'number'],
   ['targetPrice', 'Zielpreis (€)', 'number'],
-  ['defaultLocation', 'Üblicher Lagerort', 'select', CATALOG_LOCATIONS]
+  ['defaultLocation', 'Üblicher Lagerort', 'select', cats]
 ];
 const SHOPPING_FIELDS = [
   ['name', 'Produkt', 'text'],
@@ -74,6 +88,7 @@ const SHOPPING_FIELDS = [
 /* Migration: alte spanische Werte in bestehenden Daten -> Deutsch */
 const MIGRATE = {
   Despensa: LOC_PANTRY,
+  Speisekammer: LOC_PANTRY,
   Congelador: LOC_FREEZER,
   Nevera: LOC_FRIDGE,
   'Congelador grande': LOC_FREEZER_BIG,
@@ -97,7 +112,9 @@ const KINDS = {
   catalog: 'catalog',
   shopping: 'shopping',
   plan: 'plan',
-  purchases: 'purchase'
+  purchases: 'purchase',
+  cooks: 'cook',
+  categories: 'cat'
 };
 const KEY_BY_KIND = Object.fromEntries(
   Object.entries(KINDS).map(([k, v]) => [v, k])
@@ -106,7 +123,17 @@ const CLIENT_ID = crypto.randomUUID(); // um eigene Realtime-Echos zu ignorieren
 
 const withId = x => ({ ...x, id: x.id || crypto.randomUUID() });
 
+const defaultCategories = () => [
+  { id: 'cat:schrank-1', name: 'Schrank 1' },
+  { id: 'cat:schrank-2', name: 'Schrank 2' },
+  { id: 'cat:kuehlschrank', name: 'Kühlschrank' }
+];
+
 const normalize = (d = {}) => ({
+  cooks: (d.cooks || []).map(withId),
+  categories: Array.isArray(d.categories)
+    ? d.categories.map(withId)
+    : defaultCategories(),
   stock: (d.stock || []).map(s => ({
     min: 0, ean: '', notes: '',
     ...withId(s),
@@ -246,34 +273,99 @@ const defaultStock = (name, location = LOC_PANTRY) => ({
   ean: ''
 });
 
-/* Automatische Einkaufsliste bei Unterschreiten des Mindestbestands.
-   Einträge haben eine feste ID (auto:<stockId>), damit zwei Geräte keine Duplikate erzeugen. */
+const normName = x => String(x || '').trim().toLowerCase();
+
+// Zutat -> Vorratsprodukt (per ID oder gleichem Namen)
+function resolveStock(stock, ing) {
+  return (
+    stock.find(x => x.id === ing.stockId) ||
+    (ing.name ? stock.find(x => normName(x.name) === normName(ing.name)) : undefined)
+  );
+}
+
+// Zutaten, die für die Wochenrezepte gebraucht werden
+function computeNeeds(d) {
+  const byStock = new Map();
+  const free = new Map();
+
+  for (const c of d.cooks || []) {
+    const m = d.freezerMeals.find(x => x.id === c.mealId);
+    if (!m) continue;
+    for (const ing of m.ingredients || []) {
+      const qty = Number(ing.qty) || 1;
+      const st = resolveStock(d.stock, ing);
+      if (st) {
+        const e = byStock.get(st.id) || { need: 0, recipes: new Set() };
+        e.need += qty;
+        e.recipes.add(m.name);
+        byStock.set(st.id, e);
+      } else if (normName(ing.name)) {
+        const key = normName(ing.name);
+        const e = free.get(key) || { name: ing.name.trim(), need: 0, recipes: new Set() };
+        e.need += qty;
+        e.recipes.add(m.name);
+        free.set(key, e);
+      }
+    }
+  }
+  return { byStock, free };
+}
+
+/* Automatische Einkaufsliste: Mindestbestand + fehlende Zutaten der Wochenrezepte.
+   Feste IDs (auto:<stockId> bzw. rez:<name>), damit zwei Geräte keine Duplikate erzeugen. */
 function syncAutoShopping(d) {
+  const { byStock, free } = computeNeeds(d);
   const stockIds = new Set(d.stock.map(s => s.id));
+
   for (const s of d.stock) {
     const min = Number(s.min) || 0;
     const total = Number(s.closed || 0) + Number(s.opened || 0);
+    const rec = byStock.get(s.id);
+    const recNeed = rec ? rec.need : 0;
+    const buy = Math.max(0, recNeed + min - total);
     const id = 'auto:' + s.id;
     const item = d.shopping.find(x => x.id === id);
 
-    if (min > 0 && total < min) {
-      const need = min - total;
+    if (buy > 0) {
+      const parts = [];
+      if (recNeed > 0) parts.push('Rezept: ' + [...rec.recipes].join(', '));
+      if (min > 0 && total - recNeed < min) parts.push('Mindestbestand');
+      const note = parts.join(' · ');
+
       if (item) {
         item.done = false;
-        item.qty = need;
+        item.qty = buy;
         item.name = s.name;
+        item.note = note;
       } else {
         d.shopping.push({
-          id, name: s.name, done: false, qty: need, stockId: s.id, auto: true
+          id, name: s.name, done: false, qty: buy,
+          stockId: s.id, auto: true, note
         });
       }
     } else if (item && !item.done) {
       d.shopping = d.shopping.filter(x => x.id !== id);
     }
   }
-  d.shopping = d.shopping.filter(
-    x => !(x.auto && !x.done && !stockIds.has(x.stockId))
-  );
+
+  for (const [key, e] of free) {
+    const id = 'rez:' + key;
+    const item = d.shopping.find(x => x.id === id);
+    const note = 'Rezept: ' + [...e.recipes].join(', ');
+    if (!item) {
+      d.shopping.push({ id, name: e.name, done: false, qty: e.need, auto: true, note });
+    } else if (!item.done) {
+      item.qty = e.need;
+      item.name = e.name;
+      item.note = note;
+    }
+  }
+
+  d.shopping = d.shopping.filter(x => {
+    if (!x.auto) return true;
+    if (x.id.startsWith('rez:')) return free.has(x.id.slice(4));
+    return x.done || stockIds.has(x.stockId);
+  });
 }
 
 /* Open Food Facts: Produktdaten zu einem Barcode */
@@ -348,18 +440,58 @@ const cleanIngs = list =>
 
 /* ---------- Kleine Komponenten ---------- */
 
+const UNIT_RE = /^(?:[\d.,/½¼¾]+\s*(?:-\s*[\d.,/½¼¾]+\s*)?)?(?:(?:g|kg|mg|ml|l|cl|el|tl|stk\.?|stück|dose|dosen|pck\.?|pkg\.?|packung(?:en)?|bund|prise|zehen?|scheiben?|becher|tasse|tassen|glas|gläser)\b\.?\s*)?/i;
+
+// Zutatenliste (eine Zutat pro Zeile) -> Zutaten, Namen aus dem Vorrat werden zugeordnet
+function parseIngredients(text, stock) {
+  const out = [];
+  const seen = new Set();
+  for (let line of String(text || '').split(/\r?\n|;/)) {
+    line = line.replace(/^[\s•\-–*·]+/, '').trim();
+    if (!line) continue;
+    const name = line
+      .replace(UNIT_RE, '')
+      .replace(/\(.*?\)/g, '')
+      .replace(/,.*$/, '')
+      .trim();
+    if (name.length < 2) continue;
+    const key = normName(name);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const st = stock.find(x => {
+      const n = normName(x.name);
+      return n.includes(key) || key.includes(n);
+    });
+    out.push(
+      st
+        ? { stockId: st.id, name: st.name, qty: 1 }
+        : { stockId: '', name, qty: 1 }
+    );
+  }
+  return out;
+}
+
 function IngredientsEditor({ stock, value, onChange }) {
+  const [paste, setPaste] = useState('');
   const set = (i, patch) =>
     onChange(value.map((x, k) => (k === i ? { ...x, ...patch } : x)));
+
+  const importText = () => {
+    const list = parseIngredients(paste, stock);
+    if (!list.length) return;
+    const have = new Set(value.map(v => normName(v.name)));
+    onChange([...value, ...list.filter(x => !have.has(normName(x.name)))]);
+    setPaste('');
+  };
 
   return (
     <div style={{ margin: '10px 0' }}>
       <b style={{ fontSize: 14 }}>
-        Zutaten aus dem Vorrat (werden beim Kochen abgebucht)
+        Zutaten (Menge in Packungen) – werden mit dem Vorrat verglichen
       </b>
 
       {value.map((ing, i) => (
-        <div key={i} style={{ display: 'flex', gap: 8, margin: '6px 0' }}>
+        <div key={i} style={{ display: 'flex', gap: 8, margin: '6px 0', flexWrap: 'wrap' }}>
           <select
             value={ing.stockId}
             onChange={e => {
@@ -367,7 +499,7 @@ function IngredientsEditor({ stock, value, onChange }) {
               set(i, { stockId: e.target.value, name: st?.name || ing.name });
             }}
           >
-            <option value="">– Produkt wählen –</option>
+            <option value="">Anderes Produkt (nicht im Vorrat)</option>
             {ing.stockId && !stock.some(s => s.id === ing.stockId) && (
               <option value={ing.stockId}>{ing.name} (gelöscht)</option>
             )}
@@ -376,11 +508,19 @@ function IngredientsEditor({ stock, value, onChange }) {
             ))}
           </select>
 
+          {!ing.stockId && (
+            <input
+              placeholder="Name der Zutat"
+              value={ing.name}
+              onChange={e => set(i, { name: e.target.value })}
+            />
+          )}
+
           <input
             type="number"
             min="1"
             step="1"
-            title="Packungen"
+            title="Menge"
             style={{ width: 70 }}
             value={ing.qty}
             onChange={e => set(i, { qty: e.target.value })}
@@ -402,8 +542,188 @@ function IngredientsEditor({ stock, value, onChange }) {
         className="secondary"
         onClick={() => onChange([...value, { stockId: '', name: '', qty: 1 }])}
       >
-        <Plus size={15}/> Zutat (Menge in Packungen)
+        <Plus size={15}/> Zutat
       </button>
+
+      <details style={{ marginTop: 8 }}>
+        <summary style={{ cursor: 'pointer', fontSize: 14 }}>
+          Zutatenliste einfügen (z. B. aus Chefkoch kopiert)
+        </summary>
+        <textarea
+          rows={5}
+          placeholder={'200 g Linsen\n2 Zwiebeln\n1 EL Öl'}
+          value={paste}
+          onChange={e => setPaste(e.target.value)}
+          style={{ marginTop: 6 }}
+        />
+        <button type="button" className="secondary" onClick={importText}>
+          Zutaten übernehmen
+        </button>
+        <small className="muted" style={{ display: 'block' }}>
+          Eine Zutat pro Zeile. Mengen werden als 1 Packung angesetzt, Namen aus dem
+          Vorrat werden automatisch zugeordnet. Bitte danach kurz prüfen.
+        </small>
+      </details>
+    </div>
+  );
+}
+
+function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCreate, onClose }) {
+  const [mode, setMode] = useState('pick'); // 'pick' | 'new'
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [form, setForm] = useState({ name: '', recipeUrl: '' });
+  const [photo, setPhoto] = useState(null);
+  const [pdf, setPdf] = useState(null);
+  const [ings, setIngs] = useState([]);
+
+  const list = [...meals]
+    .filter(m => m.name.toLowerCase().includes(q.toLowerCase()))
+    .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+
+  const submit = async e => {
+    e.preventDefault();
+    if (!form.name.trim()) return;
+    setBusy(true);
+    const id = await onCreate({ ...form, photo, pdf, ingredients: ings });
+    setBusy(false);
+    if (id) onPick(id);
+  };
+
+  return (
+    <div
+      style={{
+        position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', zIndex: 1000,
+        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 12
+      }}
+    >
+      <div
+        className="card"
+        style={{
+          background: '#fff', maxWidth: 560, width: '100%',
+          maxHeight: '90vh', overflowY: 'auto', padding: 16
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+          <b style={{ fontSize: 17 }}>Rezept für „Kochen {slot}“</b>
+          <button type="button" className="icon-btn" onClick={onClose}>
+            <X size={18}/>
+          </button>
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, margin: '10px 0' }}>
+          <button
+            type="button"
+            className={mode === 'pick' ? 'primary' : 'secondary'}
+            onClick={() => setMode('pick')}
+          >
+            Vorhandenes Rezept
+          </button>
+          <button
+            type="button"
+            className={mode === 'new' ? 'primary' : 'secondary'}
+            onClick={() => setMode('new')}
+          >
+            <Plus size={15}/> Neues Rezept
+          </button>
+        </div>
+
+        {mode === 'pick' && (
+          <>
+            <input
+              placeholder="Rezept suchen…"
+              value={q}
+              onChange={e => setQ(e.target.value)}
+              style={{ marginBottom: 8 }}
+            />
+
+            {!list.length && <p className="muted">Keine Rezepte gefunden.</p>}
+
+            {list.map(m => {
+              const url = fileUrls[m.photoPath];
+              const n = (m.ingredients || []).length;
+              const on = current?.mealId === m.id;
+              return (
+                <button
+                  type="button"
+                  key={m.id}
+                  onClick={() => onPick(m.id)}
+                  style={{
+                    display: 'flex', gap: 10, alignItems: 'center', width: '100%',
+                    textAlign: 'left', padding: 8, marginBottom: 6, borderRadius: 10,
+                    cursor: 'pointer', color: 'inherit',
+                    border: on ? '2px solid #2f6f4f' : '1px solid #dfe2d8',
+                    background: on ? '#eef6f0' : '#fff'
+                  }}
+                >
+                  {url
+                    ? <img src={url} alt="" style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 8 }}/>
+                    : <Snowflake size={26}/>}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <b>{m.name}</b>
+                    <small style={{ display: 'block' }}>
+                      {m.category ? m.category + ' · ' : ''}
+                      {m.portions > 0 ? `${m.portions} Portionen im Gefrierschrank` : 'nicht im Gefrierschrank'}
+                    </small>
+                  </div>
+                  <span style={badgeStyle(n ? 'info' : 'warn')}>
+                    {n ? `${n} Zutaten` : 'keine Zutaten'}
+                  </span>
+                </button>
+              );
+            })}
+          </>
+        )}
+
+        {mode === 'new' && (
+          <form onSubmit={submit}>
+            <div className="form-grid">
+              <label>
+                Name des Rezepts
+                <input
+                  required
+                  value={form.name}
+                  onChange={e => setForm({ ...form, name: e.target.value })}
+                  placeholder="z. B. Linseneintopf"
+                />
+              </label>
+
+              <label>
+                Rezept-Link (optional)
+                <input
+                  value={form.recipeUrl}
+                  onChange={e => setForm({ ...form, recipeUrl: e.target.value })}
+                  placeholder="z. B. chefkoch.de/…"
+                />
+              </label>
+
+              <label>
+                Foto (optional)
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={e => setPhoto(e.target.files?.[0] || null)}
+                />
+              </label>
+
+              <label>
+                PDF (optional)
+                <input
+                  type="file"
+                  accept="application/pdf"
+                  onChange={e => setPdf(e.target.files?.[0] || null)}
+                />
+              </label>
+            </div>
+
+            <IngredientsEditor stock={stock} value={ings} onChange={setIngs}/>
+
+            <button className="primary" disabled={busy}>
+              <Check size={16}/> {busy ? 'Speichern…' : 'Rezept speichern und wählen'}
+            </button>
+          </form>
+        )}
+      </div>
     </div>
   );
 }
@@ -774,6 +1094,11 @@ function App() {
   const [mealStatus, setMealStatus] = useState('all'); // 'all' | 'in' | 'empty'
   const [mealIngredients, setMealIngredients] = useState([]);
   const [editIngredients, setEditIngredients] = useState([]);
+  const [showStockForm, setShowStockForm] = useState(false);
+  const [scanned, setScanned] = useState(null); // { ean, name, knownId }
+  const [scanQty, setScanQty] = useState('1');
+  const [stockCat, setStockCat] = useState('');
+  const [cookPicker, setCookPicker] = useState(null);
   const [todayStr, setTodayStr] = useState(today());
   const [pickerDay, setPickerDay] = useState(null);
   const [spendMonth, setSpendMonth] = useState(today().slice(0, 7));
@@ -1103,6 +1428,24 @@ function App() {
         .upsert({ household_id: hid, data: { ...(od || {}), migrated: true } });
     }
 
+    if (!next.categories.length) {
+      next.categories = defaultCategories();
+      const { error: catError } = await supabase
+        .from('household_items')
+        .upsert(
+          next.categories.map(c => ({
+            household_id: hid, id: c.id, kind: 'cat', data: c, client: CLIENT_ID
+          })),
+          { onConflict: 'household_id,id' }
+        );
+      if (catError) {
+        setMessage(
+          'Fehler beim Anlegen der Kategorien: ' + catError.message +
+          ' (Wurde supabase/update_kinds.sql ausgeführt?)'
+        );
+      }
+    }
+
     commit(next);
     readyRef.current = true;
     setCloudReady(true);
@@ -1240,22 +1583,41 @@ function App() {
     setMessage('Suche Produkt zu ' + ean + '…');
 
     const known = dataRef.current.stock.find(s => s.ean === ean);
-    const info = await lookupEan(ean);
 
     if (target === 'stock') {
-      setStockForm(f => ({ ...f, name: known?.name || info?.name || f.name, ean }));
-    } else {
-      setCatalogForm(f => ({
-        ...f,
-        name: info?.name || f.name,
-        size: info?.size ? String(info.size) : f.size,
-        unit: info?.unit || f.unit,
-        ean
-      }));
+      const catName = stockCat || dataRef.current.categories[0]?.name || LOC_PANTRY;
+      const info = known ? null : await lookupEan(ean);
+      const name = known?.name || info?.name || '';
+
+      if (name) {
+        setScanned({ ean, name, knownId: known?.id || null });
+        setScanQty('1');
+        setShowStockForm(false);
+        setMessage(
+          known
+            ? `„${name}“ ist schon im Vorrat – es werden Packungen ergänzt.`
+            : `Produkt erkannt: ${name}`
+        );
+      } else {
+        // Lesen/Erkennen fehlgeschlagen -> Formular zum manuellen Eintragen öffnen
+        setScanned(null);
+        setStockForm(f => ({ ...f, name: '', ean, location: catName }));
+        setShowStockForm(true);
+        setMessage(`Barcode ${ean} nicht gefunden. Bitte die Angaben manuell eintragen.`);
+      }
+      return;
     }
 
+    const info = await lookupEan(ean);
+    setCatalogForm(f => ({
+      ...f,
+      name: info?.name || f.name,
+      size: info?.size ? String(info.size) : f.size,
+      unit: info?.unit || f.unit,
+      ean
+    }));
     setMessage(
-      known || info
+      info
         ? 'Produkt erkannt – bitte Angaben prüfen.'
         : `Barcode ${ean} nicht gefunden. Bitte den Namen manuell eintragen.`
     );
@@ -1286,7 +1648,56 @@ function App() {
       ...stockForm,
       name: '', closed: '1', opened: '0', expiry: '', min: '0', ean: ''
     });
+    setShowStockForm(false);
+    setScanned(null);
     setMessage('Produkt erfolgreich gespeichert.');
+  };
+
+  // Gescanntes Produkt speichern (neu oder zu vorhandenem Produkt addieren)
+  const saveScanned = () => {
+    if (!scanned) return;
+    const n = Math.max(1, Math.round(num(scanQty)) || 1);
+    const loc = stockCat || dataRef.current.categories[0]?.name || LOC_PANTRY;
+
+    update(d => {
+      if (scanned.knownId) {
+        const st = d.stock.find(x => x.id === scanned.knownId);
+        if (st) {
+          st.closed += n;
+          logMove(d, st, 'in', n, 'Gescannt', 'stock');
+        }
+      } else {
+        const st = { ...defaultStock(scanned.name, loc), closed: n, ean: scanned.ean };
+        d.stock.push(st);
+        logMove(d, st, 'in', n, 'Neues Produkt (Barcode)', 'stock');
+      }
+    });
+
+    setMessage(`„${scanned.name}“ wurde im Vorrat gespeichert.`);
+    setScanned(null);
+  };
+
+  /* ----- Kategorien ----- */
+
+  const addCategory = () => {
+    const name = (prompt('Name der neuen Kategorie (z. B. Schrank 3, Keller):') || '').trim();
+    if (!name) return;
+    if (dataRef.current.categories.some(c => normName(c.name) === normName(name))) {
+      setMessage('Diese Kategorie gibt es schon.');
+      return;
+    }
+    update(d => d.categories.push({ id: crypto.randomUUID(), name }));
+  };
+
+  const deleteCategory = c => {
+    if (dataRef.current.stock.some(s => s.location === c.name)) {
+      setMessage(`„${c.name}“ enthält noch Produkte. Verschiebe sie zuerst (Bearbeiten).`);
+      return;
+    }
+    if (!confirm(`Kategorie „${c.name}“ löschen?`)) return;
+    update(d => {
+      d.categories = d.categories.filter(x => x.id !== c.id);
+    });
   };
 
   const startEdit = (kind, id) => {
@@ -1665,27 +2076,27 @@ function App() {
 
   /* ----- Zutaten ----- */
 
-  // Zutaten aus dem Vorrat abbuchen (zuerst geöffnete, dann geschlossene Packungen)
+  // Zutaten aus dem Vorrat abbuchen (zuerst geöffnete, dann geschlossene Packungen).
+  // Zutaten, die nicht im Vorrat geführt werden, werden übersprungen.
   function consumeIngredients(d, meal, label) {
     const used = [];
     const missing = [];
     for (const ing of meal.ingredients || []) {
-      const st = d.stock.find(x => x.id === ing.stockId);
-      let need = ing.qty;
-      if (st) {
-        const a = Math.min(st.opened, need);
-        st.opened -= a;
-        need -= a;
-        const b = Math.min(st.closed, need);
-        st.closed -= b;
-        need -= b;
-        const took = ing.qty - need;
-        if (took > 0) {
-          logMove(d, st, 'out', took, label, 'stock');
-          used.push(`${st.name} ×${took}`);
-        }
+      const st = resolveStock(d.stock, ing);
+      if (!st) continue;
+      let need = Number(ing.qty) || 1;
+      const a = Math.min(st.opened, need);
+      st.opened -= a;
+      need -= a;
+      const b = Math.min(st.closed, need);
+      st.closed -= b;
+      need -= b;
+      const took = (Number(ing.qty) || 1) - need;
+      if (took > 0) {
+        logMove(d, st, 'out', took, label, 'stock');
+        used.push(`${st.name} ×${took}`);
       }
-      if (need > 0) missing.push({ name: st?.name || ing.name, qty: need });
+      if (need > 0) missing.push({ name: st.name, qty: need });
     }
     return { used, missing };
   }
@@ -1841,6 +2252,96 @@ function App() {
     }
   }
 
+  /* ----- Kochen diese Woche ----- */
+
+  const setCook = (slot, mealId) =>
+    update(d => {
+      const m = d.freezerMeals.find(x => x.id === mealId);
+      if (!m) return;
+      const id = 'cook:' + slot;
+      const rec = { id, slot, mealId, name: m.name };
+      const e = d.cooks.find(x => x.id === id);
+      if (e) Object.assign(e, rec);
+      else d.cooks.push(rec);
+    });
+
+  const removeCook = slot =>
+    update(d => {
+      d.cooks = d.cooks.filter(x => x.id !== 'cook:' + slot);
+    });
+
+  // Rezept gekocht: Zutaten abbuchen, optional Portionen einfrieren
+  const cookDone = slot => {
+    const c = dataRef.current.cooks.find(x => x.id === 'cook:' + slot);
+    if (!c) return;
+    const a = prompt('Wie viele Portionen friert ihr ein? (0 = keine)', '0');
+    if (a === null) return;
+    const n = Math.round(num(a));
+
+    let res = { used: [], missing: [] };
+    update(d => {
+      const m = d.freezerMeals.find(x => x.id === c.mealId);
+      if (m) {
+        if (n > 0) {
+          if (m.portions <= 0) {
+            m.portions = n;
+            m.date = today();
+          } else {
+            m.portions += n;
+          }
+          logMove(d, m, 'in', n, 'Gekocht (Wochenrezept)', 'freezer');
+        }
+        res = consumeIngredients(d, m, 'Gekocht: ' + m.name);
+      }
+      d.cooks = d.cooks.filter(x => x.id !== c.id);
+    });
+    offerMissing(res);
+  };
+
+  // Neues Rezept = Gericht ohne Portionen (Vorlage im Gefrierschrank-Bereich)
+  const createRecipe = async ({ name, recipeUrl, photo, pdf, ingredients }) => {
+    setMealBusy(true);
+    setMessage('');
+    const id = crypto.randomUUID();
+    let photoPath = '';
+    let pdfPath = '';
+    try {
+      if (photo) {
+        assertUpload(photo, 'image');
+        photoPath = await uploadFile(photo, id);
+      }
+      if (pdf) {
+        assertUpload(pdf, 'pdf');
+        pdfPath = await uploadFile(pdf, id);
+      }
+      const meal = {
+        id,
+        name: name.trim(),
+        date: today(),
+        portions: 0,
+        location: LOC_FREEZER_BIG,
+        box: '',
+        category: '',
+        photoPath,
+        pdfPath,
+        ingredients: cleanIngs(ingredients),
+        recipeUrl: normUrl(recipeUrl),
+        recipeText: ''
+      };
+      update(d => {
+        d.freezerMeals.push(meal);
+      });
+      return id;
+    } catch (error) {
+      removeFromStorage(photoPath);
+      removeFromStorage(pdfPath);
+      setMessage('Fehler beim Speichern des Rezepts: ' + (error.message || error));
+      return null;
+    } finally {
+      setMealBusy(false);
+    }
+  };
+
   /* ----- Ausgaben ----- */
 
   const addPurchaseFree = e => {
@@ -1993,21 +2494,44 @@ function App() {
   ).sort((a, b) => b[1] - a[1]);
   const last6 = Array.from({ length: 6 }, (_, i) => {
     const ym = shiftMonth(spendMonth, i - 5);
+    const byShop = {};
+    data.purchases
+      .filter(x => x.date.slice(0, 7) === ym)
+      .forEach(x => {
+        byShop[x.shop] = (byShop[x.shop] || 0) + x.price * x.qty;
+      });
     return {
       ym,
-      total: data.purchases
-        .filter(x => x.date.slice(0, 7) === ym)
-        .reduce((a, x) => a + x.price * x.qty, 0)
+      byShop,
+      total: Object.values(byShop).reduce((a, v) => a + v, 0)
     };
   });
   const maxMonth = Math.max(1, ...last6.map(x => x.total));
+  const legendShops = shopKeys(Object.assign({}, ...last6.map(m => m.byShop)));
+
+  const catNames = data.categories.map(c => c.name);
+  const effCat = stockCat || catNames[0] || LOC_PANTRY;
+  const needs = computeNeeds(data);
+  const cookBySlot = Object.fromEntries(data.cooks.map(c => [c.slot, c]));
+
+  const stockGroups = (() => {
+    const groups = data.categories.map(c => ({
+      cat: c,
+      items: stockFiltered.filter(x => x.location === c.name)
+    }));
+    const other = stockFiltered.filter(x => !catNames.includes(x.location));
+    if (other.length) {
+      groups.push({ cat: { id: '_other', name: 'Sonstige' }, items: other, virtual: true });
+    }
+    return search ? groups.filter(g => g.items.length) : groups;
+  })();
 
   const nav = [
     ['home', 'Übersicht', LayoutDashboard],
     ['stock', 'Vorrat', Archive],
     ['freezer', 'Gefrierschrank', Snowflake],
     ['offers', 'Angebote', Tags],
-    ['shopping', 'Einkauf', ShoppingCart],
+    ['shopping', 'Einkaufsliste', ShoppingCart],
     ['spending', 'Ausgaben', Wallet]
   ];
 
@@ -2107,6 +2631,15 @@ function App() {
         .price-table th{text-align:left;font-weight:600;font-size:12px;color:#6b7068;padding:6px 8px;border-bottom:1px solid #dfe2d8;white-space:nowrap}
         .price-table td{padding:6px 8px;border-bottom:1px solid #eceee6;white-space:nowrap;vertical-align:middle}
         .price-table tr.best td{background:#eef6f0}
+        .stock-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+        .stock-card{border:1px solid #dfe2d8;border-radius:12px;padding:10px;background:#fff;display:flex;flex-direction:column;gap:6px}
+        .stock-card .sc-name{font-size:14px;line-height:1.2}
+        .stock-card .sc-row{display:flex;justify-content:space-between;align-items:center;font-size:13px}
+        .stock-card .sc-row button{padding:2px 6px}
+        .stock-card .sc-actions{display:flex;gap:6px;justify-content:flex-end;margin-top:auto}
+        .cook-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:12px}
+        .cook-card{border:1px solid #dfe2d8;border-radius:12px;padding:12px;background:#fff;display:flex;flex-direction:column;gap:8px;min-height:140px}
+        .cook-ings{margin:0;padding-left:18px;font-size:13px}
         .plan-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px}
         .plan-card{border:1px solid #dfe2d8;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:4px;min-height:170px;background:#fff}
         .plan-card.today{border:2px solid #2f6f4f}
@@ -2337,6 +2870,128 @@ function App() {
               </div>
             </section>
 
+            <section className="card" style={{ marginBottom: 16 }}>
+              <h2 style={{ margin: 0 }}>Kochen diese Woche</h2>
+              <small className="muted">
+                Wählt die {COOK_SLOTS} Rezepte der Woche. Fehlende Zutaten
+                kommen automatisch auf die Einkaufsliste.
+              </small>
+
+              <div className="cook-grid">
+                {Array.from({ length: COOK_SLOTS }, (_, i) => i + 1).map(slot => {
+                  const c = cookBySlot[slot];
+                  const meal = c && data.freezerMeals.find(m => m.id === c.mealId);
+                  const url = meal && fileUrls[meal.photoPath];
+                  const pdf = meal && fileUrls[meal.pdfPath];
+
+                  return (
+                    <div key={slot} className="cook-card">
+                      <div className="plan-head"><b>Kochen {slot}</b></div>
+
+                      {meal ? (
+                        <>
+                          <div style={{ display: 'flex', gap: 10 }}>
+                            {url ? (
+                              <img
+                                src={url}
+                                alt={'Rezept: ' + meal.name}
+                                style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 10, flex: 'none' }}
+                              />
+                            ) : (
+                              <div className="plan-photo" style={{ width: 64, height: 64, flex: 'none' }}>
+                                <Snowflake size={24}/>
+                              </div>
+                            )}
+
+                            <div>
+                              <b>{meal.name}</b>
+                              {meal.category && <small style={{ display: 'block' }}>{meal.category}</small>}
+                              {pdf && (
+                                <small style={{ display: 'block' }}>
+                                  <a href={pdf} target="_blank" rel="noreferrer">
+                                    <FileText size={12}/> Rezept (PDF)
+                                  </a>
+                                </small>
+                              )}
+                              {meal.recipeUrl && (
+                                <small style={{ display: 'block' }}>
+                                  <a href={meal.recipeUrl} target="_blank" rel="noreferrer">
+                                    <ExternalLink size={12}/> Rezept-Link
+                                  </a>
+                                </small>
+                              )}
+                            </div>
+                          </div>
+
+                          {meal.ingredients?.length > 0 ? (
+                            <ul className="cook-ings">
+                              {meal.ingredients.map((ing, k) => {
+                                const st = resolveStock(data.stock, ing);
+                                const have = st ? st.closed + st.opened : 0;
+                                const need = st
+                                  ? (needs.byStock.get(st.id)?.need || ing.qty)
+                                  : 0;
+                                const ok = st && have >= need;
+                                return (
+                                  <li
+                                    key={k}
+                                    style={{ color: st ? (ok ? '#2e7d32' : '#b42318') : '#8a5a00' }}
+                                  >
+                                    {ok ? '✓' : st ? '✗' : '•'} {ing.name || st?.name} ×{ing.qty}
+                                    {st && !ok ? ` (Vorrat: ${have})` : ''}
+                                    {!st ? ' (nicht im Vorrat)' : ''}
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          ) : (
+                            <small style={{ color: '#8a5a00' }}>
+                              Keine Zutaten hinterlegt.{' '}
+                              <button
+                                type="button"
+                                className="link"
+                                onClick={() => {
+                                  setMealStatus('all');
+                                  setMealCat('');
+                                  setSearch('');
+                                  setFreezerView('stock');
+                                  setTab('freezer');
+                                  startEdit('meal', meal.id);
+                                }}
+                              >
+                                Zutaten ergänzen
+                              </button>
+                            </small>
+                          )}
+
+                          <div style={{ display: 'flex', gap: 6, marginTop: 'auto', flexWrap: 'wrap' }}>
+                            <button type="button" className="primary" onClick={() => cookDone(slot)}>
+                              <Check size={15}/> Gekocht
+                            </button>
+                            <button type="button" className="secondary" onClick={() => setCookPicker(slot)}>
+                              <Pencil size={14}/> Ändern
+                            </button>
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              title="Entfernen"
+                              onClick={() => removeCook(slot)}
+                            >
+                              <X size={15}/>
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <button type="button" className="plan-add" onClick={() => setCookPicker(slot)}>
+                          <Plus size={16}/> Rezept wählen
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
             <div className="two-col">
               <section className="card">
                 <h2><Clock size={18}/> Läuft bald ab</h2>
@@ -2408,192 +3063,337 @@ function App() {
                 <p className="eyebrow">BESTAND</p>
                 <h1>Vorrat</h1>
                 <p>
-                  Einfache Kontrolle: geschlossene und geöffnete Packungen.
+                  Produkte nach Kategorien: geschlossene und geöffnete Packungen.
                 </p>
               </div>
             </div>
 
-            {viewSwitch(stockView, setStockView, data.freezerLog.filter(x => x.scope === 'stock').length)}
+            {viewSwitch(
+              stockView,
+              setStockView,
+              data.freezerLog.filter(x => x.scope === 'stock').length
+            )}
 
             {stockView === 'stock' && (
               <>
-                <form className="form-card card" onSubmit={addStock}>
-                  <h2><Plus size={18}/> Produkt hinzufügen</h2>
-
-                  <div className="form-grid">
-                    <label>
-                      Produkt
-                      <input
-                        required
-                        placeholder="z. B. Basmatireis"
-                        value={stockForm.name}
-                        onChange={e =>
-                          setStockForm({ ...stockForm, name: e.target.value })
-                        }
-                      />
-                    </label>
-
-                    <label>
-                      Lagerort
-                      <select
-                        value={stockForm.location}
-                        onChange={e =>
-                          setStockForm({ ...stockForm, location: e.target.value })
-                        }
-                      >
-                        {STOCK_LOCATIONS.map(l => <option key={l}>{l}</option>)}
-                      </select>
-                    </label>
-
-                    <label>
-                      Geschlossene Packungen
-                      <input
-                        type="number"
-                        min="0"
-                        value={stockForm.closed}
-                        onChange={e =>
-                          setStockForm({ ...stockForm, closed: e.target.value })
-                        }
-                      />
-                    </label>
-
-                    <label>
-                      Geöffnete Packungen
-                      <input
-                        type="number"
-                        min="0"
-                        value={stockForm.opened}
-                        onChange={e =>
-                          setStockForm({ ...stockForm, opened: e.target.value })
-                        }
-                      />
-                    </label>
-
-                    <label>
-                      Einheit
-                      <select
-                        value={stockForm.unit}
-                        onChange={e =>
-                          setStockForm({ ...stockForm, unit: e.target.value })
-                        }
-                      >
-                        {STOCK_UNITS.map(u => <option key={u}>{u}</option>)}
-                      </select>
-                    </label>
-
-                    <label>
-                      MHD (optional)
-                      <input
-                        type="date"
-                        value={stockForm.expiry}
-                        onChange={e =>
-                          setStockForm({ ...stockForm, expiry: e.target.value })
-                        }
-                      />
-                    </label>
-
-                    <label>
-                      Mindestbestand (0 = aus)
-                      <input
-                        type="number"
-                        min="0"
-                        value={stockForm.min}
-                        onChange={e =>
-                          setStockForm({ ...stockForm, min: e.target.value })
-                        }
-                      />
-                    </label>
-
-                  </div>
-
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <button className="primary">
-                      <Plus size={16}/> Im Bestand speichern
-                    </button>
-
+                <section className="card" style={{ marginBottom: 16 }}>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                     <button
                       type="button"
-                      className="secondary"
+                      className="primary"
                       onClick={() => setScanTarget('stock')}
                     >
                       <ScanLine size={16}/> Barcode scannen
                     </button>
+
+                    <select
+                      value={effCat}
+                      onChange={e => setStockCat(e.target.value)}
+                      style={{ width: 'auto' }}
+                      title="Kategorie"
+                    >
+                      {catNames.map(n => <option key={n}>{n}</option>)}
+                    </select>
+
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={!scanned}
+                      onClick={saveScanned}
+                    >
+                      <Plus size={16}/> Im Bestand speichern
+                    </button>
                   </div>
 
-                  {stockForm.ean && (
-                    <small className="muted">Barcode: {stockForm.ean}</small>
+                  {scanned && (
+                    <div
+                      style={{
+                        marginTop: 10, display: 'flex', gap: 10,
+                        alignItems: 'center', flexWrap: 'wrap'
+                      }}
+                    >
+                      <span>
+                        <b>{scanned.name}</b>{' '}
+                        <small className="muted">EAN {scanned.ean}</small>
+                        {scanned.knownId && (
+                          <span style={badgeStyle('info')}>bereits im Vorrat</span>
+                        )}
+                      </span>
+
+                      <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                        Anzahl
+                        <input
+                          type="number"
+                          min="1"
+                          style={{ width: 70 }}
+                          value={scanQty}
+                          onChange={e => setScanQty(e.target.value)}
+                        />
+                      </label>
+
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        title="Verwerfen"
+                        onClick={() => setScanned(null)}
+                      >
+                        <X size={16}/>
+                      </button>
+                    </div>
                   )}
-                </form>
+                </section>
+
+                {showStockForm && (
+                  <form className="form-card card" onSubmit={addStock}>
+                    <h2><Plus size={18}/> Produkt manuell hinzufügen</h2>
+
+                    <div className="form-grid">
+                      <label>
+                        Produkt
+                        <input
+                          required
+                          placeholder="z. B. Basmatireis"
+                          value={stockForm.name}
+                          onChange={e =>
+                            setStockForm({ ...stockForm, name: e.target.value })
+                          }
+                        />
+                      </label>
+
+                      <label>
+                        Kategorie
+                        <select
+                          value={stockForm.location}
+                          onChange={e =>
+                            setStockForm({ ...stockForm, location: e.target.value })
+                          }
+                        >
+                          {catNames.map(l => <option key={l}>{l}</option>)}
+                        </select>
+                      </label>
+
+                      <label>
+                        Geschlossene Packungen
+                        <input
+                          type="number"
+                          min="0"
+                          value={stockForm.closed}
+                          onChange={e =>
+                            setStockForm({ ...stockForm, closed: e.target.value })
+                          }
+                        />
+                      </label>
+
+                      <label>
+                        Geöffnete Packungen
+                        <input
+                          type="number"
+                          min="0"
+                          value={stockForm.opened}
+                          onChange={e =>
+                            setStockForm({ ...stockForm, opened: e.target.value })
+                          }
+                        />
+                      </label>
+
+                      <label>
+                        Einheit
+                        <select
+                          value={stockForm.unit}
+                          onChange={e =>
+                            setStockForm({ ...stockForm, unit: e.target.value })
+                          }
+                        >
+                          {STOCK_UNITS.map(u => <option key={u}>{u}</option>)}
+                        </select>
+                      </label>
+
+                      <label>
+                        MHD (optional)
+                        <input
+                          type="date"
+                          value={stockForm.expiry}
+                          onChange={e =>
+                            setStockForm({ ...stockForm, expiry: e.target.value })
+                          }
+                        />
+                      </label>
+
+                      <label>
+                        Mindestbestand (0 = aus)
+                        <input
+                          type="number"
+                          min="0"
+                          value={stockForm.min}
+                          onChange={e =>
+                            setStockForm({ ...stockForm, min: e.target.value })
+                          }
+                        />
+                      </label>
+                    </div>
+
+                    {stockForm.ean && (
+                      <small className="muted">Barcode: {stockForm.ean}</small>
+                    )}
+
+                    <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                      <button className="primary">
+                        <Plus size={16}/> Im Bestand speichern
+                      </button>
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() => setShowStockForm(false)}
+                      >
+                        <X size={16}/> Schließen
+                      </button>
+                    </div>
+                  </form>
+                )}
 
                 <div className="list-head">
                   <h2>Das ist zu Hause ({data.stock.length})</h2>
-                  {searchBox('Produkt suchen…')}
+
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    {searchBox('Produkt suchen…')}
+                    <button type="button" className="secondary" onClick={addCategory}>
+                      <Plus size={15}/> Kategorie hinzufügen
+                    </button>
+                  </div>
                 </div>
 
-                {stockFiltered.map(x => {
-                  if (isEditing('stock', x.id)) {
-                    return (
-                      <EditForm
-                        key={x.id}
-                        fields={STOCK_FIELDS}
-                        initial={x}
-                        onCancel={cancelEdit}
-                        onSave={f => saveStock(x.id, f)}
-                      />
-                    );
-                  }
+                {stockGroups.map(({ cat, items, virtual }) => (
+                  <section key={cat.id} style={{ marginBottom: 20 }}>
+                    <div
+                      style={{
+                        display: 'flex', alignItems: 'center',
+                        justifyContent: 'space-between', gap: 8, margin: '8px 0'
+                      }}
+                    >
+                      <h3 style={{ margin: 0 }}>
+                        {cat.name}{' '}
+                        <small className="muted">({items.length})</small>
+                      </h3>
 
-                  const exp = expiryInfo(x.expiry);
-                  const low = x.min > 0 && x.closed + x.opened < x.min;
-
-                  return (
-                    <div className="item-row card" key={x.id}>
-                      <div className="item-main">
-                        <Package/>
-
-                        <div>
-                          <b>{x.name}</b>
-
-                          <small>
-                            {x.location} · {x.closed} geschlossen · {x.opened} geöffnet
-                            {x.expiry ? ' · MHD ' + fmtDate(x.expiry) : ''}
-                            {x.min > 0 ? ` · Min. ${x.min}` : ''}
-                            {exp && <span style={badgeStyle(exp.kind)}>{exp.text}</span>}
-                            {low && <span style={badgeStyle('warn')}>unter Mindestbestand</span>}
-                          </small>
+                      {!virtual && (
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button
+                            type="button"
+                            className="secondary"
+                            title="Produkt in dieser Kategorie scannen"
+                            onClick={() => {
+                              setStockCat(cat.name);
+                              setScanTarget('stock');
+                            }}
+                          >
+                            <Plus size={14}/> Produkt
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            title="Kategorie löschen"
+                            onClick={() => deleteCategory(cat)}
+                          >
+                            <Trash2 size={15}/>
+                          </button>
                         </div>
-                      </div>
-
-                      <div className="actions">
-                        <button
-                          title="Geöffnete Packung verbrauchen"
-                          onClick={() => consumeStock(x.id, 'opened')}
-                        >
-                          <Minus size={16}/> geöffnet
-                        </button>
-
-                        <button
-                          title="Geschlossene Packung verbrauchen"
-                          onClick={() => consumeStock(x.id, 'closed')}
-                        >
-                          <Minus size={16}/> geschlossen
-                        </button>
-
-                        <button title="Bearbeiten" onClick={() => startEdit('stock', x.id)}>
-                          <Pencil size={16}/>
-                        </button>
-
-                        <button
-                          className="danger-icon"
-                          title="Löschen"
-                          onClick={() => deleteStock(x)}
-                        >
-                          <Trash2 size={16}/>
-                        </button>
-                      </div>
+                      )}
                     </div>
-                  );
-                })}
+
+                    {!items.length ? (
+                      <p className="muted">Noch keine Produkte.</p>
+                    ) : (
+                      <div className="stock-grid">
+                        {items.map(x => {
+                          if (isEditing('stock', x.id)) {
+                            return (
+                              <div key={x.id} style={{ gridColumn: '1 / -1' }}>
+                                <EditForm
+                                  fields={stockFields(catNames)}
+                                  initial={x}
+                                  onCancel={cancelEdit}
+                                  onSave={f => saveStock(x.id, f)}
+                                />
+                              </div>
+                            );
+                          }
+
+                          const exp = expiryInfo(x.expiry);
+                          const low = x.min > 0 && x.closed + x.opened < x.min;
+
+                          return (
+                            <div className="stock-card" key={x.id}>
+                              <b className="sc-name">{x.name}</b>
+
+                              {virtual && <small className="muted">{x.location}</small>}
+
+                              {(exp || low) && (
+                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                                  {exp && (
+                                    <span style={{ ...badgeStyle(exp.kind), marginLeft: 0 }}>
+                                      {exp.text}
+                                    </span>
+                                  )}
+                                  {low && (
+                                    <span style={{ ...badgeStyle('warn'), marginLeft: 0 }}>
+                                      unter Min.
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+
+                              <div className="sc-row">
+                                <span><b>{x.closed}</b> geschlossen</span>
+                                <button
+                                  type="button"
+                                  title="Geschlossene Packung verbrauchen"
+                                  disabled={x.closed <= 0}
+                                  onClick={() => consumeStock(x.id, 'closed')}
+                                >
+                                  <Minus size={14}/>
+                                </button>
+                              </div>
+
+                              <div className="sc-row">
+                                <span><b>{x.opened}</b> geöffnet</span>
+                                <button
+                                  type="button"
+                                  title="Geöffnete Packung verbrauchen"
+                                  disabled={x.opened <= 0}
+                                  onClick={() => consumeStock(x.id, 'opened')}
+                                >
+                                  <Minus size={14}/>
+                                </button>
+                              </div>
+
+                              {x.expiry && !exp && (
+                                <small className="muted">MHD {fmtDate(x.expiry)}</small>
+                              )}
+
+                              <div className="sc-actions">
+                                <button
+                                  type="button"
+                                  title="Bearbeiten"
+                                  onClick={() => startEdit('stock', x.id)}
+                                >
+                                  <Pencil size={14}/>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="danger-icon"
+                                  title="Löschen"
+                                  onClick={() => deleteStock(x)}
+                                >
+                                  <Trash2 size={14}/>
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                ))}
               </>
             )}
 
@@ -3200,7 +4000,7 @@ function App() {
                       setCatalogForm({ ...catalogForm, location: e.target.value })
                     }
                   >
-                    {CATALOG_LOCATIONS.map(l => <option key={l}>{l}</option>)}
+                    {catNames.map(l => <option key={l}>{l}</option>)}
                   </select>
                 </label>
               </div>
@@ -3230,7 +4030,7 @@ function App() {
                   return (
                     <EditForm
                       key={p.id}
-                      fields={CATALOG_FIELDS}
+                      fields={catalogFields(catNames)}
                       initial={p}
                       onCancel={cancelEdit}
                       onSave={f => saveCatalog(p.id, f)}
@@ -3507,24 +4307,64 @@ function App() {
                   <div key={mm.ym} style={{ flex: 1, textAlign: 'center' }}>
                     <small style={{ display: 'block' }}>{mm.total ? euro(mm.total) : ''}</small>
                     <div
-                      title={euro(mm.total)}
+                      title={
+                        Object.entries(mm.byShop)
+                          .map(([sh, v]) => `${sh}: ${euro(v)}`)
+                          .join('\n') || '–'
+                      }
                       style={{
                         height: Math.max(3, (mm.total / maxMonth) * 80),
                         borderRadius: 6,
-                        background: mm.ym === spendMonth ? '#2f6f4f' : '#a9c7b6'
+                        overflow: 'hidden',
+                        display: 'flex',
+                        flexDirection: 'column-reverse',
+                        background: '#e6e8e0',
+                        outline: mm.ym === spendMonth ? '2px solid #2f6f4f' : 'none',
+                        outlineOffset: 2
                       }}
-                    />
+                    >
+                      {shopKeys(mm.byShop).map(sh => (
+                        <div
+                          key={sh}
+                          style={{ flex: mm.byShop[sh], background: shopColor(sh) }}
+                        />
+                      ))}
+                    </div>
                     <small>{monthShort(mm.ym)}</small>
                   </div>
                 ))}
               </div>
+
+              {legendShops.length > 0 && (
+                <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 8 }}>
+                  {legendShops.map(sh => (
+                    <small key={sh} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                      <span
+                        style={{
+                          width: 12, height: 12, borderRadius: 3,
+                          display: 'inline-block', background: shopColor(sh)
+                        }}
+                      />
+                      {sh}
+                    </small>
+                  ))}
+                </div>
+              )}
 
               {spendByShop.length > 0 && (
                 <div style={{ marginTop: 12 }}>
                   <b style={{ fontSize: 14 }}>Nach Supermarkt</b>
                   {spendByShop.map(([shop, total]) => (
                     <div key={shop} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
-                      <span>{shop}</span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span
+                          style={{
+                            width: 12, height: 12, borderRadius: 3,
+                            display: 'inline-block', background: shopColor(shop)
+                          }}
+                        />
+                        {shop}
+                      </span>
                       <span>{euro(total)}</span>
                     </div>
                   ))}
@@ -3589,7 +4429,11 @@ function App() {
             )}
 
             {monthPurchases.map(x => (
-              <div className="item-row card" key={x.id}>
+              <div
+                className="item-row card"
+                key={x.id}
+                style={{ borderLeft: '6px solid ' + shopColor(x.shop) }}
+              >
                 <div className="item-main">
                   <Wallet/>
                   <div>
@@ -3630,7 +4474,7 @@ function App() {
                 <h1>Einkaufsliste</h1>
                 <p>
                   Gemeinsame Liste, damit nichts doppelt gekauft wird.
-                  Produkte unter dem Mindestbestand werden automatisch ergänzt.
+                  Wird automatisch aus den Rezepten der Woche und den Mindestbeständen befüllt.
                 </p>
               </div>
             </div>
@@ -3683,7 +4527,7 @@ function App() {
                       <small>
                         {x.done ? 'Gekauft' : 'Offen'}
                         {x.auto && (
-                          <span style={badgeStyle('info')}>automatisch (Mindestbestand)</span>
+                          <span style={badgeStyle('info')}>{x.note || 'automatisch'}</span>
                         )}
                       </small>
                     </div>
@@ -3759,10 +4603,31 @@ function App() {
         />
       )}
 
+      {cookPicker && (
+        <CookPicker
+          key={cookPicker}
+          slot={cookPicker}
+          current={cookBySlot[cookPicker]}
+          meals={data.freezerMeals}
+          stock={data.stock}
+          fileUrls={fileUrls}
+          onPick={id => { setCook(cookPicker, id); setCookPicker(null); }}
+          onCreate={createRecipe}
+          onClose={() => setCookPicker(null)}
+        />
+      )}
+
       {scanTarget && (
         <BarcodeScanner
           onDetect={handleScan}
-          onClose={() => setScanTarget(null)}
+          onClose={() => {
+            // Scanner abgebrochen -> Formular zum manuellen Eintragen anbieten
+            if (scanTarget === 'stock') {
+              setStockForm(f => ({ ...f, location: effCat }));
+              setShowStockForm(true);
+            }
+            setScanTarget(null);
+          }}
         />
       )}
 

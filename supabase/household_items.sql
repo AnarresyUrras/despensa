@@ -4,7 +4,7 @@
 create table if not exists public.household_items (
   household_id uuid not null references public.households(id) on delete cascade,
   id           text not null,
-  kind         text not null check (kind in ('stock','meal','log','catalog','shopping')),
+  kind         text not null check (kind in ('stock','meal','log','catalog','shopping','plan','purchase','cook','cat')),
   data         jsonb not null,
   client       text,
   seq          bigint generated always as identity,
