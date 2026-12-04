@@ -1,0 +1,20 @@
+VORRATSMANAGER - UPDATE
+
+1) Inhalt dieses Ordners in euer Projekt kopieren (vorhandene Dateien ersetzen):
+     src/App.jsx
+     index.html
+     public/ (neuer Ordner: manifest, sw.js, Icons)
+     supabase/household_items.sql
+
+2) Supabase: SQL-Editor oeffnen. NEU: zuerst supabase/update_kinds.sql ausfuehren
+   (falls household_items.sql schon frueher ausgefuehrt wurde). Sonst Inhalt von supabase/household_items.sql
+   einfuegen und EINMAL ausfuehren.
+
+3) Abhaengigkeiten fuer den Barcode-Scanner installieren:
+     npm install @zxing/browser @zxing/library
+
+4) Testen:   npm run dev
+   Deployen: git add . ; git commit -m "Update" ; git push   (Vercel baut automatisch)
+
+Beim ersten Start uebernimmt die App die bisherigen Daten automatisch
+in die neue Tabelle (die alten Daten bleiben als Sicherung in household_data).
