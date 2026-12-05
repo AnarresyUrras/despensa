@@ -4823,3 +4823,11 @@ function App() {
 }
 
 export default App;
+
+// Nur für Tests: reine Logik ohne React (siehe tests/unit).
+// Hinweis: Langfristig besser in src/lib/ auslagern (siehe docs/CODE_REVIEW.md).
+export const __internals = {
+  normalize, groupLog, parseIngredients, computeNeeds, syncAutoShopping,
+  resolveStock, expiryInfo, ageKey, fmtUnitPrice, addDays, shiftMonth,
+  localDay, defaultCategories, cleanIngs, num, parsePrice, euro
+};
