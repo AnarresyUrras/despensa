@@ -45,7 +45,7 @@ class DescriptionTests(unittest.TestCase):
         log = ('2026-12-06T11:00:00Z \x1b[32m Test Files 13 passed (13)\x1b[0m\n'
                '2026-12-06T11:00:00Z \x1b[32m Tests 151 passed | 2 expected fail (153)\x1b[0m\n'
                '2026-12-06T11:00:00Z ✖ 11 problems (0 errors, 11 warnings)\n')
-        self.assertEqual(prd.parse_logs(log), {'tests': '151 passed | 2 expected fail (153)', 'files': '13 passed (13)', 'lint': '11 problems (0 errors, 11 warnings)'})
+        self.assertEqual(prd.parse_logs(log), {'tests': '151 passed | 2 expected fail (153)', 'files': '13 passed (13)', 'lint': '11 problems (0 errors, 11 warnings)', 'python': None})
         self.assertIsNone(prd.parse_logs('npm error ERESOLVE')['tests'])
 
     def test_generated_fields_use_evidence_not_guesses(self):
@@ -62,16 +62,20 @@ class DescriptionTests(unittest.TestCase):
         self.assertEqual(prd.one_line('fix: Closes #99'), 'fix: Closes issue 99')
         self.assertEqual(prd.section('## Background\nResolves #99', ['Background']), 'Resolves issue 99')
 
+    @patch.object(prd, 'job_logs')
     @patch.object(prd, 'api')
-    def test_ci_success_reads_actual_counts(self, api):
+    def test_ci_success_reads_actual_counts(self, api, job_logs):
         run = {'id': 123, 'head_sha': PR['head']['sha'], 'event': 'pull_request', 'status': 'completed',
                'conclusion': 'success', 'created_at': '2026-12-06', 'run_number': 1, 'html_url': 'https://github.com/owner/repo/actions/runs/123'}
-        job = {'id': 456, 'name': 'test', 'steps': [{'name': n, 'conclusion': 'success'} for n in ('Run npm ci', 'Lint', 'Tests', 'Build')]}
-        api.side_effect = [{'workflow_runs': [run]}, {'jobs': [job]}, 'Tests 151 passed | 2 expected fail (153)\nTest Files 13 passed (13)\n11 problems (0 errors, 11 warnings)']
+        job = {'id': 456, 'name': 'test', 'steps': [{'name': n, 'conclusion': 'success'} for n in ('PR automation tests', 'Run npm ci', 'Lint', 'Tests', 'Build')]}
+        api.side_effect = [{'workflow_runs': [run]}, {'jobs': [job]}]
+        job_logs.return_value = 'Ran 14 tests in 0.005s\nOK\nTests 151 passed | 2 expected fail (153)\nTest Files 13 passed (13)\n11 problems (0 errors, 11 warnings)'
         evidence = prd.ci_evidence('owner/repo', PR['head']['sha'], 'pull_request')
         self.assertEqual(evidence['tests'], 'Passed — 151 passed | 2 expected fail (153); files: 13 passed (13)')
         self.assertEqual(evidence['lint'], '11 problems (0 errors, 11 warnings)')
         self.assertEqual(evidence['build'], 'Passed')
+        self.assertEqual(evidence['python'], '14 tests run — OK')
+        job_logs.assert_called_once_with('owner/repo', 456)
 
     @patch.object(prd, 'ci_evidence', return_value=CI)
     @patch.object(prd, 'api')
@@ -80,7 +84,7 @@ class DescriptionTests(unittest.TestCase):
         commits = [{'commit': {'message': 'ci: group updates (#26)'}}]
         files = [{'filename': '.github/dependabot.yml', 'status': 'modified', 'additions': 40, 'deletions': 1}]
         api.side_effect = [p, commits, files, ISSUE, p, {}]
-        prd.update_pr('owner/repo', 26, 'pull_request_target', {}, TEMPLATE)
+        prd.update_pr('owner/repo', 26, 'workflow_dispatch', {}, TEMPLATE)
         first = api.call_args.kwargs['body']['body']
         self.assertNotIn('YYYY-MM-DD', first)
         self.assertIn('Refs #26', first)
@@ -102,13 +106,14 @@ class DescriptionTests(unittest.TestCase):
         self.assertEqual(evidence['tests'], 'Pending')
         self.assertEqual(evidence['build'], 'Pending')
 
+    @patch.object(prd, 'job_logs', return_value='npm error ERESOLVE')
     @patch.object(prd, 'api')
-    def test_ci_failure_does_not_invent_test_results(self, api):
+    def test_ci_failure_does_not_invent_test_results(self, api, job_logs):
         run = {'id': 123, 'head_sha': PR['head']['sha'], 'event': 'pull_request', 'status': 'completed',
                'conclusion': 'failure', 'created_at': '2026-12-06', 'run_number': 1, 'html_url': 'https://github.com/owner/repo/actions/runs/123'}
         job = {'id': 456, 'name': 'test', 'steps': [{'name': 'Run npm ci', 'conclusion': 'failure'},
                *[{'name': n, 'conclusion': 'skipped'} for n in ('Lint', 'Tests', 'Build')]]}
-        api.side_effect = [{'workflow_runs': [run]}, {'jobs': [job]}, 'npm error ERESOLVE']
+        api.side_effect = [{'workflow_runs': [run]}, {'jobs': [job]}]
         evidence = prd.ci_evidence('owner/repo', PR['head']['sha'], 'pull_request')
         self.assertEqual(evidence['install'], 'Failed')
         for key in ('tests', 'lint', 'build'):
@@ -121,7 +126,7 @@ class DescriptionTests(unittest.TestCase):
         self.assertEqual(api.call_count, 1)
         api.reset_mock()
         api.return_value = dict(PR, head=dict(PR['head'], repo={'full_name': 'other/fork'}))
-        prd.update_pr('owner/repo', 26, 'pull_request_target', {}, TEMPLATE)
+        prd.update_pr('owner/repo', 26, 'workflow_dispatch', {}, TEMPLATE)
         self.assertEqual(api.call_count, 1)
 
     @patch.object(prd, 'api')
@@ -133,12 +138,13 @@ class DescriptionTests(unittest.TestCase):
 
     @patch.object(prd, 'ci_evidence', return_value=CI)
     @patch.object(prd, 'api')
-    def test_existing_dependabot_notes_preserved_and_ci_appended(self, api, ci):
+    def test_existing_dependabot_notes_preserved_and_ci_prepended(self, api, ci):
         p = dict(PR, body='Dependabot release notes', user={'type': 'Bot', 'login': 'dependabot[bot]'})
         api.side_effect = [p, p, {}]
-        prd.update_pr('owner/repo', 26, 'pull_request_target', {}, TEMPLATE)
+        prd.update_pr('owner/repo', 26, 'workflow_dispatch', {}, TEMPLATE)
         body = api.call_args.kwargs['body']['body']
-        self.assertTrue(body.startswith('Dependabot release notes'))
+        self.assertTrue(body.startswith(prd.CI_START))
+        self.assertTrue(body.endswith('Dependabot release notes'))
         self.assertIn('151 passed | 2 expected fail', body)
         self.assertEqual(body.count(prd.CI_START), 1)
 
@@ -147,9 +153,103 @@ class DescriptionTests(unittest.TestCase):
     def test_concurrent_manual_edit_not_overwritten(self, api, ci):
         p = dict(PR, body='Manual text')
         api.side_effect = [p, dict(p, body='Updated by developer')]
-        prd.update_pr('owner/repo', 26, 'pull_request_target', {}, TEMPLATE)
+        prd.update_pr('owner/repo', 26, 'workflow_dispatch', {}, TEMPLATE)
         self.assertEqual(api.call_count, 2)
         self.assertTrue(all('body' not in call.kwargs for call in api.call_args_list))
+
+class AutomationRegressionTests(unittest.TestCase):
+
+    @patch.object(prd, 'ci_evidence', return_value=CI)
+    @patch.object(prd, 'api')
+    def test_ci_results_visible_before_dependabot_notes(self, api, ci):
+        notes = 'Release notes\n<details>\nTruncated content'
+
+        p = dict(
+            PR,
+            body=notes,
+            user={'type': 'Bot', 'login': 'dependabot[bot]'}
+        )
+
+        api.side_effect = [p, p, {}]
+
+        prd.update_pr(
+            'owner/repo', 26, 'workflow_dispatch', {}, TEMPLATE
+        )
+
+        body = api.call_args.kwargs['body']['body']
+
+        self.assertTrue(body.startswith(prd.CI_START))
+        self.assertIn(notes, body)
+        self.assertEqual(body.count(prd.CI_START), 1)
+
+    def test_parse_python_test_results(self):
+        log = (
+            '2026-12-06T14:08:10Z Ran 14 tests in 0.005s\n'
+            '2026-12-06T14:08:10Z OK\n'
+        )
+
+        result = prd.parse_logs(log)
+
+        self.assertEqual(result.get('python'), '14 tests run — OK')
+
+    def test_ci_section_includes_python_results(self):
+        evidence = dict(CI, python='14 tests run — OK')
+
+        content = prd.ci_section(evidence, PR['head']['sha'])
+
+        self.assertIn('14 tests run — OK', content)
+
+
+class LogAndTriggerRegressionTests(unittest.TestCase):
+    def test_realistic_cli_prefixed_colored_log(self):
+        log = (
+            'test\tPR automation tests\t2026-12-06T14:08:10.357Z Ran 17 tests in 0.005s\n'
+            'test\tPR automation tests\t2026-12-06T14:08:10.358Z OK\n'
+            'test\tLint\t2026-12-06T14:08:22Z ✖ 11 problems (0 errors, 11 warnings)\n'
+            'test\tTests\t2026-12-06T14:08:31Z \x1b[2m Test Files \x1b[32m13 passed\x1b[0m (13)\n'
+            'test\tTests\t2026-12-06T14:08:31Z \x1b[2m Tests \x1b[32m151 passed\x1b[0m | 2 expected fail (153)\n'
+        )
+        self.assertEqual(prd.parse_logs(log), {
+            'tests': '151 passed | 2 expected fail (153)',
+            'files': '13 passed (13)',
+            'lint': '11 problems (0 errors, 11 warnings)',
+            'python': '17 tests run — OK',
+        })
+
+    def test_python_failures_and_missing_summary(self):
+        self.assertEqual(prd.parse_logs('Ran 2 tests in 0.01s\n\nFAILED (failures=1)\n')['python'],
+                         '2 tests run — FAILED (failures=1)')
+        self.assertIsNone(prd.parse_logs('Ran 2 tests in 0.01s\n')['python'])
+
+    @patch.object(prd.subprocess, 'run')
+    def test_job_logs_uses_cli_download(self, run):
+        run.return_value.returncode = 0
+        run.return_value.stdout = 'CI log'
+        self.assertEqual(prd.job_logs('owner/repo', 456), 'CI log')
+        self.assertEqual(run.call_args.args[0],
+                         ['gh', 'run', 'view', '--repo', 'owner/repo', '--job', '456', '--log'])
+        run.return_value.returncode = 1
+        with self.assertRaises(RuntimeError):
+            prd.job_logs('owner/repo', 456)
+
+    def test_existing_ci_block_moves_before_notes_without_duplicates(self):
+        notes = 'Release notes\n<details>\nTruncated content'
+        old = notes + '\n\n' + prd.managed(prd.CI_START, prd.CI_END, 'Pending')
+        updated = prd.prepend_ci(old, 'Passed')
+        self.assertTrue(updated.startswith(prd.CI_START))
+        self.assertTrue(updated.endswith(notes))
+        self.assertEqual(updated.count(prd.CI_START), 1)
+        self.assertEqual(prd.prepend_ci(updated, 'Passed'), updated)
+
+    @patch.object(prd, 'api')
+    def test_workflow_run_requested_and_completed_select_current_pr(self, api):
+        run = {'event': 'pull_request', 'head_repository': {'full_name': 'owner/repo'},
+               'head_branch': PR['head']['ref'], 'head_sha': PR['head']['sha']}
+        api.return_value = [PR, dict(PR, number=27, head=dict(PR['head'], sha='old'))]
+        for action in ('requested', 'completed'):
+            self.assertEqual(prd.target_numbers('owner/repo', 'workflow_run',
+                                               {'action': action, 'workflow_run': run}), [26])
+        self.assertEqual(prd.target_numbers('owner/repo', 'pull_request_target', {}), [])
 
 
 if __name__ == '__main__':
