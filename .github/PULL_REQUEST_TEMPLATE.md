@@ -15,15 +15,13 @@
 
 ## Tests
 
-| Validation | Result |
-|---|---|
-| Existing tests before changes | |
-| New automated tests added | |
-| Regression tests before fix (RED) | |
-| Regression tests after fix (GREEN) | |
-| Full test suite after changes | |
-| Lint | |
-| Build | |
+- **New automated tests added:**
+- **Existing tests before changes:**
+- **Regression tests before fix (RED):**
+- **Regression tests after fix (GREEN):**
+- **Full test suite after changes:**
+- **Lint:**
+- **Build:**
 
 ### Covered scenarios
 
