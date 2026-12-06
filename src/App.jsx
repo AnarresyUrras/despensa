@@ -6,7 +6,7 @@ import {
   LogOut, RefreshCw, Package, AlertTriangle, ArrowDownToLine,
   ArrowUpFromLine, History, Pencil, X, ScanLine, ExternalLink, Clock, FileText, Wallet
 } from 'lucide-react';
-import initial from '../data/initial-data.json';
+import demo from '../data/demo-data.json';
 
 const URL = import.meta.env.VITE_SUPABASE_URL;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -165,7 +165,8 @@ const normalize = (d = {}) => ({
     .sort((a, b) => String(b.ts).localeCompare(String(a.ts)))
 });
 
-const emptyData = () => normalize(structuredClone(initial));
+const emptyData = () => normalize({});
+const demoData = () => normalize(structuredClone(demo));
 
 const toRows = (d, hid) =>
   Object.entries(KINDS).flatMap(([key, kind]) =>
@@ -1086,14 +1087,16 @@ function App() {
   const [freezerView, setFreezerView] = useState('stock'); // 'stock' | 'log'
   const [stockView, setStockView] = useState('stock');     // 'stock' | 'log'
 
-  const [data, setData] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(LOCAL_KEY));
-      return saved ? normalize(saved) : emptyData();
-    } catch {
-      return emptyData();
-    }
-  });
+ const [data, setData] = useState(() => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LOCAL_KEY));
+    return saved
+      ? normalize(saved)
+      : supabase ? emptyData() : demoData();
+  } catch {
+    return supabase ? emptyData() : demoData();
+  }
+});
 
   // Quelle der Wahrheit für Änderungen (vermeidet veraltete State-Closures)
   const dataRef = useRef(null);
@@ -1599,10 +1602,10 @@ function App() {
   }
 
   function resetDemo() {
-    if (confirm('Ausgangsdaten wiederherstellen? Lokale Änderungen gehen verloren.')) {
-      commit(emptyData());
-    }
+  if (confirm('Ausgangsdaten wiederherstellen? Lokale Änderungen gehen verloren.')) {
+    commit(demoData());
   }
+}
 
   /* ----- Dateien (Rezeptfoto / PDF) ----- */
 
@@ -2824,7 +2827,7 @@ function App() {
           <h2>Haushalt einrichten</h2>
 
           <p>
-            Erstelle einen Haushalt und teile den Code mit user-b,
+            Erstelle einen Haushalt und teile den Code mit anderen Haushaltsmitgliedern,
             oder gib den Code ein, den du erhalten hast.
           </p>
 
@@ -4769,7 +4772,7 @@ function App() {
 
           {household && (
             <span className="invite">
-              Code für user-b: <b>{household.join_code}</b>
+              Einladungscode: <b>{household.join_code}</b>
             </span>
           )}
         </div>
@@ -4829,5 +4832,5 @@ export default App;
 export const __internals = {
   normalize, groupLog, parseIngredients, computeNeeds, syncAutoShopping,
   resolveStock, expiryInfo, ageKey, fmtUnitPrice, addDays, shiftMonth,
-  localDay, defaultCategories, cleanIngs, num, parsePrice, euro
+  localDay, defaultCategories, cleanIngs, num, parsePrice, euro, emptyData, demoData
 };

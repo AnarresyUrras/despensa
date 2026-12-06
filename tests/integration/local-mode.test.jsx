@@ -10,8 +10,8 @@ describe('Lokaler Modus (Sicherheitsnetz für alle Tests)', () => {
     expect(screen.getByText('Lokaler Modus')).toBeTruthy();
   });
 
-  test('Smoke-Test mit den Ausgangsdaten: Übersicht wird angezeigt', () => {
-    render(<App />); // kein seed -> data/initial-data.json
+  test('Smoke test with fictional demo data', () => {
+    render(<App />);
     expect(screen.getByText('Was haben wir zu Hause?')).toBeTruthy();
     expect(screen.getAllByText('Essen planen')).toHaveLength(10);
   });
