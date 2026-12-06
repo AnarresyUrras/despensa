@@ -1,0 +1,466 @@
+# Software Architecture
+
+## 1. Overview
+
+Vorratsmanager is a collaborative household management application designed to simplify inventory management, freezer organization, recipe management, batch cooking, meal planning and shopping.
+
+The application provides a shared environment in which household members can manage and synchronize their data across multiple devices.
+
+### Architecture goals
+
+- Maintainability
+- Data integrity
+- Security and privacy
+- Testability
+- Reliability
+- Offline resilience
+- Separation of concerns
+- Incremental extensibility
+
+## 2. Technology Stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React |
+| Programming language | JavaScript |
+| Build tool | Vite |
+| Backend platform | Supabase |
+| Database | PostgreSQL |
+| Authentication | Supabase Auth |
+| Authorization | PostgreSQL Row-Level Security |
+| Realtime synchronization | Supabase Realtime |
+| File storage | Supabase Storage |
+| Local persistence | Browser Local Storage |
+| PWA | Service Worker |
+| Icons | Lucide React |
+| Barcode scanning | ZXing |
+| Unit and integration testing | Vitest and React Testing Library |
+| Static analysis | ESLint |
+| CI/CD | GitHub Actions |
+| Version control | Git and GitHub |
+
+## 3. Current Architecture
+
+The application currently follows a client-centric architecture supported by Supabase backend services.
+
+```mermaid
+flowchart TD
+    U[Household Member] --> UI[React Application]
+    UI --> APP[Application State and Business Logic]
+    APP --> LOCAL[Local Storage]
+    APP --> CLIENT[Supabase Client]
+    CLIENT --> AUTH[Supabase Authentication]
+    CLIENT --> DB[PostgreSQL Database]
+    CLIENT --> RT[Supabase Realtime]
+    CLIENT --> STORAGE[Supabase Storage]
+    DB --> RLS[Row-Level Security]
+    RT --> APP
+    UI --> SW[Service Worker]
+    SW --> CACHE[Browser Cache]
+```
+
+### 3.1 Frontend
+
+The frontend is implemented using React and Vite.
+
+A significant portion of the application state, business logic, synchronization logic and user interface is currently implemented in `src/App.jsx`.
+
+The application includes functionality for:
+
+- Household management
+- Pantry inventory
+- Freezer inventory
+- Recipe management
+- Meal planning
+- Shopping lists
+- Price tracking
+- Expense tracking
+- Barcode scanning
+- Recipe file attachments
+
+### 3.2 Backend
+
+Supabase provides the backend infrastructure.
+
+The frontend communicates with Supabase for:
+
+- User authentication
+- Household membership management
+- Database persistence
+- Realtime synchronization
+- Recipe file storage
+
+There is currently no dedicated standalone application server.
+
+### 3.3 Database
+
+The database uses PostgreSQL.
+
+The current data model includes the following core tables:
+
+| Table | Responsibility |
+|---|---|
+| `households` | Household information |
+| `household_members` | User membership and household roles |
+| `household_data` | Legacy household data persistence |
+| `household_items` | Individual household records |
+
+The application currently stores several domain entities as JSONB records in `household_items`.
+
+This approach provides flexibility but requires careful validation and synchronization.
+
+### 3.4 Authentication and Authorization
+
+Supabase Auth manages user authentication and sessions.
+
+Household membership determines access to shared household information.
+
+Database access is restricted through Row-Level Security policies.
+
+Storage authorization and database policies must be validated through dedicated security integration tests.
+
+### 3.5 Synchronization
+
+The current synchronization mechanism combines:
+
+- Client-side application state
+- Local browser persistence
+- Supabase database operations
+- Supabase Realtime subscriptions
+- An in-memory synchronization queue
+
+Local changes are reflected in the application and subsequently synchronized with Supabase.
+
+The current implementation does not yet provide a fully persistent and idempotent synchronization mechanism.
+
+### 3.6 File Storage
+
+Supabase Storage is used to store recipe-related attachments, including:
+
+- Recipe images
+- PDF recipe documents
+
+Signed URLs are used to access stored files.
+
+File lifecycle management, authorization and error recovery require dedicated validation.
+
+### 3.7 Progressive Web Application
+
+The application includes a Service Worker and browser caching mechanisms.
+
+The current PWA implementation provides basic caching functionality.
+
+Reliable offline operation across application restarts remains a target architecture requirement.
+
+## 4. Current Architectural Limitations
+
+The following limitations have been identified during the code review:
+
+| Limitation | Related issue |
+|---|---|
+| Local cache isolation | SEC-03 |
+| Database and Storage policy verification | SEC-04 |
+| Database migration management | DB-01 |
+| Non-persistent synchronization queue | DB-02 |
+| Concurrent inventory mutations | DB-03 |
+| Cloud query pagination | DB-04 |
+| Automatic shopping list consistency | BUG-01 |
+| Centralized application logic | Planned refactoring |
+| Limited separation of business logic and UI | Planned refactoring |
+| Recipe and cooked batch coupling | Planned enhancement |
+
+These limitations will be addressed incrementally.
+
+## 5. Target Architecture
+
+The target architecture follows a modular, feature-oriented approach with explicit separation between presentation, business logic, application services and infrastructure.
+
+```mermaid
+flowchart TD
+    UI[Presentation Layer] --> FEATURES[Feature Modules]
+    FEATURES --> DOMAIN[Domain Layer]
+    FEATURES --> SERVICES[Application Services]
+    SERVICES --> SYNC[Synchronization Service]
+    SERVICES --> AUTH[Authentication Service]
+    SERVICES --> FILES[Storage Service]
+    SYNC --> OUTBOX[Persistent Outbox]
+    SYNC --> SUPABASE[Supabase Client]
+    AUTH --> SUPABASE
+    FILES --> SUPABASE
+    SUPABASE --> RPC[Atomic PostgreSQL Operations]
+    RPC --> DB[PostgreSQL Database]
+    SUPABASE --> RT[Realtime]
+    SUPABASE --> STORAGE[File Storage]
+```
+
+### 5.1 Proposed Project Structure
+
+```text
+src/
+├── app/
+├── components/
+│   ├── ui/
+│   └── dialogs/
+├── features/
+│   ├── auth/
+│   ├── dashboard/
+│   ├── inventory/
+│   ├── freezer/
+│   ├── recipes/
+│   ├── meal-planning/
+│   ├── shopping/
+│   ├── pricing/
+│   └── budgeting/
+├── domain/
+│   ├── inventory/
+│   ├── recipes/
+│   ├── planning/
+│   └── pricing/
+├── hooks/
+├── services/
+│   ├── supabase/
+│   ├── sync/
+│   ├── storage/
+│   └── barcode/
+├── schemas/
+├── utils/
+└── styles/
+
+supabase/
+├── migrations/
+└── tests/
+
+tests/
+├── unit/
+├── integration/
+└── e2e/
+
+docs/
+└── adr/
+```
+
+This structure represents a proposed target architecture rather than the current repository layout.
+
+### 5.2 Presentation Layer
+
+Responsibilities:
+
+- Rendering user interfaces
+- Handling user interactions
+- Displaying application state
+- Providing accessible components
+- Displaying validation and synchronization feedback
+
+Presentation components should not directly implement complex business rules.
+
+### 5.3 Domain Layer
+
+Responsibilities:
+
+- Inventory calculations
+- Portion management
+- Recipe ingredient calculations
+- Shopping requirement calculations
+- Price normalization
+- Meal planning rules
+- Domain validation
+
+Domain logic should be independent of React, browser storage and Supabase wherever possible.
+
+Pure functions should be preferred for deterministic business calculations.
+
+### 5.4 Application Services
+
+Responsibilities:
+
+- Coordinating business operations
+- Managing authentication sessions
+- Loading household data
+- Managing file operations
+- Coordinating synchronization
+- Handling application-level errors
+
+### 5.5 Infrastructure Layer
+
+Responsibilities:
+
+- Supabase communication
+- PostgreSQL operations
+- IndexedDB persistence
+- Local storage access
+- Realtime subscriptions
+- File storage
+- External service integration
+
+Infrastructure-specific implementation details should not leak into domain logic.
+
+## 6. Target Synchronization Architecture
+
+A persistent outbox will be introduced to improve offline resilience and data integrity.
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant A as Application
+    participant O as Persistent Outbox
+    participant S as Sync Worker
+    participant D as Supabase
+
+    U->>A: Modify inventory
+    A->>O: Persist operation
+    O-->>A: Operation stored
+    A-->>U: Update local interface
+    S->>O: Retrieve pending operation
+    S->>D: Execute atomic operation
+    alt Successful synchronization
+        D-->>S: Confirm operation
+        S->>O: Mark as synchronized
+        S-->>A: Reconcile confirmed state
+    else Temporary failure
+        S->>O: Preserve operation for retry
+    else Permanent failure
+        S->>O: Mark operation as failed
+        S-->>A: Display synchronization error
+    end
+```
+
+### Synchronization requirements
+
+- Persistent operation storage
+- Unique operation identifiers
+- Idempotent server-side execution
+- Atomic inventory mutations
+- Retry mechanisms
+- Explicit conflict resolution
+- User and household isolation
+- Visible synchronization status
+- Recovery after application restart
+
+## 7. Target Domain Model
+
+The future domain model should distinguish between:
+
+- Households
+- Household members
+- Products
+- Inventory batches
+- Recipes
+- Recipe ingredients
+- Cooked meal batches
+- Inventory movements
+- Meal plans
+- Shopping requirements
+- Purchases
+- Purchase items
+- Price observations
+- Household expenses
+
+Recipes should be independent of cooked meal batches.
+
+Individual inventory batches should support separate quantities, preparation dates and expiration dates.
+
+The final database schema will be defined through dedicated architectural decisions and version-controlled migrations.
+
+## 8. Security Architecture
+
+### Security principles
+
+- Deny access by default.
+- Enforce authorization on the server.
+- Apply the principle of least privilege.
+- Validate untrusted input.
+- Isolate household data.
+- Keep confidential credentials outside version control.
+- Use fictional data in demonstrations and tests.
+- Avoid exposing sensitive information in logs.
+
+### Required security controls
+
+- Supabase Row-Level Security
+- Household membership validation
+- Private file storage
+- Secure signed URL generation
+- User-specific local cache isolation
+- Automated secret scanning
+- Dependency vulnerability monitoring
+- Authorization integration tests
+
+Security controls must be verified before they are considered effective.
+
+## 9. Testing Strategy
+
+The project follows a layered testing strategy.
+
+| Test type | Responsibility |
+|---|---|
+| Unit tests | Validate isolated business logic |
+| Component tests | Validate React components and interactions |
+| Integration tests | Validate interactions between application modules |
+| Database tests | Validate constraints, transactions and access policies |
+| End-to-end tests | Validate complete user workflows |
+| Regression tests | Prevent previously identified defects from recurring |
+
+Vitest and React Testing Library are currently used for automated application testing.
+
+Dedicated database integration tests and browser-based end-to-end testing are planned improvements.
+
+## 10. Continuous Integration
+
+GitHub Actions validates changes introduced through pull requests.
+
+The current CI workflow includes:
+
+- Dependency installation
+- ESLint checks
+- Automated tests
+- Production build
+
+Automated tests and the production build must succeed before merging.
+
+Lint checks are currently non-blocking.
+
+Future improvements include:
+
+- Mandatory lint checks
+- Automated secret scanning
+- Database migration validation
+- Database integration tests
+- End-to-end tests
+- Test coverage thresholds
+
+## 11. Architecture Decision Records
+
+Significant architectural decisions should be documented using Architecture Decision Records (ADRs).
+
+ADRs are stored in:
+
+`docs/adr/`
+
+Each ADR should describe:
+
+- Context
+- Decision
+- Considered alternatives
+- Consequences
+- Status
+
+Proposed decisions include:
+
+- Persistent offline synchronization
+- Atomic inventory operations
+- Database migration strategy
+- Feature-oriented frontend architecture
+- Recipe and cooked batch separation
+- Inventory batch data model
+
+## 12. Architecture Evolution
+
+Architecture improvements will be introduced incrementally through GitHub issues and pull requests.
+
+The application must remain functional throughout the migration process.
+
+Large refactorings should be divided into independently testable changes.
+
+Existing household data must be preserved during database and application migrations.
+
+This document should be updated whenever significant architectural changes are introduced.
