@@ -1,56 +1,42 @@
-## Summary
+## Changelog
 
-Describe the purpose of this pull request.
+- **Date:** YYYY-MM-DD
+- **Developer:**
+- **Issue type:**
+- **Related issue:** #
 
-## Related issue
+## Problem
+
+<!-- Briefly describe the problem, its root cause and impact. -->
+
+## Solution
+
+<!-- Describe the changes implemented to resolve the problem. -->
+
+## Tests
+
+| Validation | Result |
+|---|---|
+| Existing tests before changes | |
+| New automated tests added | |
+| Regression tests before fix (RED) | |
+| Regression tests after fix (GREEN) | |
+| Full test suite after changes | |
+| Lint | |
+| Build | |
+
+### Covered scenarios
+
+<!-- Describe the tested scenarios, including relevant edge cases. -->
+
+## Out of scope
+
+<!-- List additional problems discovered during implementation and reference their corresponding follow-up issues. -->
+
+- #XXX — Brief description.
+
+<!-- Write "None" if no additional problems were identified. -->
+
+---
 
 Closes #
-
-## Changes
-
-- 
-
-## Type of change
-
-- [ ] Bug fix
-- [ ] New feature
-- [ ] Enhancement
-- [ ] Refactoring
-- [ ] Security improvement
-- [ ] Documentation
-- [ ] Breaking change
-
-## Testing
-
-Describe how the changes were tested.
-
-- [ ] Unit tests
-- [ ] Integration tests
-- [ ] Manual testing
-- [ ] Production build
-
-## Screenshots
-
-Add screenshots for relevant UI changes.
-
-## Database changes
-
-- [ ] No database changes
-- [ ] Migration included
-- [ ] Migration tested locally
-- [ ] Existing data remains compatible
-
-## Security and privacy
-
-- [ ] No confidential credentials included
-- [ ] No private household data included
-- [ ] Access controls reviewed where applicable
-
-## Checklist
-
-- [ ] Acceptance criteria are fulfilled
-- [ ] Relevant tests have been added or updated
-- [ ] Existing tests pass
-- [ ] Documentation has been updated
-- [ ] No unrelated changes are included
-- [ ] All required CI checks pass
