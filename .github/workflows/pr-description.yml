@@ -1,0 +1,46 @@
+name: PR description
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number
+        required: true
+        type: number
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: write
+  actions: read
+
+concurrency:
+  group: pr-description-${{ github.event.pull_request.head.ref || github.event.workflow_run.head_branch || inputs.pr_number }}
+  cancel-in-progress: false
+
+jobs:
+  update-description:
+    # Never run the privileged workflow for CI from a fork or a push.
+    if: >-
+      (github.event_name == 'pull_request_target' &&
+       github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.event == 'pull_request' &&
+       github.event.workflow_run.head_repository.full_name == github.repository) ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The PR's code must never execute with this write-enabled token.
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Complete pull request description
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .github/scripts/pr_description.py
