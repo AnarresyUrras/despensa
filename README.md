@@ -1,59 +1,106 @@
-# Vorratsmanager — primera versión
+# Vorratsmanager
 
-Aplicación web para inventario doméstico, congelador, ofertas y lista de la compra.
+A collaborative household management application for inventory, freezer organization, recipes, meal planning, shopping lists and expense tracking.
 
-## Requisitos
-- Node.js 24.x (includes npm).
-- Para sincronización entre dos personas: una cuenta gratuita de Supabase.
+## Technology Stack
 
-## 1. Probar localmente (sin nube)
-1. Descomprime el ZIP.
-2. Abre una terminal en la carpeta `vorratsmanager`.
-3. Ejecuta:
-   ```bash
-   npm install
-   npm run dev
-   ```
-4. Abre la dirección que aparece (normalmente http://localhost:5173).
+- React
+- Vite
+- Supabase
+- Lucide React
+- ZXing
+- Vitest
+- GitHub Actions
 
-Sin configurar Supabase, los datos se guardan en el navegador de ese ordenador. El indicador dirá **Modo local**. No se sincronizan con Frank todavía.
+## Requirements
 
-## 2. Activar sincronización compartida
-1. Crea un proyecto en https://supabase.com/.
-2. En Supabase abre **SQL Editor**, pega el contenido de `supabase/schema.sql` y ejecuta el script.
-3. En **Project Settings → API** copia la Project URL y la clave pública `anon`/`publishable`.
-4. Crea un archivo `.env` en la raíz (junto a package.json), copiando `.env.example`, y rellena:
-   ```
-   VITE_SUPABASE_URL=https://....
-   VITE_SUPABASE_ANON_KEY=...
-   ```
-5. En Authentication → URL Configuration, configura la URL local `http://localhost:5173` como Site URL / Redirect URL.
-6. Detén y vuelve a arrancar `npm run dev`.
-7. Registra una cuenta desde la pantalla de acceso. Si Supabase exige confirmación, confirma el correo.
-8. Crea el hogar. La aplicación mostrará un código de invitación.
-9. Frank abre la misma aplicación, crea su cuenta e introduce ese código para unirse.
+- Node.js 24.x
+- npm
+- A Supabase project for optional cloud synchronization
 
-**Importante:** no compartas nunca la `service_role` key. La aplicación solo debe usar la clave pública anon/publishable.
+## Getting Started
 
-## Datos incluidos
-- 7 platos preparados y 28 raciones importadas del JSON que proporcionaste.
-- 22 productos del catálogo de ofertas del HTML, con precios habituales, mejores precios y precios objetivo (−20 %).
-- El stock actual de despensa se deja vacío deliberadamente: los datos de compras históricas no permiten saber qué queda hoy en casa.
+```bash
+git clone https://github.com/AnarresyUrras/despensa.git
+cd despensa
+npm ci
+npm run dev
+```
 
-## Funciones de esta primera versión
-- Resumen.
-- Despensa: paquetes/unidades cerradas y abiertas, ubicación y caducidad opcional.
-- Congelador: platos, fecha, raciones, ubicación y caja; descontar o añadir raciones.
-- Ofertas: comparar precio de oferta con precio habitual y objetivo; ver cuántas unidades están registradas.
-- Lista de compra compartida.
+Open the local URL displayed in the terminal.
 
-## Límites conocidos de la primera versión
-- Las fotografías y PDF de recetas no se han importado: el JSON solo contiene nombres de archivo y rutas locales antiguas. Hay que subir los archivos originales para incorporarlos.
-- Los 200 litros del congelador son una capacidad orientativa; esta versión aún no calcula volumen ocupado por cada producto.
-- La sincronización guarda un documento JSON por hogar. Para uso normal entre dos personas funciona como prototipo, pero si ambos editan exactamente a la vez puede prevalecer la última actualización. Más adelante podemos migrar a tablas independientes y control de conflictos.
-- La importación inicial de productos se usa como catálogo de precios, no como stock: el número de veces comprado en ocho semanas no indica cuántas unidades quedan ahora.
-- Las ofertas se introducen manualmente; no se extraen automáticamente de folletos.
+## Local Mode
 
-## Comandos
-- `npm run dev`: desarrollo local.
-- `npm run build`: comprobar/compilar versión de producción.
+Without Supabase configuration, the application runs in local mode.
+
+- Data is stored in the browser.
+- A fresh installation starts with fictional demonstration data.
+- Existing local data is preserved.
+- Demonstration data can be restored explicitly through the reset option.
+- No cloud synchronization is performed.
+
+## Cloud Mode
+
+Configure the required Supabase database schema and environment variables before enabling cloud functionality.
+
+Create a local `.env` file containing:
+
+```env
+VITE_SUPABASE_URL=your-project-url
+VITE_SUPABASE_ANON_KEY=your-public-key
+```
+
+Restart the development server after changing the configuration.
+
+Users can create a household or join an existing household using an invitation code.
+
+New households start with empty inventories and default storage categories. Existing household data is preserved.
+
+## Features
+
+- Household inventory management
+- Freezer management
+- Recipe management
+- Meal planning and batch cooking
+- Shared shopping lists
+- Barcode scanning
+- Price tracking
+- Expense tracking
+- Recipe image and PDF attachments
+- Cloud synchronization
+
+## Data Privacy
+
+The repository contains only fictional demonstration data.
+
+Demonstration data is maintained separately in `data/demo-data.json` and is never used to initialize new cloud households.
+
+Never commit private household data, personal documents, production database exports or confidential credentials.
+
+Only public Supabase client credentials may be used in the frontend. Never expose the `service_role` key.
+
+## Development Commands
+
+| Command | Description |
+|---|---|
+| `npm ci` | Install dependencies |
+| `npm run dev` | Start the development server |
+| `npm test` | Run automated tests |
+| `npm run test:watch` | Run tests in watch mode |
+| `npm run test:coverage` | Generate test coverage |
+| `npm run lint` | Run static analysis |
+| `npm run build` | Create the production build |
+| `npm run preview` | Preview the production build |
+
+## Documentation
+
+- [Contribution Guidelines](docs/CONTRIBUTING.md)
+- [Software Architecture](docs/ARCHITECTURE.md)
+- [Definition of Done](docs/DEFINITION_OF_DONE.md)
+- [Pull Request Automation](docs/PR_AUTOMATION.md)
+
+## Contributing
+
+All changes must follow the project contribution guidelines and be introduced through pull requests.
+
+Automated tests must use fictional data and must never access or modify production household data.

@@ -1,93 +1,178 @@
-# Tests
+# Testing
 
-## Einmalige Einrichtung
+## Requirements
 
-Zuerst prüfen, welche Vite-Version das Projekt hat:
+- Node.js 24.x
+- npm
 
-```powershell
-npm ls vite
+All required testing dependencies are already declared in `package.json`.
+
+Install them using:
+
+```bash
+npm ci
 ```
 
-**Variante A – Vite 5 (oder älter als 6.4): Vite NICHT anfassen, Vitest 2 verwenden**
-(die neueste Vitest-Version verlangt Vite ≥ 6.4 und bricht sonst mit `ERESOLVE` ab)
+## Commands
 
-```powershell
-npm install -D vitest@2 @vitest/coverage-v8@2 jsdom @testing-library/react eslint@9 @eslint/js@9 eslint-plugin-react eslint-plugin-react-hooks globals
+| Command | Description |
+|---|---|
+| `npm test` | Run all automated application tests |
+| `npm run test:watch` | Run tests automatically when files change |
+| `npm run test:coverage` | Generate a coverage report in `coverage/index.html` |
+| `npm run lint` | Run ESLint |
+| `npm run build` | Create the production build |
+
+Run the PR automation tests separately:
+
+```bash
+python -B -m unittest discover -s .github/scripts -p "test_*.py" -v
 ```
 
-**Variante B – Vite ≥ 6.4 (oder du willst Vite ohnehin aktualisieren)**
+## Test Structure
 
-```powershell
-npm install -D vite@latest vitest @vitest/coverage-v8 jsdom @testing-library/react eslint@9 @eslint/js@9 eslint-plugin-react eslint-plugin-react-hooks globals
-```
-
-(Falls ein `@vitejs/plugin-react` installiert ist, mit `npm install -D @vitejs/plugin-react@latest` aktualisieren.)
-
-Danach, für beide Varianten:
-
-```powershell
-npm pkg set scripts.test="vitest run"
-npm pkg set scripts.test:watch="vitest"
-npm pkg set scripts.test:coverage="vitest run --coverage"
-npm pkg set scripts.lint="eslint ."
-Add-Content .gitignore "coverage"
-```
-
-`package.json` **und** `package-lock.json` mit einchecken (die CI nutzt `npm ci`).
-
-## Befehle
-
-| Befehl                  | Zweck                                             |
-| ----------------------- | ------------------------------------------------- |
-| `npm test`              | alle Tests einmal laufen lassen (wie in der CI)   |
-| `npm run test:watch`    | Tests laufen bei jeder Änderung automatisch       |
-| `npm run test:coverage` | Testabdeckung (Bericht in `coverage/index.html`)  |
-| `npm run lint`          | ESLint (React-Hooks-Regeln)                       |
-
-## Aufbau
-
-```
+```text
 tests/
-  setup.js                 gemeinsame Einstellungen (localStorage leeren, Netzwerk sperren, Scanner-Mock)
-  helpers.jsx              seed(), state(), renderApp(), goTab(), answerPrompts() ...
-  unit/                    reine Logik ohne Oberfläche (schnell)
-  integration/             die App im Browser-Simulator (jsdom), Bedienung wie ein Mensch
+  setup.js
+  helpers.jsx
+  unit/
+  integration/
+
+.github/scripts/
+  test_pr_description.py
 ```
 
-## Wichtige Regeln
+- `setup.js`: shared test configuration, local storage cleanup, network restrictions and barcode scanner mock.
+- `helpers.jsx`: fictional test fixtures and reusable test helpers.
+- `unit/`: isolated business logic tests.
+- `integration/`: application behavior and user interactions using React Testing Library and jsdom.
+- `test_pr_description.py`: automated tests for pull request description generation and CI result reporting.
 
-* **Die Tests sprechen nie mit Supabase.** `vitest.config.mjs` leert `VITE_SUPABASE_URL` und
-  `VITE_SUPABASE_ANON_KEY`; die App läuft in den Tests im „Lokalen Modus“. `tests/integration/local-mode.test.jsx`
-  prüft das. Das Netzwerk (`fetch`) ist in `tests/setup.js` zusätzlich gesperrt.
-* **Testdaten kommen aus `tests/helpers.jsx`**, nicht aus `data/initial-data.json`.
-* `confirm()` antwortet in Tests standardmäßig mit „Ja“, `prompt()` mit „Abbrechen“ –
-  mit `answerPrompts('4', '0')` lassen sich Antworten vorgeben.
-* **Bekannte Fehler** stehen in `tests/integration/known-issues.test.jsx` (`test.fails`).
+## Testing Rules
 
-## Neuen Test schreiben
+- Automated tests must never access the production Supabase database.
+- `vitest.config.mjs` disables real Supabase configuration.
+- Network requests are blocked in `tests/setup.js`.
+- Cloud initialization tests use a mocked Supabase client.
+- Test fixtures must contain fictional data only.
+- Test fixtures in `tests/helpers.jsx` are independent of the demonstration dataset.
+- Existing household data must not be modified by automated tests.
+- Tests must remain independent and reproducible.
+- Regression tests must not be removed or weakened to make a bugfix pass.
+- Known defects are documented in `tests/integration/known-issues.test.jsx` using `test.fails`.
+
+By default, `confirm()` returns `true` and `prompt()` returns `null`. Use `answerPrompts()` to configure specific responses.
+
+## Household Initialization Tests
+
+The household initialization regression tests verify that:
+
+- New cloud households contain no preloaded inventory data.
+- Default storage categories are created correctly.
+- Existing household data is preserved.
+- Legacy household data remains compatible.
+- Local mode uses fictional demonstration data on first launch.
+- Explicit demo resets restore fictional data.
+- Independently initialized datasets do not share mutable state.
+- Household creation and invitation labels are generic.
+
+Relevant test files:
+
+- `tests/unit/household-initialization.test.js`
+- `tests/integration/household-cloud-initialization.test.jsx`
+- `tests/integration/household-local-initialization.test.jsx`
+
+The demonstration dataset is maintained in `data/demo-data.json`. It must never be used to initialize a new cloud household.
+
+## Writing New Tests
+
+Example:
 
 ```jsx
 import { test, expect } from 'vitest';
 import { screen } from '@testing-library/react';
 import { renderApp, state, click } from '../helpers.jsx';
 
-test('Beispiel', () => {
-  renderApp({ stock: [/* eigene Daten */] }, 'Vorrat');   // Daten + Tab
+test('consumes one closed package', () => {
+  renderApp({
+    stock: [
+      {
+        id: 'test-product',
+        name: 'Test product',
+        location: 'Schrank 1',
+        closed: 2,
+        opened: 0,
+        unit: 'Packungen'
+      }
+    ]
+  }, 'Vorrat');
+
   click(screen.getByTitle('Geschlossene Packung verbrauchen'));
-  expect(state().stock[0].closed).toBe(1);                // gespeicherten Zustand prüfen
+
+  expect(state().stock[0].closed).toBe(1);
 });
 ```
 
-## Ablauf vor jedem Merge
+## Bugfix Workflow
 
-1. Branch pushen und einen Pull Request öffnen → GitHub Actions startet die Tests automatisch.
-2. Erst mergen, wenn der Haken grün ist.
-3. Empfohlen: In GitHub unter *Settings → Branches → Branch protection rule* für `main`
-   „Require status checks to pass before merging“ aktivieren und `test` auswählen.
+Every bugfix must include permanent regression tests.
 
-## Was die Tests NICHT abdecken
+1. Reproduce the defect.
+2. Add regression tests.
+3. Verify that the tests fail for the expected reason (RED).
+4. Implement the fix.
+5. Verify that the regression tests pass (GREEN).
+6. Run the complete test suite.
+7. Run lint and build.
+8. Document the actual validation results in the pull request.
 
-* Die echte Supabase-Anbindung (Anmeldung, Realtime, Storage, RLS-Regeln, Abbuchung um Mitternacht
-  über mehrere Geräte). Dafür wäre eine Test-Supabase-Instanz nötig (siehe docs/CODE_REVIEW.md).
-* Kamera-Scan und Foto-/PDF-Upload (nur die Logik drumherum).
-* Das Aussehen (CSS) und echte Mobilgeräte.
+## Validation Before Creating a Pull Request
+
+```bash
+npm test
+npm run lint
+npm run build
+git diff --check
+```
+
+Run the Python automation tests when changes affect pull request automation.
+
+## Continuous Integration
+
+GitHub Actions automatically runs:
+
+- PR automation tests.
+- Dependency installation.
+- ESLint.
+- Application tests.
+- Production build.
+
+Lint is currently non-blocking. Existing warnings must be documented, and new errors must not be introduced.
+
+All mandatory CI checks must pass before merging.
+
+The pull request description automation records available CI validation results. Local RED and GREEN results must be documented separately when they cannot be obtained from CI.
+
+## Current Testing Limitations
+
+The automated test suite does not fully cover:
+
+- Real Supabase authentication.
+- Database Row-Level Security policies.
+- Real Storage permissions and file uploads.
+- Realtime synchronization between multiple devices.
+- Concurrent inventory operations against a real database.
+- Physical barcode scanners and mobile cameras.
+- Visual appearance and CSS rendering on physical devices.
+
+Database integration tests require a dedicated test environment.
+
+Production credentials and production household data must never be used for testing.
+
+## Related Documentation
+
+- [Contribution Guidelines](CONTRIBUTING.md)
+- [Software Architecture](ARCHITECTURE.md)
+- [Definition of Done](DEFINITION_OF_DONE.md)
+- [Pull Request Automation](PR_AUTOMATION.md)
+- [Code Review](CODE_REVIEW.md)

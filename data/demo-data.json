@@ -1,0 +1,26 @@
+{
+  "freezerMeals": [
+    {
+      "id": "demo-meal-1",
+      "name": "Demo-Gemüseeintopf",
+      "date": "2026-01-01",
+      "portions": 4,
+      "location": "Großer Gefrierschrank",
+      "category": "Vegetarisch"
+    }
+  ],
+  "catalog": [
+    {
+      "id": "demo-product-1",
+      "name": "Demo-Haferflocken",
+      "packSize": 500,
+      "unit": "g",
+      "usualPrice": 1.99,
+      "bestPrice": 1.49,
+      "targetPrice": 1.59,
+      "defaultLocation": "Schrank 1"
+    }
+  ],
+  "stock": [],
+  "shopping": []
+}
