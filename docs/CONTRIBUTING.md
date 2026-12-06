@@ -9,8 +9,8 @@ This document describes the development workflow, coding standards and contribut
 ### Prerequisites
 
 - Git
-- Node.js 22
-- npm
+- Node.js 24.x (as declared in `package.json`)
+- npm (engine compatibility is enforced via `.npmrc`)
 - A Supabase project for cloud functionality
 
 ### Installation

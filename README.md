@@ -3,7 +3,7 @@
 Aplicación web para inventario doméstico, congelador, ofertas y lista de la compra.
 
 ## Requisitos
-- Node.js 20 o superior (incluye npm).
+- Node.js 24.x (includes npm).
 - Para sincronización entre dos personas: una cuenta gratuita de Supabase.
 
 ## 1. Probar localmente (sin nube)
