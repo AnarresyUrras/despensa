@@ -1,3 +1,4 @@
+
 version: 2
 
 updates:
@@ -9,34 +10,73 @@ updates:
       day: "monday"
       time: "09:00"
       timezone: "Europe/Berlin"
+
     open-pull-requests-limit: 5
+
     labels:
       - "type: technical debt"
       - "area: devops"
+
     commit-message:
       prefix: "chore"
       include: "scope"
+
     groups:
+      react-ecosystem:
+        patterns:
+          - "react"
+          - "react-dom"
+
+      vite-ecosystem:
+        patterns:
+          - "vite"
+          - "@vitejs/plugin-react"
+
+      eslint-ecosystem:
+        patterns:
+          - "eslint"
+          - "@eslint/js"
+          - "eslint-plugin-*"
+
+      vitest-ecosystem:
+        patterns:
+          - "vitest"
+          - "@vitest/*"
+
       development-dependencies:
         dependency-type: "development"
         update-types:
           - "minor"
           - "patch"
+
       production-dependencies:
         dependency-type: "production"
         update-types:
           - "minor"
           - "patch"
 
+    # Defer ESLint 10 until all plugins support it.
+    ignore:
+      - dependency-name: "eslint"
+        update-types:
+          - "version-update:semver-major"
+
+      - dependency-name: "@eslint/js"
+        update-types:
+          - "version-update:semver-major"
+
   # GitHub Actions dependencies
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "monthly"
+
     open-pull-requests-limit: 3
+
     labels:
       - "type: technical debt"
       - "area: devops"
+
     commit-message:
       prefix: "ci"
       include: "scope"
