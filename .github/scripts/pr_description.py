@@ -19,7 +19,7 @@ UNKNOWN = 'Not recorded'
 ANSI = re.compile(r'\x1b\[[0-?]*[ -/]*[@-~]')
 
 
-def api(path, *, paginate=False, body=None, raw=False):
+def api(path, *, paginate=False, body=None):
     command = ['gh', 'api', '--method', 'PATCH' if body is not None else 'GET', path]
     if paginate:
         command += ['--paginate', '--slurp']
@@ -31,10 +31,20 @@ def api(path, *, paginate=False, body=None, raw=False):
     if result.returncode:
         # Avoid echoing untrusted server messages or request content to logs.
         raise RuntimeError(f'GitHub API request failed (exit {result.returncode})')
-    if raw:
-        return result.stdout
     value = json.loads(result.stdout)
     return [item for page in value for item in page] if paginate else value
+
+
+def job_logs(repo, job_id):
+    # Let GitHub CLI handle the temporary log download URLs and archive format.
+    result = subprocess.run(
+        ['gh', 'run', 'view', '--repo', repo, '--job', str(job_id), '--log'],
+        text=True, encoding='utf-8', errors='replace',
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
+    )
+    if result.returncode:
+        raise RuntimeError(f'GitHub job log download failed (exit {result.returncode})')
+    return result.stdout
 
 
 def query(path, **params):
@@ -103,20 +113,29 @@ def parse_logs(log):
     tests = re.findall(r'\bTests\s+(\d+\s+[^\r\n]*?\(\d+\))\s*$', log, re.M)
     files = re.findall(r'\bTest Files\s+(\d+\s+[^\r\n]*?\(\d+\))\s*$', log, re.M)
     lint = re.findall(r'\b\d+ problems? \(\d+ errors?, \d+ warnings?\)', log)
+    python_result = None
+    runs = list(re.finditer(r'\bRan (\d+) tests? in [0-9.]+s\s*$', log, re.M))
+    if runs:
+        last_run = runs[-1]
+        # GitHub CLI prefixes each line with job/step names and a timestamp.
+        outcome = re.search(r'\b(OK|FAILED)(?: \([\w=, ]+\))?\s*$', log[last_run.end():], re.M)
+        if outcome:
+            python_result = f'{last_run.group(1)} tests run — {outcome.group(0).strip()}'
     return {'tests': tests[-1] if tests else None,
             'files': files[-1] if files else None,
-            'lint': lint[-1] if lint else None}
+            'lint': lint[-1] if lint else None,
+            'python': python_result}
 
 
 def ci_evidence(repo, sha, event):
     runs = api(query(f'repos/{repo}/actions/workflows/ci.yml/runs', head_sha=sha, event=event, per_page=30))['workflow_runs']
     runs = [r for r in runs if r['head_sha'] == sha and r['event'] == event]
     if not runs:
-        return {'status': 'Pending (no matching CI run)', 'tests': 'Pending', 'lint': 'Pending', 'build': 'Pending', 'install': 'Pending'}
+        return {'status': 'Pending (no matching CI run)', 'tests': 'Pending', 'python': 'Pending', 'lint': 'Pending', 'build': 'Pending', 'install': 'Pending'}
     run = max(runs, key=lambda r: (r['created_at'], r['id']))
     link = f"[CI #{run['run_number']}]({run['html_url']})"
     if run['status'] != 'completed':
-        return {'status': f"{run['status']} — {link}", 'tests': 'Pending', 'lint': 'Pending', 'build': 'Pending', 'install': 'Pending'}
+        return {'status': f"{run['status']} — {link}", 'tests': 'Pending', 'python': 'Pending', 'lint': 'Pending', 'build': 'Pending', 'install': 'Pending'}
     jobs = api(query(f'repos/{repo}/actions/runs/{run["id"]}/jobs', filter='latest', per_page=100))['jobs']
     job = next((j for j in jobs if j['name'] == 'test'), None)
     steps = {s['name']: s.get('conclusion') for s in job.get('steps', [])} if job else {}
@@ -124,9 +143,14 @@ def ci_evidence(repo, sha, event):
         return {'success': 'Passed', 'failure': 'Failed', 'skipped': 'Skipped',
                 'cancelled': 'Cancelled'}.get(steps.get(name), UNKNOWN)
     try:
-        parsed = parse_logs(api(f'repos/{repo}/actions/jobs/{job["id"]}/logs', raw=True)) if job else {}
+        parsed = parse_logs(job_logs(repo, job["id"])) if job else {}
     except RuntimeError:
         parsed = {}
+    python_tests = step('PR automation tests')
+    if parsed.get('python') and python_tests in ('Passed', 'Failed'):
+        python_tests = parsed['python']
+    elif python_tests in ('Passed', 'Failed'):
+        python_tests += ' — test count not recorded'
     tests = step('Tests')
     if parsed.get('tests') and tests in ('Passed', 'Failed'):
         tests = f"{tests} — {parsed['tests']}" + (f"; files: {parsed['files']}" if parsed.get('files') else '')
@@ -137,7 +161,7 @@ def ci_evidence(repo, sha, event):
     elif lint == 'Passed':
         lint = 'Step completed; error count not recorded (lint may be non-blocking)'
     return {'status': f"{run.get('conclusion') or UNKNOWN} — {link}",
-            'tests': tests, 'lint': lint, 'build': step('Build'), 'install': step('Run npm ci')}
+            'tests': tests, 'python': python_tests, 'lint': lint, 'build': step('Build'), 'install': step('Run npm ci')}
 
 
 def managed(start, end, content):
@@ -152,6 +176,14 @@ def replace_or_append(body, start, end, content):
     return (body.rstrip() + '\n\n' + block).strip()
 
 
+def prepend_ci(body, content):
+    # Move the existing managed CI block above long or malformed release notes.
+    pattern = re.compile(re.escape(CI_START) + r'.*?' + re.escape(CI_END), re.S)
+    notes = pattern.sub('', body).strip('\n')
+    block = managed(CI_START, CI_END, content)
+    return block + ('\n\n' + notes if notes else '')
+
+
 def is_template(body, template):
     body = body.strip()
     return not body or body == template.strip() or (
@@ -162,6 +194,7 @@ def ci_section(ci, sha):
     return '\n'.join(['## Latest CI validation', '', f'- **Commit:** `{sha[:12]}`',
                       f'- **CI:** {ci["status"]}', f'- **Dependency installation:** {ci["install"]}',
                       f'- **Full test suite after changes:** {ci["tests"]}',
+                      f"- **PR automation tests:** {ci.get('python', UNKNOWN)}",
                       f'- **Lint:** {ci["lint"]}', f'- **Build:** {ci["build"]}'])
 
 
@@ -204,6 +237,7 @@ Changed files:
 - **Regression tests before fix (RED):** {UNKNOWN}
 - **Regression tests after fix (GREEN):** {UNKNOWN}
 - **Full test suite after changes:** {ci['tests']}
+- **PR automation tests:** {ci.get('python', UNKNOWN)}
 - **Lint:** {ci['lint']}
 - **Build:** {ci['build']}
 - **Dependency installation:** {ci['install']}
@@ -224,10 +258,10 @@ Changed files:
 
 
 def target_numbers(repo, event_name, event):
-    if event_name == 'pull_request_target':
-        return [event['pull_request']['number']]
     if event_name == 'workflow_dispatch':
         return [int(event['inputs']['pr_number'])]
+    if event_name != 'workflow_run':
+        return []
     run = event['workflow_run']
     if run['event'] != 'pull_request' or (run.get('head_repository') or {}).get('full_name') != repo:
         return []
@@ -260,7 +294,7 @@ def update_pr(repo, number, event_name, event, template):
         original = body if START in body else (body[:body.index('## Changelog')].strip() if '## Changelog' in body else '')
         new_body = replace_or_append(original, START, END, generated)
     else:
-        new_body = replace_or_append(body, CI_START, CI_END, ci_section(ci, sha))
+        new_body = prepend_ci(body, ci_section(ci, sha))
     if new_body == body:
         return
     latest = api(url)
