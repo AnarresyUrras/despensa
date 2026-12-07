@@ -7,12 +7,17 @@ import {
   ArrowUpFromLine, History, Pencil, X, ScanLine, ExternalLink, Clock, FileText, Wallet
 } from 'lucide-react';
 import demo from '../data/demo-data.json';
+import {
+  DEMO_CACHE_KEY,
+  getHouseholdCacheKey,
+  readCache,
+  writeCache
+} from './services/localCache.js';
 
 const URL = import.meta.env.VITE_SUPABASE_URL;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const supabase = URL && KEY ? createClient(URL, KEY) : null;
 
-const LOCAL_KEY = 'vorratsmanager-v1';
 const BUCKET = 'household-files';
 
 /* ---------- Konstanten (Deutsch) ---------- */
@@ -604,7 +609,7 @@ function IngredientsEditor({ stock, value, onChange }) {
   );
 }
 
-function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCreate, onClose }) {
+function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCreate, onClose, message, saving }) {
   const [mode, setMode] = useState('pick'); // 'pick' | 'new'
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
@@ -619,11 +624,18 @@ function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCreate, o
 
   const submit = async e => {
     e.preventDefault();
-    if (!form.name.trim()) return;
+    if (!form.name.trim() || busy || saving) return;
     setBusy(true);
     const id = await onCreate({ ...form, photo, pdf, ingredients: ings });
     setBusy(false);
-    if (id) onPick(id);
+    if (id) {
+      setMode('pick');
+      setForm({ name: '', recipeUrl: '' });
+      setPhoto(null);
+      setPdf(null);
+      setIngs([]);
+      onPick(id);
+    }
   };
 
   return (
@@ -642,23 +654,24 @@ function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCreate, o
       >
         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
           <b style={{ fontSize: 17 }}>Rezept für „Kochen {slot}“</b>
-          <button type="button" className="icon-btn" onClick={onClose}>
+          <button type="button" className="icon-btn" disabled={busy || saving} onClick={onClose}>
             <X size={18}/>
           </button>
         </div>
 
+        {message && <p className="notice" role="status">{message}</p>}
         <div style={{ display: 'flex', gap: 8, margin: '10px 0' }}>
           <button
             type="button"
             className={mode === 'pick' ? 'primary' : 'secondary'}
-            onClick={() => setMode('pick')}
+            disabled={busy || saving} onClick={() => setMode('pick')}
           >
             Vorhandenes Rezept
           </button>
           <button
             type="button"
             className={mode === 'new' ? 'primary' : 'secondary'}
-            onClick={() => setMode('new')}
+            disabled={busy || saving} onClick={() => setMode('new')}
           >
             <Plus size={15}/> Neues Rezept
           </button>
@@ -683,7 +696,7 @@ function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCreate, o
                 <button
                   type="button"
                   key={m.id}
-                  onClick={() => onPick(m.id)}
+                  disabled={busy || saving} onClick={() => onPick(m.id)}
                   style={{
                     display: 'flex', gap: 10, alignItems: 'center', width: '100%',
                     textAlign: 'left', padding: 8, marginBottom: 6, borderRadius: 10,
@@ -713,6 +726,7 @@ function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCreate, o
 
         {mode === 'new' && (
           <form onSubmit={submit}>
+            <fieldset disabled={busy || saving} style={{ border: 0, padding: 0, margin: 0 }}>
             <div className="form-grid">
               <label>
                 Name des Rezepts
@@ -757,6 +771,7 @@ function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCreate, o
             <button className="primary" disabled={busy}>
               <Check size={16}/> {busy ? 'Speichern…' : 'Rezept speichern und wählen'}
             </button>
+            </fieldset>
           </form>
         )}
       </div>
@@ -764,7 +779,7 @@ function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCreate, o
   );
 }
 
-function PlanPicker({ day, current, meals, availableOf, fileUrls, expiring, onSave, onRemove, onClose }) {
+function PlanPicker({ day, current, meals, availableOf, fileUrls, expiring, onSave, onRemove, onClose, saving, message }) {
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(current?.mealId || '');
   const [portions, setPortions] = useState(String(current?.portions || DEFAULT_PORTIONS));
@@ -795,11 +810,12 @@ function PlanPicker({ day, current, meals, availableOf, fileUrls, expiring, onSa
       >
         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
           <b style={{ fontSize: 17 }}>Essen planen · {dayLabel(day)}</b>
-          <button type="button" className="icon-btn" onClick={onClose}>
+          <button type="button" className="icon-btn" disabled={saving} onClick={onClose}>
             <X size={18}/>
           </button>
         </div>
 
+        {message && <p className="notice" role="status">{message}</p>}
         {expiring.length > 0 && (
           <p className="muted" style={{ fontSize: 13 }}>
             <Clock size={13}/> Läuft bald ab im Vorrat:{' '}
@@ -885,14 +901,14 @@ function PlanPicker({ day, current, meals, availableOf, fileUrls, expiring, onSa
           <button
             type="button"
             className="primary"
-            disabled={!selected}
+            disabled={!selected || saving}
             onClick={() => onSave(sel, p)}
           >
             <Check size={16}/> Speichern
           </button>
 
           {current && (
-            <button type="button" className="secondary" onClick={onRemove}>
+            <button type="button" className="secondary" disabled={saving} onClick={onRemove}>
               <Trash2 size={15}/> Entfernen
             </button>
           )}
@@ -1087,23 +1103,31 @@ function App() {
   const [freezerView, setFreezerView] = useState('stock'); // 'stock' | 'log'
   const [stockView, setStockView] = useState('stock');     // 'stock' | 'log'
 
- const [data, setData] = useState(() => {
-  try {
-    const saved = JSON.parse(localStorage.getItem(LOCAL_KEY));
-    return saved
-      ? normalize(saved)
-      : supabase ? emptyData() : demoData();
-  } catch {
-    return supabase ? emptyData() : demoData();
+const [data, setData] = useState(() => {
+  if (supabase) {
+    return emptyData();
   }
+
+  return readCache(DEMO_CACHE_KEY, normalize) ?? demoData();
 });
 
   // Quelle der Wahrheit für Änderungen (vermeidet veraltete State-Closures)
   const dataRef = useRef(null);
   if (dataRef.current === null) dataRef.current = data;
   const hidRef = useRef(null);
+ const cacheKeyRef = useRef(null);
+  const activeUserRef = useRef(null);
+  const sessionEpochRef = useRef(0);
+  const loadEpochRef = useRef(0);
+  const channelRef = useRef(null);
   const readyRef = useRef(false);
   const queueRef = useRef(Promise.resolve());
+  const mutationRef = useRef(null);
+  const retryFormsRef = useRef(new Map());
+  const fileActionRef = useRef(null);
+  const fileDraftsRef = useRef(new Map());
+  const membershipRequestRef = useRef(0);
+  const logoutPendingRef = useRef(false);
   const processingRef = useRef(false);
 
   const [session, setSession] = useState(null);
@@ -1117,6 +1141,10 @@ function App() {
   const [joinCode, setJoinCode] = useState('');
 
   const [message, setMessage] = useState('');
+  const [mutationBusy, setMutationBusy] = useState(false);
+  const [planBusy, setPlanBusy] = useState(false);
+  const [cacheWarning, setCacheWarning] = useState(false);
+  const [sessionVersion, setSessionVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
 
@@ -1152,6 +1180,7 @@ function App() {
   const [openHistory, setOpenHistory] = useState({});
   const [shoppingName, setShoppingName] = useState('');
 
+
   const [catalogForm, setCatalogForm] = useState({
     name: '', size: '', unit: 'g', usual: '', target: '',
     location: LOC_PANTRY, ean: ''
@@ -1178,70 +1207,262 @@ function App() {
   /* ----- Zustand + Synchronisierung ----- */
 
   function commit(next) {
+    if (!supabase && !writeCache(DEMO_CACHE_KEY, next)) {
+      setCacheWarning(true);
+      setMessage('Lokale Speicherung fehlgeschlagen. Bitte erneut versuchen.');
+      return false;
+    }
     dataRef.current = next;
     setData(next);
+    if (!supabase) setCacheWarning(false);
+    if (supabase && cacheKeyRef.current) {
+      setCacheWarning(!writeCache(cacheKeyRef.current, next));
+    }
+    return true;
   }
 
-  // Nur geänderte / neue / gelöschte Einträge an Supabase senden (zeilenweise)
-  function syncDiff(prev, next) {
-    if (!supabase || !hidRef.current || !readyRef.current) return;
+  function isCurrentSession(userId, epoch) {
+    return activeUserRef.current === userId && sessionEpochRef.current === epoch;
+  }
 
-    const hid = hidRef.current;
-    const now = new Date().toISOString();
+  function captureScope() {
+    return {
+      userId: activeUserRef.current,
+      hid: hidRef.current,
+      epoch: sessionEpochRef.current,
+      loadEpoch: loadEpochRef.current
+    };
+  }
+
+  function isCurrentScope(scope) {
+    return !supabase || (
+      !!scope.userId && !!scope.hid && readyRef.current &&
+      isCurrentSession(scope.userId, scope.epoch) &&
+      hidRef.current === scope.hid && loadEpochRef.current === scope.loadEpoch
+    );
+  }
+
+  function removeRealtimeChannel() {
+    const channel = channelRef.current;
+    channelRef.current = null;
+    if (channel) supabase?.removeChannel(channel);
+  }
+
+  function resetHouseholdUi() {
+    mutationRef.current = null;
+    fileActionRef.current = null;
+    retryFormsRef.current = new Map();
+    fileDraftsRef.current = new Map();
+    queueRef.current = Promise.resolve();
+    processingRef.current = false;
+    setMutationBusy(false);
+    setPlanBusy(false);
+    setCacheWarning(false);
+    setFileUrls({});
+    setMealBusy(false);
+    setTab('home');
+    setSearch('');
+    setEditing(null);
+    setPickerDay(null);
+    setCookPicker(null);
+    setScanTarget(null);
+    setScanned(null);
+    setScanQty('1');
+    setStockCat('');
+    setMealCat('');
+    setFreezerView('stock');
+    setStockView('stock');
+    setMealSort('age');
+    setMealStatus('all');
+    setShowStockForm(false);
+    setShowMealForm(false);
+    setStockForm({ name: '', location: LOC_PANTRY, closed: '1', opened: '0', unit: 'Packungen', expiry: '', min: '0', ean: '' });
+    setMealForm({ name: '', date: today(), portions: '1', portionsS: '0', location: LOC_FREEZER_BIG, box: '', category: '', recipeUrl: '', recipeText: '' });
+    setMealIngredients([]);
+    setEditIngredients([]);
+    setMealPhotoFile(null);
+    setMealPhotoPreview('');
+    setMealPdfFile(null);
+    setMealFileKey(k => k + 1);
+    setEditPhotoFile(null);
+    setEditPdfFile(null);
+    setEditPhotoRemove(false);
+    setEditPdfRemove(false);
+    setCatalogForm({ name: '', size: '', unit: 'g', usual: '', target: '', location: LOC_PANTRY, ean: '' });
+    setShoppingName('');
+    setOfferPrice({});
+    setOpenHistory({});
+    setOpenRecipes({});
+    setPurchaseForm({ date: today(), shop: 'Rewe', amount: '', note: '' });
+    setSpendMonth(today().slice(0, 7));
+  }
+
+  function resetSessionState(userId) {
+    sessionEpochRef.current += 1;
+    loadEpochRef.current += 1;
+    membershipRequestRef.current += 1;
+    cacheKeyRef.current = null;
+    activeUserRef.current = userId;
+    hidRef.current = null;
+    readyRef.current = false;
+    logoutPendingRef.current = false;
+    removeRealtimeChannel();
+    resetHouseholdUi();
+    setSessionVersion(v => v + 1);
+    setHousehold(null);
+    setCloudReady(false);
+    setMessage('');
+    setBusy(false);
+    setPassword('');
+    setEmail('');
+    setHouseName('Unser Zuhause');
+    setJoinCode('');
+    commit(emptyData());
+  }
+
+  function formRetry(kind, values) {
+    return { kind, signature: JSON.stringify(values) };
+  }
+
+  function buildChanges(prev, next, hid) {
     const upserts = [];
     const deletes = [];
-
+    const originals = new Map();
+    const now = new Date().toISOString();
     for (const [key, kind] of Object.entries(KINDS)) {
       const before = new Map(prev[key].map(x => [x.id, x]));
       const after = new Set();
-
-      for (const x of next[key]) {
-        after.add(x.id);
-        const b = before.get(x.id);
-        if (!b || JSON.stringify(b) !== JSON.stringify(x)) {
-          upserts.push({
-            household_id: hid, id: x.id, kind, data: x,
-            client: CLIENT_ID, updated_at: now
-          });
+      for (const item of next[key]) {
+        after.add(item.id);
+        if (!before.has(item.id) || JSON.stringify(before.get(item.id)) !== JSON.stringify(item)) {
+          originals.set(key + ':' + item.id, JSON.stringify(before.get(item.id)));
+          upserts.push({ household_id: hid, id: item.id, kind, data: item, client: CLIENT_ID, updated_at: now });
         }
       }
       for (const id of before.keys()) {
-        if (!after.has(id)) deletes.push(id);
+        if (!after.has(id)) {
+          originals.set(key + ':' + id, JSON.stringify(before.get(id)));
+          deletes.push({ key, id });
+        }
       }
     }
+    return { upserts, deletes, originals };
+  }
 
-    if (!upserts.length && !deletes.length) return;
-
-    // Schreibvorgänge strikt nacheinander, damit alte Werte neuere nicht überschreiben
-    queueRef.current = queueRef.current.then(async () => {
-      try {
-        if (upserts.length) {
-          const { error } = await supabase
-            .from('household_items')
-            .upsert(upserts, { onConflict: 'household_id,id' });
-          if (error) throw error;
-        }
-        if (deletes.length) {
-          const { error } = await supabase
-            .from('household_items')
-            .delete()
-            .eq('household_id', hid)
-            .in('id', deletes);
-          if (error) throw error;
-        }
-      } catch (e) {
-        setMessage('Fehler bei der Synchronisierung: ' + (e.message || e));
-      }
+  function hasRetryConflict(operation) {
+    const currentValue = (key, id) => JSON.stringify(dataRef.current[key].find(x => x.id === id));
+    return (!operation.upsertsDone && operation.upserts.some(row => {
+      const key = KEY_BY_KIND[row.kind];
+      const value = currentValue(key, row.id);
+      return value !== operation.originals.get(key + ':' + row.id) && value !== JSON.stringify(row.data);
+    })) || operation.deletes.some(({ key, id }) => {
+      const value = currentValue(key, id);
+      return value !== undefined && value !== operation.originals.get(key + ':' + id);
     });
   }
 
-  function update(mutator) {
-    const prev = dataRef.current;
-    const next = structuredClone(prev);
-    mutator(next);
-    syncAutoShopping(next);
-    commit(next);
-    syncDiff(prev, next);
+  // Merge only confirmed records, not a stale full snapshot from before the request.
+  function applyConfirmed(upserts, deletes) {
+    if (!upserts.length && !deletes.length) return;
+    const next = structuredClone(dataRef.current);
+    for (const row of upserts) {
+      const key = KEY_BY_KIND[row.kind];
+      const index = next[key].findIndex(x => x.id === row.id);
+      if (index < 0) next[key].push(row.data);
+      else next[key][index] = row.data;
+    }
+    for (const { key, id } of deletes) {
+      next[key] = next[key].filter(x => x.id !== id);
+    }
+    commit(normalize(next));
+  }
+
+  // Demo operations remain synchronous. Cloud operations are committed only after acknowledgement.
+  // Retain the exact failed form payload in memory for an explicit retry, never auto-replay it.
+  function update(mutator, onSuccess, retry, automatic = false) {
+    if (!supabase) {
+      const next = structuredClone(dataRef.current);
+      mutator(next);
+      syncAutoShopping(next);
+      if (!commit(next)) return false;
+      onSuccess?.();
+      return true;
+    }
+
+    const scope = captureScope();
+    if (!isCurrentScope(scope) || logoutPendingRef.current || mutationRef.current || (processingRef.current && !automatic)) {
+      setMessage('Bitte warten, bis der Haushalt verbunden und der aktuelle Vorgang beendet ist.');
+      return Promise.resolve(false);
+    }
+    const token = Symbol();
+    mutationRef.current = token;
+    setMutationBusy(true);
+    setMessage('');
+    const current = () => isCurrentScope(scope) && mutationRef.current === token;
+    const release = () => {
+      if (mutationRef.current === token) {
+        mutationRef.current = null;
+        setMutationBusy(false);
+      }
+    };
+
+    const run = async () => {
+      let operation;
+      try {
+        if (!current()) return false;
+        operation = retry ? retryFormsRef.current.get(retry.kind) : null;
+        if (operation && operation.signature !== retry.signature) {
+          setMessage('Der vorige Speicherversuch ist nicht bestätigt. Bitte mit den ursprünglichen Eingaben erneut versuchen oder den Cloud-Bestand prüfen.');
+          return false;
+        }
+        if (operation && hasRetryConflict(operation)) {
+          setMessage('Fehler bei der Synchronisierung: Der Bestand wurde inzwischen geändert. Bitte den Cloud-Bestand prüfen.');
+          return false;
+        }
+        if (!operation) {
+          const prev = dataRef.current;
+          const next = structuredClone(prev);
+          mutator(next);
+          syncAutoShopping(next);
+          operation = { ...buildChanges(prev, next, scope.hid), signature: retry?.signature, onSuccess, upsertsDone: false };
+          if (retry) retryFormsRef.current.set(retry.kind, operation);
+        }
+        if (!operation.upsertsDone && operation.upserts.length) {
+          const { error } = await supabase.from('household_items').upsert(operation.upserts, { onConflict: 'household_id,id' });
+          if (!current()) return false;
+          if (error) throw error;
+          operation.upsertsDone = true;
+          applyConfirmed(operation.upserts, []);
+        }
+        if (operation.deletes.length) {
+          if (!current()) return false;
+          const { error } = await supabase.from('household_items').delete().eq('household_id', scope.hid).in('id', operation.deletes.map(x => x.id));
+          if (!current()) return false;
+          if (error) throw error;
+          applyConfirmed([], operation.deletes);
+        }
+        if (retry) retryFormsRef.current.delete(retry.kind);
+      } catch (error) {
+        if (current()) {
+          const detail = operation?.upsertsDone ? ' Ein Teil wurde bereits gespeichert.' : '';
+          setMessage('Fehler bei der Synchronisierung: ' + (error.message || error) + detail + ' Bitte erneut versuchen.');
+        }
+        return false;
+      } finally {
+        release();
+      }
+      if (!isCurrentScope(scope)) return false;
+      // Do not turn a confirmed database write into a failed write if a UI callback fails.
+      try {
+        setMessage('Änderungen gespeichert.');
+        operation.onSuccess?.();
+      } catch {
+        setMessage('Änderungen gespeichert. Bitte die Ansicht aktualisieren.');
+      }
+      return true;
+    };
+    queueRef.current = queueRef.current.then(run);
+    return queueRef.current;
   }
 
   function applyRemote(row) {
@@ -1312,10 +1533,10 @@ function App() {
 
   /* ----- Effekte ----- */
 
-  // Lokal speichern
+  // Persist initial demonstration data only.
   useEffect(() => {
-    localStorage.setItem(LOCAL_KEY, JSON.stringify(data));
-  }, [data]);
+    if (!supabase) setCacheWarning(!writeCache(DEMO_CACHE_KEY, dataRef.current));
+  }, []);
 
   // Vorschau des gewählten Fotos
   useEffect(() => {
@@ -1328,78 +1549,118 @@ function App() {
     return () => window.URL.revokeObjectURL(preview);
   }, [mealPhotoFile]);
 
-  // Authentifizierung
+  // Track the active authenticated identity.
   useEffect(() => {
     if (!supabase) return;
 
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-    });
+    let active = true;
+    let authEventReceived = false;
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
-      setSession(s);
-      if (!s) {
-        setHousehold(null);
-        setCloudReady(false);
-        readyRef.current = false;
-        hidRef.current = null;
+    function applySession(nextSession) {
+      if (!active) return;
+
+      const userId = nextSession?.user?.id ?? null;
+
+      if (activeUserRef.current !== userId) {
+        resetSessionState(userId);
+      }
+
+      setSession(nextSession);
+    }
+
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (!authEventReceived) {
+        applySession(session);
       }
     });
 
-    return () => sub.subscription.unsubscribe();
+    const { data: sub } = supabase.auth.onAuthStateChange(
+      (_event, nextSession) => {
+        authEventReceived = true;
+        applySession(nextSession);
+      }
+    );
+
+    return () => {
+      active = false;
+      sessionEpochRef.current += 1;
+      loadEpochRef.current += 1;
+
+      cacheKeyRef.current = null;
+      activeUserRef.current = null;
+      hidRef.current = null;
+      readyRef.current = false;
+
+      removeRealtimeChannel();
+
+      sub.subscription.unsubscribe();
+    };
   }, []);
 
-  // Haushalt des Nutzers laden (nur wenn sich der Nutzer ändert, nicht bei Token-Refresh)
+  // Load household membership for the active user.
   useEffect(() => {
     if (!supabase || !session) return;
 
+    const userId = session.user.id;
+    const epoch = sessionEpochRef.current;
+    const request = ++membershipRequestRef.current;
+    let active = true;
+
     (async () => {
-      const { data: mem, error } = await supabase
-        .from('household_members')
-        .select('household_id, households(id,name,join_code)')
-        .eq('user_id', session.user.id)
-        .limit(1)
-        .maybeSingle();
+      try {
+        const { data: mem, error } = await supabase
+          .from('household_members')
+          .select('household_id, households(id,name,join_code)')
+          .eq('user_id', userId)
+          .limit(1)
+          .maybeSingle();
 
-      if (error) {
-        setMessage(error.message);
-        return;
-      }
+        if (!active || !isCurrentSession(userId, epoch) || request !== membershipRequestRef.current) {
+          return;
+        }
 
-      if (mem?.households) {
-        setHousehold(mem.households);
-        await loadCloud(mem.household_id);
+        if (error) {
+          setMessage(error.message);
+          return;
+        }
+
+        if (mem?.households && mem.household_id === mem.households.id) {
+          setHousehold(mem.households);
+          await loadCloud(mem.household_id, userId);
+        }
+      } catch (error) {
+        if (active && isCurrentSession(userId, epoch) && request === membershipRequestRef.current) {
+          setMessage('Fehler beim Laden: ' + (error.message || error));
+        }
       }
     })();
-  }, [session?.user?.id]);
 
-  // Signierte URLs (Rezeptfotos + PDFs) nur für neue Dateien holen
+    return () => {
+      active = false;
+    };
+  }, [session?.user?.id, sessionVersion]);
+
+  // Request signed URLs only for the verified active household.
   useEffect(() => {
-    if (!supabase || !household) return;
-
-    const missing = [...new Set(
-      data.freezerMeals
-        .flatMap(m => [m.photoPath, m.pdfPath])
-        .filter(p => p && !fileUrls[p])
-    )];
+    if (!supabase || !household || !cloudReady) return;
+    const scope = captureScope();
+    if (!isCurrentScope(scope) || household.id !== scope.hid) return;
+    const missing = [...new Set(data.freezerMeals
+      .flatMap(m => [m.photoPath, m.pdfPath])
+      .filter(p => p && p.startsWith(scope.hid + '/') && !fileUrls[p]))];
     if (!missing.length) return;
-
     let active = true;
     (async () => {
-      const { data: res, error } = await supabase.storage
-        .from(BUCKET)
-        .createSignedUrls(missing, 3600);
-      if (error || !active) return;
-      setFileUrls(prev => ({
-        ...prev,
-        ...Object.fromEntries(
-          res.filter(r => r.signedUrl).map(r => [r.path, r.signedUrl])
-        )
-      }));
+      try {
+        const { data: res, error } = await supabase.storage.from(BUCKET).createSignedUrls(missing, 3600);
+        if (error || !active || !isCurrentScope(scope)) return;
+        setFileUrls(prev => ({ ...prev, ...Object.fromEntries((res || []).filter(r => r.signedUrl && missing.includes(r.path)).map(r => [r.path, r.signedUrl])) }));
+      } catch {
+        // Missing previews must not affect inventory data.
+      }
     })();
-
     return () => { active = false; };
-  }, [data.freezerMeals, household, fileTick]);
+  }, [data.freezerMeals, household, cloudReady, fileTick]);
 
   // Signierte URLs laufen nach 1 h ab -> alle 50 Minuten erneuern
   useEffect(() => {
@@ -1433,15 +1694,29 @@ function App() {
 
   /* ----- Cloud ----- */
 
-  async function loadCloud(hid) {
+  async function loadCloud(hid, userId) {
+    if (!hid || !userId || activeUserRef.current !== userId) return;
+    const epoch = sessionEpochRef.current;
+    const loadEpoch = ++loadEpochRef.current;
+    const isCurrentLoad = () => isCurrentSession(userId, epoch) && loadEpochRef.current === loadEpoch && hidRef.current === hid;
+    cacheKeyRef.current = null;
     hidRef.current = hid;
     readyRef.current = false;
+    removeRealtimeChannel();
+    resetHouseholdUi();
+    setCloudReady(false);
+    const key = getHouseholdCacheKey(userId, hid);
+    // Read-only fallback: never upload a cached snapshot or infer legacy ownership.
+    const cached = readCache(key, normalize);
+    commit(cached ?? emptyData());
 
     const { data: rows, error } = await supabase
       .from('household_items')
       .select('id,kind,data')
       .eq('household_id', hid)
       .order('seq', { ascending: true });
+
+    if (!isCurrentLoad()) return;
 
     if (error) {
       setMessage(
@@ -1453,68 +1728,111 @@ function App() {
 
     let next;
 
+    if (!Array.isArray(rows)) {
+      setMessage('Fehler beim Laden: Ungültige Cloud-Antwort.');
+      return;
+    }
+
+    if (!rows.length && cached && Object.keys(KINDS).some(kind => kind !== 'categories' && cached[kind].length > 0)) {
+      setMessage('Fehler beim Laden: Der Cloud-Bestand ist unerwartet leer. Lokale Daten bleiben erhalten. Bitte Verbindung und Haushalt prüfen.');
+      return;
+    }
+
     if (rows.length) {
       next = fromRows(rows);
     } else {
-      // Einmalige Übernahme der alten Daten (household_data) in die neue Tabelle
+      // Migrate legacy cloud data once.
       const { data: old, error: oldError } = await supabase
         .from('household_data')
         .select('data')
         .eq('household_id', hid)
         .maybeSingle();
 
+      if (!isCurrentLoad()) return;
+
       if (oldError) {
         setMessage(oldError.message);
         return;
       }
 
-      const od = old?.data && Object.keys(old.data).length ? old.data : null;
-      next = od?.migrated ? normalize({}) : od ? normalize(od) : emptyData();
+      const od =
+        old?.data && Object.keys(old.data).length
+          ? old.data
+          : null;
+
+      next = od?.migrated
+        ? normalize({})
+        : od
+          ? normalize(od)
+          : emptyData();
 
       const initialRows = toRows(next, hid);
+
       if (initialRows.length) {
         const { error: insError } = await supabase
           .from('household_items')
-          .upsert(initialRows, { onConflict: 'household_id,id' });
+          .upsert(initialRows, {
+            onConflict: 'household_id,id'
+          });
+
+        if (!isCurrentLoad()) return;
+
         if (insError) {
-          setMessage('Fehler bei der Datenübernahme: ' + insError.message);
+          setMessage(
+            'Fehler bei der Datenübernahme: ' +
+            insError.message
+          );
           return;
         }
       }
 
-      // Alte Daten bleiben als Sicherung erhalten, aber werden nicht erneut importiert
+      // Preserve legacy cloud data as a backup.
       await supabase
         .from('household_data')
-        .upsert({ household_id: hid, data: { ...(od || {}), migrated: true } });
+        .upsert({
+          household_id: hid,
+          data: { ...(od || {}), migrated: true }
+        });
+
+      if (!isCurrentLoad()) return;
     }
 
     if (!next.categories.length) {
       next.categories = defaultCategories();
+
       const { error: catError } = await supabase
         .from('household_items')
         .upsert(
           next.categories.map(c => ({
-            household_id: hid, id: c.id, kind: 'cat', data: c, client: CLIENT_ID
+            household_id: hid,
+            id: c.id,
+            kind: 'cat',
+            data: c,
+            client: CLIENT_ID
           })),
           { onConflict: 'household_id,id' }
         );
+
+      if (!isCurrentLoad()) return;
+
       if (catError) {
         setMessage(
-          'Fehler beim Anlegen der Kategorien: ' + catError.message +
-          ' (Wurde supabase/update_kinds.sql ausgeführt?)'
+          'Fehler beim Anlegen der Kategorien: ' +
+          catError.message +
+          ' (Wurde supabase/update_kinds.sql im SQL-Editor ausgeführt?)'
         );
       }
     }
+
+    if (!isCurrentLoad()) return;
+
+    cacheKeyRef.current = getHouseholdCacheKey(userId, hid);
 
     commit(next);
     readyRef.current = true;
     setCloudReady(true);
 
-    if (window.__vorratsChannel) {
-      supabase.removeChannel(window.__vorratsChannel);
-    }
-
-    window.__vorratsChannel = supabase
+    channelRef.current = supabase
       .channel('items-' + hid)
       .on(
         'postgres_changes',
@@ -1525,19 +1843,32 @@ function App() {
           filter: `household_id=eq.${hid}`
         },
         p => {
-          if (p.eventType !== 'DELETE') applyRemote(p.new);
+          if (!isCurrentLoad()) return;
+
+          if (p.eventType !== 'DELETE' && p.new?.household_id === hid) {
+            applyRemote(p.new);
+          }
         }
       )
       .on(
         'postgres_changes',
-        { event: 'DELETE', schema: 'public', table: 'household_items' },
-        p => applyRemoteDelete(p.old)
+        {
+          event: 'DELETE',
+          schema: 'public',
+          table: 'household_items'
+        },
+        p => {
+          if (!isCurrentLoad()) return;
+
+          if (p.old?.household_id === hid) applyRemoteDelete(p.old);
+        }
       )
       .subscribe();
   }
 
   // Anmeldung und Registrierung
   async function auth() {
+    const epoch = sessionEpochRef.current;
     setBusy(true);
     setMessage('');
 
@@ -1547,6 +1878,7 @@ function App() {
 
     const { error } = await fn;
 
+    if (sessionEpochRef.current !== epoch) return;
     setBusy(false);
 
     setMessage(
@@ -1557,30 +1889,27 @@ function App() {
   }
 
   async function enterHousehold(fnName, args) {
+    const userId = session?.user?.id;
+    const epoch = sessionEpochRef.current;
+    if (!userId || !isCurrentSession(userId, epoch) || mutationRef.current || fileActionRef.current || logoutPendingRef.current) return;
+    const request = ++membershipRequestRef.current;
+    const current = () => isCurrentSession(userId, epoch) && request === membershipRequestRef.current;
     setBusy(true);
-
-    const { data: hid, error } = await supabase.rpc(fnName, args);
-
-    setBusy(false);
-
-    if (error) {
-      setMessage(error.message);
-      return;
+    try {
+      const { data: hid, error } = await supabase.rpc(fnName, args);
+      if (!current()) return;
+      if (error) throw error;
+      const { data: h, error: homeError } = await supabase.from('households').select('*').eq('id', hid).single();
+      if (!current()) return;
+      if (homeError) throw homeError;
+      if (!h || h.id !== hid) throw new Error('Ungültiger Haushalt.');
+      setHousehold(h);
+      await loadCloud(hid, userId);
+    } catch (error) {
+      if (current()) setMessage(error.message || String(error));
+    } finally {
+      if (current()) setBusy(false);
     }
-
-    const { data: h, error: homeError } = await supabase
-      .from('households')
-      .select('*')
-      .eq('id', hid)
-      .single();
-
-    if (homeError) {
-      setMessage(homeError.message);
-      return;
-    }
-
-    setHousehold(h);
-    await loadCloud(hid);
   }
 
   const createHome = () =>
@@ -1590,15 +1919,40 @@ function App() {
     enterHousehold('join_household', { invite_code: joinCode.trim().toUpperCase() });
 
   async function logout() {
-    if (window.__vorratsChannel) {
-      supabase?.removeChannel(window.__vorratsChannel);
-      window.__vorratsChannel = null;
+    if (logoutPendingRef.current) return;
+    if (fileActionRef.current || processingRef.current) {
+      setMessage('Bitte warten, bis der aktuelle Vorgang beendet ist.');
+      return;
     }
-    await supabase?.auth.signOut();
-    setHousehold(null);
-    setCloudReady(false);
-    readyRef.current = false;
-    hidRef.current = null;
+    const userId = activeUserRef.current;
+    const epoch = sessionEpochRef.current;
+    const token = Symbol();
+    logoutPendingRef.current = token;
+    setBusy(true);
+    try {
+      let pending;
+      do {
+        pending = queueRef.current;
+        await pending;
+        if (!isCurrentSession(userId, epoch)) return;
+      } while (pending !== queueRef.current);
+      const hasDrafts = retryFormsRef.current.size || fileDraftsRef.current.size ||
+        stockForm.name.trim() || mealForm.name.trim() || catalogForm.name.trim() ||
+        shoppingName.trim() || purchaseForm.amount.trim() || purchaseForm.note.trim() || editing || cookPicker || pickerDay;
+      if (hasDrafts && !confirm('Nicht bestätigte Eingaben gehen beim Abmelden verloren. Trotzdem abmelden?')) return;
+      const { error } = await supabase.auth.signOut();
+      if (!isCurrentSession(userId, epoch)) return;
+      if (error) throw error;
+      resetSessionState(null);
+      setSession(null);
+    } catch (error) {
+      if (isCurrentSession(userId, epoch)) setMessage(error.message || String(error));
+    } finally {
+      if (logoutPendingRef.current === token) {
+        logoutPendingRef.current = false;
+        setBusy(false);
+      }
+    }
   }
 
   function resetDemo() {
@@ -1617,27 +1971,73 @@ function App() {
     if (pe) throw new Error(pe);
   }
 
-  async function uploadFile(file, id) {
-    const ext =
-      file.type === 'application/pdf' ? 'pdf'
-        : file.type === 'image/png' ? 'png'
-          : file.type === 'image/webp' ? 'webp' : 'jpg';
-    const path = `${household.id}/recipes/${id}-${Date.now()}.${ext}`;
-    const { error } = await supabase.storage
-      .from(BUCKET)
-      .upload(path, file, { contentType: file.type, upsert: false });
+  function beginFileAction() {
+    const scope = captureScope();
+    if (!isCurrentScope(scope) || fileActionRef.current || mutationRef.current || logoutPendingRef.current || processingRef.current) return null;
+    const action = { scope };
+    fileActionRef.current = action;
+    setMealBusy(true);
+    setMessage('');
+    return action;
+  }
+
+  function currentFileAction(action) {
+    return fileActionRef.current === action && isCurrentScope(action.scope);
+  }
+
+  function finishFileAction(action) {
+    if (fileActionRef.current === action) {
+      fileActionRef.current = null;
+      setMealBusy(false);
+    }
+  }
+
+  function getFileDraft(kind, values, photo, pdf, id) {
+    const signature = JSON.stringify(values);
+    let draft = fileDraftsRef.current.get(kind);
+    if (draft && (draft.signature !== signature || draft.photo !== photo || draft.pdf !== pdf)) {
+      if (retryFormsRef.current.has(kind)) {
+        throw new Error('Bitte die ursprünglichen Eingaben erneut speichern oder den Cloud-Bestand prüfen.');
+      }
+      // Validation or upload failed before any record write. Allow corrected inputs.
+      draft = null;
+    }
+    if (!draft) {
+      draft = { id: id || crypto.randomUUID(), signature, photo, pdf };
+      fileDraftsRef.current.set(kind, draft);
+    }
+    return draft;
+  }
+
+  async function uploadFile(file, id, action) {
+    if (!currentFileAction(action)) throw new Error('Session changed.');
+    const ext = file.type === 'application/pdf' ? 'pdf' : file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+    const path = action.scope.hid + '/recipes/' + id + '-' + crypto.randomUUID() + '.' + ext;
+    const { error } = await supabase.storage.from(BUCKET).upload(path, file, { contentType: file.type, upsert: false });
+    if (!currentFileAction(action)) throw new Error('Session changed.');
     if (error) throw error;
     return path;
   }
 
-  async function removeFromStorage(path) {
-    if (!path || !supabase) return;
-    await supabase.storage.from(BUCKET).remove([path]);
+  async function prepareFiles(draft, action, originalPhoto = '', originalPdf = '') {
+    if (draft.photo && draft.photoPath === undefined) {
+      assertUpload(draft.photo, 'image');
+      draft.photoPath = await uploadFile(draft.photo, draft.id, action);
+    }
+    if (!currentFileAction(action)) return null;
+    if (draft.pdf && draft.pdfPath === undefined) {
+      assertUpload(draft.pdf, 'pdf');
+      draft.pdfPath = await uploadFile(draft.pdf, draft.id, action);
+    }
+    if (!currentFileAction(action)) return null;
+    return { photoPath: draft.photoPath ?? originalPhoto, pdfPath: draft.pdfPath ?? originalPdf };
   }
 
   /* ----- Barcode ----- */
 
   async function handleScan(ean) {
+    const scope = captureScope();
+    if (!isCurrentScope(scope)) return;
     const target = scanTarget;
     setScanTarget(null);
     setMessage('Suche Produkt zu ' + ean + '…');
@@ -1647,6 +2047,7 @@ function App() {
     if (target === 'stock') {
       const catName = stockCat || dataRef.current.categories[0]?.name || LOC_PANTRY;
       const info = known ? null : await lookupEan(ean);
+      if (!isCurrentScope(scope)) return;
       const name = known?.name || info?.name || '';
 
       if (name) {
@@ -1669,6 +2070,7 @@ function App() {
     }
 
     const info = await lookupEan(ean);
+    if (!isCurrentScope(scope)) return;
     setCatalogForm(f => ({
       ...f,
       name: info?.name || f.name,
@@ -1702,15 +2104,15 @@ function App() {
       };
       d.stock.push(s);
       logMove(d, s, 'in', s.closed + s.opened, 'Neues Produkt', 'stock');
-    });
-
-    setStockForm({
+    }, () => {
+      setStockForm({
       ...stockForm,
       name: '', closed: '1', opened: '0', expiry: '', min: '0', ean: ''
     });
     setShowStockForm(false);
     setScanned(null);
-    setMessage('Produkt erfolgreich gespeichert.');
+      setMessage('Produkt erfolgreich gespeichert.');
+    }, formRetry('add-stock', stockForm));
   };
 
   // Gescanntes Produkt speichern (neu oder zu vorhandenem Produkt addieren)
@@ -1731,10 +2133,10 @@ function App() {
         d.stock.push(st);
         logMove(d, st, 'in', n, 'Neues Produkt (Barcode)', 'stock');
       }
-    });
-
-    setMessage(`„${scanned.name}“ wurde im Vorrat gespeichert.`);
-    setScanned(null);
+    }, () => {
+      setMessage(`„${scanned.name}“ wurde im Vorrat gespeichert.`);
+      setScanned(null);
+    }, formRetry('scan-stock', [scanned, scanQty, loc]));
   };
 
   /* ----- Kategorien ----- */
@@ -1792,8 +2194,7 @@ function App() {
       if (diff !== 0) {
         logMove(d, s, diff > 0 ? 'in' : 'out', Math.abs(diff), 'Korrektur', 'stock');
       }
-    });
-    setEditing(null);
+    }, () => setEditing(null), formRetry('edit-stock-' + id, f));
   };
 
   const consumeStock = (id, which) =>
@@ -1811,7 +2212,7 @@ function App() {
 
   const deleteStock = x => {
     if (!confirm(`„${x.name}“ wirklich löschen?`)) return;
-    removeFromStorage(x.photoPath); // alte Produktfotos aufräumen
+    // Retain stored attachments until a separate verified cleanup.
     update(d => {
       const s = d.stock.find(i => i.id === x.id);
       if (s && s.closed + s.opened > 0) {
@@ -1830,26 +2231,15 @@ function App() {
 
   const addMeal = async e => {
     e.preventDefault();
-
     if (!mealForm.name.trim()) return;
-
-    setMealBusy(true);
-    setMessage('');
-
-    const id = crypto.randomUUID();
-    let photoPath = '';
-    let pdfPath = '';
-
+    const action = beginFileAction();
+    if (!action) return;
     try {
-      if (mealPhotoFile) {
-        assertUpload(mealPhotoFile, 'image');
-        photoPath = await uploadFile(mealPhotoFile, id);
-      }
-      if (mealPdfFile) {
-        assertUpload(mealPdfFile, 'pdf');
-        pdfPath = await uploadFile(mealPdfFile, id);
-      }
-
+      const draft = getFileDraft('add-meal', [mealForm, mealIngredients], mealPhotoFile, mealPdfFile);
+      const id = draft.id;
+      const files = mealPhotoFile || mealPdfFile ? await prepareFiles(draft, action) : { photoPath: '', pdfPath: '' };
+      if (!files || !currentFileAction(action)) return;
+      const { photoPath, pdfPath } = files;
       const nM = Math.max(0, Math.round(+mealForm.portions || 0));
       const nS = Math.max(0, Math.round(+mealForm.portionsS || 0));
 
@@ -1870,7 +2260,7 @@ function App() {
       };
 
       let res = { used: [], missing: [] };
-      update(d => {
+      const saved = update(d => {
         d.freezerMeals.push(meal);
         logMove(
           d, meal, 'in', meal.portions,
@@ -1878,9 +2268,9 @@ function App() {
           'freezer'
         );
         res = consumeIngredients(d, meal, 'Gekocht: ' + meal.name);
-      });
-
-      setMealForm({
+      }, () => {
+        fileDraftsRef.current.delete('add-meal');
+        setMealForm({
         ...mealForm,
         name: '', portions: '1', portionsS: '0', box: '', recipeUrl: '', recipeText: ''
       });
@@ -1889,49 +2279,30 @@ function App() {
       setMealFileKey(k => k + 1);
       setMealIngredients([]);
       setShowMealForm(false);
-      offerMissing(res);
+        offerMissing(res);
+      }, formRetry('add-meal', [mealForm, mealIngredients, id, photoPath, pdfPath]));
+      if (supabase) await saved;
     } catch (error) {
-      // bereits hochgeladene Dateien wieder entfernen
-      removeFromStorage(photoPath);
-      removeFromStorage(pdfPath);
-      setMessage('Fehler beim Speichern: ' + (error.message || error));
+      if (currentFileAction(action)) setMessage('Fehler beim Speichern: ' + (error.message || error));
     } finally {
-      setMealBusy(false);
+      finishFileAction(action);
     }
   };
 
   const saveMeal = async (id, f) => {
     const cur = dataRef.current.freezerMeals.find(x => x.id === id);
     if (!cur) return;
-
-    setMealBusy(true);
-    setMessage('');
-
+    const action = beginFileAction();
+    if (!action) return;
+    const kind = 'edit-meal-' + id;
     try {
-      let photoPath = cur.photoPath || '';
-      let pdfPath = cur.pdfPath || '';
-
-      if (editPhotoFile) {
-        assertUpload(editPhotoFile, 'image');
-        const np = await uploadFile(editPhotoFile, id);
-        await removeFromStorage(photoPath);
-        photoPath = np;
-      } else if (editPhotoRemove && photoPath) {
-        await removeFromStorage(photoPath);
-        photoPath = '';
-      }
-
-      if (editPdfFile) {
-        assertUpload(editPdfFile, 'pdf');
-        const np = await uploadFile(editPdfFile, id);
-        await removeFromStorage(pdfPath);
-        pdfPath = np;
-      } else if (editPdfRemove && pdfPath) {
-        await removeFromStorage(pdfPath);
-        pdfPath = '';
-      }
-
-      update(d => {
+      const draft = getFileDraft(kind, [f, editIngredients, editPhotoRemove, editPdfRemove], editPhotoFile, editPdfFile, id);
+      const originalPhoto = editPhotoRemove ? '' : cur.photoPath || '';
+      const originalPdf = editPdfRemove ? '' : cur.pdfPath || '';
+      const files = editPhotoFile || editPdfFile ? await prepareFiles(draft, action, originalPhoto, originalPdf) : { photoPath: originalPhoto, pdfPath: originalPdf };
+      if (!files || !currentFileAction(action)) return;
+      const { photoPath, pdfPath } = files;
+      const saved = update(d => {
         const m = d.freezerMeals.find(x => x.id === id);
         if (!m) return;
         const before = m.portions;
@@ -1955,13 +2326,15 @@ function App() {
         if (diff !== 0) {
           logMove(d, m, diff > 0 ? 'in' : 'out', Math.abs(diff), 'Korrektur', 'freezer');
         }
-      });
-
-      setEditing(null);
+      }, () => {
+        fileDraftsRef.current.delete(kind);
+        setEditing(null);
+      }, formRetry(kind, [f, editIngredients, photoPath, pdfPath]));
+      if (supabase) await saved;
     } catch (error) {
-      setMessage('Fehler beim Speichern: ' + (error.message || error));
+      if (currentFileAction(action)) setMessage('Fehler beim Speichern: ' + (error.message || error));
     } finally {
-      setMealBusy(false);
+      finishFileAction(action);
     }
   };
 
@@ -1984,12 +2357,12 @@ function App() {
       defaultLocation: catalogForm.location,
       priceHistory: [],
       ean: catalogForm.ean
-    }));
-
-    setCatalogForm({
+    }), () => {
+      setCatalogForm({
       ...catalogForm,
-      name: '', size: '', usual: '', target: '', ean: ''
-    });
+        name: '', size: '', usual: '', target: '', ean: ''
+      });
+    }, formRetry('add-catalog', catalogForm));
   };
 
   const saveCatalog = (id, f) => {
@@ -2003,8 +2376,7 @@ function App() {
       c.bestPrice = num(f.bestPrice);
       c.targetPrice = num(f.targetPrice);
       c.defaultLocation = f.defaultLocation;
-    });
-    setEditing(null);
+    }, () => setEditing(null), formRetry('edit-catalog-' + id, f));
   };
 
   const addToStock = product => {
@@ -2037,9 +2409,7 @@ function App() {
         { date: today(), price: v, size: c.packSize, shop }
       ].slice(-150);
       if (v < c.bestPrice) c.bestPrice = Math.round(v * 100) / 100;
-    });
-
-    setOfferPrice(o => ({ ...o, [key]: '' }));
+    }, () => setOfferPrice(o => ({ ...o, [key]: '' })), formRetry('price-' + key, v));
   };
 
   const deletePrice = (p, entry) =>
@@ -2088,17 +2458,10 @@ function App() {
 
   const addShopping = e => {
     e.preventDefault();
-
-    if (!shoppingName.trim()) return;
-
-    update(d => d.shopping.push({
-      id: crypto.randomUUID(),
-      name: shoppingName.trim(),
-      done: false,
-      qty: 1
-    }));
-
-    setShoppingName('');
+    const name = shoppingName.trim();
+    if (!name) return;
+    return update(d => d.shopping.push({ id: crypto.randomUUID(), name, done: false, qty: 1 }),
+      () => setShoppingName(''), formRetry('add-shopping', name));
   };
 
   const toggleShopping = id =>
@@ -2137,8 +2500,7 @@ function App() {
       if (!it) return;
       it.name = f.name.trim() || it.name;
       it.qty = Math.max(1, Math.round(num(f.qty)) || 1);
-    });
-    setEditing(null);
+    }, () => setEditing(null), formRetry('edit-shopping-' + id, f));
   };
 
   const clearDone = () =>
@@ -2189,8 +2551,8 @@ function App() {
               id: crypto.randomUUID(), name: m.name, done: false, qty: m.qty
             });
           }
-        });
-        msg += ' Fehlendes wurde auf die Einkaufsliste gesetzt.';
+        }, () => setMessage((msg + ' Fehlendes wurde auf die Einkaufsliste gesetzt.').trim()));
+        return;
       } else {
         msg += ' Es fehlten: ' + txt + '.';
       }
@@ -2205,7 +2567,7 @@ function App() {
       .filter(p => !p.done && p.mealId === mealId && p.date !== exceptDate)
       .reduce((a, p) => a + p.portions, 0);
 
-  const savePlan = (date, mealId, portions) =>
+  const savePlan = (date, mealId, portions, onSuccess) =>
     update(d => {
       const meal = d.freezerMeals.find(m => m.id === mealId);
       if (!meal) return;
@@ -2214,12 +2576,12 @@ function App() {
       const e = d.plan.find(x => x.id === id);
       if (e) Object.assign(e, rec);
       else d.plan.push(rec);
-    });
+    }, onSuccess, formRetry('plan-' + date, [mealId, portions]));
 
-  const removePlan = date =>
+  const removePlan = (date, onSuccess) =>
     update(d => {
       d.plan = d.plan.filter(x => x.id !== 'plan:' + date);
-    });
+    }, onSuccess);
 
   // Leere Tage mit den ältesten Gerichten füllen (reihum, je 2 Portionen)
   const fillPlan = () => {
@@ -2259,12 +2621,11 @@ function App() {
         });
         filled++;
       }
-    });
-    setMessage(
+    }, () => setMessage(
       filled
         ? `${filled} Tage geplant. Du kannst jeden Tag mit „Ändern“ anpassen.`
         : 'Keine Gerichte mit freien Portionen vorhanden.'
-    );
+    ));
   };
 
   // Am Ende des Tages (00:00 Uhr) werden geplante Portionen abgebucht.
@@ -2272,7 +2633,9 @@ function App() {
   // damit nur ein Gerät abbucht.
   async function processPlans() {
     if (supabase && !readyRef.current) return;
-    if (processingRef.current) return;
+    if (processingRef.current || mutationRef.current || fileActionRef.current || logoutPendingRef.current) return;
+    const scope = captureScope();
+    if (!isCurrentScope(scope)) return;
 
     const t = today();
     const due = dataRef.current.plan
@@ -2282,10 +2645,13 @@ function App() {
     const old = dataRef.current.plan.some(p => p.done && p.date < cutoff);
     if (!due.length && !old) return;
 
-    processingRef.current = true;
+    const token = Symbol();
+    processingRef.current = token;
+    if (supabase) setPlanBusy(true);
     try {
       for (const p of due) {
-        if (supabase && hidRef.current) {
+        if (!isCurrentScope(scope)) return;
+        if (supabase && scope.hid) {
           const { data: won, error } = await supabase
             .from('household_items')
             .update({
@@ -2293,14 +2659,15 @@ function App() {
               client: CLIENT_ID,
               updated_at: new Date().toISOString()
             })
-            .eq('household_id', hidRef.current)
+            .eq('household_id', scope.hid)
             .eq('id', p.id)
             .eq('data->>done', 'false')
             .select('id');
+          if (!isCurrentScope(scope)) return;
           if (error || !won?.length) continue; // anderes Gerät war schneller
         }
 
-        update(d => {
+        const result = update(d => {
           const e = d.plan.find(x => x.id === p.id);
           if (!e || e.done) return;
           e.done = true;
@@ -2315,16 +2682,23 @@ function App() {
             m.small = Math.max(0, (m.small || 0) - takeS);
             logMove(d, m, 'out', n, 'Geplant: ' + fmtDate(e.date), 'freezer');
           }
-        });
+        }, undefined, undefined, true);
+        if (supabase && !(await result)) return;
       }
 
-      if (old) {
-        update(d => {
+      if (old && isCurrentScope(scope)) {
+        const cleanup = update(d => {
           d.plan = d.plan.filter(p => !(p.done && p.date < cutoff));
-        });
+        }, undefined, undefined, true);
+        if (supabase) await cleanup;
       }
+    } catch (error) {
+      if (isCurrentScope(scope)) setMessage('Fehler bei der Synchronisierung: ' + (error.message || error));
     } finally {
-      processingRef.current = false;
+      if (processingRef.current === token) {
+        processingRef.current = false;
+        if (supabase) setPlanBusy(false);
+      }
     }
   }
 
@@ -2373,7 +2747,7 @@ function App() {
 
   /* ----- Kochen diese Woche ----- */
 
-  const setCook = (slot, mealId) =>
+  const setCook = (slot, mealId, onSuccess) =>
     update(d => {
       const m = d.freezerMeals.find(x => x.id === mealId);
       if (!m) return;
@@ -2382,7 +2756,7 @@ function App() {
       const e = d.cooks.find(x => x.id === id);
       if (e) Object.assign(e, rec);
       else d.cooks.push(rec);
-    });
+    }, onSuccess, formRetry('cook-' + slot, mealId));
 
   const removeCook = slot =>
     update(d => {
@@ -2420,26 +2794,19 @@ function App() {
         res = consumeIngredients(d, m, 'Gekocht: ' + m.name);
       }
       d.cooks = d.cooks.filter(x => x.id !== c.id);
-    });
-    offerMissing(res);
+    }, () => offerMissing(res));
   };
 
   // Neues Rezept = Gericht ohne Portionen (Vorlage im Gefrierschrank-Bereich)
   const createRecipe = async ({ name, recipeUrl, photo, pdf, ingredients }) => {
-    setMealBusy(true);
-    setMessage('');
-    const id = crypto.randomUUID();
-    let photoPath = '';
-    let pdfPath = '';
+    const action = beginFileAction();
+    if (!action) return null;
     try {
-      if (photo) {
-        assertUpload(photo, 'image');
-        photoPath = await uploadFile(photo, id);
-      }
-      if (pdf) {
-        assertUpload(pdf, 'pdf');
-        pdfPath = await uploadFile(pdf, id);
-      }
+      const draft = getFileDraft('create-recipe', [name, recipeUrl, ingredients], photo, pdf);
+      const id = draft.id;
+      const files = photo || pdf ? await prepareFiles(draft, action) : { photoPath: '', pdfPath: '' };
+      if (!files || !currentFileAction(action)) return null;
+      const { photoPath, pdfPath } = files;
       const meal = {
         id,
         name: name.trim(),
@@ -2455,17 +2822,14 @@ function App() {
         recipeUrl: normUrl(recipeUrl),
         recipeText: ''
       };
-      update(d => {
-        d.freezerMeals.push(meal);
-      });
-      return id;
+      const result = update(d => d.freezerMeals.push(meal), () => fileDraftsRef.current.delete('create-recipe'), formRetry('create-recipe', [name, recipeUrl, ingredients, id, photoPath, pdfPath]));
+      const saved = supabase ? await result : result;
+      return saved && currentFileAction(action) ? id : null;
     } catch (error) {
-      removeFromStorage(photoPath);
-      removeFromStorage(pdfPath);
-      setMessage('Fehler beim Speichern des Rezepts: ' + (error.message || error));
+      if (currentFileAction(action)) setMessage('Fehler beim Speichern des Rezepts: ' + (error.message || error));
       return null;
     } finally {
-      setMealBusy(false);
+      finishFileAction(action);
     }
   };
 
@@ -2485,9 +2849,7 @@ function App() {
       price: amount,
       usual: 0,
       saving: 0
-    }));
-
-    setPurchaseForm({ ...purchaseForm, amount: '', note: '' });
+    }), () => setPurchaseForm({ ...purchaseForm, amount: '', note: '' }), formRetry('add-purchase', purchaseForm));
   };
 
   // „Gekauft“ in der Preistabelle: Ausgabe + Ersparnis erfassen, Vorrat erhöhen
@@ -2523,9 +2885,9 @@ function App() {
       }
       st.closed += n;
       logMove(d, st, 'in', n, 'Eingekauft bei ' + shop, 'stock');
-    });
-
-    setMessage(`${n}× ${p.name} bei ${shop} erfasst und zum Vorrat hinzugefügt.`);
+    }, () => {
+      setMessage(`${n}× ${p.name} bei ${shop} erfasst und zum Vorrat hinzugefügt.`);
+    }, formRetry('buy-' + p.id + '-' + shop, [n, price]));
   };
 
   /* ----- Abgeleitete Daten ----- */
@@ -2815,7 +3177,7 @@ function App() {
           </span>
 
           {session && (
-            <button className="icon-btn" title="Abmelden" onClick={logout}>
+            <button className="icon-btn" title="Abmelden" disabled={busy} onClick={logout}>
               <LogOut size={17}/>
             </button>
           )}
@@ -2870,6 +3232,7 @@ function App() {
           <button
             key={id}
             className={tab === id ? 'active' : ''}
+            disabled={!!supabase && (mutationBusy || planBusy || mealBusy || busy)}
             onClick={() => {
               setTab(id);
               setSearch('');
@@ -2884,8 +3247,11 @@ function App() {
       </nav>
 
       <main>
-
-        {message && <div className="notice">{message}</div>}
+        {message && !pickerDay && !cookPicker && <div className="notice" role="status">{message}</div>}
+        {cacheWarning && <p className="notice" role="alert">Lokale Speicherung fehlgeschlagen. Bitte Browser-Speicher prüfen.</p>}
+        {supabase && household && !cloudReady && <p className="notice">Cloud-Daten noch nicht bestätigt. Nur-Lese-Ansicht.</p>}
+        {mutationBusy && <p className="muted" role="status">Änderungen werden gespeichert…</p>}
+        <fieldset disabled={!!supabase && (!cloudReady || mutationBusy || planBusy || mealBusy || busy)} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
 
         {/* ÜBERSICHT */}
         {tab === 'home' && (
@@ -4018,8 +4384,7 @@ function App() {
                                   );
                                   res = consumeIngredients(d, m, 'Gekocht: ' + m.name);
                                 }
-                              });
-                              offerMissing(res);
+                              }, () => offerMissing(res));
                             }}
                           >
                             <Plus size={16}/> Neu gekocht
@@ -4059,8 +4424,7 @@ function App() {
                           title="Gericht löschen"
                           onClick={() => {
                             if (!confirm(`„${x.name}“ endgültig löschen? Leere Gerichte bleiben sonst als Vorlage erhalten (inkl. Rezept).`)) return;
-                            removeFromStorage(x.photoPath);
-                            removeFromStorage(x.pdfPath);
+                            // Stored attachments are retained for verified cleanup.
                             update(d => {
                               const m = d.freezerMeals.find(m => m.id === x.id);
                               if (m) logMove(d, m, 'out', m.portions, 'Gericht gelöscht', 'freezer');
@@ -4673,11 +5037,16 @@ function App() {
               <input
                 placeholder="Produkt hinzufügen…"
                 value={shoppingName}
+                disabled={mutationBusy}
                 onChange={e => setShoppingName(e.target.value)}
               />
 
-              <button className="primary">
-                <Plus size={17}/> Hinzufügen
+              <button
+                className="primary"
+                disabled={mutationBusy}
+              >
+                <Plus size={17}/>
+                {mutationBusy ? 'Wird gespeichert…' : 'Hinzufügen'}
               </button>
             </form>
 
@@ -4752,6 +5121,7 @@ function App() {
           </>
         )}
 
+        </fieldset>
       </main>
 
       <footer>
@@ -4783,12 +5153,14 @@ function App() {
           key={pickerDay}
           day={pickerDay}
           current={planByDate[pickerDay]}
+          saving={mutationBusy || planBusy}
+          message={message}
           meals={data.freezerMeals}
           availableOf={m => m.portions - reservedFor(m.id, pickerDay)}
           fileUrls={fileUrls}
           expiring={expiring}
-          onSave={(mealId, p) => { savePlan(pickerDay, mealId, p); setPickerDay(null); }}
-          onRemove={() => { removePlan(pickerDay); setPickerDay(null); }}
+          onSave={(mealId, p) => savePlan(pickerDay, mealId, p, () => setPickerDay(null))}
+          onRemove={() => removePlan(pickerDay, () => setPickerDay(null))}
           onClose={() => setPickerDay(null)}
         />
       )}
@@ -4798,10 +5170,12 @@ function App() {
           key={cookPicker}
           slot={cookPicker}
           current={cookBySlot[cookPicker]}
+          message={message}
+          saving={mutationBusy || planBusy || mealBusy}
           meals={data.freezerMeals}
           stock={data.stock}
           fileUrls={fileUrls}
-          onPick={id => { setCook(cookPicker, id); setCookPicker(null); }}
+          onPick={id => setCook(cookPicker, id, () => setCookPicker(null))}
           onCreate={createRecipe}
           onClose={() => setCookPicker(null)}
         />

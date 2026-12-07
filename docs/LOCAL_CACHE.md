@@ -1,0 +1,12 @@
+# Local cache and session isolation (SEC-03)
+
+- Demo data uses `vorratsmanager:v2:demo`.
+- Authenticated data uses `vorratsmanager:v2:user:<userId>:household:<householdId>` after membership is established.
+- The legacy `vorratsmanager-v1` entry is retained but not assigned to a user or uploaded. Its ownership cannot be established reliably. Do not delete it during an upgrade.
+- A failed cloud load may display the verified household's cache in a read-only view. Cached snapshots are not replayed to Supabase. A successful cloud load remains authoritative. If the server unexpectedly returns zero rows and the verified cache contains inventory records, retain the cache in read-only mode instead of initializing an empty household.
+- Changing identity or household invalidates outstanding requests and clears UI drafts, signed URLs and Realtime subscriptions. Cache namespaces are not encryption or a replacement for server-side authorization (SEC-04).
+- A cloud mutation updates local state only for acknowledged writes. Explicit retries are blocked if an intervening change is already visible locally; server-side conflict protection remains DB-03. Failed form submissions retain their fields and the operation payload in memory for an explicit retry. The same payload and IDs are reused for unchanged inputs. A failure is not proof that the server did not commit a request.
+- Logout waits for active record writes and requires confirmation before discarding unconfirmed drafts. Browser closure, forced logout and reload may discard drafts. No persistent outbox or automatic retry is introduced (DB-02).
+- Operations spanning multiple requests are not atomic. A later request can fail after an earlier request succeeded; the application keeps the confirmed part and reports the failure. Concurrent inventory adjustments, server-side idempotency and conflict resolution remain DB-03. Automatic meal-plan deductions still reserve the plan before applying the related inventory update; these separate database calls can fail independently. Do not describe this as a guarantee against all data loss.
+- Existing attachment files are not automatically deleted during record changes or failed saves. Orphaned uploads can remain in Storage; verified garbage collection is a separate task.
+- This change does not modify database schemas, policies or existing cloud records during deployment. Test only with fictional fixtures or a separate test environment. Back up the database and Storage before deployment, and verify an upgrade using an existing test household.

@@ -18,6 +18,6 @@ describe('Lokaler Modus (Sicherheitsnetz für alle Tests)', () => {
 
   test('speichert Änderungen im Browser (localStorage)', () => {
     render(<App />);
-    expect(localStorage.getItem('vorratsmanager-v1')).toBeTruthy();
+    expect(localStorage.getItem('vorratsmanager:v2:demo')).toBeTruthy();
   });
 });
