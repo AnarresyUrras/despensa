@@ -1,5 +1,16 @@
-node_modules
-dist
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Environment files
 .env
+.env.*
+!.env.example
+
+# Operating system files
 .DS_Store
-coverage
+
+# Test coverage
+coverage/
