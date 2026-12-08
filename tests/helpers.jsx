@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { vi } from 'vitest';
 import App from '../src/App.jsx';
 
-export const KEY = 'vorratsmanager-v1';
+export const KEY = 'vorratsmanager:v2:demo';
 
 /** Local date (YYYY-MM-DD), offset in days from today. */
 export const isoDay = (offset = 0) => {
