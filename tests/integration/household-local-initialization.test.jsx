@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import App from '../../src/App.jsx';
 
-const savedData = () => JSON.parse(localStorage.getItem('vorratsmanager-v1'));
+const savedData = () => JSON.parse(localStorage.getItem('vorratsmanager:v2:demo'));
 const inventoryKeys = ['stock', 'freezerMeals', 'freezerLog', 'catalog', 'shopping', 'plan', 'purchases', 'cooks'];
 
 function expectFictionalDemo(data) {
@@ -24,7 +24,7 @@ describe('SEC-01: Local demo initialization', () => {
 
   test('existing local data is preserved until an explicit demo reset', () => {
     const stock = { id: 'test-stock', name: 'Test product', location: 'Schrank 1', unit: 'Packungen', closed: 2, opened: 0 };
-    localStorage.setItem('vorratsmanager-v1', JSON.stringify({ stock: [stock] }));
+    localStorage.setItem('vorratsmanager:v2:demo', JSON.stringify({ stock: [stock] }));
     render(<App />);
 
     expect(savedData().stock[0]).toMatchObject(stock);
