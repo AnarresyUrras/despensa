@@ -174,6 +174,27 @@ describe('Vorrat: Hinzufügen per Barcode', () => {
     await screen.findByText('Produkt manuell hinzufügen');
     expect(screen.getByText('Barcode: 999')).toBeTruthy();
   });
+
+  test('allows manual product entry without opening the barcode scanner', () => {
+    openStock();
+
+    expect(screen.queryByText('Produkt manuell hinzufügen')).toBeNull();
+
+    click(screen.getByRole('button', { name: 'Manuell hinzufügen' }));
+
+    expect(screen.getByText('Produkt manuell hinzufügen')).toBeTruthy();
+
+    type(field('Produkt'), 'Haferflocken');
+    click(screen.getAllByText('Im Bestand speichern').pop());
+
+    expect(state().stock.find(x => x.name === 'Haferflocken'))
+      .toMatchObject({ closed: 1, opened: 0 });
+
+    expect(screen.queryByText('Produkt manuell hinzufügen')).toBeNull();
+
+    click(screen.getByRole('button', { name: 'Manuell hinzufügen' }));
+    expect(screen.getByText('Produkt manuell hinzufügen')).toBeTruthy();
+  });
 });
 
 describe('Vorrat: Mindestbestand und Ablaufdatum', () => {
