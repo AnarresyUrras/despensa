@@ -3589,6 +3589,14 @@ const [data, setData] = useState(() => {
                       <ScanLine size={16}/> Barcode scannen
                     </button>
 
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => setShowStockForm(true)}
+                    >
+                      <Plus size={16}/> Manuell hinzufügen
+                    </button>
+
                     <select
                       value={effCat}
                       onChange={e => setStockCat(e.target.value)}
