@@ -42,7 +42,11 @@ An issue is considered complete only when all applicable requirements below have
 
 ## Pull request
 
-- [ ] The pull request is linked to the corresponding issue.
+- [ ] All implementation phases use the same issue branch and pull request.
+- [ ] The actual changed files and agreed acceptance criteria have been verified; any scope reductions and outstanding risks were explicitly accepted.
+- [ ] The final pull request contains `Closes #<issue-number>` for the primary issue.
 - [ ] The changes have been reviewed.
-- [ ] All required CI checks pass.
-- [ ] The pull request has been merged into the default branch.
+- [ ] All required CI checks pass for the current PR head.
+- [ ] Deployment prerequisites have been verified where applicable.
+- [ ] The pull request has been merged into the default branch with explicit authorization.
+- [ ] The linked issue is closed and project status is Done, or any discrepancy has been reported.
