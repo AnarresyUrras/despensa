@@ -151,3 +151,88 @@ describe('DB-03: atomic inventory UI', () => {
     expect(screen.queryByRole('button', { name: 'Bestandsänderung erneut versuchen' })).toBeNull();
   });
 });
+
+function pastPlan(portions = 2, daysAgo = 1) {
+  const date = new Date();
+  date.setDate(date.getDate() - daysAgo);
+  const day = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  return { id: 'plan:' + day, date: day, mealId: meal.id, mealName: meal.name, portions, done: false };
+}
+
+function completeServerPlan(plan, available = 7, shortfall = 0) {
+  const deducted = plan.portions - shortfall;
+  const movement = {
+    id: 'plan-op:fixture', ts: new Date().toISOString(), scope: 'freezer', type: 'out',
+    name: meal.name, qty: deducted, count: 1, unit: 'Portionen', location: meal.location, note: 'Geplant', by: 'user'
+  };
+  const movementId = deducted ? movement.id : null;
+  rows = rows.map(r => r.id === meal.id ? row('meal', { ...r.data, portions: available }) :
+    r.id === plan.id ? row('plan', { ...r.data, done: true, completion: { movementId, deducted, shortfall } }) : r);
+  if (deducted) rows.push(row('log', movement));
+  return { status: 'completed', meal_id: meal.id, movement_id: movementId, shortfall };
+}
+
+describe('DB-03: atomic meal planning', () => {
+  test('completes a due plan through one RPC and reconciles confirmed records without direct writes', async () => {
+    const plan = pastPlan();
+    rows.push(row('plan', plan));
+    rpc.mockImplementation(async () => ({ data: completeServerPlan(plan), error: null }));
+    render(<App />);
+    await waitFor(() => expect(cache()?.plan[0]?.done).toBe(true));
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith('complete_meal_plan', {
+      p_household_id: household.id, p_plan_id: plan.id
+    });
+    expect(cache().freezerMeals[0].portions).toBe(7);
+    expect(cache().freezerLog).toHaveLength(1);
+    expect(itemUpsert).not.toHaveBeenCalled();
+  });
+
+  test('reports insufficient portions and uses the confirmed remaining stock', async () => {
+    const plan = pastPlan(12);
+    rows.push(row('plan', plan));
+    rpc.mockImplementation(async () => ({ data: completeServerPlan(plan, 0, 3), error: null }));
+    render(<App />);
+    await screen.findByText(/3 Portion\(en\) fehlten/);
+    expect(cache().plan[0].done).toBe(true);
+    expect(cache().freezerMeals[0].portions).toBe(0);
+    expect(cache().freezerLog[0].qty).toBe(9);
+    expect(itemUpsert).not.toHaveBeenCalled();
+  });
+
+  test('retries an ambiguous completion using the same plan ID and reads the current stock', async () => {
+    const plan = pastPlan();
+    rows.push(row('plan', plan));
+    let receipt;
+    rpc.mockImplementationOnce(async () => {
+      receipt = completeServerPlan(plan);
+      return { data: null, error: { message: 'Simulated lost response' } };
+    });
+    rpc.mockImplementationOnce(async () => ({ data: { ...receipt, status: 'already_completed' }, error: null }));
+    render(<App />);
+    await screen.findByText(/Essensplan konnte nicht abgeglichen werden/);
+    expect(cache().plan[0].done).toBe(false);
+    // Another device subsequently consumes a portion.
+    rows = rows.map(r => r.id === meal.id ? row('meal', { ...r.data, portions: 6 }) : r);
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    try {
+      fireEvent(document, new Event('visibilitychange'));
+      await waitFor(() => expect(cache().plan[0].done).toBe(true));
+    } finally {
+      visibility.mockRestore();
+    }
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(rpc.mock.calls[0]).toEqual(rpc.mock.calls[1]);
+    expect(cache().freezerMeals[0].portions).toBe(6);
+    expect(cache().freezerLog).toHaveLength(1);
+    expect(itemUpsert).not.toHaveBeenCalled();
+  });
+
+  test('does not send a completion request for today or a future plan', async () => {
+    rows.push(row('plan', pastPlan(2, 0)), row('plan', pastPlan(2, -1)));
+    render(<App />);
+    await screen.findByText('Synchronisiert');
+    expect(rpc).not.toHaveBeenCalled();
+    expect(cache().plan.every(p => !p.done)).toBe(true);
+  });
+});
