@@ -13,6 +13,7 @@ import {
   readCache,
   writeCache
 } from './services/localCache.js';
+import { createInventoryAdjustment, confirmInventoryAdjustment, readInventoryAdjustment, isRejectedAdjustment } from './services/inventoryOperations.js';
 
 const URL = import.meta.env.VITE_SUPABASE_URL;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -1124,6 +1125,8 @@ const [data, setData] = useState(() => {
   const queueRef = useRef(Promise.resolve());
   const mutationRef = useRef(null);
   const retryFormsRef = useRef(new Map());
+  const pendingAdjustmentRef = useRef(null);
+  const adjustmentReadRef = useRef(null);
   const fileActionRef = useRef(null);
   const fileDraftsRef = useRef(new Map());
   const membershipRequestRef = useRef(0);
@@ -1142,6 +1145,7 @@ const [data, setData] = useState(() => {
 
   const [message, setMessage] = useState('');
   const [mutationBusy, setMutationBusy] = useState(false);
+  const [adjustmentPending, setAdjustmentPending] = useState(false);
   const [planBusy, setPlanBusy] = useState(false);
   const [cacheWarning, setCacheWarning] = useState(false);
   const [sessionVersion, setSessionVersion] = useState(0);
@@ -1252,6 +1256,9 @@ const [data, setData] = useState(() => {
     mutationRef.current = null;
     fileActionRef.current = null;
     retryFormsRef.current = new Map();
+    pendingAdjustmentRef.current = null;
+    adjustmentReadRef.current = null;
+    setAdjustmentPending(false);
     fileDraftsRef.current = new Map();
     queueRef.current = Promise.resolve();
     processingRef.current = false;
@@ -1390,7 +1397,7 @@ const [data, setData] = useState(() => {
     }
 
     const scope = captureScope();
-    if (!isCurrentScope(scope) || logoutPendingRef.current || mutationRef.current || (processingRef.current && !automatic)) {
+    if (!isCurrentScope(scope) || logoutPendingRef.current || mutationRef.current || pendingAdjustmentRef.current || (processingRef.current && !automatic)) {
       setMessage('Bitte warten, bis der Haushalt verbunden und der aktuelle Vorgang beendet ist.');
       return Promise.resolve(false);
     }
@@ -1465,10 +1472,115 @@ const [data, setData] = useState(() => {
     return queueRef.current;
   }
 
+  // Use one operation ID for an explicit retry. Never fall back to an absolute quantity write.
+  function adjustInventory(id, quantity, delta, onSuccess) {
+    if (pendingAdjustmentRef.current) return false;
+    const scope = captureScope();
+    if (!isCurrentScope(scope) || mutationRef.current || fileActionRef.current || processingRef.current || logoutPendingRef.current) {
+      setMessage('Bitte warten, bis der aktuelle Vorgang beendet ist.');
+      return false;
+    }
+    const operation = { ...createInventoryAdjustment(scope.hid, id, quantity, delta), scope, onSuccess };
+    pendingAdjustmentRef.current = operation;
+    setAdjustmentPending(true);
+    return retryInventoryAdjustment();
+  }
+
+  function retryInventoryAdjustment() {
+    const operation = pendingAdjustmentRef.current;
+    if (!operation || !isCurrentScope(operation.scope) || mutationRef.current || fileActionRef.current || processingRef.current || logoutPendingRef.current) return false;
+    const token = Symbol();
+    mutationRef.current = token;
+    setMutationBusy(true);
+    setMessage('');
+    const current = () => isCurrentScope(operation.scope) && mutationRef.current === token && pendingAdjustmentRef.current === operation;
+    const clearPending = () => {
+      pendingAdjustmentRef.current = null;
+      setAdjustmentPending(false);
+    };
+    const run = async () => {
+      try {
+        if (!current()) return false;
+        await confirmInventoryAdjustment(supabase, operation);
+        if (!current()) return false;
+
+        // The receipt can be historical after a retry. Always read current records.
+        // If a matching realtime event arrives during the read, repeat the read.
+        let snapshot;
+        const ids = new Set([operation.request.p_item_id, 'op:' + operation.request.p_operation_id]);
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const observed = { ids, changed: false };
+          adjustmentReadRef.current = observed;
+          try {
+            snapshot = await readInventoryAdjustment(supabase, operation);
+          } finally {
+            if (adjustmentReadRef.current === observed) adjustmentReadRef.current = null;
+          }
+          if (!current()) return false;
+          if (!observed.changed) break;
+          snapshot = null;
+        }
+        if (!snapshot) throw new Error('Bestand wurde gleichzeitig geändert.');
+        applyConfirmed(snapshot.rows, snapshot.missing.map(([id, kind]) => ({ id, key: KEY_BY_KIND[kind] })));
+
+        // Shopping recalculation remains separate from the atomic inventory transaction.
+        // A retry after a shopping error does not send another inventory adjustment.
+        if (['closed', 'opened'].includes(operation.request.p_quantity)) {
+          const prev = dataRef.current;
+          const next = structuredClone(prev);
+          syncAutoShopping(next);
+          const changes = buildChanges(prev, next, operation.scope.hid);
+          const upserts = changes.upserts.filter(row => row.kind === 'shopping');
+          const deletes = changes.deletes.filter(row => row.key === 'shopping');
+          if (upserts.length) {
+            const { error } = await supabase.from('household_items').upsert(upserts, { onConflict: 'household_id,id' });
+            if (!current()) return false;
+            if (error) throw error;
+            applyConfirmed(upserts, []);
+          }
+          if (deletes.length) {
+            const { error } = await supabase.from('household_items').delete().eq('household_id', operation.scope.hid).in('id', deletes.map(row => row.id));
+            if (!current()) return false;
+            if (error) throw error;
+            applyConfirmed([], deletes);
+          }
+        }
+        if (!current()) return false;
+        clearPending();
+      } catch (error) {
+        if (current()) {
+          if (!operation.confirmed && isRejectedAdjustment(error)) {
+            clearPending();
+            setMessage('Bestandsänderung abgelehnt: ' + (error.message || error));
+          } else {
+            setMessage((operation.confirmed ? 'Bestandsänderung gespeichert, Abgleich fehlgeschlagen: ' : 'Bestandsänderung nicht bestätigt: ') + (error.message || error) + ' Bitte erneut versuchen.');
+          }
+        }
+        return false;
+      } finally {
+        if (mutationRef.current === token) {
+          mutationRef.current = null;
+          setMutationBusy(false);
+        }
+      }
+      if (!isCurrentScope(operation.scope)) return false;
+      try {
+        setMessage('Änderungen gespeichert.');
+        operation.onSuccess?.();
+      } catch {
+        setMessage('Änderungen gespeichert. Bitte die Ansicht aktualisieren.');
+      }
+      return true;
+    };
+    queueRef.current = queueRef.current.then(run);
+    return queueRef.current;
+  }
+
   function applyRemote(row) {
     if (!row || row.client === CLIENT_ID) return;
     const key = KEY_BY_KIND[row.kind];
     if (!key || !row.data) return;
+    if (adjustmentReadRef.current?.ids.has(row.id)) adjustmentReadRef.current.changed = true;
 
     const next = structuredClone(dataRef.current);
     const i = next[key].findIndex(x => x.id === row.id);
@@ -1480,6 +1592,7 @@ const [data, setData] = useState(() => {
   function applyRemoteDelete(old) {
     if (!old?.id) return;
     if (old.household_id && old.household_id !== hidRef.current) return;
+    if (adjustmentReadRef.current?.ids.has(old.id)) adjustmentReadRef.current.changed = true;
 
     const next = structuredClone(dataRef.current);
     let changed = false;
@@ -1501,7 +1614,7 @@ const [data, setData] = useState(() => {
 
     // Gleicher Tag + gleiches Produkt + gleiche Richtung -> Menge aufsummieren
     const ex = d.freezerLog.find(
-      x => x.scope === scope && x.type === type &&
+      x => !String(x.id).startsWith('op:') && x.scope === scope && x.type === type &&
         x.name === item.name && localDay(x.ts) === day
     );
 
@@ -1936,7 +2049,7 @@ const [data, setData] = useState(() => {
         await pending;
         if (!isCurrentSession(userId, epoch)) return;
       } while (pending !== queueRef.current);
-      const hasDrafts = retryFormsRef.current.size || fileDraftsRef.current.size ||
+      const hasDrafts = pendingAdjustmentRef.current || retryFormsRef.current.size || fileDraftsRef.current.size ||
         stockForm.name.trim() || mealForm.name.trim() || catalogForm.name.trim() ||
         shoppingName.trim() || purchaseForm.amount.trim() || purchaseForm.note.trim() || editing || cookPicker || pickerDay;
       if (hasDrafts && !confirm('Nicht bestätigte Eingaben gehen beim Abmelden verloren. Trotzdem abmelden?')) return;
@@ -1973,7 +2086,7 @@ const [data, setData] = useState(() => {
 
   function beginFileAction() {
     const scope = captureScope();
-    if (!isCurrentScope(scope) || fileActionRef.current || mutationRef.current || logoutPendingRef.current || processingRef.current) return null;
+    if (!isCurrentScope(scope) || fileActionRef.current || mutationRef.current || pendingAdjustmentRef.current || logoutPendingRef.current || processingRef.current) return null;
     const action = { scope };
     fileActionRef.current = action;
     setMealBusy(true);
@@ -2120,6 +2233,12 @@ const [data, setData] = useState(() => {
     if (!scanned) return;
     const n = Math.max(1, Math.round(num(scanQty)) || 1);
     const loc = stockCat || dataRef.current.categories[0]?.name || LOC_PANTRY;
+    if (supabase && scanned.knownId) {
+      return adjustInventory(scanned.knownId, 'closed', n, () => {
+        setMessage(`„${scanned.name}“ wurde im Vorrat gespeichert.`);
+        setScanned(null);
+      });
+    }
 
     update(d => {
       if (scanned.knownId) {
@@ -2198,7 +2317,7 @@ const [data, setData] = useState(() => {
   };
 
   const consumeStock = (id, which) =>
-    update(d => {
+    supabase ? adjustInventory(id, which, -1) : update(d => {
       const a = d.stock.find(s => s.id === id);
       if (a && a[which] > 0) {
         a[which]--;
@@ -2380,6 +2499,10 @@ const [data, setData] = useState(() => {
   };
 
   const addToStock = product => {
+    if (supabase) {
+      const existing = dataRef.current.stock.find(x => x.name === product.name && x.location === product.defaultLocation);
+      if (existing) return adjustInventory(existing.id, 'closed', 1);
+    }
     update(d => {
       let s = d.stock.find(
         x => x.name === product.name && x.location === product.defaultLocation
@@ -2633,7 +2756,7 @@ const [data, setData] = useState(() => {
   // damit nur ein Gerät abbucht.
   async function processPlans() {
     if (supabase && !readyRef.current) return;
-    if (processingRef.current || mutationRef.current || fileActionRef.current || logoutPendingRef.current) return;
+    if (processingRef.current || mutationRef.current || pendingAdjustmentRef.current || fileActionRef.current || logoutPendingRef.current) return;
     const scope = captureScope();
     if (!isCurrentScope(scope)) return;
 
@@ -2705,8 +2828,14 @@ const [data, setData] = useState(() => {
   /* ----- Portionsgrößen (M / S) ----- */
 
   // 1 Portion entnehmen; ohne Größe zuerst M, sonst die vorhandene Größe
-  const takeMeal = (id, size) =>
-    update(d => {
+  const takeMeal = (id, size) => {
+    if (supabase) {
+      const meal = dataRef.current.freezerMeals.find(x => x.id === id);
+      if (!meal || meal.portions <= 0) return false;
+      const quantity = size || (meal.portions > (meal.small || 0) ? 'M' : 'S');
+      return adjustInventory(id, quantity, -1);
+    }
+    return update(d => {
       const m = d.freezerMeals.find(x => x.id === id);
       if (!m || m.portions <= 0) return;
       const small = Math.min(m.small || 0, m.portions);
@@ -2725,9 +2854,10 @@ const [data, setData] = useState(() => {
         'freezer'
       );
     });
+  };
 
   const addMealPortion = (id, size) =>
-    update(d => {
+    supabase ? adjustInventory(id, size, 1) : update(d => {
       const m = d.freezerMeals.find(x => x.id === id);
       if (!m) return;
       const small = m.small || 0;
@@ -3251,7 +3381,13 @@ const [data, setData] = useState(() => {
         {cacheWarning && <p className="notice" role="alert">Lokale Speicherung fehlgeschlagen. Bitte Browser-Speicher prüfen.</p>}
         {supabase && household && !cloudReady && <p className="notice">Cloud-Daten noch nicht bestätigt. Nur-Lese-Ansicht.</p>}
         {mutationBusy && <p className="muted" role="status">Änderungen werden gespeichert…</p>}
-        <fieldset disabled={!!supabase && (!cloudReady || mutationBusy || planBusy || mealBusy || busy)} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+        {adjustmentPending && !mutationBusy && (
+          <div className="notice" role="alert">
+            <p>Bestandsänderung noch nicht vollständig bestätigt.</p>
+            <button type="button" className="secondary" disabled={!cloudReady || busy || planBusy || mealBusy} onClick={retryInventoryAdjustment}>Bestandsänderung erneut versuchen</button>
+          </div>
+        )}
+        <fieldset disabled={!!supabase && (!cloudReady || mutationBusy || adjustmentPending || planBusy || mealBusy || busy)} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
 
         {/* ÜBERSICHT */}
         {tab === 'home' && (
