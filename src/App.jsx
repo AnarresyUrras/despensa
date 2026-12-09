@@ -15,6 +15,7 @@ import {
 } from './services/localCache.js';
 import { createInventoryAdjustment, confirmInventoryAdjustment, readInventoryAdjustment, isRejectedAdjustment } from './services/inventoryOperations.js';
 import { completeMealPlan, planCompletionRows, readPlanCompletion } from './services/mealPlanOperations.js';
+import { createInventoryWorkflow, confirmInventoryWorkflow, workflowRecords, readInventoryWorkflow, inventoryEditPayload } from './services/inventoryWorkflows.js';
 
 const URL = import.meta.env.VITE_SUPABASE_URL;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -1477,13 +1478,21 @@ const [data, setData] = useState(() => {
 
   // Use one operation ID for an explicit retry. Never fall back to an absolute quantity write.
   function adjustInventory(id, quantity, delta, onSuccess) {
+    return startInventoryOperation(hid => createInventoryAdjustment(hid, id, quantity, delta), onSuccess);
+  }
+
+  function runInventoryWorkflow(action, payload, onSuccess) {
+    return startInventoryOperation(hid => createInventoryWorkflow(hid, action, payload), onSuccess);
+  }
+
+  function startInventoryOperation(createOperation, onSuccess) {
     if (pendingAdjustmentRef.current) return false;
     const scope = captureScope();
     if (!isCurrentScope(scope) || mutationRef.current || fileActionRef.current || processingRef.current || logoutPendingRef.current) {
       setMessage('Bitte warten, bis der aktuelle Vorgang beendet ist.');
       return false;
     }
-    const operation = { ...createInventoryAdjustment(scope.hid, id, quantity, delta), scope, onSuccess };
+    const operation = { ...createOperation(scope.hid), scope, onSuccess };
     pendingAdjustmentRef.current = operation;
     setAdjustmentPending(true);
     return retryInventoryAdjustment();
@@ -1504,18 +1513,21 @@ const [data, setData] = useState(() => {
     const run = async () => {
       try {
         if (!current()) return false;
-        await confirmInventoryAdjustment(supabase, operation);
+        if (operation.workflow) await confirmInventoryWorkflow(supabase, operation);
+        else await confirmInventoryAdjustment(supabase, operation);
         if (!current()) return false;
 
         // The receipt can be historical after a retry. Always read current records.
         // If a matching realtime event arrives during the read, repeat the read.
         let snapshot;
-        const ids = new Set([operation.request.p_item_id, 'op:' + operation.request.p_operation_id]);
+        const ids = operation.workflow ? new Set(workflowRecords(operation).keys()) :
+          new Set([operation.request.p_item_id, 'op:' + operation.request.p_operation_id]);
         for (let attempt = 0; attempt < 3; attempt++) {
           const observed = { ids, changed: false };
           adjustmentReadRef.current = observed;
           try {
-            snapshot = await readInventoryAdjustment(supabase, operation);
+            snapshot = operation.workflow ? await readInventoryWorkflow(supabase, operation) :
+              await readInventoryAdjustment(supabase, operation);
           } finally {
             if (adjustmentReadRef.current === observed) adjustmentReadRef.current = null;
           }
@@ -1528,7 +1540,7 @@ const [data, setData] = useState(() => {
 
         // Shopping recalculation remains separate from the atomic inventory transaction.
         // A retry after a shopping error does not send another inventory adjustment.
-        if (['closed', 'opened'].includes(operation.request.p_quantity)) {
+        if (operation.workflow || ['closed', 'opened'].includes(operation.request.p_quantity)) {
           const prev = dataRef.current;
           const next = structuredClone(prev);
           syncAutoShopping(next);
@@ -1569,7 +1581,7 @@ const [data, setData] = useState(() => {
       if (!isCurrentScope(operation.scope)) return false;
       try {
         setMessage('Änderungen gespeichert.');
-        operation.onSuccess?.();
+        operation.onSuccess?.(operation.receipt);
       } catch {
         setMessage('Änderungen gespeichert. Bitte die Ansicht aktualisieren.');
       }
@@ -1616,7 +1628,7 @@ const [data, setData] = useState(() => {
     const day = localDay(ts);
 
     // Gleicher Tag + gleiches Produkt + gleiche Richtung -> Menge aufsummieren
-    const ex = d.freezerLog.find(
+    const ex = !supabase && d.freezerLog.find(
       x => !String(x.id).startsWith('op:') && x.scope === scope && x.type === type &&
         x.name === item.name && localDay(x.ts) === day
     );
@@ -1643,8 +1655,11 @@ const [data, setData] = useState(() => {
         by: userName
       });
     }
-    let n = 0;
-    d.freezerLog = d.freezerLog.filter(x => x.scope !== scope || ++n <= 500);
+    // Cloud history is append-only; retention needs a separate coordinated policy.
+    if (!supabase) {
+      let n = 0;
+      d.freezerLog = d.freezerLog.filter(x => x.scope !== scope || ++n <= 500);
+    }
   };
 
   /* ----- Effekte ----- */
@@ -2208,27 +2223,22 @@ const [data, setData] = useState(() => {
 
     if (!stockForm.name.trim()) return;
 
-    update(d => {
-      const s = {
-        ...defaultStock(stockForm.name.trim(), stockForm.location),
-        closed: Math.max(0, +stockForm.closed || 0),
-        opened: Math.max(0, +stockForm.opened || 0),
-        unit: stockForm.unit,
-        expiry: stockForm.expiry,
-        min: Math.max(0, +stockForm.min || 0),
-        ean: stockForm.ean
-      };
-      d.stock.push(s);
-      logMove(d, s, 'in', s.closed + s.opened, 'Neues Produkt', 'stock');
-    }, () => {
-      setStockForm({
-      ...stockForm,
-      name: '', closed: '1', opened: '0', expiry: '', min: '0', ean: ''
-    });
-    setShowStockForm(false);
-    setScanned(null);
+    const stock = {
+      ...defaultStock(stockForm.name.trim(), stockForm.location),
+      closed: Math.max(0, +stockForm.closed || 0), opened: Math.max(0, +stockForm.opened || 0),
+      unit: stockForm.unit, expiry: stockForm.expiry, min: Math.max(0, +stockForm.min || 0), ean: stockForm.ean
+    };
+    const onSaved = () => {
+      setStockForm({ ...stockForm, name: '', closed: '1', opened: '0', expiry: '', min: '0', ean: '' });
+      setShowStockForm(false);
+      setScanned(null);
       setMessage('Produkt erfolgreich gespeichert.');
-    }, formRetry('add-stock', stockForm));
+    };
+    if (supabase) return runInventoryWorkflow('create_stock', { stock }, onSaved);
+    update(d => {
+      d.stock.push(stock);
+      logMove(d, stock, 'in', stock.closed + stock.opened, 'Neues Produkt', 'stock');
+    }, onSaved, formRetry('add-stock', stockForm));
   };
 
   // Gescanntes Produkt speichern (neu oder zu vorhandenem Produkt addieren)
@@ -2243,6 +2253,13 @@ const [data, setData] = useState(() => {
       });
     }
 
+    if (supabase) {
+      const stock = { ...defaultStock(scanned.name, loc), closed: n, ean: scanned.ean };
+      return runInventoryWorkflow('create_stock', { stock }, () => {
+        setMessage(`„${scanned.name}“ wurde im Vorrat gespeichert.`);
+        setScanned(null);
+      });
+    }
     update(d => {
       if (scanned.knownId) {
         const st = d.stock.find(x => x.id === scanned.knownId);
@@ -2285,7 +2302,9 @@ const [data, setData] = useState(() => {
   };
 
   const startEdit = (kind, id) => {
-    setEditing({ kind, id });
+    const key = kind === 'stock' ? 'stock' : kind === 'meal' ? 'freezerMeals' : null;
+    const original = key && dataRef.current[key].find(x => x.id === id);
+    setEditing({ kind, id, original: original ? structuredClone(original) : null });
     if (kind === 'meal') {
       const m = dataRef.current.freezerMeals.find(x => x.id === id);
       setEditIngredients((m?.ingredients || []).map(i => ({ ...i })));
@@ -2298,6 +2317,15 @@ const [data, setData] = useState(() => {
   const cancelEdit = () => setEditing(null);
 
   const saveStock = (id, f) => {
+    if (supabase) {
+      const original = editing?.original;
+      if (!original || original.id !== id) return false;
+      return runInventoryWorkflow('edit_inventory_item', inventoryEditPayload('stock', original, {
+        name: f.name.trim() || original.name, location: f.location,
+        closed: Math.round(num(f.closed)), opened: Math.round(num(f.opened)), unit: f.unit,
+        expiry: f.expiry, min: Math.round(num(f.min)), notes: f.notes
+      }), () => setEditing(null));
+    }
     update(d => {
       const s = d.stock.find(x => x.id === id);
       if (!s) return;
@@ -2335,6 +2363,7 @@ const [data, setData] = useState(() => {
   const deleteStock = x => {
     if (!confirm(`„${x.name}“ wirklich löschen?`)) return;
     // Retain stored attachments until a separate verified cleanup.
+    if (supabase) return runInventoryWorkflow('delete_inventory_item', inventoryEditPayload('stock', x));
     update(d => {
       const s = d.stock.find(i => i.id === x.id);
       if (s && s.closed + s.opened > 0) {
@@ -2381,8 +2410,25 @@ const [data, setData] = useState(() => {
         recipeText: mealForm.recipeText
       };
 
+      const onSaved = result => {
+        fileDraftsRef.current.delete('add-meal');
+        setMealForm({
+          ...mealForm,
+          name: '', portions: '1', portionsS: '0', box: '', recipeUrl: '', recipeText: ''
+        });
+        setMealPhotoFile(null);
+        setMealPdfFile(null);
+        setMealFileKey(k => k + 1);
+        setMealIngredients([]);
+        setShowMealForm(false);
+        offerMissing(result);
+      };
+      if (supabase) {
+        finishFileAction(action);
+        return await runInventoryWorkflow('create_cooked_meal', { meal }, onSaved);
+      }
       let res = { used: [], missing: [] };
-      const saved = update(d => {
+      update(d => {
         d.freezerMeals.push(meal);
         logMove(
           d, meal, 'in', meal.portions,
@@ -2390,20 +2436,7 @@ const [data, setData] = useState(() => {
           'freezer'
         );
         res = consumeIngredients(d, meal, 'Gekocht: ' + meal.name);
-      }, () => {
-        fileDraftsRef.current.delete('add-meal');
-        setMealForm({
-        ...mealForm,
-        name: '', portions: '1', portionsS: '0', box: '', recipeUrl: '', recipeText: ''
-      });
-      setMealPhotoFile(null);
-      setMealPdfFile(null);
-      setMealFileKey(k => k + 1);
-      setMealIngredients([]);
-      setShowMealForm(false);
-        offerMissing(res);
-      }, formRetry('add-meal', [mealForm, mealIngredients, id, photoPath, pdfPath]));
-      if (supabase) await saved;
+      }, () => onSaved(res), formRetry('add-meal', [mealForm, mealIngredients, id, photoPath, pdfPath]));
     } catch (error) {
       if (currentFileAction(action)) setMessage('Fehler beim Speichern: ' + (error.message || error));
     } finally {
@@ -2424,6 +2457,25 @@ const [data, setData] = useState(() => {
       const files = editPhotoFile || editPdfFile ? await prepareFiles(draft, action, originalPhoto, originalPdf) : { photoPath: originalPhoto, pdfPath: originalPdf };
       if (!files || !currentFileAction(action)) return;
       const { photoPath, pdfPath } = files;
+      if (supabase) {
+        const original = editing?.original;
+        if (!original || original.id !== id) return false;
+        const nM = Math.round(num(f.portionsM));
+        const nS = Math.round(num(f.portionsS));
+        const payload = inventoryEditPayload('meal', original, {
+          name: f.name.trim() || original.name, date: f.date || original.date,
+          portions: nM + nS, small: nS, location: f.location, box: f.box, category: f.category,
+          recipeUrl: normUrl(f.recipeUrl), recipeText: f.recipeText,
+          photoPath: editPhotoFile || editPhotoRemove ? photoPath : original.photoPath || '',
+          pdfPath: editPdfFile || editPdfRemove ? pdfPath : original.pdfPath || '',
+          ingredients: cleanIngs(editIngredients)
+        });
+        finishFileAction(action);
+        return await runInventoryWorkflow('edit_inventory_item', payload, () => {
+          fileDraftsRef.current.delete(kind);
+          setEditing(null);
+        });
+      }
       const saved = update(d => {
         const m = d.freezerMeals.find(x => x.id === id);
         if (!m) return;
@@ -2502,10 +2554,7 @@ const [data, setData] = useState(() => {
   };
 
   const addToStock = product => {
-    if (supabase) {
-      const existing = dataRef.current.stock.find(x => x.name === product.name && x.location === product.defaultLocation);
-      if (existing) return adjustInventory(existing.id, 'closed', 1);
-    }
+    if (supabase) return runInventoryWorkflow('add_catalog_stock', { productId: product.id });
     update(d => {
       let s = d.stock.find(
         x => x.name === product.name && x.location === product.defaultLocation
@@ -2590,8 +2639,13 @@ const [data, setData] = useState(() => {
       () => setShoppingName(''), formRetry('add-shopping', name));
   };
 
-  const toggleShopping = id =>
-    update(d => {
+  const toggleShopping = id => {
+    if (supabase) {
+      const shopping = dataRef.current.shopping.find(x => x.id === id);
+      if (!shopping) return false;
+      return runInventoryWorkflow('set_shopping_done', { shopping, done: !shopping.done });
+    }
+    return update(d => {
       const it = d.shopping.find(s => s.id === id);
       if (!it) return;
       it.done = !it.done;
@@ -2613,6 +2667,7 @@ const [data, setData] = useState(() => {
         }
       }
     });
+  };
 
   const changeQty = (id, delta) =>
     update(d => {
@@ -2904,7 +2959,7 @@ const [data, setData] = useState(() => {
       const m = d.freezerMeals.find(x => x.id === mealId);
       if (!m) return;
       const id = 'cook:' + slot;
-      const rec = { id, slot, mealId, name: m.name };
+      const rec = { id, slot, mealId, name: m.name, instanceId: crypto.randomUUID() };
       const e = d.cooks.find(x => x.id === id);
       if (e) Object.assign(e, rec);
       else d.cooks.push(rec);
@@ -2923,6 +2978,9 @@ const [data, setData] = useState(() => {
     if (!ask) return;
     const { nM, nS } = ask;
     const n = nM + nS;
+    if (supabase) {
+      return runInventoryWorkflow('complete_cooking', { cook: c, medium: nM, small: nS }, offerMissing);
+    }
 
     let res = { used: [], missing: [] };
     update(d => {
@@ -3014,6 +3072,11 @@ const [data, setData] = useState(() => {
       ? (last.price / last.size) * (p.packSize || 1)
       : last.price;
 
+    if (supabase) {
+      return runInventoryWorkflow('register_purchase', { productId: p.id, shop, qty: n, observation: last }, () => {
+        setMessage(`${n}× ${p.name} bei ${shop} erfasst und zum Vorrat hinzugefügt.`);
+      });
+    }
     update(d => {
       d.purchases.push({
         id: crypto.randomUUID(),
@@ -4536,6 +4599,7 @@ const [data, setData] = useState(() => {
                               const { nM, nS } = ask;
                               const n = nM + nS;
                               if (!n) return;
+                              if (supabase) return runInventoryWorkflow('recook_meal', { mealId: x.id, medium: nM, small: nS }, offerMissing);
                               let res = { used: [], missing: [] };
                               update(d => {
                                 const m = d.freezerMeals.find(m => m.id === x.id);
@@ -4591,6 +4655,7 @@ const [data, setData] = useState(() => {
                           onClick={() => {
                             if (!confirm(`„${x.name}“ endgültig löschen? Leere Gerichte bleiben sonst als Vorlage erhalten (inkl. Rezept).`)) return;
                             // Stored attachments are retained for verified cleanup.
+                            if (supabase) return runInventoryWorkflow('delete_inventory_item', inventoryEditPayload('meal', x));
                             update(d => {
                               const m = d.freezerMeals.find(m => m.id === x.id);
                               if (m) logMove(d, m, 'out', m.portions, 'Gericht gelöscht', 'freezer');

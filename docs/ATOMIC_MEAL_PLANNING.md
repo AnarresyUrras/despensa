@@ -18,3 +18,5 @@ In cloud mode, React sends the plan ID rather than an absolute quantity, reads t
 ## Limitations
 
 Two calls through this RPC serialize on the plan row, but legacy direct writes, older clients and plan recreation/reset can still bypass the idempotency marker. Close older client versions before relying on the new flow. Realtime delivery outside the reconciliation window and the existing query limit remain limitations. The existing 60-day cleanup remains separate. True concurrent database/API tests, atomic cooking and purchases, direct quantity edits, pagination and shopping consistency are outstanding. No claim is made that historical incomplete deductions have been repaired; this migration does not rewrite existing data.
+
+> This document describes the earlier phase. See [remaining entry points and release order](ATOMIC_INVENTORY_FINAL.md) for the final DB-03 changes and current validation requirements.
