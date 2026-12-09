@@ -17,7 +17,15 @@ describe('Kochen diese Woche', () => {
     expect(slots()).toHaveLength(2);
     click(slots()[0]);
     choose('Linsen');
-    expect(state().cooks).toEqual([{ id: 'cook:1', slot: 1, mealId: 'm1', name: 'Linsen' }]);
+    expect(state().cooks).toEqual([
+    {
+      id: 'cook:1',
+      slot: 1,
+      mealId: 'm1',
+      name: 'Linsen',
+      instanceId: expect.any(String)
+    }
+  ]);
     expect(slots()).toHaveLength(1);
   });
 

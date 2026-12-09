@@ -23,3 +23,5 @@ RPC movements are not merged into existing client-side daily aggregates; the UI 
 ## Remaining work and validation
 
 Direct quantity edits, new-item creation, plan completion, cooking and purchases still use the legacy write path and can conflict with atomic operations. This is a partial implementation of DB-03, not a guarantee of application-wide concurrency safety. Do not deploy the migration or frontend to production yet. Apply the migration in the test project first; never use production data for tests. The React tests use a mocked Supabase client and require no account credentials. Run `npm test`, `npm run lint`, and `npm run build`. Real concurrent database and authorization tests remain necessary before completing DB-03. Record actual results separately; the presence of a test is not evidence that it passed.
+
+> This document describes the earlier phase. See [remaining entry points and release order](ATOMIC_INVENTORY_FINAL.md) for the final DB-03 changes and current validation requirements.

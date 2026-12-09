@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const { createClient } = vi.hoisted(() => ({ createClient: vi.fn() }));
 vi.mock('@supabase/supabase-js', () => ({ createClient }));
@@ -149,5 +149,276 @@ describe('DB-03: atomic inventory UI', () => {
     expect(cache().freezerLog).toHaveLength(0);
     expect(itemUpsert).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Bestandsänderung erneut versuchen' })).toBeNull();
+  });
+});
+
+function pastPlan(portions = 2, daysAgo = 1) {
+  const date = new Date();
+  date.setDate(date.getDate() - daysAgo);
+  const day = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  return { id: 'plan:' + day, date: day, mealId: meal.id, mealName: meal.name, portions, done: false };
+}
+
+function completeServerPlan(plan, available = 7, shortfall = 0) {
+  const deducted = plan.portions - shortfall;
+  const movement = {
+    id: 'plan-op:fixture', ts: new Date().toISOString(), scope: 'freezer', type: 'out',
+    name: meal.name, qty: deducted, count: 1, unit: 'Portionen', location: meal.location, note: 'Geplant', by: 'user'
+  };
+  const movementId = deducted ? movement.id : null;
+  rows = rows.map(r => r.id === meal.id ? row('meal', { ...r.data, portions: available }) :
+    r.id === plan.id ? row('plan', { ...r.data, done: true, completion: { movementId, deducted, shortfall } }) : r);
+  if (deducted) rows.push(row('log', movement));
+  return { status: 'completed', meal_id: meal.id, movement_id: movementId, shortfall };
+}
+
+describe('DB-03: atomic meal planning', () => {
+  test('completes a due plan through one RPC and reconciles confirmed records without direct writes', async () => {
+    const plan = pastPlan();
+    rows.push(row('plan', plan));
+    rpc.mockImplementation(async () => ({ data: completeServerPlan(plan), error: null }));
+    render(<App />);
+    await waitFor(() => expect(cache()?.plan[0]?.done).toBe(true));
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith('complete_meal_plan', {
+      p_household_id: household.id, p_plan_id: plan.id
+    });
+    expect(cache().freezerMeals[0].portions).toBe(7);
+    expect(cache().freezerLog).toHaveLength(1);
+    expect(itemUpsert).not.toHaveBeenCalled();
+  });
+
+  test('reports insufficient portions and uses the confirmed remaining stock', async () => {
+    const plan = pastPlan(12);
+    rows.push(row('plan', plan));
+    rpc.mockImplementation(async () => ({ data: completeServerPlan(plan, 0, 3), error: null }));
+    render(<App />);
+    await screen.findByText(/3 Portion\(en\) fehlten/);
+    expect(cache().plan[0].done).toBe(true);
+    expect(cache().freezerMeals[0].portions).toBe(0);
+    expect(cache().freezerLog[0].qty).toBe(9);
+    expect(itemUpsert).not.toHaveBeenCalled();
+  });
+
+  test('retries an ambiguous completion using the same plan ID and reads the current stock', async () => {
+    const plan = pastPlan();
+    rows.push(row('plan', plan));
+    let receipt;
+    rpc.mockImplementationOnce(async () => {
+      receipt = completeServerPlan(plan);
+      return { data: null, error: { message: 'Simulated lost response' } };
+    });
+    rpc.mockImplementationOnce(async () => ({ data: { ...receipt, status: 'already_completed' }, error: null }));
+    render(<App />);
+    await screen.findByText(/Essensplan konnte nicht abgeglichen werden/);
+    expect(cache().plan[0].done).toBe(false);
+    // Another device subsequently consumes a portion.
+    rows = rows.map(r => r.id === meal.id ? row('meal', { ...r.data, portions: 6 }) : r);
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    try {
+      fireEvent(document, new Event('visibilitychange'));
+      await waitFor(() => expect(cache().plan[0].done).toBe(true));
+    } finally {
+      visibility.mockRestore();
+    }
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(rpc.mock.calls[0]).toEqual(rpc.mock.calls[1]);
+    expect(cache().freezerMeals[0].portions).toBe(6);
+    expect(cache().freezerLog).toHaveLength(1);
+    expect(itemUpsert).not.toHaveBeenCalled();
+  });
+
+  test('does not send a completion request for today or a future plan', async () => {
+    rows.push(row('plan', pastPlan(2, 0)), row('plan', pastPlan(2, -1)));
+    render(<App />);
+    await screen.findByText('Synchronisiert');
+    expect(rpc).not.toHaveBeenCalled();
+    expect(cache().plan.every(p => !p.done)).toBe(true);
+  });
+});
+
+function workflowReceipt(action, records, used = [], missing = []) {
+  return { action, records: records.map(({ id, kind }) => ({ id, kind })), used, missing, replayed: false };
+}
+
+function workflowMovement(request, item, kind, delta, index = 1) {
+  return row('log', {
+    id: 'workflow:' + request.p_operation_id + ':' + index, ts: new Date().toISOString(),
+    scope: kind === 'meal' ? 'freezer' : 'stock', type: delta > 0 ? 'in' : 'out',
+    qty: Math.abs(delta), count: 1, name: item.name, location: item.location,
+    unit: kind === 'meal' ? 'Portionen' : item.unit, note: 'Fixture', by: 'user'
+  });
+}
+
+describe('DB-03: atomic cooking and purchases', () => {
+  const cook = { id: 'cook:1', slot: 1, mealId: meal.id, name: meal.name, instanceId: 'fixture-cook' };
+  const observation = { date: '2026-01-01', price: 2, size: 500, shop: 'Rewe' };
+  const product = { id: 'test-product', name: stock.name, defaultLocation: stock.location, unit: 'g', packSize: 250,
+    usualPrice: 2, bestPrice: 1, targetPrice: 1, priceHistory: [observation] };
+
+  test('completes cooking in one RPC and reconciles portions, ingredients, movements and the deleted slot', async () => {
+    rows.push(row('cook', cook));
+    rows = rows.map(r => r.id === meal.id ? row('meal', { ...r.data, ingredients: [{ stockId: stock.id, name: stock.name, qty: 1 }] }) : r);
+    rpc.mockImplementationOnce(async (_action, request) => {
+      const updatedMeal = row('meal', { ...rows.find(r => r.id === meal.id).data, portions: 12, small: 1 });
+      const updatedStock = row('stock', { ...stock, closed: 1 });
+      const moves = [workflowMovement(request, meal, 'meal', 3), workflowMovement(request, stock, 'stock', -1, 2)];
+      rows = rows.filter(r => ![meal.id, stock.id, cook.id].includes(r.id)).concat(updatedMeal, updatedStock, moves);
+      return { data: workflowReceipt('complete_cooking', [updatedMeal, updatedStock, row('cook', cook), ...moves], [stock.name + ' ×1']), error: null };
+    });
+    const prompt = vi.spyOn(window, 'prompt').mockReturnValueOnce('2').mockReturnValueOnce('1');
+    try {
+      await openTab('Übersicht');
+      fireEvent.click(screen.getByRole('button', { name: 'Gekocht', exact: true }));
+      await waitFor(() => expect(cache().cooks).toEqual([]));
+      expect(cache().freezerMeals[0].portions).toBe(12);
+      expect(cache().freezerMeals[0].small).toBe(1);
+      expect(cache().stock[0].closed).toBe(1);
+      expect(cache().freezerLog).toHaveLength(2);
+      expect(rpc).toHaveBeenCalledTimes(1);
+      expect(rpc).toHaveBeenCalledWith('complete_cooking', {
+        p_household_id: household.id, p_operation_id: expect.any(String),
+        p_payload: { cook, medium: 2, small: 1 }
+      });
+      expect(itemUpsert.mock.calls.flatMap(call => call[0]).every(r => r.kind === 'shopping')).toBe(true);
+    } finally { prompt.mockRestore(); }
+  });
+
+  test('retries a catalog purchase with the same UUID without repeating the expense or stock increment', async () => {
+    rows.push(row('catalog', product));
+    let receipt;
+    rpc.mockImplementationOnce(async (_action, request) => {
+      const updatedStock = row('stock', { ...stock, closed: 4 });
+      const purchase = row('purchase', { id: 'purchase:' + request.p_operation_id, date: '2026-01-01', shop: 'Rewe', name: stock.name, qty: 2, price: 1, usual: 2, saving: 2 });
+      const movement = workflowMovement(request, stock, 'stock', 2);
+      rows = rows.filter(r => r.id !== stock.id).concat(updatedStock, purchase, movement);
+      receipt = workflowReceipt('register_purchase', [updatedStock, purchase, movement]);
+      return { data: null, error: { message: 'Simulated lost purchase response' } };
+    });
+    rpc.mockImplementationOnce(async () => ({ data: { ...receipt, replayed: true }, error: null }));
+    const prompt = vi.spyOn(window, 'prompt').mockReturnValue('2');
+    try {
+      await openTab('Angebote');
+      const button = screen.getAllByTitle('Gekauft: Ausgabe erfassen und zum Vorrat hinzufügen (letzter Preis)').find(b => !b.disabled);
+      fireEvent.click(button);
+      const retry = await retryButton();
+      expect(cache().purchases).toHaveLength(0);
+      rows = rows.map(r => r.id === stock.id ? row('stock', { ...r.data, closed: 5 }) : r);
+      fireEvent.click(retry);
+      await waitFor(() => expect(cache().purchases).toHaveLength(1));
+      expect(cache().stock[0].closed).toBe(5);
+      expect(cache().freezerLog).toHaveLength(1);
+      expect(rpc).toHaveBeenCalledTimes(2);
+      expect(rpc.mock.calls[0]).toEqual(rpc.mock.calls[1]);
+      expect(rpc).toHaveBeenCalledWith('register_purchase', {
+        p_household_id: household.id, p_operation_id: expect.any(String),
+        p_payload: { productId: product.id, shop: 'Rewe', qty: 2, observation }
+      });
+      expect(itemUpsert.mock.calls.flatMap(call => call[0]).every(r => r.kind === 'shopping')).toBe(true);
+    } finally { prompt.mockRestore(); }
+  });
+
+  test('checks off a linked shopping entry using a desired state rather than a client-side stock write', async () => {
+    const shopping = { id: 'auto:' + stock.id, stockId: stock.id, name: 'Fictional list entry', done: false, qty: 2, auto: true };
+    rows.push(row('shopping', shopping));
+    rpc.mockImplementationOnce(async (_action, request) => {
+      const updatedStock = row('stock', { ...stock, closed: 4 });
+      const completed = row('shopping', { ...shopping, done: true });
+      const movement = workflowMovement(request, stock, 'stock', 2);
+      rows = rows.filter(r => ![stock.id, shopping.id].includes(r.id)).concat(updatedStock, completed, movement);
+      return { data: workflowReceipt('set_shopping_done', [updatedStock, completed, movement]), error: null };
+    });
+    await openTab('Einkaufsliste');
+    fireEvent.click(screen.getByText(/Fictional list entry/).closest('.item-row').querySelector('button.check'));
+    await waitFor(() => expect(cache().shopping[0].done).toBe(true));
+    expect(cache().stock[0].closed).toBe(4);
+    expect(cache().freezerLog).toHaveLength(1);
+    expect(rpc).toHaveBeenCalledWith('set_shopping_done', {
+      p_household_id: household.id, p_operation_id: expect.any(String), p_payload: { shopping, done: true }
+    });
+    expect(itemUpsert.mock.calls.flatMap(call => call[0]).every(r => r.kind === 'shopping')).toBe(true);
+  });
+});
+
+
+describe('DB-03: remaining inventory entry points', () => {
+  test('recooks an empty recipe using one workflow instead of absolute writes', async () => {
+    rows = rows.map(r => r.id === meal.id ? row('meal', { ...meal, portions: 0 }) : r);
+    rpc.mockImplementationOnce(async (_name, request) => {
+      const updatedMeal = row('meal', { ...meal, portions: 4, small: 1 });
+      const movement = workflowMovement(request, meal, 'meal', 4);
+      rows = rows.filter(r => r.id !== meal.id).concat(updatedMeal, movement);
+      return { data: workflowReceipt('recook_meal', [updatedMeal, movement]), error: null };
+    });
+    const prompt = vi.spyOn(window, 'prompt').mockReturnValueOnce('3').mockReturnValueOnce('1');
+    try {
+      await openTab('Gefrierschrank');
+      fireEvent.click(screen.getByRole('button', { name: 'Neu gekocht' }));
+      await waitFor(() => expect(cache().freezerMeals[0].portions).toBe(4));
+      expect(cache().freezerMeals[0].small).toBe(1);
+      expect(rpc).toHaveBeenCalledWith('recook_meal', { p_household_id: household.id,
+        p_operation_id: expect.any(String), p_payload: { mealId: meal.id, medium: 3, small: 1 } });
+      expect(itemUpsert.mock.calls.flatMap(call => call[0]).every(r => r.kind === 'shopping')).toBe(true);
+    } finally { prompt.mockRestore(); }
+  });
+
+  test('manual edits send the opening quantity and reject concurrent changes without overwriting them', async () => {
+    rpc.mockResolvedValueOnce({ data: null, error: { code: '22023', message: 'Stock changed; reopen the edit form' } });
+    await openTab('Vorrat');
+    fireEvent.click(screen.getByTitle('Bearbeiten'));
+    fireEvent.change(screen.getByLabelText('Geschlossene Packungen'), { target: { value: '5' } });
+    const changed = row('stock', { ...stock, closed: 1 });
+    rows = rows.map(r => r.id === stock.id ? changed : r);
+    const onChange = channel.on.mock.calls.find(([, filter]) => filter.event === '*')[2];
+    await act(async () => onChange({ eventType: 'UPDATE', new: { ...changed, household_id: household.id, client: null } }));
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    await screen.findByText(/Bestandsänderung abgelehnt/);
+    expect(rpc).toHaveBeenCalledWith('edit_inventory_item', { p_household_id: household.id,
+      p_operation_id: expect.any(String), p_payload: expect.objectContaining({
+        kind: 'stock', id: stock.id, expected: expect.objectContaining({ closed: 2, opened: 0 }),
+        changes: expect.objectContaining({ closed: 5 })
+      }) });
+    expect(cache().stock[0].closed).toBe(1);
+    expect(screen.getByLabelText('Geschlossene Packungen').value).toBe('5');
+    expect(itemUpsert).not.toHaveBeenCalled();
+  });
+
+  test('creates a cooked meal through the workflow, preserving the selected preparation date', async () => {
+    rpc.mockImplementationOnce(async (_name, request) => {
+      const created = row('meal', request.p_payload.meal);
+      const movement = workflowMovement(request, created.data, 'meal', created.data.portions);
+      rows.push(created, movement);
+      return { data: workflowReceipt('create_cooked_meal', [created, movement]), error: null };
+    });
+    await openTab('Gefrierschrank');
+    fireEvent.click(screen.getByRole('button', { name: 'Zubereitung erfassen' }));
+    fireEvent.change(screen.getByPlaceholderText('z. B. Linseneintopf'), { target: { value: 'Fictional new meal' } });
+    fireEvent.change(screen.getByLabelText('Zubereitungsdatum'), { target: { value: '2026-01-02' } });
+    fireEvent.change(screen.getByLabelText('Portionen M (normal)'), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText('Portionen S (klein)'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Gericht speichern' }));
+    await waitFor(() => expect(cache().freezerMeals.find(x => x.name === 'Fictional new meal')).toMatchObject({ portions: 3, small: 1, date: '2026-01-02' }));
+    expect(rpc).toHaveBeenCalledWith('create_cooked_meal', expect.objectContaining({
+      p_payload: { meal: expect.objectContaining({ name: 'Fictional new meal', portions: 3, small: 1, date: '2026-01-02' }) }
+    }));
+    expect(itemUpsert.mock.calls.flatMap(call => call[0]).every(r => r.kind === 'shopping')).toBe(true);
+  });
+
+  test('adding catalog stock delegates matching to the database', async () => {
+    const product = { id: 'test-catalog', name: stock.name, defaultLocation: stock.location, unit: 'g', packSize: 250,
+      usualPrice: 2, bestPrice: 1, targetPrice: 1, priceHistory: [] };
+    rows.push(row('catalog', product));
+    rpc.mockImplementationOnce(async (_name, request) => {
+      const updatedStock = row('stock', { ...stock, closed: 3 });
+      const movement = workflowMovement(request, stock, 'stock', 1);
+      rows = rows.filter(r => r.id !== stock.id).concat(updatedStock, movement);
+      return { data: workflowReceipt('add_catalog_stock', [updatedStock, movement]), error: null };
+    });
+    await openTab('Angebote');
+    fireEvent.click(screen.getByRole('button', { name: '1 zum Vorrat' }));
+    await waitFor(() => expect(cache().stock[0].closed).toBe(3));
+    expect(rpc).toHaveBeenCalledWith('add_catalog_stock', { p_household_id: household.id,
+      p_operation_id: expect.any(String), p_payload: { productId: product.id } });
+    expect(itemUpsert.mock.calls.flatMap(call => call[0]).every(r => r.kind === 'shopping')).toBe(true);
   });
 });

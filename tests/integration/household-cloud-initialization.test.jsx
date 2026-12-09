@@ -46,6 +46,7 @@ const client = {
       eq: vi.fn(() => query),
       limit: vi.fn(() => query),
       order: vi.fn(async () => ({ data: rows, error: null })),
+      in: vi.fn(async (_key, ids) => ({ data: rows.filter(r => ids.includes(r.id)), error: null })),
       maybeSingle: vi.fn(async () => ({
         data: table === 'household_members' ? membership : legacy,
         error: null
@@ -82,10 +83,24 @@ afterEach(() => {
 });
 
 async function createHousehold() {
-  render(<App />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Haushalt erstellen' }));
-  await screen.findByText('Synchronisiert');
-}
+    await act(async () => {
+      render(<App />);
+    });
+
+    const button = await screen.findByRole('button', {
+      name: 'Haushalt erstellen'
+    });
+
+    await waitFor(() => {
+      expect(button.disabled).toBe(false);
+    });
+
+    await act(async () => {
+      fireEvent.click(button);
+    });
+
+    await screen.findByText('Synchronisiert');
+  }
 
 describe('SEC-01: Cloud household initialization', () => {
   test('a new household persists only default categories', async () => {
@@ -639,7 +654,16 @@ describe('SEC-03: Final data safety checks', () => {
 
   test('preserves pantry form values when a save fails', async () => {
     existing();
-    itemUpsert.mockResolvedValueOnce({ error: { message: 'Simulated write failure' } });
+    client.rpc.mockResolvedValueOnce({ error: { message: 'Simulated write failure' } });
+    client.rpc.mockImplementationOnce(async (_action, request) => {
+      const created = request.p_payload.stock;
+      const movement = { id: 'workflow:' + request.p_operation_id + ':1', ts: new Date().toISOString(),
+        scope: 'stock', type: 'in', qty: created.closed + created.opened, count: 1,
+        name: created.name, unit: created.unit, location: created.location, note: 'Neues Produkt', by: 'test-user' };
+      rows.push(row('stock', created), row('log', movement));
+      return { data: { action: 'create_stock', records: [{ id: created.id, kind: 'stock' }, { id: movement.id, kind: 'log' }],
+        used: [], missing: [], replayed: false }, error: null };
+    });
     render(<App />);
     await screen.findByText('Synchronisiert');
     const before = savedData();
@@ -652,15 +676,15 @@ describe('SEC-03: Final data safety checks', () => {
     fireEvent.change(screen.getByLabelText('Geschlossene Packungen'), { target: { value: '5' } });
     const form = screen.getByPlaceholderText('z. B. Basmatireis').closest('form');
     fireEvent.submit(form);
-    await screen.findByText(/Fehler bei der Synchronisierung/);
+    await screen.findByText(/Bestandsänderung nicht bestätigt/);
     expect(screen.getByPlaceholderText('z. B. Basmatireis').value).toBe('Pending pantry item');
     expect(screen.getByLabelText('Geschlossene Packungen').value).toBe('5');
     expect(savedData()).toEqual(before);
-    fireEvent.submit(form);
+    fireEvent.click(await screen.findByRole('button', { name: 'Bestandsänderung erneut versuchen' }));
     await waitFor(() => expect(savedData().stock.find(x => x.name === 'Pending pantry item')?.closed).toBe(5));
-    const first = itemUpsert.mock.calls[0][0].find(x => x.kind === 'stock');
-    const second = itemUpsert.mock.calls[1][0].find(x => x.kind === 'stock');
-    expect(first.id).toBe(second.id);
+    expect(client.rpc).toHaveBeenCalledTimes(2);
+    expect(client.rpc.mock.calls[0]).toEqual(client.rpc.mock.calls[1]);
+    expect(client.rpc.mock.calls[0][0]).toBe('create_stock');
     expect(savedData().stock.filter(x => x.name === 'Pending pantry item')).toHaveLength(1);
     expect(savedData().stock.find(x => x.id === stock.id)).toMatchObject(stock);
   });
@@ -727,7 +751,7 @@ describe('SEC-03: Final data safety checks', () => {
       pdfPath: household.id + '/recipes/existing.pdf'
     };
     rows.push(row('meal', meal));
-    itemUpsert.mockResolvedValueOnce({ error: { message: 'Simulated recipe write failure' } });
+    client.rpc.mockResolvedValueOnce({ error: { message: 'Simulated recipe write failure' } });
 
     render(<App />);
     await screen.findByText('Synchronisiert');
@@ -737,12 +761,17 @@ describe('SEC-03: Final data safety checks', () => {
     fireEvent.click(screen.getByLabelText('Aktuelles Foto entfernen'));
     fireEvent.click(screen.getByLabelText('Aktuelles PDF entfernen'));
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
-    await screen.findByText(/Fehler bei der Synchronisierung/);
+    await screen.findByText(/Bestandsänderung nicht bestätigt/);
 
     expect(savedData()).toEqual(before);
     expect(screen.getByLabelText('Aktuelles Foto entfernen').checked).toBe(true);
     expect(screen.getByLabelText('Aktuelles PDF entfernen').checked).toBe(true);
     expect(removeFiles).not.toHaveBeenCalled();
+    expect(client.rpc).toHaveBeenCalledWith('edit_inventory_item', expect.objectContaining({
+      p_payload: expect.objectContaining({ kind: 'meal', id: meal.id, expected: expect.objectContaining({ portions: 3, small: 0 }),
+        changes: expect.objectContaining({ photoPath: '', pdfPath: '' }) })
+    }));
+    expect(itemUpsert).not.toHaveBeenCalled();
   });
 
   test('ignores a delayed cloud inventory response after sign-out', async () => {
