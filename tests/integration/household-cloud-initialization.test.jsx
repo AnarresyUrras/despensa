@@ -24,14 +24,27 @@ let App;
 let membership;
 let rows;
 let legacy;
-const itemUpsert = vi.fn(async () => ({ error: null }));
+// Reflect successful startup inserts in the fake database; normal mutation mocks
+// retain their existing behavior. Startup must now read back confirmed rows.
+const itemUpsert = vi.fn(async (inserted, options) => {
+  if (options?.ignoreDuplicates) {
+    for (const record of inserted) if (!rows.some(r => r.id === record.id)) rows.push(record);
+  }
+  return { error: null };
+});
 const legacyUpsert = vi.fn(async () => ({ error: null }));
 const channel = {
   on: vi.fn(() => channel),
-  subscribe: vi.fn(() => channel)
+  subscribe: vi.fn(callback => { callback?.('SUBSCRIBED'); return channel; })
 };
 const signedUrls = vi.fn(async () => ({ data: [], error: null }));
 const removeFiles = vi.fn(async () => ({ error: null }));
+function pageFromRows(cursor, limit, order) {
+  const data = rows.map((r, i) => ({ ...r, seq: r.seq ?? i + 1 }));
+  if (order === 'id') data.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  return { data: data.filter(r => cursor === null || r.id > cursor).slice(0, Math.min(limit, 1000)), error: null };
+}
+const pageRead = vi.fn(async (cursor, limit, order) => pageFromRows(cursor, limit, order));
 const client = {
   storage: { from: vi.fn(() => ({ createSignedUrls: signedUrls, remove: removeFiles })) },
   auth: {
@@ -41,12 +54,18 @@ const client = {
   },
   rpc: vi.fn(async () => ({ data: household.id, error: null })),
   from: vi.fn(table => {
+    let cursor = null;
+    let limit = 1000;
     const query = {
       select: vi.fn(() => query),
       eq: vi.fn(() => query),
-      limit: vi.fn(() => query),
-      order: vi.fn(async () => ({ data: rows, error: null })),
-      in: vi.fn(async (_key, ids) => ({ data: rows.filter(r => ids.includes(r.id)), error: null })),
+      limit: vi.fn(n => { limit = n; return query; }),
+      gt: vi.fn((_key, value) => { cursor = value; return query; }),
+      order: vi.fn(order => pageRead(cursor, limit, order)),
+      in: vi.fn(async (_key, ids) => {
+        const data = rows.filter(r => ids.includes(r.id));
+        return { data, count: data.length, error: null };
+      }),
       maybeSingle: vi.fn(async () => ({
         data: table === 'household_members' ? membership : legacy,
         error: null
@@ -72,6 +91,8 @@ afterAll(() => vi.unstubAllEnvs());
 
 beforeEach(() => {
   vi.clearAllMocks();
+  pageRead.mockReset();
+  pageRead.mockImplementation(async (cursor, limit, order) => pageFromRows(cursor, limit, order));
   membership = null;
   rows = [];
   legacy = { data: {} };
@@ -113,7 +134,7 @@ describe('SEC-01: Cloud household initialization', () => {
     expect(inserted.map(record => record.kind)).toEqual(['cat', 'cat', 'cat']);
     expect(inserted.map(record => record.data)).toEqual(categories);
     expect(inserted.every(record => record.household_id === household.id)).toBe(true);
-    expect(options).toEqual({ onConflict: 'household_id,id' });
+    expect(options).toEqual({ onConflict: 'household_id,id', ignoreDuplicates: true });
     for (const key of inventoryKeys) expect(savedData()[key].length, key).toBe(0);
   });
 
@@ -835,4 +856,121 @@ describe('SEC-03: Final data safety checks', () => {
     expect(removeFiles).not.toHaveBeenCalled();
   });
 
+});
+
+describe('DB-04: complete cloud loading', () => {
+  function existingLargeHousehold(total) {
+    membership = { household_id: household.id, households: household };
+    rows = categories.map(category => row('cat', category));
+    for (let i = 0; i < total - categories.length; i++) {
+      rows.push(row('stock', { ...stock, id: `stock-${String(i).padStart(6, '0')}`, name: `Fixture ${i}` }));
+    }
+  }
+
+  test.each([999, 1000, 1001, 5000])('loads all %i household records without reseeding', async total => {
+    existingLargeHousehold(total);
+    render(<App />);
+    await screen.findByText('Synchronisiert');
+    expect(savedData().stock).toHaveLength(total - categories.length);
+    expect(new Set(savedData().stock.map(r => r.id)).size).toBe(total - categories.length);
+    expect(savedData().categories).toEqual(categories);
+    expect(pageRead).toHaveBeenCalledTimes(Math.ceil(total / 500) + 1);
+    expect(itemUpsert).not.toHaveBeenCalled();
+    expect(legacyUpsert).not.toHaveBeenCalled();
+  }, 10000);
+
+  test('a second-page failure keeps the original cache read-only and allows a full retry', async () => {
+    existingLargeHousehold(1001);
+    const ownKey = 'vorratsmanager:v2:user:test-user:household:test-household';
+    const cached = JSON.stringify({ stock: [stock], categories });
+    localStorage.setItem(ownKey, cached);
+    pageRead.mockImplementationOnce(async (...args) => pageFromRows(...args));
+    pageRead.mockResolvedValueOnce({ data: null, error: { message: 'Simulated second page failure' } });
+    render(<App />);
+    await screen.findByText(/Simulated second page failure/);
+    expect(localStorage.getItem(ownKey)).toBe(cached);
+    expect(itemUpsert).not.toHaveBeenCalled();
+    expect(legacyUpsert).not.toHaveBeenCalled();
+    expect(screen.queryByText('Synchronisiert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cloud-Daten erneut laden' }));
+    await screen.findByText('Synchronisiert');
+    expect(savedData().stock).toHaveLength(998);
+    expect(itemUpsert).not.toHaveBeenCalled();
+    expect(legacyUpsert).not.toHaveBeenCalled();
+  });
+
+  test('re-reads changes to already scanned rows and inserts before the cursor', async () => {
+    existingLargeHousehold(1001);
+    pageRead.mockImplementationOnce(async (...args) => {
+      const page = pageFromRows(...args);
+      const added = row('stock', { ...stock, id: 'aaa-new', name: 'New remote product' });
+      const modified = row('stock', { ...rows.find(r => r.id === 'stock-000000').data, closed: 8 });
+      rows = rows.filter(r => !['stock-000000', 'stock-000001'].includes(r.id)).concat(added, modified);
+      const onChange = channel.on.mock.calls.find(([, filter]) => filter.event === '*')[2];
+      const onDelete = channel.on.mock.calls.find(([, filter]) => filter.event === 'DELETE')[2];
+      onChange({ eventType: 'INSERT', new: { ...added, household_id: household.id } });
+      onChange({ eventType: 'UPDATE', new: { ...modified, household_id: household.id } });
+      onDelete({ eventType: 'DELETE', old: { id: 'stock-000001', household_id: household.id } });
+      return page;
+    });
+    render(<App />);
+    await screen.findByText('Synchronisiert');
+    const items = savedData().stock;
+    expect(items).toHaveLength(998);
+    expect(items.find(r => r.id === 'aaa-new')?.name).toBe('New remote product');
+    expect(items.find(r => r.id === 'stock-000000')?.closed).toBe(8);
+    expect(items.some(r => r.id === 'stock-000001')).toBe(false);
+    expect(pageRead.mock.calls.filter(([cursor]) => cursor === null)).toHaveLength(2);
+    expect(itemUpsert).not.toHaveBeenCalled();
+    expect(legacyUpsert).not.toHaveBeenCalled();
+  });
+
+  test('does not migrate legacy data when an apparently empty scan was invalidated by a concurrent insert', async () => {
+    membership = { household_id: household.id, households: household };
+    rows = [];
+    legacy = { data: { stock: [{ ...stock, id: 'legacy-stock' }], categories } };
+    pageRead.mockImplementationOnce(async (...args) => {
+      const page = pageFromRows(...args);
+      rows = [...categories.map(category => row('cat', category)), row('stock', stock)];
+      const onChange = channel.on.mock.calls.find(([, filter]) => filter.event === '*')[2];
+      onChange({ eventType: 'INSERT', new: { ...row('stock', stock), household_id: household.id } });
+      return page;
+    });
+    render(<App />);
+    await screen.findByText('Synchronisiert');
+    expect(savedData().stock).toEqual([expect.objectContaining({ id: stock.id })]);
+    expect(itemUpsert).not.toHaveBeenCalled();
+    expect(legacyUpsert).not.toHaveBeenCalled();
+  });
+
+  test('waits for subscription confirmation before reading and retries a failed subscription', async () => {
+    existingLargeHousehold(1001);
+    let confirmSubscription;
+    channel.subscribe.mockImplementationOnce(callback => { confirmSubscription = callback; return channel; });
+    render(<App />);
+    await waitFor(() => expect(confirmSubscription).toBeTypeOf('function'));
+    expect(pageRead).not.toHaveBeenCalled();
+    await act(async () => confirmSubscription('CHANNEL_ERROR'));
+    await screen.findByText(/Realtime-Verbindung nicht verfügbar/);
+    expect(pageRead).not.toHaveBeenCalled();
+    expect(itemUpsert).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cloud-Daten erneut laden' }));
+    await screen.findByText('Synchronisiert');
+    expect(savedData().stock).toHaveLength(998);
+  });
+
+  test('does not publish an incomplete result when Realtime disconnects during paging', async () => {
+    existingLargeHousehold(1001);
+    pageRead.mockImplementationOnce(async (...args) => {
+      const page = pageFromRows(...args);
+      channel.subscribe.mock.calls[0][0]('CLOSED');
+      return page;
+    });
+    render(<App />);
+    await screen.findByText(/Realtime-Verbindung unterbrochen/);
+    expect(savedData()).toBeNull();
+    expect(screen.queryByText('Synchronisiert')).toBeNull();
+    expect(itemUpsert).not.toHaveBeenCalled();
+    expect(legacyUpsert).not.toHaveBeenCalled();
+  });
 });

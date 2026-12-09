@@ -18,9 +18,15 @@ const cache = () => JSON.parse(localStorage.getItem('vorratsmanager:v2:user:test
 let App;
 let rows;
 let readError;
-const channel = { on: vi.fn(() => channel), subscribe: vi.fn(() => channel) };
+const channel = { on: vi.fn(() => channel), subscribe: vi.fn(callback => { callback?.('SUBSCRIBED'); return channel; }) };
 const itemUpsert = vi.fn(async () => ({ error: null }));
 const rpc = vi.fn();
+function pageFromRows(cursor, limit, order) {
+  const data = rows.map((r, i) => ({ ...r, seq: r.seq ?? i + 1 }));
+  if (order === 'id') data.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  return { data: data.filter(r => cursor === null || r.id > cursor).slice(0, Math.min(limit, 1000)), error: null };
+}
+const pageRead = vi.fn(async (cursor, limit, order) => pageFromRows(cursor, limit, order));
 const client = {
   auth: {
     getSession: vi.fn(async () => ({ data: { session: { user: { id: 'test-user', email: 'user@example.invalid' } } } })),
@@ -30,14 +36,20 @@ const client = {
   storage: { from: vi.fn(() => ({ createSignedUrls: vi.fn(async () => ({ data: [], error: null })) })) },
   rpc,
   from: vi.fn(table => {
+    let cursor = null;
+    let limit = 1000;
     const query = {
       select: vi.fn(() => query),
       eq: vi.fn(() => query),
-      limit: vi.fn(() => query),
-      order: vi.fn(async () => ({ data: rows, error: null })),
+      limit: vi.fn(n => { limit = n; return query; }),
+      gt: vi.fn((_key, value) => { cursor = value; return query; }),
+      order: vi.fn(order => pageRead(cursor, limit, order)),
       maybeSingle: vi.fn(async () => ({ data: table === 'household_members' ? { household_id: household.id, households: household } : null, error: null })),
       single: vi.fn(async () => ({ data: household, error: null })),
-      in: vi.fn(async (_key, ids) => ({ data: rows.filter(r => ids.includes(r.id)), error: readError })),
+      in: vi.fn(async (_key, ids) => {
+        const data = rows.filter(r => ids.includes(r.id));
+        return { data, count: data.length, error: readError };
+      }),
       upsert: itemUpsert,
       delete: vi.fn(() => query)
     };
@@ -75,6 +87,8 @@ beforeAll(async () => {
 afterAll(() => vi.unstubAllEnvs());
 beforeEach(() => {
   vi.clearAllMocks();
+  pageRead.mockReset();
+  pageRead.mockImplementation(async (cursor, limit, order) => pageFromRows(cursor, limit, order));
   rpc.mockReset();
   rpc.mockImplementation(async (_name, request) => ({ data: applyServerAdjustment(request), error: null }));
   itemUpsert.mockReset();

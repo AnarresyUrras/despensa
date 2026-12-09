@@ -1,3 +1,5 @@
+import { readExpectedRows } from './cloudPagination.js';
+
 // A completed plan is its own idempotency key. Read current rows, never a cached receipt.
 export async function completeMealPlan(client, householdId, planId) {
   const { data, error } = await client.rpc('complete_meal_plan', {
@@ -21,12 +23,5 @@ export function planCompletionRows(planId, receipt) {
 }
 
 export async function readPlanCompletion(client, householdId, expected) {
-  const { data, error } = await client.from('household_items')
-    .select('id,kind,data').eq('household_id', householdId).in('id', [...expected.keys()]);
-  if (error) throw error;
-  if (!Array.isArray(data) || data.some(row => expected.get(row.id) !== row.kind || row.data?.id !== row.id) ||
-      new Set(data.map(row => row.id)).size !== data.length) {
-    throw new Error('Ungültige Cloud-Antwort.');
-  }
-  return { rows: data, missing: [...expected].filter(([id]) => !data.some(row => row.id === id)) };
+  return readExpectedRows(client, householdId, expected);
 }

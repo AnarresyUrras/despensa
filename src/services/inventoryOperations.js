@@ -1,3 +1,5 @@
+import { readExpectedRows } from './cloudPagination.js';
+
 // Keep the request UUID in memory until its outcome is known.
 export function createInventoryAdjustment(householdId, itemId, quantity, delta) {
   return {
@@ -33,15 +35,7 @@ export async function confirmInventoryAdjustment(client, operation) {
 export async function readInventoryAdjustment(client, operation) {
   const { p_household_id, p_item_id, p_operation_id } = operation.request;
   const movementId = 'op:' + p_operation_id;
-  const { data, error } = await client.from('household_items')
-    .select('id,kind,data').eq('household_id', p_household_id)
-    .in('id', [p_item_id, movementId]);
-  if (error) throw error;
   const kind = ['closed', 'opened'].includes(operation.request.p_quantity) ? 'stock' : 'meal';
   const expected = new Map([[p_item_id, kind], [movementId, 'log']]);
-  if (!Array.isArray(data) || data.some(row => expected.get(row.id) !== row.kind || row.data?.id !== row.id) ||
-      new Set(data.map(row => row.id)).size !== data.length) {
-    throw new Error('Ungültige Cloud-Antwort.');
-  }
-  return { rows: data, missing: [...expected].filter(([id]) => !data.some(row => row.id === id)) };
+  return readExpectedRows(client, p_household_id, expected);
 }

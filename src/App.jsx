@@ -15,6 +15,7 @@ import {
 } from './services/localCache.js';
 import { createInventoryAdjustment, confirmInventoryAdjustment, readInventoryAdjustment, isRejectedAdjustment } from './services/inventoryOperations.js';
 import { completeMealPlan, planCompletionRows, readPlanCompletion } from './services/mealPlanOperations.js';
+import { loadHouseholdPages, waitForCloudSubscription } from './services/cloudPagination.js';
 import { createInventoryWorkflow, confirmInventoryWorkflow, workflowRecords, readInventoryWorkflow, inventoryEditPayload } from './services/inventoryWorkflows.js';
 
 const URL = import.meta.env.VITE_SUPABASE_URL;
@@ -1123,6 +1124,7 @@ const [data, setData] = useState(() => {
   const sessionEpochRef = useRef(0);
   const loadEpochRef = useRef(0);
   const channelRef = useRef(null);
+  const cancelLoadSubscriptionRef = useRef(null);
   const readyRef = useRef(false);
   const queueRef = useRef(Promise.resolve());
   const mutationRef = useRef(null);
@@ -1139,6 +1141,7 @@ const [data, setData] = useState(() => {
   const [session, setSession] = useState(null);
   const [household, setHousehold] = useState(null);
   const [cloudReady, setCloudReady] = useState(false);
+  const [cloudLoading, setCloudLoading] = useState(false);
 
   const [authMode, setAuthMode] = useState('login');
   const [email, setEmail] = useState('');
@@ -1250,6 +1253,8 @@ const [data, setData] = useState(() => {
   }
 
   function removeRealtimeChannel() {
+    cancelLoadSubscriptionRef.current?.();
+    cancelLoadSubscriptionRef.current = null;
     const channel = channelRef.current;
     channelRef.current = null;
     if (channel) supabase?.removeChannel(channel);
@@ -1322,6 +1327,7 @@ const [data, setData] = useState(() => {
     setSessionVersion(v => v + 1);
     setHousehold(null);
     setCloudReady(false);
+    setCloudLoading(false);
     setMessage('');
     setBusy(false);
     setPassword('');
@@ -1836,165 +1842,118 @@ const [data, setData] = useState(() => {
     removeRealtimeChannel();
     resetHouseholdUi();
     setCloudReady(false);
+    setCloudLoading(true);
+    setMessage('');
     const key = getHouseholdCacheKey(userId, hid);
     // Read-only fallback: never upload a cached snapshot or infer legacy ownership.
     const cached = readCache(key, normalize);
     commit(cached ?? emptyData());
 
-    const { data: rows, error } = await supabase
-      .from('household_items')
-      .select('id,kind,data')
-      .eq('household_id', hid)
-      .order('seq', { ascending: true });
-
-    if (!isCurrentLoad()) return;
-
-    if (error) {
-      setMessage(
-        'Fehler beim Laden: ' + error.message +
-        ' (Wurde supabase/household_items.sql im SQL-Editor ausgeführt?)'
-      );
-      return;
-    }
-
-    let next;
-
-    if (!Array.isArray(rows)) {
-      setMessage('Fehler beim Laden: Ungültige Cloud-Antwort.');
-      return;
-    }
-
-    if (!rows.length && cached && Object.keys(KINDS).some(kind => kind !== 'categories' && cached[kind].length > 0)) {
-      setMessage('Fehler beim Laden: Der Cloud-Bestand ist unerwartet leer. Lokale Daten bleiben erhalten. Bitte Verbindung und Haushalt prüfen.');
-      return;
-    }
-
-    if (rows.length) {
-      next = fromRows(rows);
-    } else {
-      // Migrate legacy cloud data once.
-      const { data: old, error: oldError } = await supabase
-        .from('household_data')
-        .select('data')
-        .eq('household_id', hid)
-        .maybeSingle();
-
+    let revision = 0;
+    let connected = false;
+    try {
+      const channel = supabase
+        .channel('items-' + hid)
+        .on('postgres_changes', {
+          event: '*', schema: 'public', table: 'household_items', filter: `household_id=eq.${hid}`
+        }, p => {
+          if (!isCurrentLoad() || p.eventType === 'DELETE' || p.new?.household_id !== hid) return;
+          if (!readyRef.current) {
+            // Never replay potentially older payloads over a newer page snapshot.
+            revision += 1;
+          } else applyRemote(p.new);
+        })
+        .on('postgres_changes', {
+          event: 'DELETE', schema: 'public', table: 'household_items'
+        }, p => {
+          if (!isCurrentLoad() || p.old?.household_id !== hid) return;
+          if (!readyRef.current) revision += 1;
+          else applyRemoteDelete(p.old);
+        });
+      channelRef.current = channel;
+      const subscription = waitForCloudSubscription(channel, status => {
+        if (!isCurrentLoad() || channelRef.current !== channel) return;
+        if (status === 'SUBSCRIBED') {
+          if (!connected) revision += 1;
+          connected = true;
+        } else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) {
+          connected = false;
+          revision += 1;
+        }
+      });
+      cancelLoadSubscriptionRef.current = subscription.cancel;
+      await subscription.ready;
       if (!isCurrentLoad()) return;
 
-      if (oldError) {
-        setMessage(oldError.message);
+      // A change during pagination invalidates the entire scan. Re-read from the
+      // start rather than merging stale pages or guessing the order of events.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (!connected) throw new Error('Realtime-Verbindung unterbrochen.');
+        const initialRevision = revision;
+        const rows = await loadHouseholdPages(supabase, hid, { isCurrent: () => isCurrentLoad() && connected });
+        if (!isCurrentLoad()) return;
+        if (!rows || !connected) throw new Error('Realtime-Verbindung unterbrochen.');
+        if (revision !== initialRevision) continue;
+        if (!rows.length && cached && Object.keys(KINDS).some(kind => kind !== 'categories' && cached[kind].length > 0)) {
+          throw new Error('Der Cloud-Bestand ist unerwartet leer. Lokale Daten bleiben erhalten. Bitte Verbindung und Haushalt prüfen.');
+        }
+
+        let next;
+        if (rows.length) {
+          next = fromRows(rows);
+        } else {
+          // Only a successful, complete, unchanged empty scan may initialize or migrate.
+          const { data: old, error: oldError } = await supabase.from('household_data')
+            .select('data').eq('household_id', hid).maybeSingle();
+          if (!isCurrentLoad()) return;
+          if (oldError) throw oldError;
+          if (!connected) throw new Error('Realtime-Verbindung unterbrochen.');
+          if (revision !== initialRevision) continue;
+          const od = old?.data && Object.keys(old.data).length ? old.data : null;
+          next = od?.migrated ? normalize({}) : od ? normalize(od) : emptyData();
+          const initialRows = toRows(next, hid);
+          if (initialRows.length) {
+            // A concurrent initialization must never overwrite already existing records.
+            const { error: insError } = await supabase.from('household_items')
+              .upsert(initialRows, { onConflict: 'household_id,id', ignoreDuplicates: true });
+            if (!isCurrentLoad()) return;
+            if (insError) throw new Error('Fehler bei der Datenübernahme: ' + insError.message);
+          }
+          if (!connected) throw new Error('Realtime-Verbindung unterbrochen.');
+          const { error: legacyError } = await supabase.from('household_data')
+            .upsert({ household_id: hid, data: { ...(od || {}), migrated: true } });
+          if (!isCurrentLoad()) return;
+          if (legacyError) throw legacyError;
+          // Re-read after initial writes instead of assuming every insert won its race.
+          continue;
+        }
+
+        if (!next.categories.length) {
+          const { error: catError } = await supabase.from('household_items')
+            .upsert(defaultCategories().map(c => ({ household_id: hid, id: c.id, kind: 'cat', data: c, client: CLIENT_ID })),
+              { onConflict: 'household_id,id', ignoreDuplicates: true });
+          if (!isCurrentLoad()) return;
+          if (catError) throw new Error('Fehler beim Anlegen der Kategorien: ' + catError.message);
+          continue;
+        }
+        if (!connected) throw new Error('Realtime-Verbindung unterbrochen.');
+        if (revision !== initialRevision) continue;
+        cacheKeyRef.current = key;
+        commit(next);
+        readyRef.current = true;
+        setCloudReady(true);
         return;
       }
-
-      const od =
-        old?.data && Object.keys(old.data).length
-          ? old.data
-          : null;
-
-      next = od?.migrated
-        ? normalize({})
-        : od
-          ? normalize(od)
-          : emptyData();
-
-      const initialRows = toRows(next, hid);
-
-      if (initialRows.length) {
-        const { error: insError } = await supabase
-          .from('household_items')
-          .upsert(initialRows, {
-            onConflict: 'household_id,id'
-          });
-
-        if (!isCurrentLoad()) return;
-
-        if (insError) {
-          setMessage(
-            'Fehler bei der Datenübernahme: ' +
-            insError.message
-          );
-          return;
-        }
-      }
-
-      // Preserve legacy cloud data as a backup.
-      await supabase
-        .from('household_data')
-        .upsert({
-          household_id: hid,
-          data: { ...(od || {}), migrated: true }
-        });
-
+      throw new Error('Der Cloud-Bestand wurde während des Ladens geändert. Bitte erneut laden.');
+    } catch (error) {
       if (!isCurrentLoad()) return;
+      removeRealtimeChannel();
+      readyRef.current = false;
+      setCloudReady(false);
+      setMessage('Fehler beim Laden: ' + (error.message || error));
+    } finally {
+      if (isCurrentLoad()) setCloudLoading(false);
     }
-
-    if (!next.categories.length) {
-      next.categories = defaultCategories();
-
-      const { error: catError } = await supabase
-        .from('household_items')
-        .upsert(
-          next.categories.map(c => ({
-            household_id: hid,
-            id: c.id,
-            kind: 'cat',
-            data: c,
-            client: CLIENT_ID
-          })),
-          { onConflict: 'household_id,id' }
-        );
-
-      if (!isCurrentLoad()) return;
-
-      if (catError) {
-        setMessage(
-          'Fehler beim Anlegen der Kategorien: ' +
-          catError.message +
-          ' (Wurde supabase/update_kinds.sql im SQL-Editor ausgeführt?)'
-        );
-      }
-    }
-
-    if (!isCurrentLoad()) return;
-
-    cacheKeyRef.current = getHouseholdCacheKey(userId, hid);
-
-    commit(next);
-    readyRef.current = true;
-    setCloudReady(true);
-
-    channelRef.current = supabase
-      .channel('items-' + hid)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'household_items',
-          filter: `household_id=eq.${hid}`
-        },
-        p => {
-          if (!isCurrentLoad()) return;
-
-          if (p.eventType !== 'DELETE' && p.new?.household_id === hid) {
-            applyRemote(p.new);
-          }
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'DELETE',
-          schema: 'public',
-          table: 'household_items'
-        },
-        p => {
-          if (!isCurrentLoad()) return;
-
-          if (p.old?.household_id === hid) applyRemoteDelete(p.old);
-        }
-      )
-      .subscribe();
   }
 
   // Anmeldung und Registrierung
@@ -3387,7 +3346,9 @@ const [data, setData] = useState(() => {
             {supabase
               ? cloudReady
                 ? <><Cloud size={15}/> Synchronisiert</>
-                : <><RefreshCw size={15}/> Verbinde…</>
+                : cloudLoading || !household
+                  ? <><RefreshCw size={15}/> Verbinde…</>
+                  : <><CloudOff size={15}/> Nicht synchronisiert</>
               : <><CloudOff size={15}/> Lokaler Modus</>}
           </span>
 
@@ -3464,7 +3425,12 @@ const [data, setData] = useState(() => {
       <main>
         {message && !pickerDay && !cookPicker && <div className="notice" role="status">{message}</div>}
         {cacheWarning && <p className="notice" role="alert">Lokale Speicherung fehlgeschlagen. Bitte Browser-Speicher prüfen.</p>}
-        {supabase && household && !cloudReady && <p className="notice">Cloud-Daten noch nicht bestätigt. Nur-Lese-Ansicht.</p>}
+        {supabase && household && !cloudReady && (
+          <div className="notice">
+            <p>Cloud-Daten noch nicht bestätigt. Nur-Lese-Ansicht.</p>
+            {!cloudLoading && !busy && <button type="button" className="secondary" onClick={() => loadCloud(household.id, activeUserRef.current)}>Cloud-Daten erneut laden</button>}
+          </div>
+        )}
         {mutationBusy && <p className="muted" role="status">Änderungen werden gespeichert…</p>}
         {adjustmentPending && !mutationBusy && (
           <div className="notice" role="alert">
