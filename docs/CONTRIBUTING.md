@@ -42,19 +42,27 @@ npm run dev
 
 The project follows an issue-driven Kanban workflow.
 
-1. Select an issue from the Ready column.
+1. Select an existing issue from the Ready column and check its actual status, dependencies, linked PRs and existing branches.
 2. Assign yourself to the issue.
 3. Move the issue to In Progress.
-4. Create a branch from the latest version of `main`.
-5. Implement the required changes.
+4. Reuse the existing issue branch; create one from the latest version of `main` only when none exists.
+5. Implement the required changes in incremental commits on that branch.
 6. Add or update relevant tests.
 7. Run local validation.
-8. Create a pull request.
-9. Move the issue to In Review.
-10. Address review findings.
+8. Create or update the single PR for the issue. Use a draft while work remains incomplete.
+9. Move the issue to In Review when the agreed implementation scope is complete.
+10. Address review findings in the same branch and PR.
 11. Move the issue to Testing when final validation is required.
-12. Merge after all mandatory CI checks pass.
-13. Move the issue to Done.
+12. Verify the agreed acceptance criteria, actual changed files, release prerequisites and all mandatory CI checks for the current PR head. Merge only with explicit authorization and a closing reference for the primary issue.
+13. Verify that the issue closed automatically and that the project status is Done; report any discrepancy.
+
+### Issue lifecycle
+
+- One issue = one development branch = one pull request per repository. Before starting or resuming work, inspect the issue state, existing branches, linked pull requests and dependencies. Reuse the active branch and PR; never create another branch, PR or issue merely for the next implementation phase.
+- Keep all implementation phases and regression tests in the same branch as incremental commits. Use a draft PR while work is incomplete. A passing partial CI run is not permission to merge or close the issue.
+- Do not reopen completed issues, split scope into separate tickets, or create follow-up issues without explicit user authorization. If a previous PR has already merged but the issue remains open, report the discrepancy and reconcile the existing work with the agreed acceptance criteria before proposing a recovery plan.
+- Before the final merge, verify the actual changed files, the agreed acceptance criteria, deployment requirements and validation results for the current PR head. Record any explicitly accepted scope reductions and outstanding risks. Use `Closes #<issue-number>` for the primary issue; use `Refs` only for an unfinished draft, a genuinely secondary issue, or an explicitly authorized exception. Do not merge a partial PR as a routine workflow.
+- Never commit, push, merge, delete branches or change production data without explicit authorization. After an authorized merge into the default branch, verify that the issue closed and that the project status is Done, or report what could not be verified or updated.
 
 ## 3. Issue Management
 
@@ -87,7 +95,7 @@ Each issue should contain:
 | L | Large |
 | XL | Very large |
 
-Large issues should be divided into smaller implementation tasks where possible.
+Large issues may be divided into smaller implementation tasks or checklist items within the same issue, branch and PR. Separate follow-up issues require explicit user authorization and an independently defined scope. Do not merge one implementation phase at a time as a routine workflow.
 
 Use repository labels to classify issues by priority, type and affected areas.
 
@@ -284,21 +292,21 @@ All changes must be introduced through pull requests.
 
 ### Linking issues
 
-Use the appropriate closing keyword in the pull request description:
+Use the closing keyword for the primary issue in the final pull request description:
 
 ```text
 Closes #123
 ```
 
-Use `Refs #123` when a pull request contributes to an issue without completing it.
+Use `Refs #123` only for unfinished drafts, genuinely secondary issues or explicitly authorized exceptions. Continue incomplete work in the existing PR and replace the primary reference with `Closes #123` before the final merge. Record any explicitly accepted scope reductions and remaining risks.
 
 ### Merge strategy
 
 The project uses squash merging.
 
-Pull requests must not be merged when mandatory CI checks fail.
+Pull requests must not be merged when mandatory CI checks fail, validation for the current PR head is missing, or the agreed issue scope remains incomplete. Green CI alone is insufficient. Verify that the expected implementation files are actually included.
 
-Feature branches should be deleted after successful merging.
+Merge, push and branch deletion require explicit authorization. After merging into `main`, verify the primary issue is closed and the project status is Done. Report discrepancies rather than silently reopening issues.
 
 ## 9. Security and Privacy
 
