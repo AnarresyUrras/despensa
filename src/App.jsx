@@ -9,16 +9,13 @@ import {
   History, Wallet
 } from 'lucide-react';
 import demo from '../data/demo-data.json';
-import {
-  DEMO_CACHE_KEY,
-  getHouseholdCacheKey,
-  readCache,
-  writeCache
-} from './services/localCache.js';
-import { createInventoryAdjustment, confirmInventoryAdjustment, readInventoryAdjustment, isRejectedAdjustment } from './services/inventoryOperations.js';
+import { usePersistence } from './features/sync/usePersistence.js';
+import { createWriteCoordinator } from './features/sync/writeCoordinator.js';
+import { createFileStorage } from './features/sync/fileStorage.js';
+import { useSignedFileUrls } from './features/sync/useSignedFileUrls.js';
 import { completeMealPlan, planCompletionRows, readPlanCompletion } from './services/mealPlanOperations.js';
-import { loadHouseholdPages, waitForCloudSubscription } from './services/cloudPagination.js';
-import { createInventoryWorkflow, confirmInventoryWorkflow, workflowRecords, readInventoryWorkflow, inventoryEditPayload } from './services/inventoryWorkflows.js';
+import { useCloudSync } from './features/sync/useCloudSync.js';
+import { inventoryEditPayload } from './services/inventoryWorkflows.js';
 
 import { LOC_PANTRY, LOC_FRIDGE, LOC_FREEZER, LOC_FREEZER_BIG, LOC_FREEZER_SMALL } from './constants/locations.js';
 import { STOCK_UNITS, CATALOG_UNITS } from './constants/units.js';
@@ -42,7 +39,7 @@ import { BarcodeScanner } from './features/inventory/BarcodeScanner.jsx';
 import { normName } from './utils/names.js';
 import { parseIngredients } from './features/recipes/ingredientParsing.js';
 
-const BUCKET = 'household-files';
+
 
 /* Felder für die generischen Bearbeitungsformulare */
 const stockFields = cats => [
@@ -302,21 +299,6 @@ async function lookupEan(ean) {
   }
 }
 
-const fileError = (f, kind) => {
-  if (kind === 'pdf') {
-    if (f.type !== 'application/pdf') return 'Bitte eine PDF-Datei auswählen.';
-    if (f.size > 15 * 1024 * 1024) return 'Das PDF darf höchstens 15 MB groß sein.';
-    return '';
-  }
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.type)) {
-    return 'Ungültiges Format. Bitte JPG, PNG oder WebP verwenden.';
-  }
-  if (f.size > 10 * 1024 * 1024) {
-    return 'Das Foto darf höchstens 10 MB groß sein.';
-  }
-  return '';
-};
-
 const uniqJoin = (a, b, sep) =>
   [...new Set([...(a || '').split(sep), ...(b || '').split(sep)].filter(Boolean))].join(sep);
 
@@ -358,23 +340,23 @@ function App() {
   const [freezerView, setFreezerView] = useState('stock'); // 'stock' | 'log'
   const [stockView, setStockView] = useState('stock');     // 'stock' | 'log'
 
-const [data, setData] = useState(() => {
-  if (supabase) {
-    return emptyData();
-  }
+  const [message, setMessage] = useState('');
 
-  return readCache(DEMO_CACHE_KEY, normalize) ?? demoData();
-});
+  const {
+    data,
+    dataRef,
+    cacheKeyRef,
+    cacheWarning,
+    setCacheWarning,
+    commit
+  } = usePersistence({
+    client: supabase,
+    emptyData,
+    demoData,
+    normalize,
+    setMessage
+  });
 
-  // Quelle der Wahrheit für Änderungen (vermeidet veraltete State-Closures)
-  const dataRef = useRef(null);
-  if (dataRef.current === null) dataRef.current = data;
-  const hidRef = useRef(null);
- const cacheKeyRef = useRef(null);
-  const loadEpochRef = useRef(0);
-  const channelRef = useRef(null);
-  const cancelLoadSubscriptionRef = useRef(null);
-  const readyRef = useRef(false);
   const queueRef = useRef(Promise.resolve());
   const mutationRef = useRef(null);
   const retryFormsRef = useRef(new Map());
@@ -385,15 +367,11 @@ const [data, setData] = useState(() => {
   const fileDraftsRef = useRef(new Map());
   const processingRef = useRef(false);
 
-  const [cloudReady, setCloudReady] = useState(false);
-  const [cloudLoading, setCloudLoading] = useState(false);
 
 
-  const [message, setMessage] = useState('');
   const [mutationBusy, setMutationBusy] = useState(false);
   const [adjustmentPending, setAdjustmentPending] = useState(false);
   const [planBusy, setPlanBusy] = useState(false);
-  const [cacheWarning, setCacheWarning] = useState(false);
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
 
@@ -443,8 +421,6 @@ const [data, setData] = useState(() => {
   const [mealPhotoPreview, setMealPhotoPreview] = useState('');
   const [mealPdfFile, setMealPdfFile] = useState(null);
   const [mealFileKey, setMealFileKey] = useState(0); // leert die Datei-Felder
-  const [fileUrls, setFileUrls] = useState({}); // Speicherpfad -> signierte URL
-  const [fileTick, setFileTick] = useState(0);
   const [mealBusy, setMealBusy] = useState(false);
   const [editPhotoFile, setEditPhotoFile] = useState(null);
   const [editPhotoRemove, setEditPhotoRemove] = useState(false);
@@ -452,46 +428,6 @@ const [data, setData] = useState(() => {
   const [editPdfRemove, setEditPdfRemove] = useState(false);
 
   /* ----- Zustand + Synchronisierung ----- */
-
-  function commit(next) {
-    if (!supabase && !writeCache(DEMO_CACHE_KEY, next)) {
-      setCacheWarning(true);
-      setMessage('Lokale Speicherung fehlgeschlagen. Bitte erneut versuchen.');
-      return false;
-    }
-    dataRef.current = next;
-    setData(next);
-    if (!supabase) setCacheWarning(false);
-    if (supabase && cacheKeyRef.current) {
-      setCacheWarning(!writeCache(cacheKeyRef.current, next));
-    }
-    return true;
-  }
-
-  function captureScope() {
-    return {
-      userId: activeUserRef.current,
-      hid: hidRef.current,
-      epoch: sessionEpochRef.current,
-      loadEpoch: loadEpochRef.current
-    };
-  }
-
-  function isCurrentScope(scope) {
-    return !supabase || (
-      !!scope.userId && !!scope.hid && readyRef.current &&
-      isCurrentSession(scope.userId, scope.epoch) &&
-      hidRef.current === scope.hid && loadEpochRef.current === scope.loadEpoch
-    );
-  }
-
-  function removeRealtimeChannel() {
-    cancelLoadSubscriptionRef.current?.();
-    cancelLoadSubscriptionRef.current = null;
-    const channel = channelRef.current;
-    channelRef.current = null;
-    if (channel) supabase?.removeChannel(channel);
-  }
 
   function resetHouseholdUi() {
     mutationRef.current = null;
@@ -570,296 +506,6 @@ const [data, setData] = useState(() => {
     commit(emptyData());
   }
 
-  function formRetry(kind, values) {
-    return { kind, signature: JSON.stringify(values) };
-  }
-
-  function buildChanges(prev, next, hid) {
-    const upserts = [];
-    const deletes = [];
-    const originals = new Map();
-    const now = new Date().toISOString();
-    for (const [key, kind] of Object.entries(KINDS)) {
-      const before = new Map(prev[key].map(x => [x.id, x]));
-      const after = new Set();
-      for (const item of next[key]) {
-        after.add(item.id);
-        if (!before.has(item.id) || JSON.stringify(before.get(item.id)) !== JSON.stringify(item)) {
-          originals.set(key + ':' + item.id, JSON.stringify(before.get(item.id)));
-          upserts.push({ household_id: hid, id: item.id, kind, data: item, client: CLIENT_ID, updated_at: now });
-        }
-      }
-      for (const id of before.keys()) {
-        if (!after.has(id)) {
-          originals.set(key + ':' + id, JSON.stringify(before.get(id)));
-          deletes.push({ key, id });
-        }
-      }
-    }
-    return { upserts, deletes, originals };
-  }
-
-  function hasRetryConflict(operation) {
-    const currentValue = (key, id) => JSON.stringify(dataRef.current[key].find(x => x.id === id));
-    return (!operation.upsertsDone && operation.upserts.some(row => {
-      const key = KEY_BY_KIND[row.kind];
-      const value = currentValue(key, row.id);
-      return value !== operation.originals.get(key + ':' + row.id) && value !== JSON.stringify(row.data);
-    })) || operation.deletes.some(({ key, id }) => {
-      const value = currentValue(key, id);
-      return value !== undefined && value !== operation.originals.get(key + ':' + id);
-    });
-  }
-
-  // Merge only confirmed records, not a stale full snapshot from before the request.
-  function applyConfirmed(upserts, deletes) {
-    if (!upserts.length && !deletes.length) return;
-    const next = structuredClone(dataRef.current);
-    for (const row of upserts) {
-      const key = KEY_BY_KIND[row.kind];
-      const index = next[key].findIndex(x => x.id === row.id);
-      if (index < 0) next[key].push(row.data);
-      else next[key][index] = row.data;
-    }
-    for (const { key, id } of deletes) {
-      next[key] = next[key].filter(x => x.id !== id);
-    }
-    commit(normalize(next));
-  }
-
-  // Demo operations remain synchronous. Cloud operations are committed only after acknowledgement.
-  // Retain the exact failed form payload in memory for an explicit retry, never auto-replay it.
-  function update(mutator, onSuccess, retry, automatic = false) {
-    if (!supabase) {
-      const next = structuredClone(dataRef.current);
-      mutator(next);
-      syncAutoShopping(next);
-      if (!commit(next)) return false;
-      onSuccess?.();
-      return true;
-    }
-
-    const scope = captureScope();
-    if (!isCurrentScope(scope) || logoutPendingRef.current || mutationRef.current || pendingAdjustmentRef.current || (processingRef.current && !automatic)) {
-      setMessage('Bitte warten, bis der Haushalt verbunden und der aktuelle Vorgang beendet ist.');
-      return Promise.resolve(false);
-    }
-    const token = Symbol();
-    mutationRef.current = token;
-    setMutationBusy(true);
-    setMessage('');
-    const current = () => isCurrentScope(scope) && mutationRef.current === token;
-    const release = () => {
-      if (mutationRef.current === token) {
-        mutationRef.current = null;
-        setMutationBusy(false);
-      }
-    };
-
-    const run = async () => {
-      let operation;
-      try {
-        if (!current()) return false;
-        operation = retry ? retryFormsRef.current.get(retry.kind) : null;
-        if (operation && operation.signature !== retry.signature) {
-          setMessage('Der vorige Speicherversuch ist nicht bestätigt. Bitte mit den ursprünglichen Eingaben erneut versuchen oder den Cloud-Bestand prüfen.');
-          return false;
-        }
-        if (operation && hasRetryConflict(operation)) {
-          setMessage('Fehler bei der Synchronisierung: Der Bestand wurde inzwischen geändert. Bitte den Cloud-Bestand prüfen.');
-          return false;
-        }
-        if (!operation) {
-          const prev = dataRef.current;
-          const next = structuredClone(prev);
-          mutator(next);
-          syncAutoShopping(next);
-          operation = { ...buildChanges(prev, next, scope.hid), signature: retry?.signature, onSuccess, upsertsDone: false };
-          if (retry) retryFormsRef.current.set(retry.kind, operation);
-        }
-        if (!operation.upsertsDone && operation.upserts.length) {
-          const { error } = await supabase.from('household_items').upsert(operation.upserts, { onConflict: 'household_id,id' });
-          if (!current()) return false;
-          if (error) throw error;
-          operation.upsertsDone = true;
-          applyConfirmed(operation.upserts, []);
-        }
-        if (operation.deletes.length) {
-          if (!current()) return false;
-          const { error } = await supabase.from('household_items').delete().eq('household_id', scope.hid).in('id', operation.deletes.map(x => x.id));
-          if (!current()) return false;
-          if (error) throw error;
-          applyConfirmed([], operation.deletes);
-        }
-        if (retry) retryFormsRef.current.delete(retry.kind);
-      } catch (error) {
-        if (current()) {
-          const detail = operation?.upsertsDone ? ' Ein Teil wurde bereits gespeichert.' : '';
-          setMessage('Fehler bei der Synchronisierung: ' + (error.message || error) + detail + ' Bitte erneut versuchen.');
-        }
-        return false;
-      } finally {
-        release();
-      }
-      if (!isCurrentScope(scope)) return false;
-      // Do not turn a confirmed database write into a failed write if a UI callback fails.
-      try {
-        setMessage('Änderungen gespeichert.');
-        operation.onSuccess?.();
-      } catch {
-        setMessage('Änderungen gespeichert. Bitte die Ansicht aktualisieren.');
-      }
-      return true;
-    };
-    queueRef.current = queueRef.current.then(run);
-    return queueRef.current;
-  }
-
-  // Use one operation ID for an explicit retry. Never fall back to an absolute quantity write.
-  function adjustInventory(id, quantity, delta, onSuccess) {
-    return startInventoryOperation(hid => createInventoryAdjustment(hid, id, quantity, delta), onSuccess);
-  }
-
-  function runInventoryWorkflow(action, payload, onSuccess) {
-    return startInventoryOperation(hid => createInventoryWorkflow(hid, action, payload), onSuccess);
-  }
-
-  function startInventoryOperation(createOperation, onSuccess) {
-    if (pendingAdjustmentRef.current) return false;
-    const scope = captureScope();
-    if (!isCurrentScope(scope) || mutationRef.current || fileActionRef.current || processingRef.current || logoutPendingRef.current) {
-      setMessage('Bitte warten, bis der aktuelle Vorgang beendet ist.');
-      return false;
-    }
-    const operation = { ...createOperation(scope.hid), scope, onSuccess };
-    pendingAdjustmentRef.current = operation;
-    setAdjustmentPending(true);
-    return retryInventoryAdjustment();
-  }
-
-  function retryInventoryAdjustment() {
-    const operation = pendingAdjustmentRef.current;
-    if (!operation || !isCurrentScope(operation.scope) || mutationRef.current || fileActionRef.current || processingRef.current || logoutPendingRef.current) return false;
-    const token = Symbol();
-    mutationRef.current = token;
-    setMutationBusy(true);
-    setMessage('');
-    const current = () => isCurrentScope(operation.scope) && mutationRef.current === token && pendingAdjustmentRef.current === operation;
-    const clearPending = () => {
-      pendingAdjustmentRef.current = null;
-      setAdjustmentPending(false);
-    };
-    const run = async () => {
-      try {
-        if (!current()) return false;
-        if (operation.workflow) await confirmInventoryWorkflow(supabase, operation);
-        else await confirmInventoryAdjustment(supabase, operation);
-        if (!current()) return false;
-
-        // The receipt can be historical after a retry. Always read current records.
-        // If a matching realtime event arrives during the read, repeat the read.
-        let snapshot;
-        const ids = operation.workflow ? new Set(workflowRecords(operation).keys()) :
-          new Set([operation.request.p_item_id, 'op:' + operation.request.p_operation_id]);
-        for (let attempt = 0; attempt < 3; attempt++) {
-          const observed = { ids, changed: false };
-          adjustmentReadRef.current = observed;
-          try {
-            snapshot = operation.workflow ? await readInventoryWorkflow(supabase, operation) :
-              await readInventoryAdjustment(supabase, operation);
-          } finally {
-            if (adjustmentReadRef.current === observed) adjustmentReadRef.current = null;
-          }
-          if (!current()) return false;
-          if (!observed.changed) break;
-          snapshot = null;
-        }
-        if (!snapshot) throw new Error('Bestand wurde gleichzeitig geändert.');
-        applyConfirmed(snapshot.rows, snapshot.missing.map(([id, kind]) => ({ id, key: KEY_BY_KIND[kind] })));
-
-        // Shopping recalculation remains separate from the atomic inventory transaction.
-        // A retry after a shopping error does not send another inventory adjustment.
-        if (operation.workflow || ['closed', 'opened'].includes(operation.request.p_quantity)) {
-          const prev = dataRef.current;
-          const next = structuredClone(prev);
-          syncAutoShopping(next);
-          const changes = buildChanges(prev, next, operation.scope.hid);
-          const upserts = changes.upserts.filter(row => row.kind === 'shopping');
-          const deletes = changes.deletes.filter(row => row.key === 'shopping');
-          if (upserts.length) {
-            const { error } = await supabase.from('household_items').upsert(upserts, { onConflict: 'household_id,id' });
-            if (!current()) return false;
-            if (error) throw error;
-            applyConfirmed(upserts, []);
-          }
-          if (deletes.length) {
-            const { error } = await supabase.from('household_items').delete().eq('household_id', operation.scope.hid).in('id', deletes.map(row => row.id));
-            if (!current()) return false;
-            if (error) throw error;
-            applyConfirmed([], deletes);
-          }
-        }
-        if (!current()) return false;
-        clearPending();
-      } catch (error) {
-        if (current()) {
-          if (!operation.confirmed && isRejectedAdjustment(error)) {
-            clearPending();
-            setMessage('Bestandsänderung abgelehnt: ' + (error.message || error));
-          } else {
-            setMessage((operation.confirmed ? 'Bestandsänderung gespeichert, Abgleich fehlgeschlagen: ' : 'Bestandsänderung nicht bestätigt: ') + (error.message || error) + ' Bitte erneut versuchen.');
-          }
-        }
-        return false;
-      } finally {
-        if (mutationRef.current === token) {
-          mutationRef.current = null;
-          setMutationBusy(false);
-        }
-      }
-      if (!isCurrentScope(operation.scope)) return false;
-      try {
-        setMessage('Änderungen gespeichert.');
-        operation.onSuccess?.(operation.receipt);
-      } catch {
-        setMessage('Änderungen gespeichert. Bitte die Ansicht aktualisieren.');
-      }
-      return true;
-    };
-    queueRef.current = queueRef.current.then(run);
-    return queueRef.current;
-  }
-
-  function applyRemote(row) {
-    if (!row || row.client === CLIENT_ID) return;
-    const key = KEY_BY_KIND[row.kind];
-    if (!key || !row.data) return;
-    if (adjustmentReadRef.current?.ids.has(row.id)) adjustmentReadRef.current.changed = true;
-
-    const next = structuredClone(dataRef.current);
-    const i = next[key].findIndex(x => x.id === row.id);
-    if (i >= 0) next[key][i] = row.data;
-    else next[key].push(row.data);
-    commit(normalize(next));
-  }
-
-  function applyRemoteDelete(old) {
-    if (!old?.id) return;
-    if (old.household_id && old.household_id !== hidRef.current) return;
-    if (adjustmentReadRef.current?.ids.has(old.id)) adjustmentReadRef.current.changed = true;
-
-    const next = structuredClone(dataRef.current);
-    let changed = false;
-    for (const key of Object.keys(KINDS)) {
-      const list = next[key].filter(x => x.id !== old.id);
-      if (list.length !== next[key].length) {
-        next[key] = list;
-        changed = true;
-      }
-    }
-    if (changed) commit(next);
-  }
-
   // Bewegung protokollieren (innerhalb von update())
   const logMove = (d, item, type, qty, note = '', scope = 'freezer') => {
     if (!qty) return;
@@ -903,11 +549,6 @@ const [data, setData] = useState(() => {
 
   /* ----- Effekte ----- */
 
-  // Persist initial demonstration data only.
-  useEffect(() => {
-    if (!supabase) setCacheWarning(!writeCache(DEMO_CACHE_KEY, dataRef.current));
-  }, []);
-
   // Vorschau des gewählten Fotos
   useEffect(() => {
     if (!mealPhotoFile) {
@@ -938,6 +579,38 @@ const [data, setData] = useState(() => {
     setBusy, setMessage, onSessionReset: resetSessionState, onSessionCleanup: cleanupAuthSession
   });
 
+  const {
+    hidRef,
+    loadEpochRef,
+    readyRef,
+    cloudReady,
+    setCloudReady,
+    cloudLoading,
+    setCloudLoading,
+    captureScope,
+    isCurrentScope,
+    removeRealtimeChannel,
+    loadCloud
+  } = useCloudSync({
+    activeUserRef,
+    sessionEpochRef,
+    isCurrentSession,
+    cacheKeyRef,
+    dataRef,
+    adjustmentReadRef,
+    resetHouseholdUi,
+    setMessage,
+    commit,
+    normalize,
+    emptyData,
+    defaultCategories,
+    toRows,
+    fromRows,
+    KINDS,
+    KEY_BY_KIND,
+    CLIENT_ID
+  });
+
   const userName = session?.user?.email?.split('@')[0] || '';
 
   const {
@@ -949,36 +622,14 @@ const [data, setData] = useState(() => {
     isHouseholdChangeBlocked: () => mutationRef.current || fileActionRef.current || logoutPendingRef.current
   });
 
-  // Request signed URLs only for the verified active household.
-  useEffect(() => {
-    if (!supabase || !household || !cloudReady) return;
-    const scope = captureScope();
-    if (!isCurrentScope(scope) || household.id !== scope.hid) return;
-    const missing = [...new Set(data.freezerMeals
-      .flatMap(m => [m.photoPath, m.pdfPath])
-      .filter(p => p && p.startsWith(scope.hid + '/') && !fileUrls[p]))];
-    if (!missing.length) return;
-    let active = true;
-    (async () => {
-      try {
-        const { data: res, error } = await supabase.storage.from(BUCKET).createSignedUrls(missing, 3600);
-        if (error || !active || !isCurrentScope(scope)) return;
-        setFileUrls(prev => ({ ...prev, ...Object.fromEntries((res || []).filter(r => r.signedUrl && missing.includes(r.path)).map(r => [r.path, r.signedUrl])) }));
-      } catch {
-        // Missing previews must not affect inventory data.
-      }
-    })();
-    return () => { active = false; };
-  }, [data.freezerMeals, household, cloudReady, fileTick]);
-
-  // Signierte URLs laufen nach 1 h ab -> alle 50 Minuten erneuern
-  useEffect(() => {
-    const t = setInterval(() => {
-      setFileUrls({});
-      setFileTick(x => x + 1);
-    }, 50 * 60 * 1000);
-    return () => clearInterval(t);
-  }, []);
+  const { fileUrls, setFileUrls } = useSignedFileUrls({
+    supabase,
+    freezerMeals: data.freezerMeals,
+    household,
+    cloudReady,
+    captureScope,
+    isCurrentScope
+  });
 
   // Tageswechsel erkennen + geplante Gerichte nach Mitternacht abbuchen
   useEffect(() => {
@@ -1001,133 +652,6 @@ const [data, setData] = useState(() => {
     processPlans();
   }, [cloudReady, todayStr]);
 
-  /* ----- Cloud ----- */
-
-  async function loadCloud(hid, userId) {
-    if (!hid || !userId || activeUserRef.current !== userId) return;
-    const epoch = sessionEpochRef.current;
-    const loadEpoch = ++loadEpochRef.current;
-    const isCurrentLoad = () => isCurrentSession(userId, epoch) && loadEpochRef.current === loadEpoch && hidRef.current === hid;
-    cacheKeyRef.current = null;
-    hidRef.current = hid;
-    readyRef.current = false;
-    removeRealtimeChannel();
-    resetHouseholdUi();
-    setCloudReady(false);
-    setCloudLoading(true);
-    setMessage('');
-    const key = getHouseholdCacheKey(userId, hid);
-    // Read-only fallback: never upload a cached snapshot or infer legacy ownership.
-    const cached = readCache(key, normalize);
-    commit(cached ?? emptyData());
-
-    let revision = 0;
-    let connected = false;
-    try {
-      const channel = supabase
-        .channel('items-' + hid)
-        .on('postgres_changes', {
-          event: '*', schema: 'public', table: 'household_items', filter: `household_id=eq.${hid}`
-        }, p => {
-          if (!isCurrentLoad() || p.eventType === 'DELETE' || p.new?.household_id !== hid) return;
-          if (!readyRef.current) {
-            // Never replay potentially older payloads over a newer page snapshot.
-            revision += 1;
-          } else applyRemote(p.new);
-        })
-        .on('postgres_changes', {
-          event: 'DELETE', schema: 'public', table: 'household_items'
-        }, p => {
-          if (!isCurrentLoad() || p.old?.household_id !== hid) return;
-          if (!readyRef.current) revision += 1;
-          else applyRemoteDelete(p.old);
-        });
-      channelRef.current = channel;
-      const subscription = waitForCloudSubscription(channel, status => {
-        if (!isCurrentLoad() || channelRef.current !== channel) return;
-        if (status === 'SUBSCRIBED') {
-          if (!connected) revision += 1;
-          connected = true;
-        } else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) {
-          connected = false;
-          revision += 1;
-        }
-      });
-      cancelLoadSubscriptionRef.current = subscription.cancel;
-      await subscription.ready;
-      if (!isCurrentLoad()) return;
-
-      // A change during pagination invalidates the entire scan. Re-read from the
-      // start rather than merging stale pages or guessing the order of events.
-      for (let attempt = 0; attempt < 3; attempt++) {
-        if (!connected) throw new Error('Realtime-Verbindung unterbrochen.');
-        const initialRevision = revision;
-        const rows = await loadHouseholdPages(supabase, hid, { isCurrent: () => isCurrentLoad() && connected });
-        if (!isCurrentLoad()) return;
-        if (!rows || !connected) throw new Error('Realtime-Verbindung unterbrochen.');
-        if (revision !== initialRevision) continue;
-        if (!rows.length && cached && Object.keys(KINDS).some(kind => kind !== 'categories' && cached[kind].length > 0)) {
-          throw new Error('Der Cloud-Bestand ist unerwartet leer. Lokale Daten bleiben erhalten. Bitte Verbindung und Haushalt prüfen.');
-        }
-
-        let next;
-        if (rows.length) {
-          next = fromRows(rows);
-        } else {
-          // Only a successful, complete, unchanged empty scan may initialize or migrate.
-          const { data: old, error: oldError } = await supabase.from('household_data')
-            .select('data').eq('household_id', hid).maybeSingle();
-          if (!isCurrentLoad()) return;
-          if (oldError) throw oldError;
-          if (!connected) throw new Error('Realtime-Verbindung unterbrochen.');
-          if (revision !== initialRevision) continue;
-          const od = old?.data && Object.keys(old.data).length ? old.data : null;
-          next = od?.migrated ? normalize({}) : od ? normalize(od) : emptyData();
-          const initialRows = toRows(next, hid);
-          if (initialRows.length) {
-            // A concurrent initialization must never overwrite already existing records.
-            const { error: insError } = await supabase.from('household_items')
-              .upsert(initialRows, { onConflict: 'household_id,id', ignoreDuplicates: true });
-            if (!isCurrentLoad()) return;
-            if (insError) throw new Error('Fehler bei der Datenübernahme: ' + insError.message);
-          }
-          if (!connected) throw new Error('Realtime-Verbindung unterbrochen.');
-          const { error: legacyError } = await supabase.from('household_data')
-            .upsert({ household_id: hid, data: { ...(od || {}), migrated: true } });
-          if (!isCurrentLoad()) return;
-          if (legacyError) throw legacyError;
-          // Re-read after initial writes instead of assuming every insert won its race.
-          continue;
-        }
-
-        if (!next.categories.length) {
-          const { error: catError } = await supabase.from('household_items')
-            .upsert(defaultCategories().map(c => ({ household_id: hid, id: c.id, kind: 'cat', data: c, client: CLIENT_ID })),
-              { onConflict: 'household_id,id', ignoreDuplicates: true });
-          if (!isCurrentLoad()) return;
-          if (catError) throw new Error('Fehler beim Anlegen der Kategorien: ' + catError.message);
-          continue;
-        }
-        if (!connected) throw new Error('Realtime-Verbindung unterbrochen.');
-        if (revision !== initialRevision) continue;
-        cacheKeyRef.current = key;
-        commit(next);
-        readyRef.current = true;
-        setCloudReady(true);
-        return;
-      }
-      throw new Error('Der Cloud-Bestand wurde während des Ladens geändert. Bitte erneut laden.');
-    } catch (error) {
-      if (!isCurrentLoad()) return;
-      removeRealtimeChannel();
-      readyRef.current = false;
-      setCloudReady(false);
-      setMessage('Fehler beim Laden: ' + (error.message || error));
-    } finally {
-      if (isCurrentLoad()) setCloudLoading(false);
-    }
-  }
-
   const { logout, logoutPendingRef } = useLogout({
     activeUserRef, sessionEpochRef, isCurrentSession, queueRef, fileActionRef, processingRef,
     hasPendingDrafts: () => (
@@ -1138,6 +662,37 @@ const [data, setData] = useState(() => {
     resetSessionState, setSession, setBusy, setMessage
   });
 
+  const {
+    formRetry,
+    applyConfirmed,
+    update,
+    adjustInventory,
+    runInventoryWorkflow,
+    retryInventoryAdjustment
+  } = createWriteCoordinator({
+    supabase,
+    dataRef,
+    queueRef,
+    mutationRef,
+    retryFormsRef,
+    pendingAdjustmentRef,
+    adjustmentReadRef,
+    fileActionRef,
+    processingRef,
+    logoutPendingRef,
+    setMutationBusy,
+    setAdjustmentPending,
+    setMessage,
+    captureScope,
+    isCurrentScope,
+    commit,
+    normalize,
+    syncAutoShopping,
+    KINDS,
+    KEY_BY_KIND,
+    CLIENT_ID
+  });
+
   function resetDemo() {
   if (confirm('Ausgangsdaten wiederherstellen? Lokale Änderungen gehen verloren.')) {
     commit(demoData());
@@ -1146,75 +701,27 @@ const [data, setData] = useState(() => {
 
   /* ----- Dateien (Rezeptfoto / PDF) ----- */
 
-  function assertUpload(file, kind) {
-    if (!supabase || !household) {
-      throw new Error('Für Fotos und PDFs muss ein Haushalt verbunden sein.');
-    }
-    const pe = fileError(file, kind);
-    if (pe) throw new Error(pe);
-  }
-
-  function beginFileAction() {
-    const scope = captureScope();
-    if (!isCurrentScope(scope) || fileActionRef.current || mutationRef.current || pendingAdjustmentRef.current || logoutPendingRef.current || processingRef.current) return null;
-    const action = { scope };
-    fileActionRef.current = action;
-    setMealBusy(true);
-    setMessage('');
-    return action;
-  }
-
-  function currentFileAction(action) {
-    return fileActionRef.current === action && isCurrentScope(action.scope);
-  }
-
-  function finishFileAction(action) {
-    if (fileActionRef.current === action) {
-      fileActionRef.current = null;
-      setMealBusy(false);
-    }
-  }
-
-  function getFileDraft(kind, values, photo, pdf, id) {
-    const signature = JSON.stringify(values);
-    let draft = fileDraftsRef.current.get(kind);
-    if (draft && (draft.signature !== signature || draft.photo !== photo || draft.pdf !== pdf)) {
-      if (retryFormsRef.current.has(kind)) {
-        throw new Error('Bitte die ursprünglichen Eingaben erneut speichern oder den Cloud-Bestand prüfen.');
-      }
-      // Validation or upload failed before any record write. Allow corrected inputs.
-      draft = null;
-    }
-    if (!draft) {
-      draft = { id: id || crypto.randomUUID(), signature, photo, pdf };
-      fileDraftsRef.current.set(kind, draft);
-    }
-    return draft;
-  }
-
-  async function uploadFile(file, id, action) {
-    if (!currentFileAction(action)) throw new Error('Session changed.');
-    const ext = file.type === 'application/pdf' ? 'pdf' : file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
-    const path = action.scope.hid + '/recipes/' + id + '-' + crypto.randomUUID() + '.' + ext;
-    const { error } = await supabase.storage.from(BUCKET).upload(path, file, { contentType: file.type, upsert: false });
-    if (!currentFileAction(action)) throw new Error('Session changed.');
-    if (error) throw error;
-    return path;
-  }
-
-  async function prepareFiles(draft, action, originalPhoto = '', originalPdf = '') {
-    if (draft.photo && draft.photoPath === undefined) {
-      assertUpload(draft.photo, 'image');
-      draft.photoPath = await uploadFile(draft.photo, draft.id, action);
-    }
-    if (!currentFileAction(action)) return null;
-    if (draft.pdf && draft.pdfPath === undefined) {
-      assertUpload(draft.pdf, 'pdf');
-      draft.pdfPath = await uploadFile(draft.pdf, draft.id, action);
-    }
-    if (!currentFileAction(action)) return null;
-    return { photoPath: draft.photoPath ?? originalPhoto, pdfPath: draft.pdfPath ?? originalPdf };
-  }
+  const {
+    beginFileAction,
+    currentFileAction,
+    finishFileAction,
+    getFileDraft,
+    prepareFiles
+  } = createFileStorage({
+    supabase,
+    household,
+    captureScope,
+    isCurrentScope,
+    fileActionRef,
+    fileDraftsRef,
+    mutationRef,
+    pendingAdjustmentRef,
+    logoutPendingRef,
+    processingRef,
+    retryFormsRef,
+    setMealBusy,
+    setMessage
+  });
 
   /* ----- Barcode ----- */
 

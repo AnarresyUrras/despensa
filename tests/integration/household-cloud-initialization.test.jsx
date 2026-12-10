@@ -1104,3 +1104,138 @@ describe('ARCH-05: Logout continuity', () => {
     expect(localStorage.getItem('vorratsmanager:v2:user:new-test-user:household:test-household')).toBeNull();
   });
 });
+
+describe('ARCH-06: Realtime continuity', () => {
+  test('navigation retains one subscription and unmount invalidates its callbacks', async () => {
+    membership = {
+      household_id: household.id,
+      households: household
+    };
+
+    rows = [
+      ...categories.map(category => row('cat', category)),
+      row('stock', stock)
+    ];
+
+    let view;
+
+    await act(async () => {
+      view = render(<App />);
+    });
+
+    await screen.findByText('Synchronisiert');
+
+    expect(client.channel).toHaveBeenCalledTimes(1);
+    expect(channel.subscribe).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', {
+      name: 'Vorrat',
+      exact: true
+    }));
+
+    expect(client.channel).toHaveBeenCalledTimes(1);
+    expect(channel.subscribe).toHaveBeenCalledTimes(1);
+
+    const onChange = channel.on.mock.calls
+      .find(([, filter]) => filter.event === '*')[2];
+
+    const before = savedData();
+
+    view.unmount();
+
+    expect(client.removeChannel).toHaveBeenCalledTimes(1);
+    expect(client.removeChannel).toHaveBeenCalledWith(channel);
+
+    await act(async () => {
+      onChange({
+        eventType: 'UPDATE',
+        new: {
+          ...row('stock', { ...stock, closed: 99 }),
+          household_id: household.id
+        }
+      });
+    });
+
+    expect(savedData()).toEqual(before);
+  });
+
+  test('ignores own events and foreign household events but applies verified remote changes', async () => {
+    await createHousehold();
+
+    const [inserted] = itemUpsert.mock.calls[0];
+    const ownClient = inserted[0].client;
+
+    expect(ownClient).toBeTruthy();
+
+    const onChange = channel.on.mock.calls
+      .find(([, filter]) => filter.event === '*')[2];
+
+    const onDelete = channel.on.mock.calls
+      .find(([, filter]) => filter.event === 'DELETE')[2];
+
+    const event = {
+      eventType: 'INSERT',
+      new: {
+        ...row('stock', stock),
+        household_id: household.id
+      }
+    };
+
+    await act(async () => {
+      onChange({
+        ...event,
+        new: { ...event.new, client: ownClient }
+      });
+
+      onChange({
+        ...event,
+        new: {
+          ...event.new,
+          household_id: 'other-fictional-household',
+          client: 'remote-fictional-client'
+        }
+      });
+    });
+
+    expect(savedData().stock).toEqual([]);
+
+    await act(async () => {
+      onChange({
+        ...event,
+        new: {
+          ...event.new,
+          client: 'remote-fictional-client'
+        }
+      });
+    });
+
+    expect(savedData().stock).toEqual([
+      expect.objectContaining(stock)
+    ]);
+
+    await act(async () => {
+      onDelete({
+        eventType: 'DELETE',
+        old: {
+          id: stock.id,
+          household_id: 'other-fictional-household'
+        }
+      });
+    });
+
+    expect(savedData().stock).toHaveLength(1);
+
+    await act(async () => {
+      onDelete({
+        eventType: 'DELETE',
+        old: {
+          id: stock.id,
+          household_id: household.id
+        }
+      });
+    });
+
+    expect(savedData().stock).toEqual([]);
+    expect(itemUpsert).toHaveBeenCalledTimes(1);
+  });
+});

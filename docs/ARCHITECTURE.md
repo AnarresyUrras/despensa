@@ -673,3 +673,146 @@ pending operation handling and logout confirmation.
 Static review identified no blocking issues. Cloud synchronization,
 storage lifecycle and domain state extraction remain in scope
 for subsequent ARCH-01 subtasks.
+
+## 17. ARCH-06: Synchronization, persistence and file storage
+
+### Phase 1: Cache and persistence
+
+`features/sync/usePersistence.js` owns data initialization,
+the latest committed data reference, cache ownership reference,
+cache warning state and commit behavior.
+
+The existing `services/localCache.js` remains responsible for
+cache keys, serialization, validation and browser storage access.
+
+Demo commits still require successful local persistence before
+publishing state. Confirmed cloud data remains available even
+when browser storage fails. Unverified cloud snapshots are not
+persisted under an authenticated cache key.
+
+App retains household verification, cache key assignment,
+session invalidation, Realtime subscriptions, write coordination
+and atomic inventory operations.
+
+Two characterization tests cover failed demo commits with retry
+and recovery from an initial cache write failure.
+
+Baseline: ARCH-05, commit 1e715136; 29 test files,
+304 passed, 2 expected failures, 0 lint errors and 10 warnings.
+
+
+
+### Phase 2: Cloud loading and Realtime
+
+`features/sync/useCloudSync.js` owns cloud loading,
+subscription references, cancellation, readiness state,
+load epochs, scope validation and remote event application.
+
+The existing loading algorithm, pagination, initialization,
+migration, revision checks and confirmed cache publication
+remain unchanged.
+
+Authentication references and persistence are supplied by
+the existing hooks. App continues to coordinate session resets,
+household UI resets, atomic operations and pending writes.
+
+The shared client identifier is preserved to prevent processing
+the application's own Realtime events.
+
+Two characterization tests cover subscription continuity,
+unmount cleanup, stale callbacks, own-event filtering and
+foreign household event rejection.
+
+
+
+### Phase 3: Write coordination
+
+`features/sync/writeCoordinator.js` owns change calculation,
+confirmed record merging, generic mutation execution, explicit
+retry handling and atomic inventory operation coordination.
+
+The coordinator receives the existing shared queue, mutation
+lock, pending operation references, scope guards and persistence
+callbacks. It does not allocate independent operation state.
+
+Existing function bodies, server contracts, operation IDs,
+acknowledgement ordering and conflict handling are preserved.
+Meal plan orchestration remains in App and uses the same
+confirmed record merge interface.
+
+The explicit dependency interface provides a boundary for
+future outbox integration without implementing an outbox.
+
+Four focused tests cover failed local commits, partially
+confirmed writes, conflicting retries and stale write responses.
+
+
+
+### Phase 4: File storage and signed URL lifecycle
+
+`features/sync/fileStorage.js` owns attachment validation,
+upload coordination, file drafts and explicit retry preparation.
+
+`features/sync/useSignedFileUrls.js` owns signed URL retrieval,
+publication and periodic refresh. Request context is captured
+using an Effect Event without adding URL state to the effect
+triggers.
+
+Existing household scope checks, upload paths, file size limits,
+MIME types, bucket name and refresh interval are preserved.
+
+File operation references remain shared with logout and write
+coordination. Stale upload results cannot publish attachment
+paths or release a newer operation.
+
+Five focused tests cover invalid attachments, partial upload
+failure, retry preservation, stale upload responses and
+household-scoped signed URL retrieval.
+
+Storage permissions and server contracts remain unchanged.
+
+### ARCH-06 final validation
+
+| Check | Baseline | Final |
+| --- | --- | --- |
+| Test files | 29 | 32 |
+| Passed tests | 304 | 317 |
+| Expected failures | 2 | 2 |
+| Total tests | 306 | 319 |
+| New automated tests | 0 | 13 |
+| ESLint errors | 0 | 0 |
+| ESLint warnings | 10 | 9 |
+| Production build | Passed | Passed |
+| App.jsx lines | 2769 | 2276 |
+
+The final production build completed in 735 ms.
+App.jsx was reduced by 17.8% during ARCH-06.
+
+Five synchronization and persistence modules were extracted.
+The existing cloud loading, write coordination and file
+operation implementations were preserved.
+
+Static review confirmed that shared references, scope checks,
+subscription cleanup, cache ownership, write ordering and
+atomic inventory operation contracts remain intact.
+
+No new lint warnings or unexpected test failures were found.
+
+The existing signed URL effect dependency warning was eliminated
+using an Effect Event.
+
+### Remaining limitations
+
+Realtime disconnection after initial synchronization does not
+immediately invalidate cloud readiness. Pending retries remain
+in memory until the persistent outbox is implemented.
+
+These existing limitations are outside the scope of this
+behavior-preserving refactoring.
+
+Validation uses fictional data and mocked Supabase clients.
+It does not constitute live verification of deployed database
+or Storage policies.
+
+No database schema, RLS policies, Storage permissions,
+production data or server contracts were modified.
