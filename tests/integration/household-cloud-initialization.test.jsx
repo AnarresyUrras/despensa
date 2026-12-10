@@ -171,11 +171,33 @@ describe('SEC-01: Cloud household initialization', () => {
   });
 
   test('household setup and invitation labels are generic', async () => {
-    render(<App />);
-    await screen.findByRole('button', { name: 'Haushalt erstellen' });
-    expect(screen.queryByText(/teile den Code mit anderen Haushaltsmitgliedern/i)).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Haushalt erstellen' }));
+    await act(async () => {
+      render(<App />);
+    });
+
+    const button = await screen.findByRole('button', {
+      name: 'Haushalt erstellen'
+    });
+
+    await waitFor(() => {
+      expect(button.disabled).toBe(false);
+    });
+
+    expect(
+      screen.queryByText(/teile den Code mit anderen Haushaltsmitgliedern/i)
+    ).not.toBeNull();
+
+    await act(async () => {
+      fireEvent.click(button);
+    });
+
+    expect(client.rpc).toHaveBeenCalledWith(
+      'create_household',
+      expect.any(Object)
+    );
+
     await screen.findByText('Synchronisiert');
+
     expect(screen.queryByText(/Einladungscode:/i)).not.toBeNull();
   });
 });
@@ -972,5 +994,113 @@ describe('DB-04: complete cloud loading', () => {
     expect(screen.queryByText('Synchronisiert')).toBeNull();
     expect(itemUpsert).not.toHaveBeenCalled();
     expect(legacyUpsert).not.toHaveBeenCalled();
+  });
+});
+
+describe('ARCH-05: Household lifecycle continuity', () => {
+  async function openSetup() {
+    await act(async () => { render(<App />); });
+    const join = await screen.findByRole('button', { name: 'Beitreten' });
+    await waitFor(() => expect(join.disabled).toBe(false));
+    return join;
+  }
+
+  test('joins a household using a normalized invitation code', async () => {
+    const join = await openSetup();
+    fireEvent.change(screen.getByPlaceholderText('Einladungscode'), { target: { value: '  test-code  ' } });
+    await act(async () => { fireEvent.click(join); });
+    await screen.findByText('Synchronisiert');
+    expect(client.rpc).toHaveBeenCalledWith('join_household', { invite_code: 'TEST-CODE' });
+    expect(screen.getByText(`Haushalt: ${household.name}`)).toBeTruthy();
+    expect(savedData().stock).toEqual([]);
+  });
+
+  test('a failed join preserves the invitation draft and permits a retry', async () => {
+    client.rpc.mockResolvedValueOnce({ data: null, error: { message: 'Fictional invitation error' } });
+    const join = await openSetup();
+    const input = screen.getByPlaceholderText('Einladungscode');
+    fireEvent.change(input, { target: { value: 'test-code' } });
+    await act(async () => { fireEvent.click(join); });
+    expect((await screen.findByRole('status')).textContent).toBe('Fictional invitation error');
+    expect(screen.getByPlaceholderText('Einladungscode').value).toBe('test-code');
+    expect(join.disabled).toBe(false);
+    expect(savedData()).toBeNull();
+    await act(async () => { fireEvent.click(join); });
+    await screen.findByText('Synchronisiert');
+    expect(client.rpc).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(`Haushalt: ${household.name}`)).toBeTruthy();
+  });
+
+  test('ignores a delayed household creation result after sign-out', async () => {
+    let resolveCreate;
+    client.rpc.mockReturnValueOnce(new Promise(resolve => { resolveCreate = resolve; }));
+    await openSetup();
+    const create = screen.getByRole('button', { name: 'Haushalt erstellen' });
+    await act(async () => { fireEvent.click(create); });
+    expect(client.rpc).toHaveBeenCalledWith('create_household', { household_name: 'Unser Zuhause' });
+    const callback = client.auth.onAuthStateChange.mock.calls[0][0];
+    await act(async () => { callback('SIGNED_OUT', null); });
+    await act(async () => { resolveCreate({ data: household.id, error: null }); });
+    expect(screen.getByRole('heading', { name: 'Anmelden' })).toBeTruthy();
+    expect(client.from).not.toHaveBeenCalledWith('households');
+    expect(client.channel).not.toHaveBeenCalled();
+    expect(itemUpsert).not.toHaveBeenCalled();
+    expect(savedData()).toBeNull();
+  });
+});
+
+describe('ARCH-05: Logout continuity', () => {
+  async function openExistingHousehold() {
+    membership = { household_id: household.id, households: household };
+    rows = [...categories.map(category => row('cat', category)), row('stock', stock)];
+    render(<App />);
+    await screen.findByText('Synchronisiert');
+  }
+
+  test('a failed logout retains the confirmed household and permits retry', async () => {
+    await openExistingHousehold();
+    const before = savedData();
+    client.auth.signOut.mockResolvedValueOnce({ error: { message: 'Fictional logout failure' } });
+    await act(async () => { fireEvent.click(screen.getByTitle('Abmelden')); });
+    expect((await screen.findByRole('status')).textContent).toBe('Fictional logout failure');
+    expect(screen.getByText(`Haushalt: ${household.name}`)).toBeTruthy();
+    expect(savedData()).toEqual(before);
+    expect(client.removeChannel).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(screen.getByTitle('Abmelden')); });
+    await screen.findByRole('heading', { name: 'Anmelden' });
+    expect(client.auth.signOut).toHaveBeenCalledTimes(2);
+    expect(savedData()).toEqual(before);
+  });
+
+  test('cancelling logout preserves an unsaved shopping draft', async () => {
+    await openExistingHousehold();
+    const before = savedData();
+    fireEvent.click(screen.getByText('Einkaufsliste', { selector: 'nav span' }));
+    fireEvent.change(screen.getByPlaceholderText('Produkt hinzufügen…'), { target: { value: 'Fictional draft' } });
+    globalThis.confirm.mockReturnValueOnce(false);
+    await act(async () => { fireEvent.click(screen.getByTitle('Abmelden')); });
+    expect(globalThis.confirm).toHaveBeenCalledWith(expect.stringContaining('Trotzdem abmelden?'));
+    expect(client.auth.signOut).not.toHaveBeenCalled();
+    expect(screen.getByPlaceholderText('Produkt hinzufügen…').value).toBe('Fictional draft');
+    expect(screen.getByTitle('Abmelden').disabled).toBe(false);
+    expect(savedData()).toEqual(before);
+  });
+
+  test('a late logout result cannot clear a newer session', async () => {
+    await openExistingHousehold();
+    const before = savedData();
+    let resolveLogout;
+    client.auth.signOut.mockReturnValueOnce(new Promise(resolve => { resolveLogout = resolve; }));
+    await act(async () => { fireEvent.click(screen.getByTitle('Abmelden')); });
+    expect(client.auth.signOut).toHaveBeenCalledTimes(1);
+    membership = null;
+    const callback = client.auth.onAuthStateChange.mock.calls[0][0];
+    await act(async () => { callback('SIGNED_IN', { user: { id: 'new-test-user', email: 'new@example.invalid' } }); });
+    await screen.findByRole('heading', { name: 'Haushalt einrichten' });
+    await act(async () => { resolveLogout({ error: null }); });
+    expect(screen.getByRole('heading', { name: 'Haushalt einrichten' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Anmelden' })).toBeNull();
+    expect(savedData()).toEqual(before);
+    expect(localStorage.getItem('vorratsmanager:v2:user:new-test-user:household:test-household')).toBeNull();
   });
 });

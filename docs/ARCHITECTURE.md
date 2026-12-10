@@ -617,3 +617,59 @@ final validation. No new lint warnings or unexpected test failures remain.
 Application state, persistence, file lifecycle and atomic inventory
 operations remain coordinated by App. Further state extraction is
 intentionally deferred to the subsequent ARCH-01 subtasks.
+
+## 16. ARCH-05: Authentication and household lifecycle
+
+### Phase 1: Shared Supabase client and characterization
+
+`services/supabaseClient.js` owns the existing client initialization. Both Vite environment variables must be present; otherwise the client remains null and the existing demo mode is used. App imports the shared instance without changing authentication, household selection, session invalidation, synchronization or cache behavior.
+
+Three authentication integration tests characterize failed login, failed registration, and the precedence of a newer authentication event over a delayed initial session, including subscription cleanup. Four client configuration tests cover incomplete configuration and singleton initialization. All tests use fictional data and a mocked client.
+
+Baseline: commit 2ec11c4; ARCH-04 CI recorded 27 test files, 289 passed and 2 expected failures (291 total), 0 lint errors and 12 pre-existing warnings, with a successful production build.
+
+Phase 1 local validation: 29 test files, 296 passed and 2 expected failures (298 total), 0 lint errors and 12 pre-existing warnings; production build passed. One existing SEC-01 household setup test failed intermittently while waiting for synchronization. Isolated and repeated full-suite runs subsequently passed without code changes; root cause remains unconfirmed.
+
+### Phase 2: Authentication and session management
+
+`features/auth/useAuthSession.js` owns authentication form state, session state, identity and epoch references, the session guard, authentication commands and the lifetime subscription. Effect Events keep the reset and cleanup callbacks current without restarting the subscription. App still coordinates private-state invalidation, household data cleanup, shared busy/message state and logout; the existing reference identities and invalidation sequence are preserved. The hook remains mounted before membership and synchronization effects. Two additional characterization tests cover delayed login results after an identity change and same-user token refresh.
+
+### Phase 3: Household lifecycle
+
+`features/household/useHousehold.js` owns verified household membership, household setup drafts, the membership request counter, and create/join commands. The membership effect retains its user-ID and session-version trigger, cleanup guard, and request ordering. The original shared identity and epoch references remain the authority for stale request rejection. App supplies the cloud loader and the existing mutation/file/logout guard; App still owns private-state invalidation, synchronization, cache ownership, and shared status. Three characterization tests exercise normalized invitations, failed joins with retry, and stale creation responses after sign-out.
+
+### Phase 4: Logout coordination
+
+`features/auth/useLogout.js` owns the logout command and its pending token. App supplies the shared session and operation references, a draft predicate, and private-state reset callbacks. The original queue-draining loop, file/cooking guard, draft confirmation, sign-out result validation and token-specific cleanup are preserved. Three characterization tests exercise failed logout and retry, cancelled logout with an unsaved draft, and stale logout completion after a session change. No schema, RLS or permission changes are included.
+
+### ARCH-05 final validation
+
+| Check | Baseline | Final |
+| --- | --- | --- |
+| Test files | 27 | 29 |
+| Passed tests | 289 | 304 |
+| Expected failures | 2 | 2 |
+| New automated tests | 0 | 15 |
+| ESLint errors | 0 | 0 |
+| ESLint warnings | 12 | 10 |
+| Production build | Passed | Passed |
+| App.jsx lines | 2928 | 2769 |
+
+App.jsx was reduced by 5.4% during ARCH-05.
+
+Two existing hook dependency warnings were eliminated.
+No new lint warnings were introduced.
+
+Existing SEC-01 and DB-03 integration tests exhibited intermittent
+synchronization failures during local validation. Their asynchronous
+setup was stabilized using React act and explicit readiness checks.
+Existing assertions were preserved, and no timeouts were increased.
+The original cause of the intermittent failures remains unconfirmed.
+
+The final implementation preserves session invalidation, household
+request ordering, scoped cache ownership, subscription cleanup,
+pending operation handling and logout confirmation.
+
+Static review identified no blocking issues. Cloud synchronization,
+storage lifecycle and domain state extraction remain in scope
+for subsequent ARCH-01 subtasks.

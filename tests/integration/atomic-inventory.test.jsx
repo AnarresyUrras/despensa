@@ -98,7 +98,10 @@ beforeEach(() => {
 });
 
 async function openTab(name) {
-  render(<App />);
+  await act(async () => {
+    render(<App />);
+  });
+
   await screen.findByText('Synchronisiert');
   fireEvent.click(screen.getByRole('button', { name, exact: true }));
 }
