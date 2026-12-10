@@ -21,3 +21,77 @@ The baseline preserves the inspected application schema and row policies while e
 ## Future migrations
 
 Add a new SQL file under `migrations/`, for example `YYYYMMDD_short_description.sql` (use a unique version; never edit an applied migration). Document its purpose, prerequisites, validation, recovery and application status in the PR and a private deployment record. Apply only the reviewed new migration, never the baseline again. See [database maintenance](../docs/DATABASE.md).
+
+
+## Legacy meal identifier normalization (Issue #55)
+
+Migration: `migrations/20261210_normalize_legacy_meal_ids.sql`
+
+### Background
+
+DB-04 introduced strict validation of cloud record identifiers.
+Some historical meal records still used numeric JSON identifiers,
+while their database identifiers were stored as text.
+
+This mismatch caused the application to reject otherwise valid
+cloud records and enter read-only mode.
+
+### Resolution
+
+Normalize existing numeric meal identifiers and meal references
+to strings without changing their values.
+
+The migration covers:
+
+- Meal identifiers in `household_items`.
+- Meal references in meal plans and cooking entries.
+- Archived meal identifiers in `household_data`.
+
+The migration preserves record identities, quantities, references
+and archived array ordering. It is transactional and idempotent.
+
+No application compatibility layer or schema changes are required.
+
+### Prerequisites
+
+- Existing application schema.
+- Backup of affected records.
+- No concurrent application writes during migration.
+- Valid meal references.
+
+### Production deployment
+
+Applied manually on 2026-12-10.
+
+- 13 active meal identifiers normalized.
+- 6 active meal plan references normalized.
+- 7 archived meal identifiers normalized.
+- 178 active records verified with string identifiers.
+- Production application functionality restored.
+
+No application deployment was required.
+
+### Regression tests
+
+Test script: `tests/normalize_legacy_meal_ids.sql`
+
+Run using psql against a dedicated, disposable test database only.
+
+The script executes the actual migration and verifies record
+preservation, identifier normalization, reference integrity,
+archived array ordering and idempotency.
+
+If a test fails, fictional fixtures may remain in the test database.
+Never execute the regression script against production.
+
+Automated SQL regression validation remains pending.
+
+### Recovery
+
+A validation error during migration causes the transaction to
+be rolled back.
+
+If recovery is required after a successful commit, use the
+pre-migration backup of the affected records. Do not restore
+numeric identifiers without considering the strict cloud
+validation introduced by DB-04.
