@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createClient } from '@supabase/supabase-js';
+import { supabase } from './services/supabaseClient.js';
+import { useAuthSession } from './features/auth/useAuthSession.js';
+import { useLogout } from './features/auth/useLogout.js';
+import { useHousehold } from './features/household/useHousehold.js';
 import {
   Archive, Snowflake, Tags, ShoppingCart, LayoutDashboard, Search, Cloud, CloudOff,
   LogOut, RefreshCw, Package,
@@ -38,10 +41,6 @@ import { PlanPicker } from './features/meal-planning/PlanPicker.jsx';
 import { BarcodeScanner } from './features/inventory/BarcodeScanner.jsx';
 import { normName } from './utils/names.js';
 import { parseIngredients } from './features/recipes/ingredientParsing.js';
-
-const URL = import.meta.env.VITE_SUPABASE_URL;
-const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
-const supabase = URL && KEY ? createClient(URL, KEY) : null;
 
 const BUCKET = 'household-files';
 
@@ -372,8 +371,6 @@ const [data, setData] = useState(() => {
   if (dataRef.current === null) dataRef.current = data;
   const hidRef = useRef(null);
  const cacheKeyRef = useRef(null);
-  const activeUserRef = useRef(null);
-  const sessionEpochRef = useRef(0);
   const loadEpochRef = useRef(0);
   const channelRef = useRef(null);
   const cancelLoadSubscriptionRef = useRef(null);
@@ -386,27 +383,17 @@ const [data, setData] = useState(() => {
   const pendingPlansRef = useRef(new Set());
   const fileActionRef = useRef(null);
   const fileDraftsRef = useRef(new Map());
-  const membershipRequestRef = useRef(0);
-  const logoutPendingRef = useRef(false);
   const processingRef = useRef(false);
 
-  const [session, setSession] = useState(null);
-  const [household, setHousehold] = useState(null);
   const [cloudReady, setCloudReady] = useState(false);
   const [cloudLoading, setCloudLoading] = useState(false);
 
-  const [authMode, setAuthMode] = useState('login');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [houseName, setHouseName] = useState('Unser Zuhause');
-  const [joinCode, setJoinCode] = useState('');
 
   const [message, setMessage] = useState('');
   const [mutationBusy, setMutationBusy] = useState(false);
   const [adjustmentPending, setAdjustmentPending] = useState(false);
   const [planBusy, setPlanBusy] = useState(false);
   const [cacheWarning, setCacheWarning] = useState(false);
-  const [sessionVersion, setSessionVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
 
@@ -464,8 +451,6 @@ const [data, setData] = useState(() => {
   const [editPdfFile, setEditPdfFile] = useState(null);
   const [editPdfRemove, setEditPdfRemove] = useState(false);
 
-  const userName = session?.user?.email?.split('@')[0] || '';
-
   /* ----- Zustand + Synchronisierung ----- */
 
   function commit(next) {
@@ -481,10 +466,6 @@ const [data, setData] = useState(() => {
       setCacheWarning(!writeCache(cacheKeyRef.current, next));
     }
     return true;
-  }
-
-  function isCurrentSession(userId, epoch) {
-    return activeUserRef.current === userId && sessionEpochRef.current === epoch;
   }
 
   function captureScope() {
@@ -938,96 +919,35 @@ const [data, setData] = useState(() => {
     return () => window.URL.revokeObjectURL(preview);
   }, [mealPhotoFile]);
 
-  // Track the active authenticated identity.
-  useEffect(() => {
-    if (!supabase) return;
+  function cleanupAuthSession() {
+    sessionEpochRef.current += 1;
+    loadEpochRef.current += 1;
 
-    let active = true;
-    let authEventReceived = false;
+    cacheKeyRef.current = null;
+    activeUserRef.current = null;
+    hidRef.current = null;
+    readyRef.current = false;
 
-    function applySession(nextSession) {
-      if (!active) return;
+    removeRealtimeChannel();
+  }
 
-      const userId = nextSession?.user?.id ?? null;
+  const {
+    session, setSession, authMode, setAuthMode, email, setEmail, password, setPassword,
+    activeUserRef, sessionEpochRef, sessionVersion, setSessionVersion, isCurrentSession, auth
+  } = useAuthSession({
+    setBusy, setMessage, onSessionReset: resetSessionState, onSessionCleanup: cleanupAuthSession
+  });
 
-      if (activeUserRef.current !== userId) {
-        resetSessionState(userId);
-      }
+  const userName = session?.user?.email?.split('@')[0] || '';
 
-      setSession(nextSession);
-    }
-
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (!authEventReceived) {
-        applySession(session);
-      }
-    });
-
-    const { data: sub } = supabase.auth.onAuthStateChange(
-      (_event, nextSession) => {
-        authEventReceived = true;
-        applySession(nextSession);
-      }
-    );
-
-    return () => {
-      active = false;
-      sessionEpochRef.current += 1;
-      loadEpochRef.current += 1;
-
-      cacheKeyRef.current = null;
-      activeUserRef.current = null;
-      hidRef.current = null;
-      readyRef.current = false;
-
-      removeRealtimeChannel();
-
-      sub.subscription.unsubscribe();
-    };
-  }, []);
-
-  // Load household membership for the active user.
-  useEffect(() => {
-    if (!supabase || !session) return;
-
-    const userId = session.user.id;
-    const epoch = sessionEpochRef.current;
-    const request = ++membershipRequestRef.current;
-    let active = true;
-
-    (async () => {
-      try {
-        const { data: mem, error } = await supabase
-          .from('household_members')
-          .select('household_id, households(id,name,join_code)')
-          .eq('user_id', userId)
-          .limit(1)
-          .maybeSingle();
-
-        if (!active || !isCurrentSession(userId, epoch) || request !== membershipRequestRef.current) {
-          return;
-        }
-
-        if (error) {
-          setMessage(error.message);
-          return;
-        }
-
-        if (mem?.households && mem.household_id === mem.households.id) {
-          setHousehold(mem.households);
-          await loadCloud(mem.household_id, userId);
-        }
-      } catch (error) {
-        if (active && isCurrentSession(userId, epoch) && request === membershipRequestRef.current) {
-          setMessage('Fehler beim Laden: ' + (error.message || error));
-        }
-      }
-    })();
-
-    return () => {
-      active = false;
-    };
-  }, [session?.user?.id, sessionVersion]);
+  const {
+    household, setHousehold, houseName, setHouseName, joinCode, setJoinCode,
+    membershipRequestRef, createHome, joinHome
+  } = useHousehold({
+    userId: session?.user?.id, sessionVersion, activeUserRef, sessionEpochRef,
+    setBusy, setMessage, loadCloud,
+    isHouseholdChangeBlocked: () => mutationRef.current || fileActionRef.current || logoutPendingRef.current
+  });
 
   // Request signed URLs only for the verified active household.
   useEffect(() => {
@@ -1208,94 +1128,15 @@ const [data, setData] = useState(() => {
     }
   }
 
-  // Anmeldung und Registrierung
-  async function auth() {
-    const epoch = sessionEpochRef.current;
-    setBusy(true);
-    setMessage('');
-
-    const fn = authMode === 'signup'
-      ? supabase.auth.signUp({ email, password })
-      : supabase.auth.signInWithPassword({ email, password });
-
-    const { error } = await fn;
-
-    if (sessionEpochRef.current !== epoch) return;
-    setBusy(false);
-
-    setMessage(
-      error
-        ? error.message
-        : 'Konto verarbeitet. Bei einer Registrierung bitte das E-Mail-Postfach prüfen, falls Supabase eine Bestätigung verlangt.'
-    );
-  }
-
-  async function enterHousehold(fnName, args) {
-    const userId = session?.user?.id;
-    const epoch = sessionEpochRef.current;
-    if (!userId || !isCurrentSession(userId, epoch) || mutationRef.current || fileActionRef.current || logoutPendingRef.current) return;
-    const request = ++membershipRequestRef.current;
-    const current = () => isCurrentSession(userId, epoch) && request === membershipRequestRef.current;
-    setBusy(true);
-    try {
-      const { data: hid, error } = await supabase.rpc(fnName, args);
-      if (!current()) return;
-      if (error) throw error;
-      const { data: h, error: homeError } = await supabase.from('households').select('*').eq('id', hid).single();
-      if (!current()) return;
-      if (homeError) throw homeError;
-      if (!h || h.id !== hid) throw new Error('Ungültiger Haushalt.');
-      setHousehold(h);
-      await loadCloud(hid, userId);
-    } catch (error) {
-      if (current()) setMessage(error.message || String(error));
-    } finally {
-      if (current()) setBusy(false);
-    }
-  }
-
-  const createHome = () =>
-    enterHousehold('create_household', { household_name: houseName });
-
-  const joinHome = () =>
-    enterHousehold('join_household', { invite_code: joinCode.trim().toUpperCase() });
-
-  async function logout() {
-    if (logoutPendingRef.current) return;
-    if (fileActionRef.current || processingRef.current) {
-      setMessage('Bitte warten, bis der aktuelle Vorgang beendet ist.');
-      return;
-    }
-    const userId = activeUserRef.current;
-    const epoch = sessionEpochRef.current;
-    const token = Symbol();
-    logoutPendingRef.current = token;
-    setBusy(true);
-    try {
-      let pending;
-      do {
-        pending = queueRef.current;
-        await pending;
-        if (!isCurrentSession(userId, epoch)) return;
-      } while (pending !== queueRef.current);
-      const hasDrafts = pendingAdjustmentRef.current || retryFormsRef.current.size || fileDraftsRef.current.size ||
+  const { logout, logoutPendingRef } = useLogout({
+    activeUserRef, sessionEpochRef, isCurrentSession, queueRef, fileActionRef, processingRef,
+    hasPendingDrafts: () => (
+      pendingAdjustmentRef.current || retryFormsRef.current.size || fileDraftsRef.current.size ||
         stockForm.name.trim() || mealForm.name.trim() || catalogForm.name.trim() ||
-        shoppingName.trim() || purchaseForm.amount.trim() || purchaseForm.note.trim() || editing || cookPicker || pickerDay;
-      if (hasDrafts && !confirm('Nicht bestätigte Eingaben gehen beim Abmelden verloren. Trotzdem abmelden?')) return;
-      const { error } = await supabase.auth.signOut();
-      if (!isCurrentSession(userId, epoch)) return;
-      if (error) throw error;
-      resetSessionState(null);
-      setSession(null);
-    } catch (error) {
-      if (isCurrentSession(userId, epoch)) setMessage(error.message || String(error));
-    } finally {
-      if (logoutPendingRef.current === token) {
-        logoutPendingRef.current = false;
-        setBusy(false);
-      }
-    }
-  }
+        shoppingName.trim() || purchaseForm.amount.trim() || purchaseForm.note.trim() || editing || cookPicker || pickerDay
+    ),
+    resetSessionState, setSession, setBusy, setMessage
+  });
 
   function resetDemo() {
   if (confirm('Ausgangsdaten wiederherstellen? Lokale Änderungen gehen verloren.')) {
