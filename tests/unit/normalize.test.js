@@ -1,7 +1,13 @@
 import { describe, test, expect } from 'vitest';
-import { __internals } from '../../src/App.jsx';
-
-const { normalize } = __internals;
+import {
+  normalize,
+  emptyData,
+  demoData,
+  KINDS,
+  KEY_BY_KIND,
+  toRows,
+  fromRows
+} from '../../src/domain/householdData.js';
 
 describe('normalize (Datenmodell + Migration)', () => {
   test('übersetzt alte spanische Werte ins Deutsche', () => {
@@ -91,5 +97,137 @@ describe('normalize (Datenmodell + Migration)', () => {
     });
     const twice = normalize(once);
     expect(twice).toEqual(once);
+  });
+});
+
+
+describe('ARCH-07: Household data model', () => {
+  test('maps all supported entity kinds without losing normalized records', () => {
+    const input = normalize(
+      Object.fromEntries(
+        Object.keys(KINDS).map(key => [
+          key,
+          [{ id: 'fictional-' + key, name: key }]
+        ])
+      )
+    );
+
+    const rows = toRows(
+      input,
+      'fictional-household',
+      'fictional-client'
+    );
+
+    expect(rows).toHaveLength(Object.keys(KINDS).length);
+
+    for (const row of rows) {
+      expect(row.household_id).toBe('fictional-household');
+      expect(row.client).toBe('fictional-client');
+
+      const key = KEY_BY_KIND[row.kind];
+
+      expect(KINDS[key]).toBe(row.kind);
+      expect(row.data).toEqual(input[key][0]);
+      expect(row.id).toBe(row.data.id);
+    }
+
+    expect(fromRows(rows)).toEqual(input);
+  });
+
+  test('ignores unknown record kinds and preserves explicitly empty categories', () => {
+    const result = fromRows([
+      {
+        id: 'unknown-1',
+        kind: 'unsupported-kind',
+        data: { id: 'unknown-1' }
+      }
+    ]);
+
+    expect(Object.keys(result).sort()).toEqual(
+      Object.keys(KINDS).sort()
+    );
+
+    for (const key of Object.keys(KINDS)) {
+      expect(result[key]).toEqual([]);
+    }
+
+    expect(fromRows([])).toEqual(result);
+  });
+
+  test('uses the supplied client identity for each conversion', () => {
+    const data = normalize({
+      categories: [],
+      stock: [{ id: 'fictional-stock', name: 'Rice' }]
+    });
+
+    const first = toRows(
+      data, 'household-a', 'client-a'
+    );
+
+    const second = toRows(
+      data, 'household-b', 'client-b'
+    );
+
+    expect(first[0]).toMatchObject({
+      household_id: 'household-a',
+      client: 'client-a',
+      id: 'fictional-stock'
+    });
+
+    expect(second[0]).toMatchObject({
+      household_id: 'household-b',
+      client: 'client-b',
+      id: 'fictional-stock'
+    });
+
+    expect(first[0].client).toBe('client-a');
+    expect(first[0].data).toEqual(second[0].data);
+  });
+
+  test('creates independent empty and demonstration snapshots', () => {
+    const empty = emptyData();
+
+    empty.categories[0].name = 'Modified category';
+    empty.stock.push({ id: 'fictional-stock' });
+
+    expect(emptyData().categories[0].name).toBe('Schrank 1');
+    expect(emptyData().stock).toEqual([]);
+
+    const demo = demoData();
+    const untouched = demoData();
+
+    demo.categories.push({
+      id: 'fictional-category',
+      name: 'Modified category'
+    });
+
+    demo.stock.length = 0;
+
+    expect(demoData()).toEqual(untouched);
+  });
+
+  test('normalization does not modify the source records', () => {
+    const input = {
+      categories: [],
+      stock: [{
+        id: 'fictional-stock',
+        name: 'Rice',
+        location: 'Despensa',
+        unit: 'paquetes'
+      }],
+      freezerMeals: [{
+        id: 'fictional-meal',
+        portions: 2,
+        small: 8
+      }]
+    };
+
+    const before = structuredClone(input);
+    const result = normalize(input);
+
+    expect(input).toEqual(before);
+    expect(result.stock[0].location).toBe('Schrank 1');
+    expect(result.stock[0].unit).toBe('Packungen');
+    expect(result.freezerMeals[0].small).toBe(2);
   });
 });

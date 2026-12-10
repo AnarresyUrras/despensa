@@ -1,7 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { __internals } from '../../src/App.jsx';
-
-const { emptyData, demoData } = __internals;
+import { emptyData, demoData } from '../../src/domain/householdData.js';
 
 const inventoryKeys = [
   'stock',

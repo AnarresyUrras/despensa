@@ -816,3 +816,263 @@ or Storage policies.
 
 No database schema, RLS policies, Storage permissions,
 production data or server contracts were modified.
+
+## 18. ARCH-07: Domain logic and application state
+
+### Baseline
+
+- Base commit: `66f8ceaec10414460fdbcdc75e2dba7ffb9ab5d4`
+- App.jsx: 2276 lines.
+- Test files: 32.
+- Passed tests: 317.
+- Expected failures: 2.
+- ESLint: 0 errors, 9 warnings.
+- Production build: passed.
+
+### Phase 1: Household data model
+
+`src/domain/householdData.js` owns data normalization,
+legacy value migration, default categories, empty and
+demonstration snapshots, entity kind mappings and
+household record conversion.
+
+The module is independent of React and Supabase.
+
+Record serialization receives the client identity explicitly.
+App retains the existing shared Realtime client identifier
+and passes it to the serializer, cloud synchronization
+and write coordination.
+
+No persisted entity kinds, record formats, identifiers
+or migration rules have been changed.
+
+Ten existing normalization tests now import the domain module
+directly. Five additional tests cover record round trips,
+unknown record kinds, explicit client identity, independent
+snapshots and source data preservation.
+
+Compatibility exports remain temporarily available for
+remaining App-level tests.
+
+
+
+### Phase 2: Inventory, shopping and ingredient rules
+
+`features/inventory/stockRules.js` owns default stock
+creation and ingredient-to-stock resolution.
+
+`features/shopping/shoppingRequirements.js` owns recipe
+requirement aggregation and automatic shopping list
+recalculation.
+
+`features/recipes/ingredientRules.js` owns ingredient
+normalization and local inventory consumption rules.
+
+These modules do not import React, App or Supabase.
+The existing movement logger is supplied explicitly to
+the ingredient consumption function.
+
+Shopping recalculation and ingredient consumption retain
+their existing draft mutation semantics. Callers remain
+responsible for persistence, synchronization and operation
+boundaries.
+
+Cloud inventory and cooking workflows continue to use
+the existing atomic server operations. No additional
+client-side inventory deductions have been introduced.
+
+Seven characterization tests cover requirement aggregation,
+manual and automatic entry separation, known completed-entry
+behavior, stock defaults, identifier precedence, consumption
+ordering and insufficient stock.
+
+The existing shopping consistency defect (#10) remains
+outside the scope of ARCH-07. Its behavior and expected-failure
+tests are preserved deliberately.
+
+
+
+### Phase 3: Catalog, pricing and purchases
+
+`features/catalog/priceRules.js` owns offer classification,
+price observation lookup, shop discovery, matching stock
+aggregation and price history mutations.
+
+`features/spending/purchaseRules.js` owns pack-size price
+conversion and local purchase registration.
+
+`features/spending/spendingSelectors.js` owns monthly
+purchase selection, spending totals, savings, shop totals
+and six-month spending history.
+
+The existing price thresholds, rounding rules, history
+limit and record mutation semantics remain unchanged.
+
+Local purchase registration receives the movement logger
+explicitly. Cloud purchases continue to use the established
+atomic inventory workflow without additional local deductions
+or stock increments.
+
+Ten characterization tests cover price thresholds, shop
+lookup, stock aggregation, history retention and deletion,
+pack-size conversion, purchase registration, stock creation,
+monthly calculations and empty spending periods.
+
+No new pricing, purchasing or synchronization behavior
+has been introduced.
+
+
+
+### Phase 4: Meal planning, portions and activity
+
+`features/activity/movementRules.js` owns movement recording
+and daily activity grouping.
+
+Local history aggregation and per-scope retention remain
+unchanged. Cloud history remains append-only, and atomic
+operation entries are excluded from local aggregation.
+
+`features/meal-planning/planRules.js` owns reservation
+calculations, daily plan assignment, automatic plan suggestions,
+local plan completion and cooking slot management.
+
+`features/freezer/portionRules.js` owns local medium and small
+portion mutations.
+
+The extracted mutation functions receive the movement logger
+explicitly where required. App retains responsibility for
+confirmed persistence, dialogs, UI messages, operation guards
+and cloud workflow orchestration.
+
+Cloud meal completion and inventory adjustment contracts are
+unchanged. Local plan completion remains idempotent and uses
+medium portions before small portions.
+
+Ten additional characterization tests cover history aggregation,
+retention, reservations, plan replacement, availability-aware
+suggestions, local completion, shortages, cooking identities
+and portion size handling.
+
+The remaining logic unit tests now import domain functions
+directly instead of depending on App.jsx.
+
+
+
+### Phase 5: State ownership and derived values
+
+`domain/householdSelectors.js` owns filtering, sorting,
+inventory grouping, dashboard totals and planning selectors.
+
+`features/household/useHouseholdSelectors.js` coordinates
+existing memoization and composes domain selectors with
+shopping, movement and spending calculations.
+
+Confirmed household data remains owned by usePersistence.
+Editable drafts and navigation state remain in App until
+their lifecycle can be reviewed during final composition.
+
+Derived values are calculated from the existing snapshot.
+No independent state, persistence effects or duplicated
+sources of truth have been introduced.
+
+Search memoization depends explicitly on the normalized
+query. Existing calculation rules, ordering and non-search
+memoization dependencies remain unchanged.
+
+Six focused tests cover search, meal sorting, category
+fallbacks, dashboard totals, expiry boundaries and planning
+indexes.
+
+The automatic shopping list behavior documented in #10
+remains unchanged.
+
+
+
+### Phase 6: Direct module testing
+
+Remaining household initialization tests now import the
+household data model directly.
+
+The independent date test helper was separated from the
+React integration test utilities.
+
+App compatibility exports and obsolete imports were removed.
+Tracked and new JavaScript and TypeScript source files were
+checked for remaining compatibility export consumers.
+
+Domain rules can be tested independently of App composition.
+Existing integration tests continue to exercise application
+behavior through the public UI.
+
+No additional domain behavior or server contract changes
+were introduced during this cleanup.
+
+### ARCH-07 final validation
+
+| Check | Baseline | Final |
+| --- | --- | --- |
+| Test files | 32 | 36 |
+| Passed tests | 317 | 355 |
+| Expected failures | 2 | 2 |
+| Total tests | 319 | 357 |
+| New automated tests | 0 | 38 |
+| ESLint errors | 0 | 0 |
+| ESLint warnings | 9 | 3 |
+| Production build | Passed | Passed |
+| App.jsx lines | 2276 | 1702 |
+| App compatibility exports | Present | Removed |
+
+The final production build completed in 937 ms,
+transforming 2545 modules.
+
+App.jsx was reduced by 574 lines (25.2%) during ARCH-07.
+Twelve new production modules were introduced.
+
+### State ownership and dependency boundaries
+
+Confirmed household data remains owned by usePersistence.
+Derived values are calculated from the confirmed snapshot
+through independent selectors and useHouseholdSelectors.
+
+Domain rules do not depend on React, App or Supabase.
+The selector hook composes those rules without introducing
+additional state or synchronization effects.
+
+Draft mutation semantics and existing operation boundaries
+are preserved. Movement logging and client identity are
+provided explicitly where required.
+
+Cloud inventory, purchase, cooking and meal completion
+workflows retain their existing atomic server contracts.
+
+### Review findings
+
+Static review found no blocking regressions in the changes.
+
+No circular dependencies were identified between the new
+modules. Existing tests were preserved, and compatibility
+exports were removed in favor of direct module imports.
+
+All 355 regular tests passed. The two existing expected
+failures remain unchanged.
+
+Five search memoization warnings and one unused import
+warning were eliminated.
+
+### Remaining limitations
+
+Three existing React Hook dependency warnings remain:
+two related to processPlans in App and one related to
+onDetect in BarcodeScanner.
+
+These warnings will be reviewed during ARCH-08.
+
+The known automatic shopping consistency issue (#10)
+remains outside the scope of ARCH-07.
+
+Validation uses fictional test data and simulated Supabase
+clients. Deployed database and Storage policies were not
+tested against production.
+
+No database schema, RLS policy, Storage permission,
+production data or server contract changes were introduced.

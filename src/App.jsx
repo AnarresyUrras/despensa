@@ -1,14 +1,23 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { supabase } from './services/supabaseClient.js';
 import { useAuthSession } from './features/auth/useAuthSession.js';
 import { useLogout } from './features/auth/useLogout.js';
 import { useHousehold } from './features/household/useHousehold.js';
 import {
   Archive, Snowflake, Tags, ShoppingCart, LayoutDashboard, Search, Cloud, CloudOff,
-  LogOut, RefreshCw, Package,
+  LogOut, RefreshCw,
   History, Wallet
 } from 'lucide-react';
-import demo from '../data/demo-data.json';
+import {
+  KINDS,
+  KEY_BY_KIND,
+  defaultCategories,
+  normalize,
+  emptyData,
+  demoData,
+  toRows,
+  fromRows
+} from './domain/householdData.js';
 import { usePersistence } from './features/sync/usePersistence.js';
 import { createWriteCoordinator } from './features/sync/writeCoordinator.js';
 import { createFileStorage } from './features/sync/fileStorage.js';
@@ -17,15 +26,17 @@ import { completeMealPlan, planCompletionRows, readPlanCompletion } from './serv
 import { useCloudSync } from './features/sync/useCloudSync.js';
 import { inventoryEditPayload } from './services/inventoryWorkflows.js';
 
-import { LOC_PANTRY, LOC_FRIDGE, LOC_FREEZER, LOC_FREEZER_BIG, LOC_FREEZER_SMALL } from './constants/locations.js';
+import { LOC_PANTRY, LOC_FREEZER_BIG } from './constants/locations.js';
 import { STOCK_UNITS, CATALOG_UNITS } from './constants/units.js';
-import { SHOPS } from './constants/shops.js';
-import { PLAN_DAYS, DEFAULT_PORTIONS } from './constants/mealPlanning.js';
-import { today, daysUntil, fmtDate, addDays, localDay, shiftMonth } from './utils/dates.js';
+import { verdictFor, lastPrice, shopsOf, offerStock, recordPrice, removePrice } from './features/catalog/priceRules.js';
+import { purchasePackPrice, applyLocalPurchase } from './features/spending/purchaseRules.js';
+import { useHouseholdSelectors } from './features/household/useHouseholdSelectors.js';
+import { recordMovement } from './features/activity/movementRules.js';
+import { reservedPortions, savePlanEntry, removePlanEntry, fillEmptyPlanDays, completeLocalPlan, assignCookingSlot, removeCookingSlot } from './features/meal-planning/planRules.js';
+import { takeLocalPortion, addLocalPortion } from './features/freezer/portionRules.js';
+import { today, addDays } from './utils/dates.js';
 import { num } from './utils/numbers.js';
-import { euro, parsePrice, fmtUnitPrice } from './utils/prices.js';
-import { ageKey, expiryInfo } from './utils/expiry.js';
-import { shopKeys } from './utils/shops.js';
+import { parsePrice } from './utils/prices.js';
 
 import { ShoppingView } from './features/shopping/ShoppingView.jsx';
 import { OffersView } from './features/catalog/OffersView.jsx';
@@ -37,7 +48,9 @@ import { CookPicker } from './features/meal-planning/CookPicker.jsx';
 import { PlanPicker } from './features/meal-planning/PlanPicker.jsx';
 import { BarcodeScanner } from './features/inventory/BarcodeScanner.jsx';
 import { normName } from './utils/names.js';
-import { parseIngredients } from './features/recipes/ingredientParsing.js';
+import { defaultStock, resolveStock } from './features/inventory/stockRules.js';
+import { syncAutoShopping } from './features/shopping/shoppingRequirements.js';
+import { cleanIngs, consumeIngredients } from './features/recipes/ingredientRules.js';
 
 
 
@@ -66,216 +79,10 @@ const SHOPPING_FIELDS = [
   ['qty', 'Menge', 'number']
 ];
 
-/* Migration: alte spanische Werte in bestehenden Daten -> Deutsch */
-const MIGRATE = {
-  Despensa: LOC_PANTRY,
-  Speisekammer: LOC_PANTRY,
-  Congelador: LOC_FREEZER,
-  Nevera: LOC_FRIDGE,
-  'Congelador grande': LOC_FREEZER_BIG,
-  'Congelador pequeño': LOC_FREEZER_SMALL,
-  paquetes: 'Packungen',
-  latas: 'Dosen',
-  tarros: 'Gläser',
-  bolsas: 'Beutel',
-  unidades: 'Stück',
-  cajas: 'Kartons',
-  ud: 'Stk'
-};
-const tr = v => MIGRATE[v] || v;
-
-/* ---------- Datenmodell ---------- */
-// Jede Liste wird in Supabase als einzelne Zeile (Tabelle household_items) gespeichert.
-const KINDS = {
-  stock: 'stock',
-  freezerMeals: 'meal',
-  freezerLog: 'log',
-  catalog: 'catalog',
-  shopping: 'shopping',
-  plan: 'plan',
-  purchases: 'purchase',
-  cooks: 'cook',
-  categories: 'cat'
-};
-const KEY_BY_KIND = Object.fromEntries(
-  Object.entries(KINDS).map(([k, v]) => [v, k])
-);
 const CLIENT_ID = crypto.randomUUID(); // um eigene Realtime-Echos zu ignorieren
-
-const withId = x => ({ ...x, id: x.id || crypto.randomUUID() });
-
-const defaultCategories = () => [
-  { id: 'cat:schrank-1', name: 'Schrank 1' },
-  { id: 'cat:schrank-2', name: 'Schrank 2' },
-  { id: 'cat:kuehlschrank', name: 'Kühlschrank' }
-];
-
-const normalize = (d = {}) => ({
-  cooks: (d.cooks || []).map(withId),
-  categories: Array.isArray(d.categories)
-    ? d.categories.map(withId)
-    : defaultCategories(),
-  stock: (d.stock || []).map(s => ({
-    min: 0, ean: '', notes: '',
-    ...withId(s),
-    location: tr(s.location),
-    unit: tr(s.unit)
-  })),
-  freezerMeals: (d.freezerMeals || []).map(m => ({
-    category: '', box: '', recipeUrl: '', recipeText: '',
-    photoPath: '', pdfPath: '', ingredients: [],
-    ...withId(m),
-    location: tr(m.location)
-  })).map(m => ({
-    ...m,
-    // small = Anzahl der kleinen (S) Portionen; der Rest sind M-Portionen
-    small: Math.max(0, Math.min(Math.round(Number(m.small)) || 0, Number(m.portions) || 0))
-  })),
-  catalog: (d.catalog || []).map(c => ({
-    priceHistory: [], ean: '',
-    ...withId(c),
-    unit: tr(c.unit),
-    defaultLocation: tr(c.defaultLocation)
-  })),
-  shopping: (d.shopping || []).map(x => ({ qty: 1, ...withId(x) })),
-  plan: (d.plan || []).map(withId),
-  purchases: (d.purchases || []).map(x => ({ qty: 1, saving: 0, usual: 0, ...withId(x) })),
-  freezerLog: (d.freezerLog || [])
-    .map(x => ({ scope: 'freezer', ...withId(x) }))
-    .sort((a, b) => String(b.ts).localeCompare(String(a.ts)))
-});
-
-const emptyData = () => normalize({});
-const demoData = () => normalize(structuredClone(demo));
-
-const toRows = (d, hid) =>
-  Object.entries(KINDS).flatMap(([key, kind]) =>
-    d[key].map(x => ({
-      household_id: hid,
-      id: x.id,
-      kind,
-      data: x,
-      client: CLIENT_ID
-    }))
-  );
-
-const fromRows = rows => {
-  const d = Object.fromEntries(Object.keys(KINDS).map(k => [k, []]));
-  rows.forEach(r => {
-    const k = KEY_BY_KIND[r.kind];
-    if (k) d[k].push(r.data);
-  });
-  return normalize(d);
-};
 
 /* ---------- Hilfsfunktionen ---------- */
 
-
-const defaultStock = (name, location = LOC_PANTRY) => ({
-  id: crypto.randomUUID(),
-  name,
-  location,
-  closed: 0,
-  opened: 0,
-  unit: 'Packungen',
-  expiry: '',
-  notes: '',
-  min: 0,
-  ean: ''
-});
-
-// Zutat -> Vorratsprodukt (per ID oder gleichem Namen)
-function resolveStock(stock, ing) {
-  return (
-    stock.find(x => x.id === ing.stockId) ||
-    (ing.name ? stock.find(x => normName(x.name) === normName(ing.name)) : undefined)
-  );
-}
-
-// Zutaten, die für die Wochenrezepte gebraucht werden
-function computeNeeds(d) {
-  const byStock = new Map();
-  const free = new Map();
-
-  for (const c of d.cooks || []) {
-    const m = d.freezerMeals.find(x => x.id === c.mealId);
-    if (!m) continue;
-    for (const ing of m.ingredients || []) {
-      const qty = Number(ing.qty) || 1;
-      const st = resolveStock(d.stock, ing);
-      if (st) {
-        const e = byStock.get(st.id) || { need: 0, recipes: new Set() };
-        e.need += qty;
-        e.recipes.add(m.name);
-        byStock.set(st.id, e);
-      } else if (normName(ing.name)) {
-        const key = normName(ing.name);
-        const e = free.get(key) || { name: ing.name.trim(), need: 0, recipes: new Set() };
-        e.need += qty;
-        e.recipes.add(m.name);
-        free.set(key, e);
-      }
-    }
-  }
-  return { byStock, free };
-}
-
-/* Automatische Einkaufsliste: Mindestbestand + fehlende Zutaten der Wochenrezepte.
-   Feste IDs (auto:<stockId> bzw. rez:<name>), damit zwei Geräte keine Duplikate erzeugen. */
-function syncAutoShopping(d) {
-  const { byStock, free } = computeNeeds(d);
-  const stockIds = new Set(d.stock.map(s => s.id));
-
-  for (const s of d.stock) {
-    const min = Number(s.min) || 0;
-    const total = Number(s.closed || 0) + Number(s.opened || 0);
-    const rec = byStock.get(s.id);
-    const recNeed = rec ? rec.need : 0;
-    const buy = Math.max(0, recNeed + min - total);
-    const id = 'auto:' + s.id;
-    const item = d.shopping.find(x => x.id === id);
-
-    if (buy > 0) {
-      const parts = [];
-      if (recNeed > 0) parts.push('Rezept: ' + [...rec.recipes].join(', '));
-      if (min > 0 && total - recNeed < min) parts.push('Mindestbestand');
-      const note = parts.join(' · ');
-
-      if (item) {
-        item.done = false;
-        item.qty = buy;
-        item.name = s.name;
-        item.note = note;
-      } else {
-        d.shopping.push({
-          id, name: s.name, done: false, qty: buy,
-          stockId: s.id, auto: true, note
-        });
-      }
-    } else if (item && !item.done) {
-      d.shopping = d.shopping.filter(x => x.id !== id);
-    }
-  }
-
-  for (const [key, e] of free) {
-    const id = 'rez:' + key;
-    const item = d.shopping.find(x => x.id === id);
-    const note = 'Rezept: ' + [...e.recipes].join(', ');
-    if (!item) {
-      d.shopping.push({ id, name: e.name, done: false, qty: e.need, auto: true, note });
-    } else if (!item.done) {
-      item.qty = e.need;
-      item.name = e.name;
-      item.note = note;
-    }
-  }
-
-  d.shopping = d.shopping.filter(x => {
-    if (!x.auto) return true;
-    if (x.id.startsWith('rez:')) return free.has(x.id.slice(4));
-    return x.done || stockIds.has(x.stockId);
-  });
-}
 
 /* Open Food Facts: Produktdaten zu einem Barcode */
 async function lookupEan(ean) {
@@ -298,40 +105,6 @@ async function lookupEan(ean) {
     return null;
   }
 }
-
-const uniqJoin = (a, b, sep) =>
-  [...new Set([...(a || '').split(sep), ...(b || '').split(sep)].filter(Boolean))].join(sep);
-
-// Bewegungen desselben Tages und Produkts (gleiche Richtung) zusammenfassen
-function groupLog(entries) {
-  const map = new Map();
-  for (const e of entries) {
-    const key = [e.scope, e.type, e.name, localDay(e.ts)].join('|');
-    const g = map.get(key);
-    if (!g) {
-      map.set(key, { ...e, count: e.count || 1 });
-    } else {
-      g.qty += e.qty;
-      g.count += e.count || 1;
-      if (String(e.ts) > String(g.ts)) {
-        g.ts = e.ts;
-        g.location = e.location;
-      }
-      g.note = uniqJoin(g.note, e.note, ' · ');
-      g.by = uniqJoin(g.by, e.by, ', ');
-    }
-  }
-  return [...map.values()].sort((a, b) => String(b.ts).localeCompare(String(a.ts)));
-}
-
-const cleanIngs = list =>
-  (list || [])
-    .filter(i => i.stockId || i.name)
-    .map(i => ({
-      stockId: i.stockId,
-      name: i.name,
-      qty: Math.max(1, Math.round(num(i.qty)) || 1)
-    }));
 
 /* ---------- App ---------- */
 
@@ -507,45 +280,7 @@ function App() {
   }
 
   // Bewegung protokollieren (innerhalb von update())
-  const logMove = (d, item, type, qty, note = '', scope = 'freezer') => {
-    if (!qty) return;
-    const ts = new Date().toISOString();
-    const day = localDay(ts);
-
-    // Gleicher Tag + gleiches Produkt + gleiche Richtung -> Menge aufsummieren
-    const ex = !supabase && d.freezerLog.find(
-      x => !String(x.id).startsWith('op:') && x.scope === scope && x.type === type &&
-        x.name === item.name && localDay(x.ts) === day
-    );
-
-    if (ex) {
-      ex.qty += qty;
-      ex.count = (ex.count || 1) + 1;
-      ex.ts = ts;
-      ex.location = item.location;
-      ex.note = uniqJoin(ex.note, note, ' · ');
-      ex.by = uniqJoin(ex.by, userName, ', ');
-    } else {
-      d.freezerLog.unshift({
-        id: crypto.randomUUID(),
-        ts,
-        scope,
-        type, // 'in' | 'out'
-        name: item.name,
-        qty,
-        count: 1,
-        unit: scope === 'stock' ? (item.unit || '') : 'Portionen',
-        location: item.location,
-        note,
-        by: userName
-      });
-    }
-    // Cloud history is append-only; retention needs a separate coordinated policy.
-    if (!supabase) {
-      let n = 0;
-      d.freezerLog = d.freezerLog.filter(x => x.scope !== scope || ++n <= 500);
-    }
-  };
+  const logMove = (...args) => recordMovement(!supabase, userName, ...args);
 
   /* ----- Effekte ----- */
 
@@ -604,7 +339,7 @@ function App() {
     normalize,
     emptyData,
     defaultCategories,
-    toRows,
+    toRows: (data, hid) => toRows(data, hid, CLIENT_ID),
     fromRows,
     KINDS,
     KEY_BY_KIND,
@@ -994,7 +729,7 @@ function App() {
           nS > 0 ? `Neues Gericht (${nM}× M, ${nS}× S)` : 'Neues Gericht',
           'freezer'
         );
-        res = consumeIngredients(d, meal, 'Gekocht: ' + meal.name);
+        res = consumeIngredients(d, meal, 'Gekocht: ' + meal.name, logMove);
       }, () => onSaved(res), formRetry('add-meal', [mealForm, mealIngredients, id, photoPath, pdfPath]));
     } catch (error) {
       if (currentFileAction(action)) setMessage('Fehler beim Speichern: ' + (error.message || error));
@@ -1135,58 +870,14 @@ function App() {
     const v = parsePrice(offerPrice[key]);
     if (!v) return;
 
-    update(d => {
-      const c = d.catalog.find(x => x.id === p.id);
-      if (!c) return;
-      c.priceHistory = [
-        ...(c.priceHistory || []),
-        { date: today(), price: v, size: c.packSize, shop }
-      ].slice(-150);
-      if (v < c.bestPrice) c.bestPrice = Math.round(v * 100) / 100;
-    }, () => setOfferPrice(o => ({ ...o, [key]: '' })), formRetry('price-' + key, v));
+    update(d => recordPrice(d, p, shop, v), () => setOfferPrice(o => ({ ...o, [key]: '' })), formRetry('price-' + key, v));
   };
 
   const deletePrice = (p, entry) =>
-    update(d => {
-      const c = d.catalog.find(x => x.id === p.id);
-      if (!c) return;
-      const i = (c.priceHistory || []).findIndex(
-        h => h.date === entry.date && h.shop === entry.shop &&
-          h.price === entry.price
-      );
-      if (i >= 0) c.priceHistory.splice(i, 1);
-    });
+    update(d => removePrice(d, p, entry));
 
   // Bewertung eines Preises (über den Grundpreis, damit Packungsgrößen egal sind)
-  const verdictFor = (p, v, size) => {
-    const ps = p.packSize || 1;
-    const offerU = v / (size || ps);
-    const usualU = p.usualPrice / ps;
-    const targetU = p.targetPrice / ps;
-
-    if (offerU <= targetU) return { kind: 'good', label: 'Top-Preis' };
-    if (offerU <= usualU * 0.92) return { kind: 'mid', label: 'Guter Preis' };
-    if (offerU < usualU) return { kind: 'mid', label: 'Kleiner Rabatt' };
-    return { kind: 'bad', label: 'Kein Angebot' };
-  };
-
-  // Letzter bekannter Preis pro Geschäft
-  const lastPrice = (p, shop) =>
-    [...(p.priceHistory || [])]
-      .reverse()
-      .find(h => (h.shop || '').toLowerCase() === shop.toLowerCase());
-
-  const shopsOf = p => {
-    const extra = [...new Set(
-      (p.priceHistory || []).map(h => (h.shop || '').trim()).filter(Boolean)
-    )].filter(n => !SHOPS.some(x => x.toLowerCase() === n.toLowerCase()));
-    return [...SHOPS, ...extra];
-  };
-
-  const offerStock = p =>
-    data.stock
-      .filter(s => s.name === p.name)
-      .reduce((a, s) => a + s.closed + s.opened, 0);
+  const getOfferStock = p => offerStock(data.stock, p);
 
   /* ----- Aktionen: Einkaufsliste ----- */
 
@@ -1250,31 +941,6 @@ function App() {
 
   /* ----- Zutaten ----- */
 
-  // Zutaten aus dem Vorrat abbuchen (zuerst geöffnete, dann geschlossene Packungen).
-  // Zutaten, die nicht im Vorrat geführt werden, werden übersprungen.
-  function consumeIngredients(d, meal, label) {
-    const used = [];
-    const missing = [];
-    for (const ing of meal.ingredients || []) {
-      const st = resolveStock(d.stock, ing);
-      if (!st) continue;
-      let need = Number(ing.qty) || 1;
-      const a = Math.min(st.opened, need);
-      st.opened -= a;
-      need -= a;
-      const b = Math.min(st.closed, need);
-      st.closed -= b;
-      need -= b;
-      const took = (Number(ing.qty) || 1) - need;
-      if (took > 0) {
-        logMove(d, st, 'out', took, label, 'stock');
-        used.push(`${st.name} ×${took}`);
-      }
-      if (need > 0) missing.push({ name: st.name, qty: need });
-    }
-    return { used, missing };
-  }
-
   function offerMissing(res) {
     let msg = res.used.length
       ? 'Aus dem Vorrat abgebucht: ' + res.used.join(', ') + '.'
@@ -1303,25 +969,13 @@ function App() {
   /* ----- Essensplan ----- */
 
   const reservedFor = (mealId, exceptDate) =>
-    dataRef.current.plan
-      .filter(p => !p.done && p.mealId === mealId && p.date !== exceptDate)
-      .reduce((a, p) => a + p.portions, 0);
+    reservedPortions(dataRef.current.plan, mealId, exceptDate);
 
   const savePlan = (date, mealId, portions, onSuccess) =>
-    update(d => {
-      const meal = d.freezerMeals.find(m => m.id === mealId);
-      if (!meal) return;
-      const id = 'plan:' + date; // feste ID: ein Gericht pro Tag, keine Duplikate
-      const rec = { id, date, mealId, mealName: meal.name, portions, done: false };
-      const e = d.plan.find(x => x.id === id);
-      if (e) Object.assign(e, rec);
-      else d.plan.push(rec);
-    }, onSuccess, formRetry('plan-' + date, [mealId, portions]));
+    update(d => savePlanEntry(d, date, mealId, portions), onSuccess, formRetry('plan-' + date, [mealId, portions]));
 
   const removePlan = (date, onSuccess) =>
-    update(d => {
-      d.plan = d.plan.filter(x => x.id !== 'plan:' + date);
-    }, onSuccess);
+    update(d => removePlanEntry(d, date), onSuccess);
 
   // Leere Tage mit den ältesten Gerichten füllen (reihum, je 2 Portionen)
   const fillPlan = () => {
@@ -1334,33 +988,7 @@ function App() {
 
     let filled = 0;
     update(d => {
-      const avail = new Map(d.freezerMeals.map(m => [
-        m.id,
-        m.portions - d.plan
-          .filter(p => !p.done && p.mealId === m.id)
-          .reduce((a, p) => a + p.portions, 0)
-      ]));
-      const cands = [...d.freezerMeals].sort((a, b) => a.date.localeCompare(b.date));
-      let i = 0;
-      for (const dt of empty) {
-        let pick = null;
-        for (let k = 0; k < cands.length; k++) {
-          const c = cands[(i + k) % cands.length];
-          if (avail.get(c.id) > 0) {
-            pick = c;
-            i = (i + k + 1) % cands.length;
-            break;
-          }
-        }
-        if (!pick) break;
-        const portions = Math.min(DEFAULT_PORTIONS, avail.get(pick.id));
-        avail.set(pick.id, avail.get(pick.id) - portions);
-        d.plan.push({
-          id: 'plan:' + dt, date: dt, mealId: pick.id,
-          mealName: pick.name, portions, done: false
-        });
-        filled++;
-      }
+      filled = fillEmptyPlanDays(d, empty);
     }, () => setMessage(
       filled
         ? `${filled} Tage geplant. Du kannst jeden Tag mit „Ändern“ anpassen.`
@@ -1425,22 +1053,7 @@ function App() {
           continue;
         }
 
-        const result = update(d => {
-          const e = d.plan.find(x => x.id === planId);
-          if (!e || e.done) return;
-          e.done = true;
-          const m = d.freezerMeals.find(x => x.id === e.mealId);
-          if (!m) return;
-          const n = Math.min(e.portions, m.portions);
-          if (n > 0) {
-            // zuerst M-Portionen, dann S-Portionen abbuchen
-            const medium = m.portions - (m.small || 0);
-            const takeS = Math.max(0, n - medium);
-            m.portions -= n;
-            m.small = Math.max(0, (m.small || 0) - takeS);
-            logMove(d, m, 'out', n, 'Geplant: ' + fmtDate(e.date), 'freezer');
-          }
-        }, undefined, undefined, true);
+        const result = update(d => completeLocalPlan(d, planId, logMove), undefined, undefined, true);
         if (supabase && !(await result)) return;
       }
 
@@ -1471,36 +1084,11 @@ function App() {
       const quantity = size || (meal.portions > (meal.small || 0) ? 'M' : 'S');
       return adjustInventory(id, quantity, -1);
     }
-    return update(d => {
-      const m = d.freezerMeals.find(x => x.id === id);
-      if (!m || m.portions <= 0) return;
-      const small = Math.min(m.small || 0, m.portions);
-      const medium = m.portions - small;
-      if (size === 'S' && small <= 0) return;
-      if (size === 'M' && medium <= 0) return;
-      const useS = size ? size === 'S' : medium <= 0;
-      const mixed = small > 0;
-
-      m.portions--;
-      m.small = useS ? small - 1 : small;
-      logMove(
-        d, m, 'out', 1,
-        [m.portions === 0 ? 'Letzte Portion' : '', mixed ? 'Größe ' + (useS ? 'S' : 'M') : '']
-          .filter(Boolean).join(' · '),
-        'freezer'
-      );
-    });
+    return update(d => takeLocalPortion(d, id, size, logMove));
   };
 
   const addMealPortion = (id, size) =>
-    supabase ? adjustInventory(id, size, 1) : update(d => {
-      const m = d.freezerMeals.find(x => x.id === id);
-      if (!m) return;
-      const small = m.small || 0;
-      m.portions++;
-      m.small = size === 'S' ? small + 1 : small;
-      logMove(d, m, 'in', 1, small > 0 || size === 'S' ? 'Größe ' + size : '', 'freezer');
-    });
+    supabase ? adjustInventory(id, size, 1) : update(d => addLocalPortion(d, id, size, logMove));
 
   // Fragt M- und S-Portionen ab; null = abgebrochen
   const askPortions = (textM, defM) => {
@@ -1514,20 +1102,10 @@ function App() {
   /* ----- Kochen diese Woche ----- */
 
   const setCook = (slot, mealId, onSuccess) =>
-    update(d => {
-      const m = d.freezerMeals.find(x => x.id === mealId);
-      if (!m) return;
-      const id = 'cook:' + slot;
-      const rec = { id, slot, mealId, name: m.name, instanceId: crypto.randomUUID() };
-      const e = d.cooks.find(x => x.id === id);
-      if (e) Object.assign(e, rec);
-      else d.cooks.push(rec);
-    }, onSuccess, formRetry('cook-' + slot, mealId));
+    update(d => assignCookingSlot(d, slot, mealId), onSuccess, formRetry('cook-' + slot, mealId));
 
   const removeCook = slot =>
-    update(d => {
-      d.cooks = d.cooks.filter(x => x.id !== 'cook:' + slot);
-    });
+    update(d => removeCookingSlot(d, slot));
 
   // Rezept gekocht: Zutaten abbuchen, optional Portionen einfrieren
   const cookDone = slot => {
@@ -1560,7 +1138,7 @@ function App() {
             'freezer'
           );
         }
-        res = consumeIngredients(d, m, 'Gekocht: ' + m.name);
+        res = consumeIngredients(d, m, 'Gekocht: ' + m.name, logMove);
       }
       d.cooks = d.cooks.filter(x => x.id !== c.id);
     }, () => offerMissing(res));
@@ -1627,177 +1205,32 @@ function App() {
     const n = Math.round(num(a));
     if (!n) return;
 
-    const price = last.size
-      ? (last.price / last.size) * (p.packSize || 1)
-      : last.price;
+    const price = purchasePackPrice(p, last);
 
     if (supabase) {
       return runInventoryWorkflow('register_purchase', { productId: p.id, shop, qty: n, observation: last }, () => {
         setMessage(`${n}× ${p.name} bei ${shop} erfasst und zum Vorrat hinzugefügt.`);
       });
     }
-    update(d => {
-      d.purchases.push({
-        id: crypto.randomUUID(),
-        date: today(),
-        shop,
-        name: p.name,
-        productId: p.id,
-        qty: n,
-        price: Math.round(price * 100) / 100,
-        usual: p.usualPrice,
-        saving: Math.max(0, (p.usualPrice - price) * n)
-      });
-
-      let st = d.stock.find(
-        x => x.name === p.name && x.location === p.defaultLocation
-      );
-      if (!st) {
-        st = defaultStock(p.name, p.defaultLocation);
-        st.ean = p.ean || '';
-        d.stock.push(st);
-      }
-      st.closed += n;
-      logMove(d, st, 'in', n, 'Eingekauft bei ' + shop, 'stock');
-    }, () => {
+    update(d => applyLocalPurchase(d, p, shop, n, price, logMove), () => {
       setMessage(`${n}× ${p.name} bei ${shop} erfasst und zum Vorrat hinzugefügt.`);
     }, formRetry('buy-' + p.id + '-' + shop, [n, price]));
   };
 
   /* ----- Abgeleitete Daten ----- */
 
-  const q = search.toLowerCase();
-
-  const stockFiltered = useMemo(
-    () => data.stock.filter(x => x.name.toLowerCase().includes(q)),
-    [data.stock, search]
-  );
-
-  const mealsView = useMemo(() => {
-    const list = data.freezerMeals.filter(
-      x => x.name.toLowerCase().includes(q) &&
-        (!mealCat || x.category === mealCat) &&
-        (mealStatus === 'all' ||
-          (mealStatus === 'in' ? x.portions > 0 : x.portions <= 0))
-    );
-    if (mealSort === 'age') list.sort((a, b) => a.date.localeCompare(b.date));
-    else if (mealSort === 'name') list.sort((a, b) => a.name.localeCompare(b.name, 'de'));
-    else if (mealSort === 'cat') {
-      list.sort((a, b) =>
-        (a.category || 'zzz').localeCompare(b.category || 'zzz', 'de') ||
-        a.date.localeCompare(b.date)
-      );
-    }
-    // Leere Gerichte immer ans Ende (stabile Sortierung)
-    list.sort((a, b) => (a.portions <= 0) - (b.portions <= 0));
-    return list;
-  }, [data.freezerMeals, search, mealSort, mealCat, mealStatus]);
-
-  const freezerLogAll = useMemo(
-    () => groupLog(data.freezerLog.filter(x => x.scope === 'freezer')),
-    [data.freezerLog]
-  );
-  const stockLogAll = useMemo(
-    () => groupLog(data.freezerLog.filter(x => x.scope === 'stock')),
-    [data.freezerLog]
-  );
-  const freezerLog = useMemo(
-    () => freezerLogAll.filter(x => x.name.toLowerCase().includes(q)),
-    [freezerLogAll, search]
-  );
-  const stockLog = useMemo(
-    () => stockLogAll.filter(x => x.name.toLowerCase().includes(q)),
-    [stockLogAll, search]
-  );
-
-  const catalogView = useMemo(
-    () => data.catalog
-      .filter(p => p.name.toLowerCase().includes(q))
-      .sort((a, b) => a.name.localeCompare(b.name, 'de')),
-    [data.catalog, search]
-  );
-
-  const expiring = useMemo(
-    () => data.stock
-      .filter(x => x.expiry && x.closed + x.opened > 0 && daysUntil(x.expiry) <= 14)
-      .sort((a, b) => a.expiry.localeCompare(b.expiry)),
-    [data.stock]
-  );
-
-  const lowCount = data.stock.filter(
-    s => s.min > 0 && s.closed + s.opened < s.min
-  ).length;
-
-  const totalPortions = data.freezerMeals.reduce(
-    (a, x) => a + Number(x.portions || 0), 0
-  );
-
-  const totalStockUnits = data.stock.reduce(
-    (a, x) => a + Number(x.closed || 0) + Number(x.opened || 0), 0
-  );
-
-  const doneCount = data.shopping.filter(x => x.done).length;
-
-  const days = Array.from({ length: PLAN_DAYS }, (_, i) => addDays(todayStr, i));
-  const planByDate = useMemo(
-    () => Object.fromEntries(data.plan.map(p => [p.date, p])),
-    [data.plan]
-  );
-  const plannedByMeal = useMemo(() => {
-    const m = {};
-    data.plan.forEach(p => {
-      if (!p.done) m[p.mealId] = (m[p.mealId] || 0) + p.portions;
-    });
-    return m;
-  }, [data.plan]);
-
-  const monthPurchases = useMemo(
-    () => data.purchases
-      .filter(x => x.date.slice(0, 7) === spendMonth)
-      .sort((a, b) => b.date.localeCompare(a.date)),
-    [data.purchases, spendMonth]
-  );
-  const spendTotal = monthPurchases.reduce((a, x) => a + x.price * x.qty, 0);
-  const saveTotal = monthPurchases.reduce((a, x) => a + (x.saving || 0), 0);
-  const spendByShop = Object.entries(
-    monthPurchases.reduce((acc, x) => {
-      acc[x.shop] = (acc[x.shop] || 0) + x.price * x.qty;
-      return acc;
-    }, {})
-  ).sort((a, b) => b[1] - a[1]);
-  const last6 = Array.from({ length: 6 }, (_, i) => {
-    const ym = shiftMonth(spendMonth, i - 5);
-    const byShop = {};
-    data.purchases
-      .filter(x => x.date.slice(0, 7) === ym)
-      .forEach(x => {
-        byShop[x.shop] = (byShop[x.shop] || 0) + x.price * x.qty;
-      });
-    return {
-      ym,
-      byShop,
-      total: Object.values(byShop).reduce((a, v) => a + v, 0)
-    };
+  const {
+    mealsView, freezerLogAll, stockLogAll,
+    freezerLog, stockLog, catalogView, expiring,
+    lowCount, totalPortions, totalStockUnits, doneCount,
+    days, planByDate, plannedByMeal, monthPurchases,
+    spendTotal, saveTotal, spendByShop,
+    last6, maxMonth, legendShops,
+    catNames, effCat, needs, cookBySlot, stockGroups
+  } = useHouseholdSelectors({
+    data, search, mealSort, mealCat, mealStatus,
+    todayStr, spendMonth, stockCat
   });
-  const maxMonth = Math.max(1, ...last6.map(x => x.total));
-  const legendShops = shopKeys(Object.assign({}, ...last6.map(m => m.byShop)));
-
-  const catNames = data.categories.map(c => c.name);
-  const effCat = stockCat || catNames[0] || LOC_PANTRY;
-  const needs = computeNeeds(data);
-  const cookBySlot = Object.fromEntries(data.cooks.map(c => [c.slot, c]));
-
-  const stockGroups = (() => {
-    const groups = data.categories.map(c => ({
-      cat: c,
-      items: stockFiltered.filter(x => x.location === c.name)
-    }));
-    const other = stockFiltered.filter(x => !catNames.includes(x.location));
-    if (other.length) {
-      groups.push({ cat: { id: '_other', name: 'Sonstige' }, items: other, virtual: true });
-    }
-    return search ? groups.filter(g => g.items.length) : groups;
-  })();
 
   const nav = [
     ['home', 'Übersicht', LayoutDashboard],
@@ -1827,7 +1260,7 @@ function App() {
           nS > 0 ? `Neu zubereitet (${nM}× M, ${nS}× S)` : 'Neu zubereitet',
           'freezer'
         );
-        res = consumeIngredients(d, m, 'Gekocht: ' + m.name);
+        res = consumeIngredients(d, m, 'Gekocht: ' + m.name, logMove);
       }
     }, () => offerMissing(res));
   };
@@ -2145,7 +1578,7 @@ function App() {
             catalogCount={data.catalog.length} searchBox={searchBox} catalogView={catalogView}
             isEditing={id => isEditing('catalog', id)} fields={catalogFields(catNames)}
             cancelEdit={cancelEdit} saveCatalog={saveCatalog}
-            shopsOf={shopsOf} lastPrice={lastPrice} offerStock={offerStock} addToStock={addToStock}
+            shopsOf={shopsOf} lastPrice={lastPrice} offerStock={getOfferStock} addToStock={addToStock}
             openHistory={openHistory} setOpenHistory={setOpenHistory}
             startEdit={id => startEdit('catalog', id)}
             deleteCatalog={p => {
@@ -2267,10 +1700,3 @@ function App() {
 }
 
 export default App;
-
-// Compatibility exports for remaining App-level tests. New utility tests import their modules directly.
-export const __internals = {
-  normalize, groupLog, parseIngredients, computeNeeds, syncAutoShopping,
-  resolveStock, expiryInfo, ageKey, fmtUnitPrice, addDays, shiftMonth,
-  localDay, defaultCategories, cleanIngs, num, parsePrice, euro, emptyData, demoData
-};
