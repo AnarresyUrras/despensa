@@ -7,7 +7,9 @@ import { ageKey, expiryInfo } from '../../src/utils/expiry.js';
 import { num } from '../../src/utils/numbers.js';
 import { parsePrice, fmtUnitPrice } from '../../src/utils/prices.js';
 
-const { groupLog, parseIngredients, cleanIngs, resolveStock } = __internals;
+import { parseIngredients } from '../../src/features/recipes/ingredientParsing.js';
+
+const { groupLog, cleanIngs, resolveStock } = __internals;
 
 const flat = s => s.replace(/\s/g, ' '); // Normalize currency whitespace.
 

@@ -520,3 +520,49 @@ The baseline includes existing warnings; this issue does not address bundle spli
 All extracted implementations preserve their original behavior.
 Baseline results were verified against GitHub Actions run 48565050105.
 Final validation was executed in the local development environment.
+
+## 14. ARCH-03: Reusable React components
+
+The six existing components are extracted without changing their props, state, callbacks, UI text or behavior. Shared components live in components; feature-specific components remain with their feature.
+
+| Module | Responsibility |
+| --- | --- |
+| components/ui/EditForm.jsx | Generic edit form |
+| components/LogList.jsx | Activity and movement log rendering |
+| features/inventory/BarcodeScanner.jsx | Barcode scanning, manual entry and camera lifecycle |
+| features/recipes/IngredientsEditor.jsx | Controlled recipe ingredient editor |
+| features/meal-planning/CookPicker.jsx | Recipe selection and creation |
+| features/meal-planning/PlanPicker.jsx | Meal selection and portion planning |
+| components/ui/presentation.js | Shared age colors and badge styles |
+| features/recipes/ingredientParsing.js | Existing ingredient parser |
+| utils/names.js | Existing name normalization |
+
+Dependencies flow from App to components/features, from CookPicker to IngredientsEditor, and from components/features to lower-level helpers. No extracted module imports App. State and callbacks remain owned by their original components and callers. Existing App test compatibility exports are retained. The existing camera effect dependency warning is intentionally not fixed as part of this behavior-preserving refactoring. The scanner tests use mocked ZXing controls; no real camera or network is required.
+
+### Validation baseline
+
+Baseline from ARCH-02 PR #57 CI (run 48567767286): 21 test files, 262 passed and 2 expected failures (264 total); 0 lint errors and 12 existing warnings; production build passed. Local pre-extraction tests were reported passing.
+
+### Final validation
+
+| Check | Result |
+| --- | --- |
+| Test files | 22 passed |
+| Automated tests | 278 passed, 2 expected failures (280 total) |
+| New component tests | 16 |
+| Characterization tests before extraction | 16 passed |
+| Characterization tests after extraction | 16 passed |
+| ESLint | 0 errors, 12 existing warnings |
+| Production build | Passed (2.56 s) |
+| App.jsx before extraction | 5,301 lines |
+| App.jsx after extraction | 4,678 lines |
+| Extracted components | 6 |
+| Extracted supporting modules | 3 |
+| New circular dependencies | None identified |
+
+During characterization, two scanner tests initially failed because the
+beforeEach hook returned the mock function. The test setup was corrected
+without modifying application behavior.
+
+Final validation was executed in the local development environment.
+No new lint warnings or unexpected test failures were introduced.
