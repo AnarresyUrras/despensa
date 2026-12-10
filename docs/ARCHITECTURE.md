@@ -566,3 +566,54 @@ without modifying application behavior.
 
 Final validation was executed in the local development environment.
 No new lint warnings or unexpected test failures were introduced.
+
+## 15. ARCH-04: Feature-owned views
+
+### Phase 1: Shopping and spending
+
+ShoppingView and SpendingView render the existing shopping and spending tabs. App retains navigation, controlled form state, derived values and mutation coordination. Both views receive explicit feature inputs and callbacks, including feature-specific deletion callbacks rather than the generic update function. The existing conditional mounting and shared disabled fieldset are retained. No persistence or data contracts are changed.
+
+Baseline: commit b943ddf; 22 test files, 278 passed and 2 expected failures (280 total); 0 lint errors and 12 existing warnings; production build passed in ARCH-03 CI.
+
+Existing shopping and spending integration suites are retained. Three characterization tests cover cross-tab draft preservation, cancellation of unsaved shopping edits and preservation of the selected spending month. All three characterization tests passed in the final validation.
+
+### Phase 2: Catalog and offers
+
+OffersView owns the catalog and price history presentation, using explicit feature inputs and callbacks. App retains controlled forms, search, price drafts, history expansion, catalog mutations, purchase workflows and scanner coordination. Catalog deletion still requires confirmation and is performed through the existing App update path. Existing offer calculations and price history behavior are retained. The existing offers integration suite is supplemented with two characterization tests for navigation and deletion confirmation. The characterization tests passed in the final validation.
+
+### Phase 3: Inventory and activity
+
+InventoryView owns pantry forms, category and product cards, and inventory/history switching. It receives feature-specific values and callbacks; App retains the controlled form state, search and view state, scanner coordination and all inventory/category mutations. ActivityView owns the shared activity heading, search control and LogList composition; it is initially used by inventory and will also be used by freezer in the next phase. Existing stock field definitions and atomic inventory workflows remain in App. The existing stock and atomic inventory integration suites are supplemented by two navigation characterization tests covering history isolation, filtering, search reset and preservation of unsaved form values. The characterization tests passed in the final validation.
+
+### Phase 4: Freezer and recipes
+
+FreezerView owns preparation forms, portion filters, freezer cards, and recipe details. RecipeEditor owns the controlled attachment replacement/removal controls and ingredient editor used in meal editing. ActivityView is shared with inventory for movement history. App retains form and attachment state, file lifecycle, navigation, inventory workflow orchestration, and all mutations. The original recook and delete handlers are moved out of the JSX into named App callbacks without changing their operations, confirmation, or cloud/local paths. The view imports existing formatting and presentation helpers and does not import App or persistence services. Two navigation characterization tests supplement the existing freezer, recipe, cloud and atomic inventory integration tests. The characterization tests passed in the final validation.
+
+### Phase 5: Dashboard, meal planning and cooking
+
+DashboardView owns the summary, expiry warnings, open shopping preview and composition of MealPlanView and CookingView. MealPlanView owns the existing day cards; CookingView owns the weekly recipe cards and ingredient availability presentation. App retains plan and cooking mutations, inventory resolution, modal state, cross-feature navigation, derived state and persistence. The recipe-edit navigation callback preserves the original filter resets and opens the existing editor. The original picker components remain coordinated by App. No view imports App or a persistence service. Two additional navigation characterization tests exercise dashboard summaries after stock changes and the open shopping preview. Existing planning, recipes, atomic operations, cloud and feature integration tests remain applicable.
+
+### ARCH-04 final validation
+
+Baseline at b943ddf: 22 test files, 278 passed and 2 expected failures (280 total); local tests confirmed before extraction. Previous PR CI recorded 0 lint errors and 12 warnings, with a successful build. ### Final results
+
+| Check | Result |
+| --- | --- |
+| Test files | 27 passed |
+| Automated tests | 289 passed, 2 expected failures (291 total) |
+| New characterization tests | 11 |
+| ESLint | 0 errors, 12 pre-existing warnings |
+| Production build | Passed |
+| Build warnings | 3 pre-existing warnings |
+| Feature views extracted | 6 main views |
+| New feature components | 10 |
+| App.jsx before extraction | 4678 lines |
+| App.jsx after extraction | 2928 lines |
+| App.jsx reduction | 37.4% |
+
+Three unused imports introduced during the extraction were removed before
+final validation. No new lint warnings or unexpected test failures remain.
+
+Application state, persistence, file lifecycle and atomic inventory
+operations remain coordinated by App. Further state extraction is
+intentionally deferred to the subsequent ARCH-01 subtasks.
