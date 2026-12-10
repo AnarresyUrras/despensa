@@ -464,3 +464,59 @@ Large refactorings should be divided into independently testable changes.
 Existing household data must be preserved during database and application migrations.
 
 This document should be updated whenever significant architectural changes are introduced.
+
+## 13. ARCH-02: Incremental frontend modularization
+
+### Starting point and module boundaries
+
+At the start of ARCH-02 (#48), App.jsx contained approximately 5,408 lines. Responsibilities included shared configuration and utilities, data model normalization and record mapping, reusable React components, application state and session lifecycle, cloud synchronization, file handling, domain workflows, derived state and feature rendering. Existing local cache, inventory, meal planning and inventory workflow services are retained.
+
+The first extraction introduces declarative configuration in `src/constants/` and focused, React-independent helpers in `src/utils/`:
+
+| Module | Responsibility |
+| --- | --- |
+| constants/locations.js | Storage location names and meal locations |
+| constants/units.js | Inventory and catalog unit choices |
+| constants/shops.js | Shop names, order and colors |
+| constants/mealPlanning.js | Meal categories and planning defaults |
+| utils/dates.js | Local calendar arithmetic and German date formatting |
+| utils/numbers.js | Existing nonnegative numeric coercion |
+| utils/prices.js | Existing price parsing, EUR formatting and unit-price formatting |
+| utils/expiry.js | Existing age and expiry classification and messages |
+| utils/shops.js | Shop ordering and color selection |
+
+Dependency direction: App and future feature modules may import utilities and constants; utilities may import other lower-level utilities or constants. Constants must not import App, React, features, services, or infrastructure. Utilities must not depend on React, Supabase, browser storage, or App. The existing public data shapes, German labels, local date semantics and numeric behavior are preserved. Time-dependent functions intentionally continue reading the local clock; tests freeze it where appropriate. No new persistence, UI or server behavior is introduced.
+
+Form schemas, data normalization and mapping, ingredient parsing, shopping calculations, activity grouping, React components and session/synchronization workflows remain in App.jsx unless already owned by an existing service. Their extraction belongs to the subsequent ARCH-01 subtasks. Age/expiry and shop helpers preserve existing behavior and can be moved into feature-owned domain modules later if appropriate. Retaining App's existing test compatibility exports avoids unrelated changes; extracted utility tests import modules directly.
+
+### Baseline validation
+
+Verified baseline from CI for commit b585653 (run 48565050105):
+
+| Check | Baseline |
+| --- | --- |
+| Existing automated tests | 20 test files passed; 252 passed, 2 expected failures (254 total) |
+| ESLint | 0 errors, 12 existing warnings |
+| Production build | Passed (406 ms, 2,496 modules) |
+| Build warnings | Main chunk above 500 kB; two lucide-react module-level directive warnings |
+| Dependency installation / Node version | CI: npm ci passed; Node.js v24.22.3 |
+
+The baseline includes existing warnings; this issue does not address bundle splitting or dependency warnings. Final validation results are recorded below.
+
+### Final validation
+
+| Check | Result |
+| --- | --- |
+| Test files | 21 passed |
+| Automated tests | 262 passed, 2 expected failures (264 total) |
+| New tests | 10 |
+| ESLint | 0 errors, 12 existing warnings |
+| Production build | Passed (812 ms, 2,505 modules) |
+| Build warnings | 3 existing warnings |
+| App.jsx | Approximately 5,408 to 5,301 lines |
+| New modules | 9 |
+| Circular dependencies introduced | None |
+
+All extracted implementations preserve their original behavior.
+Baseline results were verified against GitHub Actions run 48565050105.
+Final validation was executed in the local development environment.

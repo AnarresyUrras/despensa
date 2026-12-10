@@ -18,46 +18,21 @@ import { completeMealPlan, planCompletionRows, readPlanCompletion } from './serv
 import { loadHouseholdPages, waitForCloudSubscription } from './services/cloudPagination.js';
 import { createInventoryWorkflow, confirmInventoryWorkflow, workflowRecords, readInventoryWorkflow, inventoryEditPayload } from './services/inventoryWorkflows.js';
 
+import { LOC_PANTRY, LOC_FRIDGE, LOC_FREEZER, LOC_FREEZER_BIG, LOC_FREEZER_SMALL, MEAL_LOCATIONS } from './constants/locations.js';
+import { STOCK_UNITS, CATALOG_UNITS } from './constants/units.js';
+import { SHOPS, PURCHASE_SHOPS } from './constants/shops.js';
+import { COOK_SLOTS, PLAN_DAYS, DEFAULT_PORTIONS, MEAL_CATS } from './constants/mealPlanning.js';
+import { today, daysSince, daysUntil, fmtDate, fmtDateTime, addDays, localDay, dayLabel, shiftMonth, monthLabel, monthShort } from './utils/dates.js';
+import { num } from './utils/numbers.js';
+import { euro, parsePrice, fmtUnitPrice } from './utils/prices.js';
+import { ageKey, expiryInfo } from './utils/expiry.js';
+import { shopColor, shopKeys } from './utils/shops.js';
+
 const URL = import.meta.env.VITE_SUPABASE_URL;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const supabase = URL && KEY ? createClient(URL, KEY) : null;
 
 const BUCKET = 'household-files';
-
-/* ---------- Konstanten (Deutsch) ---------- */
-const LOC_PANTRY = 'Schrank 1';
-const LOC_FRIDGE = 'Kühlschrank';
-const LOC_FREEZER = 'Gefrierschrank';
-const LOC_FREEZER_BIG = 'Großer Gefrierschrank';
-const LOC_FREEZER_SMALL = 'Kleiner Gefrierschrank';
-
-const MEAL_LOCATIONS = [LOC_FREEZER_BIG, LOC_FREEZER_SMALL];
-const STOCK_UNITS = ['Packungen', 'Dosen', 'Gläser', 'Beutel', 'Stück', 'Kartons'];
-const CATALOG_UNITS = ['g', 'ml', 'Stk'];
-const SHOPS = ['Rewe', 'Kaufland', 'Lidl', 'Norma'];
-const PURCHASE_SHOPS = [...SHOPS, 'Aldi', 'Andere'];
-const SHOP_COLORS = {
-  Rewe: '#d32f2f',      // rot
-  Kaufland: '#7b1e3a',  // granat
-  Lidl: '#1565c0',      // blau
-  Aldi: '#1565c0',      // blau
-  Norma: '#f9c800',     // gelb
-  Andere: '#9e9e9e'
-};
-const shopColor = sh => SHOP_COLORS[sh] || '#9e9e9e';
-const shopKeys = byShop =>
-  Object.keys(byShop).sort((a, b) => {
-    const ia = PURCHASE_SHOPS.indexOf(a);
-    const ib = PURCHASE_SHOPS.indexOf(b);
-    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
-  });
-const COOK_SLOTS = 2;
-const PLAN_DAYS = 10;
-const DEFAULT_PORTIONS = 2;
-const MEAL_CATS = [
-  'Suppe', 'Eintopf', 'Fleisch', 'Fisch', 'Vegetarisch',
-  'Sauce', 'Brot & Gebäck', 'Dessert', 'Sonstiges'
-];
 
 /* Felder für die generischen Bearbeitungsformulare */
 const stockFields = cats => [
@@ -198,59 +173,8 @@ const fromRows = rows => {
 };
 
 /* ---------- Hilfsfunktionen ---------- */
-const euro = n => Number(n || 0).toLocaleString('de-DE', {
-  style: 'currency',
-  currency: 'EUR'
-});
-const today = () => {
-  const n = new Date();
-  return new Date(n.getTime() - n.getTimezoneOffset() * 60000)
-    .toISOString().slice(0, 10);
-};
-const daysSince = d => Math.floor(
-  (Date.now() - new Date(d + 'T00:00:00').getTime()) / 86400000
-);
-const daysUntil = d => Math.round(
-  (new Date(d + 'T00:00:00').getTime() -
-    new Date(today() + 'T00:00:00').getTime()) / 86400000
-);
-const fmtDate = d =>
-  d ? new Date(d + 'T00:00:00').toLocaleDateString('de-DE') : '';
-const fmtDateTime = iso =>
-  new Date(iso).toLocaleString('de-DE', {
-    day: '2-digit', month: '2-digit', year: 'numeric',
-    hour: '2-digit', minute: '2-digit'
-  });
-const num = v => Math.max(0, Number(String(v ?? '').replace(',', '.')) || 0);
-const parsePrice = s => Number(String(s || '').replace(',', '.')) || 0;
-
-const BASE_UNITS = {
-  g: { factor: 1000, label: 'kg' },
-  ml: { factor: 1000, label: 'l' },
-  Stk: { factor: 1, label: 'Stk' }
-};
-const fmtUnitPrice = (price, size, unit) => {
-  const b = BASE_UNITS[unit] || { factor: 1, label: unit };
-  const s = Number(size) || 1;
-  return euro((price / s) * b.factor) + ' / ' + b.label;
-};
-
-const ageKey = d => {
-  const n = daysSince(d);
-  return n > 180 ? 'old' : n > 90 ? 'mid' : 'new';
-};
 const AGE_COLOR = { old: '#c62828', mid: '#f9a825', new: '#2e7d32' };
 const AGE_LABEL = { old: '> 6 Monate', mid: '> 3 Monate', new: '' };
-
-const expiryInfo = d => {
-  if (!d) return null;
-  const n = daysUntil(d);
-  if (n < 0) return { kind: 'bad', text: `abgelaufen (${-n} T.)` };
-  if (n === 0) return { kind: 'bad', text: 'läuft heute ab' };
-  if (n <= 3) return { kind: 'bad', text: `noch ${n} T.` };
-  if (n <= 14) return { kind: 'warn', text: `noch ${n} T.` };
-  return null;
-};
 
 const BADGE = {
   bad: { background: '#fde8e8', color: '#b42318' },
@@ -420,17 +344,6 @@ const fileError = (f, kind) => {
   return '';
 };
 
-const addDays = (iso, n) => {
-  const d = new Date(iso + 'T00:00:00');
-  d.setDate(d.getDate() + n);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000)
-    .toISOString().slice(0, 10);
-};
-const localDay = iso => {
-  const t = new Date(iso);
-  return new Date(t.getTime() - t.getTimezoneOffset() * 60000)
-    .toISOString().slice(0, 10);
-};
 const uniqJoin = (a, b, sep) =>
   [...new Set([...(a || '').split(sep), ...(b || '').split(sep)].filter(Boolean))].join(sep);
 
@@ -456,24 +369,6 @@ function groupLog(entries) {
   return [...map.values()].sort((a, b) => String(b.ts).localeCompare(String(a.ts)));
 }
 
-const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
-const dayLabel = iso => {
-  const d = new Date(iso + 'T00:00:00');
-  return `${WEEKDAYS[d.getDay()]}, ${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}`;
-};
-const shiftMonth = (ym, n) => {
-  const [y, m] = ym.split('-').map(Number);
-  const d = new Date(y, m - 1 + n, 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-};
-const monthLabel = ym => {
-  const [y, m] = ym.split('-').map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
-};
-const monthShort = ym => {
-  const [y, m] = ym.split('-').map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString('de-DE', { month: 'short' });
-};
 const cleanIngs = list =>
   (list || [])
     .filter(i => i.stockId || i.name)
@@ -5398,8 +5293,7 @@ const [data, setData] = useState(() => {
 
 export default App;
 
-// Nur für Tests: reine Logik ohne React (siehe tests/unit).
-// Hinweis: Langfristig besser in src/lib/ auslagern (siehe docs/CODE_REVIEW.md).
+// Compatibility exports for remaining App-level tests. New utility tests import their modules directly.
 export const __internals = {
   normalize, groupLog, parseIngredients, computeNeeds, syncAutoShopping,
   resolveStock, expiryInfo, ageKey, fmtUnitPrice, addDays, shiftMonth,

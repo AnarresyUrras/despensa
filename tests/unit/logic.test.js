@@ -2,10 +2,12 @@ import { describe, test, expect } from 'vitest';
 import { __internals } from '../../src/App.jsx';
 import { isoDay } from '../helpers.jsx';
 
-const {
-  groupLog, parseIngredients, expiryInfo, addDays, shiftMonth, fmtUnitPrice,
-  cleanIngs, num, parsePrice, resolveStock, ageKey, localDay
-} = __internals;
+import { addDays, shiftMonth, localDay } from '../../src/utils/dates.js';
+import { ageKey, expiryInfo } from '../../src/utils/expiry.js';
+import { num } from '../../src/utils/numbers.js';
+import { parsePrice, fmtUnitPrice } from '../../src/utils/prices.js';
+
+const { groupLog, parseIngredients, cleanIngs, resolveStock } = __internals;
 
 const flat = s => s.replace(/\s/g, ' '); // Normalize currency whitespace.
 
