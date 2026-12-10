@@ -1,7 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { __internals } from '../../src/App.jsx';
-
-const { computeNeeds, syncAutoShopping } = __internals;
+import { computeNeeds, syncAutoShopping } from '../../src/features/shopping/shoppingRequirements.js';
 
 const base = (over = {}) => ({
   stock: [{ id: 's1', name: 'Reis', location: 'Schrank 1', closed: 1, opened: 0, min: 0 }],
@@ -146,5 +144,111 @@ describe('syncAutoShopping', () => {
     });
     syncAutoShopping(d);
     expect(d.shopping.map(x => x.id)).toEqual(['auto:gone2']);
+  });
+});
+
+
+describe('ARCH-07: Shopping requirement characterization', () => {
+  test('combines multiple recipes and ignores missing recipe references', () => {
+    const d = base({
+      freezerMeals: [
+        {
+          id: 'm1',
+          name: 'Recipe A',
+          ingredients: [
+            { stockId: 's1', name: 'Reis', qty: 2 },
+            { stockId: '', name: 'Onion', qty: 1 }
+          ]
+        },
+        {
+          id: 'm2',
+          name: 'Recipe B',
+          ingredients: [
+            { stockId: 's1', name: 'Reis', qty: 3 },
+            { stockId: '', name: ' onion ', qty: 2 }
+          ]
+        }
+      ],
+      cooks: [
+        { id: 'cook:1', mealId: 'm1' },
+        { id: 'cook:2', mealId: 'm2' },
+        { id: 'cook:3', mealId: 'missing' }
+      ]
+    });
+
+    const before = structuredClone(d);
+    const needs = computeNeeds(d);
+
+    expect(needs.byStock.get('s1').need).toBe(5);
+    expect([...needs.byStock.get('s1').recipes]).toEqual([
+      'Recipe A',
+      'Recipe B'
+    ]);
+
+    expect(needs.free.get('onion').need).toBe(3);
+    expect(d).toEqual(before);
+  });
+
+  test('keeps manual and automatic entries separate for the same product', () => {
+    const manual = {
+      id: 'manual-1',
+      name: 'Reis',
+      qty: 5,
+      done: true
+    };
+
+    const d = base({
+      stock: [{
+        id: 's1',
+        name: 'Reis',
+        closed: 0,
+        opened: 0,
+        min: 2
+      }],
+      shopping: [structuredClone(manual)]
+    });
+
+    syncAutoShopping(d);
+    syncAutoShopping(d);
+
+    expect(d.shopping).toHaveLength(2);
+    expect(d.shopping.find(x => x.id === 'manual-1')).toEqual(manual);
+
+    expect(d.shopping.find(x => x.id === 'auto:s1')).toMatchObject({
+      qty: 2,
+      auto: true,
+      done: false
+    });
+  });
+
+  // Preserve the known BUG-01 / #10 behavior during refactoring.
+  // Change this characterization when the dedicated issue is implemented.
+  test('reopens a completed automatic entry if the shortage still exists', () => {
+    const d = base({
+      stock: [{
+        id: 's1',
+        name: 'Reis',
+        closed: 0,
+        opened: 0,
+        min: 2
+      }],
+      shopping: [{
+        id: 'auto:s1',
+        stockId: 's1',
+        name: 'Reis',
+        qty: 2,
+        auto: true,
+        done: true
+      }]
+    });
+
+    syncAutoShopping(d);
+
+    expect(d.shopping).toHaveLength(1);
+    expect(d.shopping[0]).toMatchObject({
+      id: 'auto:s1',
+      qty: 2,
+      done: false
+    });
   });
 });

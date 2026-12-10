@@ -1,6 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { __internals } from '../../src/App.jsx';
-import { isoDay } from '../helpers.jsx';
+import { isoDay } from '../dateHelpers.js';
 
 import { addDays, shiftMonth, localDay } from '../../src/utils/dates.js';
 import { ageKey, expiryInfo } from '../../src/utils/expiry.js';
@@ -9,7 +8,10 @@ import { parsePrice, fmtUnitPrice } from '../../src/utils/prices.js';
 
 import { parseIngredients } from '../../src/features/recipes/ingredientParsing.js';
 
-const { groupLog, cleanIngs, resolveStock } = __internals;
+import { cleanIngs } from '../../src/features/recipes/ingredientRules.js';
+import { resolveStock } from '../../src/features/inventory/stockRules.js';
+
+import { groupLog } from '../../src/features/activity/movementRules.js';
 
 const flat = s => s.replace(/\s/g, ' '); // Normalize currency whitespace.
 
