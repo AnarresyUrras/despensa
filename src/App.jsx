@@ -29,6 +29,7 @@ import { useInventoryUi } from './features/inventory/useInventoryUi.js';
 import { useFreezerUi } from './features/freezer/useFreezerUi.js';
 import { useCatalogUi } from './features/catalog/useCatalogUi.js';
 import { useShoppingUi } from './features/shopping/useShoppingUi.js';
+import { useShoppingClock } from './features/shopping/useShoppingClock.js';
 import { useSpendingUi } from './features/spending/useSpendingUi.js';
 import { usePlanningUi } from './features/meal-planning/usePlanningUi.js';
 import { useEditing } from './hooks/useEditing.js';
@@ -60,7 +61,15 @@ import { BarcodeScanner } from './features/inventory/BarcodeScanner.jsx';
 import { createBarcodeActions } from './features/inventory/barcodeActions.js';
 import { createInventoryActions } from './features/inventory/inventoryActions.js';
 import { resolveStock } from './features/inventory/stockRules.js';
-import { syncAutoShopping } from './features/shopping/shoppingRequirements.js';
+import {
+  syncAutoShopping,
+  isShoppingDismissal,
+  selectShoppingItems,
+  isShoppingCompleted,
+  projectShoppingState,
+  matchesShoppingPurchase,
+  hasExpiredShoppingDismissal
+} from './features/shopping/shoppingRequirements.js';
 
 const CLIENT_ID = crypto.randomUUID(); // um eigene Realtime-Echos zu ignorieren
 
@@ -411,10 +420,12 @@ function App() {
   const {
     addShopping,
     toggleShopping,
+    registerShoppingPurchase,
     changeQty,
     saveShopping,
     clearDone,
     deleteItem,
+    restoreItem,
     offerMissing
   } = createShoppingActions({
     supabase,
@@ -573,7 +584,7 @@ function App() {
   const {
     mealsView, freezerLogAll, stockLogAll,
     freezerLog, stockLog, catalogView, expiring,
-    lowCount, totalPortions, totalStockUnits, doneCount,
+    lowCount, totalPortions, totalStockUnits,
     days, planByDate, plannedByMeal, monthPurchases,
     spendTotal, saveTotal, spendByShop,
     last6, maxMonth, legendShops,
@@ -582,6 +593,26 @@ function App() {
     data, search, mealSort, mealCat, mealStatus,
     todayStr, spendMonth, stockCat
   });
+
+  const shoppingNow = useShoppingClock(data.shopping);
+
+  const shoppingProjection =
+    supabase || hasExpiredShoppingDismissal(data, shoppingNow)
+      ? projectShoppingState(data, shoppingNow)
+      : data;
+
+  const storedShopping = new Map(
+    data.shopping.map(item => [item.id, item])
+  );
+
+  const shoppingItems = selectShoppingItems(shoppingProjection)
+    .map(item => ({
+      ...item,
+      purchaseReady: !supabase ||
+        (item.auto && !!item.stockId && item.id === 'auto:' + item.stockId) ||
+        matchesShoppingPurchase(storedShopping.get(item.id), item)
+    }));
+  const doneCount = shoppingItems.filter(isShoppingCompleted).length;
 
   const {
     reservedFor,
@@ -677,7 +708,7 @@ function App() {
           <DashboardView
             stockCount={data.stock.length} totalStockUnits={totalStockUnits} lowCount={lowCount}
             totalPortions={totalPortions} availableMealCount={data.freezerMeals.filter(m => m.portions > 0).length} mealCount={data.freezerMeals.length}
-            catalogCount={data.catalog.length} shopping={data.shopping} expiring={expiring}
+            catalogCount={data.catalog.length} shopping={shoppingItems.map(x => ({ ...x, done: isShoppingCompleted(x) }))} expiring={expiring}
             days={days} planByDate={planByDate} meals={data.freezerMeals}
             fileUrls={fileUrls} fillPlan={fillPlan} setPickerDay={setPickerDay}
             removePlan={removePlan} cookBySlot={cookBySlot} resolveIngredientStock={ing => resolveStock(data.stock, ing)}
@@ -757,13 +788,16 @@ function App() {
         {/* EINKAUFSLISTE */}
         {tab === 'shopping' && (
           <ShoppingView
-            items={data.shopping} shoppingName={shoppingName} setShoppingName={setShoppingName}
+            items={shoppingItems} shoppingName={shoppingName} setShoppingName={setShoppingName}
             mutationBusy={mutationBusy} addShopping={addShopping} doneCount={doneCount}
             clearDone={clearDone} isEditing={id => isEditing('shopping', id)}
             fields={SHOPPING_FIELDS} cancelEdit={cancelEdit} saveShopping={saveShopping}
             toggleShopping={toggleShopping} changeQty={changeQty}
+            registerShoppingPurchase={registerShoppingPurchase}
             startEdit={id => startEdit('shopping', id)}
             deleteItem={deleteItem}
+            dismissedItems={shoppingProjection.shopping.filter(isShoppingDismissal)}
+            restoreItem={restoreItem}
           />
         )}
 
