@@ -230,7 +230,8 @@ chore(deps): update development dependencies
 Before submitting architecture-related changes, run:
 
     node scripts/check-module-boundaries.mjs
-    npm run lint -- --max-warnings 0
+    npm run lint
+    npm run test:lint
     npm test
     npm run build
 
@@ -287,9 +288,39 @@ npm run test:coverage
 
 ### Static analysis
 
+Run the mandatory static analysis checks:
+
 ```bash
 npm run lint
+npm run test:lint
+node scripts/check-module-boundaries.mjs
 ```
+
+ESLint requires zero errors and zero warnings.
+All three checks are mandatory in CI.
+
+The lint contract tests verify that valid code is
+accepted and invalid code triggers the expected rules.
+They run through Node.js without React rendering,
+jsdom or database access.
+
+When updating lint dependencies:
+
+- Keep ESLint and its related plugins compatible.
+- Verify Node.js engine and peer dependency requirements.
+- Never bypass dependency conflicts with force or
+  legacy-peer-deps.
+- Preserve existing lint coverage.
+- Update lint contract tests when rules change.
+- Run the complete application regression suite.
+
+The project uses the automatic JSX runtime in Vite
+and Vitest. Do not import React solely to use JSX.
+Retain imports required by explicit React API usage.
+
+TypeScript is a development-only peer dependency
+of the React lint plugin. Application source code
+remains JavaScript.
 
 ### Production build
 

@@ -1,4 +1,3 @@
-import React from 'react';
 import { useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { normName } from '../../utils/names.js';

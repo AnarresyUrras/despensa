@@ -1,4 +1,3 @@
-import React from 'react';
 import { Clock, AlertTriangle } from 'lucide-react';
 import { fmtDate } from '../../utils/dates.js';
 import { expiryInfo } from '../../utils/expiry.js';

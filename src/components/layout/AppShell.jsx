@@ -1,4 +1,3 @@
-import React from 'react';
 import {
   Archive, Snowflake, Tags, ShoppingCart, LayoutDashboard,
   Cloud, CloudOff, LogOut, RefreshCw, Wallet

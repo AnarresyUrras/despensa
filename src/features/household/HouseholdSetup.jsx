@@ -1,4 +1,3 @@
-import React from 'react';
 
 export function HouseholdSetup({ houseName, setHouseName, joinCode, setJoinCode, createHome, joinHome, busy, message }) {
   return (

@@ -1,4 +1,3 @@
-import React from 'react';
 import { Snowflake } from 'lucide-react';
 
 export function AuthView({ authMode, setAuthMode, email, setEmail, password, setPassword, busy, auth, message }) {

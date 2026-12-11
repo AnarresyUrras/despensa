@@ -1,4 +1,3 @@
-import React from 'react';
 import { useState } from 'react';
 import { Check, Clock, Snowflake, Trash2, X } from 'lucide-react';
 import { DEFAULT_PORTIONS } from '../../constants/mealPlanning.js';

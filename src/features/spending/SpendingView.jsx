@@ -1,4 +1,3 @@
-import React from 'react';
 import { Plus, Wallet, Trash2 } from 'lucide-react';
 import { PURCHASE_SHOPS } from '../../constants/shops.js';
 import { shiftMonth, monthLabel, monthShort, fmtDate } from '../../utils/dates.js';
