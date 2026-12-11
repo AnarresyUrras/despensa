@@ -17,6 +17,8 @@ import {
   usePlanScheduler
 } from '../../src/features/meal-planning/usePlanScheduler.js';
 
+import { useShoppingClock } from '../../src/features/shopping/useShoppingClock.js';
+
 import {
   BarcodeScanner
 } from '../../src/features/inventory/BarcodeScanner.jsx';
@@ -277,5 +279,59 @@ describe('ARCH-08: Camera effect lifecycle', () => {
 
     expect(latestDetect)
       .toHaveBeenCalledTimes(1);
+  });
+});
+
+
+describe('BUG-01: Shopping clock lifecycle', () => {
+  test('refreshes at the next expiration and cleans up its timer', () => {
+    vi.useFakeTimers();
+
+    const initial = Date.parse('2026-01-01T10:00:00Z');
+
+    vi.setSystemTime(initial);
+
+    const decisions = [
+      {
+        id: 'dismiss:auto:s1',
+        dismissalFor: 'auto:s1',
+        dismissedUntil: initial + 1000
+      },
+      {
+        id: 'dismiss:auto:s2',
+        dismissalFor: 'auto:s2',
+        dismissedUntil: initial + 3000
+      }
+    ];
+
+    let cleanup;
+
+    try {
+      const { result, unmount } = renderHook(
+        () => useShoppingClock(decisions)
+      );
+
+      cleanup = unmount;
+
+      expect(result.current).toBe(initial);
+      expect(vi.getTimerCount()).toBe(1);
+
+      act(() => vi.advanceTimersByTime(999));
+
+      expect(result.current).toBe(initial);
+
+      act(() => vi.advanceTimersByTime(1));
+
+      expect(result.current).toBe(initial + 1000);
+      expect(vi.getTimerCount()).toBe(1);
+
+      unmount();
+      cleanup = undefined;
+
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      cleanup?.();
+      vi.useRealTimers();
+    }
   });
 });

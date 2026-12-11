@@ -207,21 +207,43 @@ describe('Vorrat: Mindestbestand und Ablaufdatum', () => {
     const item = state().shopping.find(x => x.id === 'auto:s1');
     expect(item).toMatchObject({ qty: 2, stockId: 's1', auto: true });
 
-    // Einkauf abhaken -> Vorrat steigt
+    // Checking an item must not register an inventory movement.
     click(screen.getByText('Einkaufsliste', { selector: 'nav span' }));
     click(document.querySelector('.check'));
+    expect(state().stock[0].closed).toBe(2);
+    expect(state().stock[0].opened).toBe(1);
+
+    // Explicit purchase confirmation increases closed stock.
+    click(screen.getByRole('button', { name: 'Einkauf bestätigen' }));
     expect(state().stock[0].closed).toBe(4);
+    expect(state().stock[0].opened).toBe(1);
   });
 
-  test('Abhaken rückgängig machen nimmt die Packungen wieder weg', () => {
+  test('checking and unchecking a requirement does not change inventory', () => {
     openStock({ stock: [{ id: 's1', name: 'Reis', location: 'Schrank 1', closed: 0, opened: 0, min: 2, unit: 'Packungen' }] });
     answerPrompts('Keller');
     click(screen.getByText('Kategorie hinzufügen')); // löst eine Aktualisierung aus
     click(screen.getByText('Einkaufsliste', { selector: 'nav span' }));
+    const before = structuredClone(state().stock);
+    const movements = structuredClone(state().freezerLog);
+
     click(document.querySelector('.check'));
-    expect(state().stock[0].closed).toBe(2);
+
+    expect(state().stock).toEqual(before);
+    expect(state().freezerLog).toEqual(movements);
+
+    expect(state().shopping.some(
+      item => item.checkedFor === 'auto:s1'
+    )).toBe(true);
+
     click(document.querySelector('.check'));
-    expect(state().stock[0].closed).toBe(0);
+
+    expect(state().stock).toEqual(before);
+    expect(state().freezerLog).toEqual(movements);
+
+    expect(state().shopping.some(
+      item => item.checkedFor === 'auto:s1'
+    )).toBe(false);
   });
 
   test('bald ablaufende Produkte erscheinen auf der Übersicht', () => {
