@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { DEMO_CACHE_KEY, readCache, writeCache } from '../../services/localCache.js';
+import { syncAutoShopping } from '../shopping/shoppingRequirements.js';
 
 export function usePersistence({
   client,
@@ -13,7 +14,9 @@ export function usePersistence({
       return emptyData();
     }
 
-    return readCache(DEMO_CACHE_KEY, normalize) ?? demoData();
+    const initial = readCache(DEMO_CACHE_KEY, normalize) ?? demoData();
+    syncAutoShopping(initial, { preserveCompleted: true });
+    return initial;
   });
 
   // Keep the latest committed data available to asynchronous operations.

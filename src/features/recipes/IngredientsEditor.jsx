@@ -19,7 +19,7 @@ export function IngredientsEditor({ stock, value, onChange }) {
   return (
     <div style={{ margin: '10px 0' }}>
       <b style={{ fontSize: 14 }}>
-        Zutaten (Menge in Packungen) – werden mit dem Vorrat verglichen
+        Zutaten (Menge in der jeweiligen Vorratseinheit)
       </b>
 
       {value.map((ing, i) => (
@@ -36,7 +36,7 @@ export function IngredientsEditor({ stock, value, onChange }) {
               <option value={ing.stockId}>{ing.name} (gelöscht)</option>
             )}
             {stock.map(st => (
-              <option key={st.id} value={st.id}>{st.name} ({st.location})</option>
+              <option key={st.id} value={st.id}>{st.name} ({st.location}, {st.unit})</option>
             ))}
           </select>
 
@@ -92,8 +92,9 @@ export function IngredientsEditor({ stock, value, onChange }) {
           Zutaten übernehmen
         </button>
         <small className="muted" style={{ display: 'block' }}>
-          Eine Zutat pro Zeile. Mengen werden als 1 Packung angesetzt, Namen aus dem
-          Vorrat werden automatisch zugeordnet. Bitte danach kurz prüfen.
+          Eine Zutat pro Zeile. Mengen werden als 1 Vorratseinheit angesetzt.
+          Namen aus dem Vorrat werden automatisch zugeordnet.
+          Bitte Mengen und Einheiten danach prüfen.
         </small>
       </details>
     </div>

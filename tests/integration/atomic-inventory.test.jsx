@@ -112,13 +112,26 @@ describe('DB-03: atomic inventory UI', () => {
     await openTab('Vorrat');
     fireEvent.click(screen.getByTitle('Geschlossene Packung verbrauchen'));
     await waitFor(() => expect(cache().stock[0].closed).toBe(1));
-    await waitFor(() => expect(cache().shopping.find(x => x.stockId === stock.id)?.qty).toBe(1));
+    expect(cache().shopping).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", {
+      name: "Einkaufsliste",
+      exact: true
+    }));
+
+    expect(await screen.findByText(stock.name, {
+      selector: ".item-row b"
+    })).toBeTruthy();
+
+    expect(screen.getByText("Mindestbestand", {
+      selector: "span"
+    })).toBeTruthy();
     expect(rpc).toHaveBeenCalledWith('adjust_inventory_quantity', {
       p_household_id: household.id, p_operation_id: expect.any(String),
       p_item_id: stock.id, p_quantity: 'closed', p_delta: -1
     });
     expect(cache().freezerLog).toHaveLength(1);
-    expect(itemUpsert.mock.calls.flatMap(call => call[0]).every(r => r.kind === 'shopping')).toBe(true);
+    expect(itemUpsert).not.toHaveBeenCalled();
   });
 
   test('retries a lost response using the original UUID and reads current portions, not the historical receipt', async () => {
@@ -296,7 +309,7 @@ describe('DB-03: atomic cooking and purchases', () => {
         p_household_id: household.id, p_operation_id: expect.any(String),
         p_payload: { cook, medium: 2, small: 1 }
       });
-      expect(itemUpsert.mock.calls.flatMap(call => call[0]).every(r => r.kind === 'shopping')).toBe(true);
+      expect(itemUpsert).not.toHaveBeenCalled();
     } finally { prompt.mockRestore(); }
   });
 
@@ -330,29 +343,236 @@ describe('DB-03: atomic cooking and purchases', () => {
         p_household_id: household.id, p_operation_id: expect.any(String),
         p_payload: { productId: product.id, shop: 'Rewe', qty: 2, observation }
       });
-      expect(itemUpsert.mock.calls.flatMap(call => call[0]).every(r => r.kind === 'shopping')).toBe(true);
+      expect(itemUpsert).not.toHaveBeenCalled();
     } finally { prompt.mockRestore(); }
   });
 
-  test('checks off a linked shopping entry using a desired state rather than a client-side stock write', async () => {
-    const shopping = { id: 'auto:' + stock.id, stockId: stock.id, name: 'Fictional list entry', done: false, qty: 2, auto: true };
+  test('checking a cloud requirement persists only the user decision', async () => {
+    rows = rows.map(r => r.id === stock.id
+      ? row('stock', { ...stock, closed: 0 })
+      : r);
+
+    const shopping = {
+      id: 'auto:' + stock.id,
+      stockId: stock.id,
+      name: stock.name,
+      done: false,
+      qty: 2,
+      auto: true,
+      note: 'Mindestbestand'
+    };
+
     rows.push(row('shopping', shopping));
-    rpc.mockImplementationOnce(async (_action, request) => {
-      const updatedStock = row('stock', { ...stock, closed: 4 });
-      const completed = row('shopping', { ...shopping, done: true });
-      const movement = workflowMovement(request, stock, 'stock', 2);
-      rows = rows.filter(r => ![stock.id, shopping.id].includes(r.id)).concat(updatedStock, completed, movement);
-      return { data: workflowReceipt('set_shopping_done', [updatedStock, completed, movement]), error: null };
-    });
+
     await openTab('Einkaufsliste');
-    fireEvent.click(screen.getByText(/Fictional list entry/).closest('.item-row').querySelector('button.check'));
-    await waitFor(() => expect(cache().shopping[0].done).toBe(true));
-    expect(cache().stock[0].closed).toBe(4);
-    expect(cache().freezerLog).toHaveLength(1);
-    expect(rpc).toHaveBeenCalledWith('set_shopping_done', {
-      p_household_id: household.id, p_operation_id: expect.any(String), p_payload: { shopping, done: true }
+
+    fireEvent.click(
+      screen.getByText('2\u00d7 ' + stock.name)
+        .closest('.item-row')
+        .querySelector('button.check')
+    );
+
+    await waitFor(() => {
+      expect(cache().shopping.some(
+        x => x.checkedFor === shopping.id
+      )).toBe(true);
     });
-    expect(itemUpsert.mock.calls.flatMap(call => call[0]).every(r => r.kind === 'shopping')).toBe(true);
+
+    expect(rpc).not.toHaveBeenCalled();
+    expect(cache().stock[0].closed).toBe(0);
+    expect(cache().freezerLog).toEqual([]);
+
+    expect(itemUpsert.mock.calls.flatMap(call => call[0]))
+      .toEqual([
+        expect.objectContaining({
+          kind: 'shopping',
+          id: 'check:' + shopping.id
+        })
+      ]);
+  });
+
+function prepareShoppingShortage() {
+    rows = rows.map(record =>
+      record.id === stock.id
+        ? row('stock', { ...stock, min: 4 })
+        : record
+    );
+  }
+
+  function applyShoppingPurchase(request) {
+    const updatedStock = row('stock', {
+      ...stock,
+      min: 4,
+      closed: 4
+    });
+
+    const completed = row('shopping', {
+      id: 'bought:' + request.p_operation_id,
+      requirementId: 'auto:' + stock.id,
+      stockId: stock.id,
+      name: stock.name,
+      qty: 2,
+      unit: stock.unit,
+      done: true,
+      auto: true,
+      purchasedAt: new Date().toISOString()
+    });
+
+    const movement = workflowMovement(
+      request, stock, 'stock', 2
+    );
+
+    rows = rows.filter(record => record.id !== stock.id)
+      .concat(updatedStock, completed, movement);
+
+    return workflowReceipt(
+      'confirm_shopping_purchase',
+      [updatedStock, completed, movement]
+    );
+  }
+
+  test('confirms a derived requirement without materializing a shopping row', async () => {
+    prepareShoppingShortage();
+
+    rpc.mockImplementationOnce(async (_action, request) => ({
+      data: applyShoppingPurchase(request),
+      error: null
+    }));
+
+    await openTab('Einkaufsliste');
+
+    expect(cache().shopping).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', {
+      name: 'Einkauf best\u00e4tigen'
+    }));
+
+    await waitFor(() => {
+      expect(cache().stock[0].closed).toBe(4);
+      expect(cache().shopping).toHaveLength(1);
+    });
+
+    expect(cache().shopping[0]).toMatchObject({
+      id: expect.stringMatching(/^bought:/),
+      requirementId: 'auto:' + stock.id,
+      qty: 2,
+      done: true
+    });
+
+    expect(cache().freezerLog).toHaveLength(1);
+
+    expect(rpc).toHaveBeenCalledExactlyOnceWith(
+      'confirm_shopping_purchase',
+      {
+        p_household_id: household.id,
+        p_operation_id: expect.any(String),
+        p_payload: {
+          stockId: stock.id,
+          quantity: 2,
+          expected: {
+            closed: 2,
+            opened: 0,
+            min: 4,
+            unit: 'Packungen'
+          }
+        }
+      }
+    );
+
+    expect(itemUpsert).not.toHaveBeenCalled();
+
+    expect(screen.queryByRole('button', {
+      name: 'Einkauf best\u00e4tigen'
+    })).toBeNull();
+  });
+
+  test('retries a lost shopping purchase response without duplicating inventory or history', async () => {
+    prepareShoppingShortage();
+
+    let receipt;
+
+    rpc.mockImplementationOnce(async (_action, request) => {
+      receipt = applyShoppingPurchase(request);
+
+      return {
+        data: null,
+        error: { message: 'Simulated lost shopping purchase response' }
+      };
+    });
+
+    rpc.mockImplementationOnce(async () => ({
+      data: { ...receipt, replayed: true },
+      error: null
+    }));
+
+    await openTab('Einkaufsliste');
+
+    fireEvent.click(screen.getByRole('button', {
+      name: 'Einkauf best\u00e4tigen'
+    }));
+
+    const retry = await retryButton();
+
+    expect(cache().stock[0].closed).toBe(2);
+    expect(cache().shopping).toEqual([]);
+    expect(cache().freezerLog).toEqual([]);
+
+    // A subsequent consumption changes the current server stock.
+    rows = rows.map(record =>
+      record.id === stock.id
+        ? row('stock', { ...record.data, closed: 3 })
+        : record
+    );
+
+    fireEvent.click(retry);
+
+    await waitFor(() => {
+      expect(cache().stock[0].closed).toBe(3);
+      expect(cache().shopping).toHaveLength(1);
+    });
+
+    expect(cache().freezerLog).toHaveLength(1);
+
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(rpc.mock.calls[0]).toEqual(rpc.mock.calls[1]);
+
+    expect(itemUpsert).not.toHaveBeenCalled();
+
+    // The remaining shortage is calculated from current stock.
+    expect(screen.getByRole('button', {
+      name: 'Einkauf best\u00e4tigen'
+    })).toBeTruthy();
+  });
+
+  test('rejects a stale shopping purchase without changing the confirmed snapshot', async () => {
+    prepareShoppingShortage();
+
+    rpc.mockResolvedValueOnce({
+      data: null,
+      error: {
+        code: '22023',
+        message: 'Stock changed; review the shopping requirement'
+      }
+    });
+
+    await openTab('Einkaufsliste');
+
+    fireEvent.click(screen.getByRole('button', {
+      name: 'Einkauf best\u00e4tigen'
+    }));
+
+    await screen.findByText(/Stock changed; review the shopping requirement/);
+
+    expect(cache().stock[0].closed).toBe(2);
+    expect(cache().shopping).toEqual([]);
+    expect(cache().freezerLog).toEqual([]);
+
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(itemUpsert).not.toHaveBeenCalled();
+
+    expect(screen.queryByRole('button', {
+      name: 'Bestands\u00e4nderung erneut versuchen'
+    })).toBeNull();
   });
 });
 
@@ -374,7 +594,7 @@ describe('DB-03: remaining inventory entry points', () => {
       expect(cache().freezerMeals[0].small).toBe(1);
       expect(rpc).toHaveBeenCalledWith('recook_meal', { p_household_id: household.id,
         p_operation_id: expect.any(String), p_payload: { mealId: meal.id, medium: 3, small: 1 } });
-      expect(itemUpsert.mock.calls.flatMap(call => call[0]).every(r => r.kind === 'shopping')).toBe(true);
+      expect(itemUpsert).not.toHaveBeenCalled();
     } finally { prompt.mockRestore(); }
   });
 
@@ -417,7 +637,7 @@ describe('DB-03: remaining inventory entry points', () => {
     expect(rpc).toHaveBeenCalledWith('create_cooked_meal', expect.objectContaining({
       p_payload: { meal: expect.objectContaining({ name: 'Fictional new meal', portions: 3, small: 1, date: '2026-01-02' }) }
     }));
-    expect(itemUpsert.mock.calls.flatMap(call => call[0]).every(r => r.kind === 'shopping')).toBe(true);
+    expect(itemUpsert).not.toHaveBeenCalled();
   });
 
   test('adding catalog stock delegates matching to the database', async () => {
@@ -435,6 +655,6 @@ describe('DB-03: remaining inventory entry points', () => {
     await waitFor(() => expect(cache().stock[0].closed).toBe(3));
     expect(rpc).toHaveBeenCalledWith('add_catalog_stock', { p_household_id: household.id,
       p_operation_id: expect.any(String), p_payload: { productId: product.id } });
-    expect(itemUpsert.mock.calls.flatMap(call => call[0]).every(r => r.kind === 'shopping')).toBe(true);
+    expect(itemUpsert).not.toHaveBeenCalled();
   });
 });

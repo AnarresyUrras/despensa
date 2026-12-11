@@ -64,14 +64,42 @@ describe('Einkaufsliste', () => {
     expect(row.querySelector('[title="Mehr"]')).toBeNull();
   });
 
-  test('Abhaken eines automatischen Eintrags bucht die Menge in den Vorrat', () => {
+  test('checking off an automatic item does not register a purchase', () => {
     open({
-      stock: [{ id: 's1', name: 'Reis', location: 'Schrank 1', closed: 0, opened: 0, min: 3, unit: 'Packungen' }]
+      stock: [{
+        id: 's1',
+        name: 'Reis',
+        location: 'Schrank 1',
+        closed: 0,
+        opened: 0,
+        min: 3,
+        unit: 'Packungen'
+      }]
     });
-    add('Milch');
-    const row = screen.getByText(/3× Reis/).closest('.item-row');
+
+    const row = screen.getByText('3\u00d7 Reis').closest('.item-row');
+
     click(row.querySelector('.check'));
+
+    expect(state().stock[0].closed).toBe(0);
+    expect(state().freezerLog).toEqual([]);
+
+    expect(state().shopping.some(
+      x => x.checkedFor === 'auto:s1'
+    )).toBe(true);
+
+    click(screen.getByRole('button', {
+      name: 'Einkauf best\u00e4tigen'
+    }));
+
     expect(state().stock[0].closed).toBe(3);
-    expect(state().freezerLog.some(l => l.scope === 'stock' && l.note.includes('Eingekauft'))).toBe(true);
+
+    expect(state().freezerLog.filter(
+      x => x.scope === 'stock' && x.note.includes('Eingekauft')
+    )).toHaveLength(1);
+
+    expect(state().shopping.some(
+      x => x.checkedFor === 'auto:s1'
+    )).toBe(false);
   });
 });
