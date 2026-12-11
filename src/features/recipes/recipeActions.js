@@ -88,7 +88,7 @@ export function createRecipeActions({
       };
       if (supabase) {
         finishFileAction(action);
-        return await runInventoryWorkflow('create_cooked_meal', { meal }, onSaved);
+        return await runInventoryWorkflow('create_cooked_meal', { meal }, onSaved, files.attachments);
       }
       let res = { used: [], missing: [] };
       update(d => {
@@ -137,7 +137,7 @@ export function createRecipeActions({
         return await runInventoryWorkflow('edit_inventory_item', payload, () => {
           fileDraftsRef.current.delete(kind);
           setEditing(null);
-        });
+        }, files.attachments);
       }
       const saved = update(d => {
         const m = d.freezerMeals.find(x => x.id === id);
@@ -200,7 +200,15 @@ export function createRecipeActions({
         recipeUrl: normUrl(recipeUrl),
         recipeText: ''
       };
-      const result = update(d => d.freezerMeals.push(meal), () => fileDraftsRef.current.delete('create-recipe'), formRetry('create-recipe', [name, recipeUrl, ingredients, id, photoPath, pdfPath]));
+      const result = update(
+        d => d.freezerMeals.push(meal),
+        () => fileDraftsRef.current.delete('create-recipe'),
+        formRetry('create-recipe', [
+          name, recipeUrl, ingredients, id, photoPath, pdfPath
+        ]),
+        false,
+        files.attachments
+      );
       const saved = supabase ? await result : result;
       return saved && currentFileAction(action) ? id : null;
     } catch (error) {

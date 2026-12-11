@@ -67,12 +67,17 @@ export function AppNavigation({ tab, disabled, onNavigate }) {
   );
 }
 
-export function AppNotices({ message, pickerDay, cookPicker, cacheWarning, cloudEnabled, household, cloudReady, cloudLoading, busy, mutationBusy, adjustmentPending, planBusy, mealBusy, reloadCloud, retryInventoryAdjustment }) {
+export function AppNotices({ message, pickerDay, cookPicker, cacheWarning, cloudEnabled, household, cloudReady, cloudLoading, busy, mutationBusy, adjustmentPending, planBusy, mealBusy, reloadCloud, retryInventoryAdjustment, offlineReady = false }) {
   return (
     <>
       {message && !pickerDay && !cookPicker && <div className="notice" role="status">{message}</div>}
       {cacheWarning && <p className="notice" role="alert">Lokale Speicherung fehlgeschlagen. Bitte Browser-Speicher prüfen.</p>}
-      {cloudEnabled && household && !cloudReady && (
+      {offlineReady && (
+        <p className="notice" role="status">
+          Offline-Modus. Letzter bekannter Cloud-Bestand.
+        </p>
+      )}
+      {cloudEnabled && household && !cloudReady && !offlineReady && (
         <div className="notice">
           <p>Cloud-Daten noch nicht bestätigt. Nur-Lese-Ansicht.</p>
           {!cloudLoading && !busy && <button type="button" className="secondary" onClick={reloadCloud}>Cloud-Daten erneut laden</button>}
@@ -82,7 +87,7 @@ export function AppNotices({ message, pickerDay, cookPicker, cacheWarning, cloud
       {adjustmentPending && !mutationBusy && (
         <div className="notice" role="alert">
           <p>Bestandsänderung noch nicht vollständig bestätigt.</p>
-          <button type="button" className="secondary" disabled={!cloudReady || busy || planBusy || mealBusy} onClick={retryInventoryAdjustment}>Bestandsänderung erneut versuchen</button>
+          <button type="button" className="secondary" disabled={(!cloudReady && !offlineReady) || busy || planBusy || mealBusy} onClick={retryInventoryAdjustment}>Bestandsänderung erneut versuchen</button>
         </div>
       )}
     </>

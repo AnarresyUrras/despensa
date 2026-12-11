@@ -1,5 +1,14 @@
-import { useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { supabase } from '../../services/supabaseClient.js';
+
+import {
+  createOutboxScope
+} from '../../services/outbox/operationContract.js';
+
+import {
+  readOfflineSnapshot,
+  saveOfflineSnapshot
+} from '../../services/outbox/offlineSnapshot.js';
 import { getHouseholdCacheKey, readCache } from '../../services/localCache.js';
 import { loadHouseholdPages, waitForCloudSubscription } from '../../services/cloudPagination.js';
 
@@ -20,13 +29,53 @@ export function useCloudSync({
   fromRows,
   KINDS,
   KEY_BY_KIND,
-  CLIENT_ID
+  CLIENT_ID,
+  offlineSnapshotsEnabled = false,
+  canReloadOutbox = () => true,
+  reconnectVersion = 0
 }) {
   const hidRef = useRef(null);
   const loadEpochRef = useRef(0);
   const channelRef = useRef(null);
   const cancelLoadSubscriptionRef = useRef(null);
   const readyRef = useRef(false);
+  const offlineSnapshotRef = useRef(null);
+  const [offlineReady, setOfflineReady] = useState(false);
+
+  function isOfflineScope(scope) {
+    const saved = offlineSnapshotRef.current;
+
+    return Boolean(
+      saved &&
+      scope.userId &&
+      scope.hid &&
+      saved.userId === scope.userId &&
+      saved.hid === scope.hid &&
+      saved.epoch === scope.epoch &&
+      saved.loadEpoch === scope.loadEpoch &&
+      isCurrentSession(scope.userId, scope.epoch) &&
+      hidRef.current === scope.hid &&
+      loadEpochRef.current === scope.loadEpoch
+    );
+  }
+
+  function isOutboxScope(scope) {
+    return isCurrentScope(scope) ||
+      isOfflineScope(scope);
+  }
+
+  function getOfflineRows() {
+    return isOfflineScope(captureScope())
+      ? structuredClone(offlineSnapshotRef.current.rows)
+      : null;
+  }
+  const realtimeRevisionRef = useRef(null);
+
+  function getRealtimeRevision() {
+    return readyRef.current
+      ? realtimeRevisionRef.current
+      : null;
+  }
 
   const [cloudReady, setCloudReady] = useState(false);
   const [cloudLoading, setCloudLoading] = useState(false);
@@ -49,6 +98,9 @@ export function useCloudSync({
   }
 
   function removeRealtimeChannel() {
+    offlineSnapshotRef.current = null;
+    setOfflineReady(false);
+    realtimeRevisionRef.current = null;
     cancelLoadSubscriptionRef.current?.();
     cancelLoadSubscriptionRef.current = null;
     const channel = channelRef.current;
@@ -66,7 +118,9 @@ export function useCloudSync({
     const i = next[key].findIndex(x => x.id === row.id);
     if (i >= 0) next[key][i] = row.data;
     else next[key].push(row.data);
-    commit(normalize(next));
+    commit(normalize(next), {
+      upserts: [row]
+    });
   }
 
   function applyRemoteDelete(old) {
@@ -83,11 +137,86 @@ export function useCloudSync({
         changed = true;
       }
     }
-    if (changed) commit(next);
+    if (changed) {
+      commit(next, {
+        deletedIds: [old.id]
+      });
+    }
   }
 
   async function loadCloud(hid, userId) {
     if (!hid || !userId || activeUserRef.current !== userId) return;
+
+    // Historical membership must be checked again before
+    // reconnecting an offline household to the cloud.
+    if (
+      offlineSnapshotsEnabled &&
+      offlineSnapshotRef.current &&
+      navigator.onLine !== false
+    ) {
+      const previous = captureScope();
+
+      if (
+        !isOfflineScope(previous) ||
+        !canReloadOutbox()
+      ) {
+        return;
+      }
+
+      try {
+        const identity = await supabase.auth.getUser();
+
+        if (!isOfflineScope(previous)) return;
+
+        if (identity.error) throw identity.error;
+
+        if (identity.data?.user?.id !== userId) {
+          throw new Error('Authenticated identity changed');
+        }
+
+        const membership = await supabase
+          .from('household_members')
+          .select('household_id,user_id')
+          .eq('household_id', hid)
+          .eq('user_id', userId)
+          .maybeSingle();
+
+        if (
+          !isOfflineScope(previous) ||
+          !canReloadOutbox()
+        ) {
+          return;
+        }
+
+        if (membership.error) throw membership.error;
+
+        if (
+          membership.data?.household_id !== hid ||
+          membership.data?.user_id !== userId
+        ) {
+          removeRealtimeChannel();
+          resetHouseholdUi();
+          cacheKeyRef.current = null;
+          readyRef.current = false;
+          setCloudReady(false);
+          commit(emptyData());
+
+          setMessage(
+            'Haushaltszugriff nicht mehr best\u00e4tigt.'
+          );
+
+          return;
+        }
+      } catch {
+        if (isOfflineScope(previous)) {
+          setMessage(
+            'Cloud-Zugriff konnte nicht best\u00e4tigt werden. Lokale Vorg\u00e4nge bleiben gespeichert.'
+          );
+        }
+
+        return;
+      }
+    }
     const epoch = sessionEpochRef.current;
     const loadEpoch = ++loadEpochRef.current;
     const isCurrentLoad = () => isCurrentSession(userId, epoch) && loadEpochRef.current === loadEpoch && hidRef.current === hid;
@@ -101,11 +230,76 @@ export function useCloudSync({
     setMessage('');
     const key = getHouseholdCacheKey(userId, hid);
     // Read-only fallback: never upload a cached snapshot or infer legacy ownership.
-    const cached = readCache(key, normalize);
+    let cached = readCache(key, normalize);
+    let offlineOwner = null;
+    let offlineSnapshot = null;
+
+    if (offlineSnapshotsEnabled) {
+      try {
+        offlineOwner = createOutboxScope(
+          import.meta.env.VITE_SUPABASE_URL,
+          userId,
+          hid
+        );
+
+        const snapshot = await readOfflineSnapshot(
+          offlineOwner
+        );
+
+        offlineSnapshot = snapshot;
+
+        if (!isCurrentLoad()) return;
+
+        if (snapshot) {
+          cached = fromRows(snapshot.rows);
+        }
+      } catch {
+        // Fall back to the existing isolated read-only cache.
+      }
+    }
+
+    if (!isCurrentLoad()) return;
+
+    // Do not establish readiness or a writable cache scope
+    // using historical data alone.
     commit(cached ?? emptyData());
+
+    if (
+      offlineSnapshotsEnabled &&
+      navigator.onLine === false
+    ) {
+      if (offlineSnapshot) {
+        offlineSnapshotRef.current = {
+          ...captureScope(),
+          rows: structuredClone(
+            offlineSnapshot.rows
+          )
+        };
+
+        setOfflineReady(true);
+
+        setMessage(
+          'Offline-Modus. \u00c4nderungen werden lokal gespeichert.'
+        );
+      } else {
+        setMessage(
+          'Keine vollst\u00e4ndige Offline-Kopie vorhanden.'
+        );
+      }
+
+      setCloudLoading(false);
+      return;
+    }
 
     let revision = 0;
     let connected = false;
+
+    function advanceRevision() {
+      revision += 1;
+      realtimeRevisionRef.current = connected
+        ? revision
+        : null;
+    }
     try {
       const channel = supabase
         .channel('items-' + hid)
@@ -113,27 +307,33 @@ export function useCloudSync({
           event: '*', schema: 'public', table: 'household_items', filter: `household_id=eq.${hid}`
         }, p => {
           if (!isCurrentLoad() || p.eventType === 'DELETE' || p.new?.household_id !== hid) return;
-          if (!readyRef.current) {
-            // Never replay potentially older payloads over a newer page snapshot.
-            revision += 1;
-          } else applyRemote(p.new);
+          advanceRevision();
+
+          if (readyRef.current) {
+            applyRemote(p.new);
+          }
         })
         .on('postgres_changes', {
           event: 'DELETE', schema: 'public', table: 'household_items'
         }, p => {
           if (!isCurrentLoad() || p.old?.household_id !== hid) return;
-          if (!readyRef.current) revision += 1;
-          else applyRemoteDelete(p.old);
+          advanceRevision();
+
+          if (readyRef.current) {
+            applyRemoteDelete(p.old);
+          }
         });
       channelRef.current = channel;
       const subscription = waitForCloudSubscription(channel, status => {
         if (!isCurrentLoad() || channelRef.current !== channel) return;
         if (status === 'SUBSCRIBED') {
-          if (!connected) revision += 1;
+          const reconnected = !connected;
           connected = true;
+
+          if (reconnected) advanceRevision();
         } else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) {
           connected = false;
-          revision += 1;
+          advanceRevision();
         }
       });
       cancelLoadSubscriptionRef.current = subscription.cancel;
@@ -145,6 +345,7 @@ export function useCloudSync({
       for (let attempt = 0; attempt < 3; attempt++) {
         if (!connected) throw new Error('Realtime-Verbindung unterbrochen.');
         const initialRevision = revision;
+        const observedAt = Date.now();
         const rows = await loadHouseholdPages(supabase, hid, { isCurrent: () => isCurrentLoad() && connected });
         if (!isCurrentLoad()) return;
         if (!rows || !connected) throw new Error('Realtime-Verbindung unterbrochen.');
@@ -193,8 +394,34 @@ export function useCloudSync({
         }
         if (!connected) throw new Error('Realtime-Verbindung unterbrochen.');
         if (revision !== initialRevision) continue;
+        if (offlineOwner) {
+          try {
+            await saveOfflineSnapshot(
+              offlineOwner,
+              rows,
+              { observedAt }
+            );
+          } catch {
+            if (isCurrentLoad()) {
+              setMessage(
+                'Offline-Kopie konnte nicht gespeichert werden.'
+              );
+            }
+          }
+
+          if (!isCurrentLoad()) return;
+
+          if (!connected) {
+            throw new Error('Realtime-Verbindung unterbrochen.');
+          }
+
+          if (revision !== initialRevision) continue;
+        }
+
         cacheKeyRef.current = key;
-        commit(next);
+        commit(next, {
+          replaceRows: rows
+        });
         readyRef.current = true;
         setCloudReady(true);
         return;
@@ -211,7 +438,40 @@ export function useCloudSync({
     }
   }
 
+  const reconnectOffline = useEffectEvent(() => {
+    const scope = captureScope();
+
+    if (
+      navigator.onLine !== false &&
+      isOfflineScope(scope) &&
+      canReloadOutbox()
+    ) {
+      void loadCloud(scope.hid, scope.userId);
+    }
+  });
+
+  useEffect(() => {
+    if (!offlineReady) return;
+
+    const reconnect = () => reconnectOffline();
+
+    window.addEventListener('online', reconnect);
+
+    return () => {
+      window.removeEventListener('online', reconnect);
+    };
+  }, [offlineReady]);
+
+  useEffect(() => {
+    if (offlineReady) {
+      reconnectOffline();
+    }
+  }, [offlineReady, reconnectVersion]);
+
   return {
+    offlineReady,
+    isOutboxScope,
+    getOfflineRows,
     hidRef,
     loadEpochRef,
     readyRef,
@@ -222,6 +482,7 @@ export function useCloudSync({
     captureScope,
     isCurrentScope,
     removeRealtimeChannel,
+    getRealtimeRevision,
     loadCloud
   };
 }

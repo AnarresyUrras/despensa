@@ -1,3 +1,4 @@
+import { assertFormUnchanged } from '../../services/outbox/outboxReview.js';
 import { num } from '../../utils/numbers.js';
 import { parsePrice } from '../../utils/prices.js';
 import { defaultStock } from '../inventory/stockRules.js';
@@ -10,6 +11,7 @@ export function createCatalogActions({
   offerPrice,
   setOfferPrice,
   setEditing,
+  editing = null,
   runInventoryWorkflow,
   update,
   logMove,
@@ -44,6 +46,11 @@ export function createCatalogActions({
   const saveCatalog = (id, f) => {
     update(d => {
       const c = d.catalog.find(x => x.id === id);
+
+      assertFormUnchanged(
+        editing, 'catalog', id, c
+      );
+
       if (!c) return;
       c.name = f.name.trim() || c.name;
       c.packSize = num(f.packSize) || 1;

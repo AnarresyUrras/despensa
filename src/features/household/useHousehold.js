@@ -1,7 +1,14 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { supabase } from '../../services/supabaseClient.js';
+import {
+  rememberKnownHousehold,
+  readKnownHousehold,
+  forgetKnownHousehold
+} from '../../services/outbox/knownHousehold.js';
 
-export function useHousehold({ userId, sessionVersion, activeUserRef, sessionEpochRef, setBusy, setMessage, loadCloud, isHouseholdChangeBlocked }) {
+const PROJECT_URL = import.meta.env.VITE_SUPABASE_URL;
+
+export function useHousehold({ userId, sessionVersion, activeUserRef, sessionEpochRef, setBusy, setMessage, loadCloud, isHouseholdChangeBlocked, offlineSnapshotsEnabled = false }) {
   const membershipRequestRef = useRef(0);
   const [household, setHousehold] = useState(null);
   const [houseName, setHouseName] = useState('Unser Zuhause');
@@ -24,6 +31,38 @@ export function useHousehold({ userId, sessionVersion, activeUserRef, sessionEpo
 
     (async () => {
       try {
+        if (
+          offlineSnapshotsEnabled &&
+          navigator.onLine === false
+        ) {
+          const known = readKnownHousehold(
+            PROJECT_URL,
+            userId
+          );
+
+          if (
+            !active ||
+            !isCurrentMembershipEvent(userId, epoch) ||
+            request !== membershipRequestRef.current
+          ) {
+            return;
+          }
+
+          if (known) {
+            setHousehold(known);
+            await loadMembershipCloud(
+              known.id,
+              userId
+            );
+          } else {
+            setMessage(
+              'Offline ist kein bekannter Haushalt verf\u00fcgbar.'
+            );
+          }
+
+          return;
+        }
+
         const { data: mem, error } = await supabase
           .from('household_members')
           .select('household_id, households(id,name,join_code)')
@@ -41,8 +80,18 @@ export function useHousehold({ userId, sessionVersion, activeUserRef, sessionEpo
         }
 
         if (mem?.households && mem.household_id === mem.households.id) {
+          if (offlineSnapshotsEnabled) {
+            rememberKnownHousehold(
+              PROJECT_URL,
+              userId,
+              mem.households
+            );
+          }
+
           setHousehold(mem.households);
           await loadMembershipCloud(mem.household_id, userId);
+        } else if (offlineSnapshotsEnabled) {
+          forgetKnownHousehold(PROJECT_URL, userId);
         }
       } catch (error) {
         if (active && isCurrentMembershipEvent(userId, epoch) && request === membershipRequestRef.current) {
@@ -54,7 +103,7 @@ export function useHousehold({ userId, sessionVersion, activeUserRef, sessionEpo
     return () => {
       active = false;
     };
-  }, [userId, sessionVersion, sessionEpochRef, setMessage]);
+  }, [userId, sessionVersion, sessionEpochRef, setMessage, offlineSnapshotsEnabled]);
 
   async function enterHousehold(fnName, args) {
     const epoch = sessionEpochRef.current;
@@ -70,6 +119,14 @@ export function useHousehold({ userId, sessionVersion, activeUserRef, sessionEpo
       if (!current()) return;
       if (homeError) throw homeError;
       if (!h || h.id !== hid) throw new Error('Ungültiger Haushalt.');
+      if (offlineSnapshotsEnabled) {
+        rememberKnownHousehold(
+          PROJECT_URL,
+          userId,
+          h
+        );
+      }
+
       setHousehold(h);
       await loadCloud(hid, userId);
     } catch (error) {
