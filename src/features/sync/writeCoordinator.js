@@ -129,7 +129,6 @@ export function createWriteCoordinator({
           const prev = dataRef.current;
           const next = structuredClone(prev);
           mutator(next);
-          syncAutoShopping(next);
           operation = { ...buildChanges(prev, next, scope.hid), signature: retry?.signature, onSuccess, upsertsDone: false };
           if (retry) retryFormsRef.current.set(retry.kind, operation);
         }
@@ -233,28 +232,8 @@ export function createWriteCoordinator({
         if (!snapshot) throw new Error('Bestand wurde gleichzeitig geändert.');
         applyConfirmed(snapshot.rows, snapshot.missing.map(([id, kind]) => ({ id, key: KEY_BY_KIND[kind] })));
 
-        // Shopping recalculation remains separate from the atomic inventory transaction.
-        // A retry after a shopping error does not send another inventory adjustment.
-        if (operation.workflow || ['closed', 'opened'].includes(operation.request.p_quantity)) {
-          const prev = dataRef.current;
-          const next = structuredClone(prev);
-          syncAutoShopping(next);
-          const changes = buildChanges(prev, next, operation.scope.hid);
-          const upserts = changes.upserts.filter(row => row.kind === 'shopping');
-          const deletes = changes.deletes.filter(row => row.key === 'shopping');
-          if (upserts.length) {
-            const { error } = await supabase.from('household_items').upsert(upserts, { onConflict: 'household_id,id' });
-            if (!current()) return false;
-            if (error) throw error;
-            applyConfirmed(upserts, []);
-          }
-          if (deletes.length) {
-            const { error } = await supabase.from('household_items').delete().eq('household_id', operation.scope.hid).in('id', deletes.map(row => row.id));
-            if (!current()) return false;
-            if (error) throw error;
-            applyConfirmed([], deletes);
-          }
-        }
+        // Shopping requirements are derived from confirmed state.
+        // Do not write calculated rows after an inventory operation.
         if (!current()) return false;
         clearPending();
       } catch (error) {

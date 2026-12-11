@@ -1,6 +1,6 @@
 import { readPlanCompletion } from './mealPlanOperations.js';
 
-const actions = new Set(['complete_cooking', 'register_purchase', 'set_shopping_done', 'recook_meal', 'create_cooked_meal', 'edit_inventory_item', 'delete_inventory_item', 'create_stock', 'add_catalog_stock']);
+const actions = new Set(['complete_cooking', 'register_purchase', 'confirm_shopping_purchase', 'set_shopping_done', 'recook_meal', 'create_cooked_meal', 'edit_inventory_item', 'delete_inventory_item', 'create_stock', 'add_catalog_stock']);
 const kinds = new Set(['stock', 'meal', 'log', 'cook', 'purchase', 'shopping']);
 
 export function createInventoryWorkflow(householdId, action, payload) {
@@ -24,6 +24,32 @@ export async function confirmInventoryWorkflow(client, operation) {
       !Array.isArray(data.missing) || data.missing.some(x => !x || typeof x.name !== 'string' || !Number.isFinite(x.qty) || x.qty <= 0)) {
     throw new Error('Ungültige Bestätigung der Bestandsänderung.');
   }
+  if (operation.workflow === 'confirm_shopping_purchase') {
+    const { p_operation_id, p_payload } = operation.request;
+
+    const expected = new Map([
+      [p_payload.stockId, 'stock'],
+      ['bought:' + p_operation_id, 'shopping'],
+      ['workflow:' + p_operation_id + ':1', 'log']
+    ]);
+
+    const actual = new Map(
+      data.records.map(record => [record.id, record.kind])
+    );
+
+    const checkId = 'check:auto:' + p_payload.stockId;
+
+    if (
+      [...expected].some(([id, kind]) => actual.get(id) !== kind) ||
+      [...actual].some(([id, kind]) =>
+        !expected.has(id) &&
+        !(id === checkId && kind === 'shopping')
+      )
+    ) {
+      throw new Error('Invalid shopping purchase receipt.');
+    }
+  }
+
   operation.receipt = data;
   operation.confirmed = true;
 }

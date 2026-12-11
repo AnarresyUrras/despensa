@@ -1620,3 +1620,148 @@ directive warnings remain outside this issue.
 
 Final PR-head CI and deployment validation remain
 required before merging #63.
+
+## BUG-01 (#10): Shopping list consistency
+
+### Requirement calculation
+
+Automatic shopping requirements are derived from the current
+inventory and planned cooking recipes:
+
+`max(0, planned recipe requirements + minimum stock - available stock)`
+
+Available stock includes opened and closed inventory units.
+Explicit stock identifiers take precedence over normalized
+ingredient names. Untracked ingredients are grouped by their
+normalized names.
+
+Linked recipe quantities use the inventory item's current
+counting unit. No mass, volume or package-size conversion is
+performed.
+
+Cloud requirements are projected from confirmed household
+data during initialization, local mutations and Realtime
+updates. They are not written back as generated shopping rows.
+The local demonstration mode retains a compatibility adapter.
+
+### Shopping decisions
+
+- Manual entries remain independent of calculated requirements.
+- Automatic requirements use deterministic identifiers:
+  `auto:<stockId>` and `rez:<normalizedName>`.
+- Explicit checks use `check:<requirementId>` and a fresh
+  decision token.
+- Temporary dismissals use `dismiss:<requirementId>`.
+- Dismissals expire after 24 hours and may be restored earlier.
+- The shopping clock refreshes the projection on expiration
+  and when the application becomes visible.
+- Expiration does not require an automatic cloud write.
+
+A check does not register a purchase or change inventory.
+
+Checks remain valid while the requirement exists, the checked
+quantity covers the current requirement and the unit matches.
+
+The database invalidates obsolete automatic decisions.
+Invalidated decisions remain stored as tombstones and cannot
+become active merely because the requirement returns to an
+earlier state.
+
+A new explicit check can replace an invalidated decision.
+An old decision token cannot replace its own retained
+invalidation record.
+
+### Purchase registration
+
+The confirm_shopping_purchase RPC registers linked automatic
+purchases independently of generated shopping rows.
+
+The transaction validates household membership, the operation
+identifier, expected stock quantities and the inventory unit.
+
+Inventory, purchase completion and movement history are
+updated atomically. Repeated requests using the same operation
+identifier and payload return the original receipt.
+
+Completed purchases use independent bought:<operationId>
+identifiers. The remaining requirement is derived from the
+confirmed inventory.
+
+Legacy completed stock entries are projected as historical
+purchases without rewriting their original cloud identifiers.
+Legacy free-ingredient completions represent checks rather
+than confirmed inventory purchases. Insufficient completions
+are invalidated and the full current requirement is reopened.
+
+### Concurrent operations
+
+Relevant household writes are serialized using the household
+row lock shared with DB-03 inventory workflows.
+
+Deferred reconciliation evaluates automatic decisions against
+the final transactional state. Invalidations update existing
+decision records only.
+
+NOWAIT prevents conflicting lock acquisition from becoming
+a row-lock/household-lock deadlock. A rejected operation must
+be handled through the existing synchronization error and
+retry flow.
+
+The client continues to distinguish confirmed server state
+from calculated UI state.
+
+### Validation
+
+- Baseline: 365dcfd428358c6cbfebb7293a4682f35e015034.
+- Baseline application tests: 397 passed, 2 expected failures.
+- Baseline lint contract tests: 45 passed.
+- Shopping SQL regression groups: 10 purchase groups and
+  12 decision invalidation groups passed in the test project,
+  as reported by the developer.
+- The developer confirmed the two-session purchase contention
+  test in the dedicated test project.
+- No production migration is authorized or recorded here.
+
+### Known limitations
+
+The persistent synchronization outbox remains part of DB-02
+(#7). Pending operations and retry identifiers are retained
+in memory only.
+
+The new purchase RPC validates the expected inventory
+snapshot and explicit purchase quantity; it does not
+recompute the complete recipe requirement on the server.
+
+The stock snapshot is not a monotonic revision number.
+An exact change-and-return sequence may therefore evade
+snapshot-based stale purchase detection.
+
+Decision tokens prevent reuse of the retained invalidated
+token, but are not a permanent history of all prior tokens.
+They do not provide a complete durable conflict-resolution
+protocol for deleted decisions or delayed offline operations.
+
+SQL regression tests simulate membership and authorization.
+They do not replace dedicated end-to-end API policy tests.
+
+Existing derived legacy records may remain stored.
+No destructive data cleanup is part of BUG-01.
+
+Database migration and frontend deployment must be
+coordinated. Older clients must not continue using the old
+shopping purchase behavior after deployment.
+
+
+### Final local validation
+
+| Check | Result |
+| --- | --- |
+| Application test files | 44 |
+| Application tests passed | 444 |
+| Lint contract tests passed | 45 |
+| Clean npm ci | Passed |
+| Strict ESLint | Passed |
+| Module boundary audit | Passed |
+| Production build | Passed |
+
+Final PR-head CI and deployment verification remain required.

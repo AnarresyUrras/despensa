@@ -32,6 +32,11 @@ const itemUpsert = vi.fn(async (inserted, options) => {
   return { error: null };
 });
 const legacyUpsert = vi.fn(async () => ({ error: null }));
+
+const itemDelete = vi.fn(async (_key, ids) => {
+  rows = rows.filter(record => !ids.includes(record.id));
+  return { error: null };
+});
 const channel = {
   on: vi.fn(() => channel),
   subscribe: vi.fn(callback => { callback?.('SUBSCRIBED'); return channel; })
@@ -70,6 +75,9 @@ const client = {
         error: null
       })),
       single: vi.fn(async () => ({ data: household, error: null })),
+      delete: () => ({
+        eq: () => ({ in: itemDelete })
+      }),
       upsert: table === 'household_items' ? itemUpsert : legacyUpsert
     };
     return query;
@@ -1236,5 +1244,578 @@ describe('ARCH-06: Realtime continuity', () => {
 
     expect(savedData().stock).toEqual([]);
     expect(itemUpsert).toHaveBeenCalledTimes(1);
+  });
+});
+
+
+describe('BUG-01: Derived cloud shopping requirements', () => {
+  const requirementId = 'auto:' + stock.id;
+
+  async function openShopping(extraRows) {
+    membership = {
+      household_id: household.id,
+      households: household
+    };
+
+    rows = [
+      ...categories.map(category => row('cat', category)),
+      ...extraRows
+    ];
+
+    render(<App />);
+
+    await screen.findByText('Synchronisiert');
+
+    fireEvent.click(screen.getByRole('button', {
+      name: 'Einkaufsliste',
+      exact: true
+    }));
+  }
+
+  function receive(kind, data, eventType = 'UPDATE') {
+    const callback = channel.on.mock.calls.find(
+      ([, filter]) => filter.event === '*'
+    )[2];
+
+    act(() => callback({
+      eventType,
+      new: {
+        ...row(kind, data),
+        household_id: household.id,
+        client: 'fictional-other-device'
+      }
+    }));
+  }
+
+  function receiveDeletion(id) {
+    const callback = channel.on.mock.calls.find(
+      ([, filter]) => filter.event === 'DELETE'
+    )[2];
+
+    act(() => callback({
+      eventType: 'DELETE',
+      old: {
+        id,
+        household_id: household.id
+      }
+    }));
+  }
+
+  function expectNoCloudWrites() {
+    expect(itemUpsert).not.toHaveBeenCalled();
+    expect(legacyUpsert).not.toHaveBeenCalled();
+    expect(client.rpc).not.toHaveBeenCalled();
+  }
+
+  test('displays missing requirements immediately without creating cloud rows', async () => {
+    await openShopping([
+      row('stock', {
+        ...stock,
+        closed: 0,
+        min: 2
+      })
+    ]);
+
+    expect(screen.getByText('2\u00d7 ' + stock.name))
+      .toBeTruthy();
+
+    expect(savedData().shopping).toEqual([]);
+
+    expect(screen.getByRole('button', {
+      name: 'Einkauf best\u00e4tigen'
+    }).disabled).toBe(false);
+
+    expectNoCloudWrites();
+  });
+
+  test('recalculates stale requirements after remote stock changes without writes', async () => {
+    const initialStock = {
+      ...stock,
+      closed: 0,
+      min: 3
+    };
+
+    const staleShopping = {
+      id: requirementId,
+      stockId: stock.id,
+      name: stock.name,
+      qty: 99,
+      done: false,
+      auto: true
+    };
+
+    await openShopping([
+      row('stock', initialStock),
+      row('shopping', staleShopping)
+    ]);
+
+    expect(screen.getByText('3\u00d7 ' + stock.name))
+      .toBeTruthy();
+
+    receive('stock', { ...initialStock, closed: 1 });
+
+    expect(screen.queryByText('3\u00d7 ' + stock.name))
+      .toBeNull();
+
+    expect(screen.getByText('2\u00d7 ' + stock.name))
+      .toBeTruthy();
+
+    receive('stock', { ...initialStock, closed: 3 });
+
+    expect(document.querySelectorAll('.item-row'))
+      .toHaveLength(0);
+
+    receive('stock', initialStock);
+
+    expect(screen.getByText('3\u00d7 ' + stock.name))
+      .toBeTruthy();
+
+    receiveDeletion(stock.id);
+
+    expect(document.querySelectorAll('.item-row'))
+      .toHaveLength(0);
+
+    // Keep confirmed server rows separate from projected items.
+    expect(savedData().shopping).toEqual([staleShopping]);
+
+    expectNoCloudWrites();
+  });
+
+  test('recalculates requirements when a recipe is planned or removed remotely', async () => {
+    await openShopping([
+      row('stock', { ...stock, closed: 1, min: 1 }),
+      row('meal', {
+        id: 'recipe-1',
+        name: 'Fictional recipe',
+        portions: 0,
+        location: 'Gro\u00dfer Gefrierschrank',
+        ingredients: [{
+          stockId: stock.id,
+          name: stock.name,
+          qty: 3
+        }]
+      })
+    ]);
+
+    expect(document.querySelectorAll('.item-row'))
+      .toHaveLength(0);
+
+    receive('cook', {
+      id: 'cook:1',
+      slot: 1,
+      mealId: 'recipe-1'
+    }, 'INSERT');
+
+    expect(screen.getByText('3\u00d7 ' + stock.name))
+      .toBeTruthy();
+
+    receiveDeletion('cook:1');
+
+    expect(document.querySelectorAll('.item-row'))
+      .toHaveLength(0);
+
+    expect(savedData().shopping).toEqual([]);
+
+    expectNoCloudWrites();
+  });
+
+  test('applies remote dismissal and restoration decisions without regeneration writes', async () => {
+    await openShopping([
+      row('stock', { ...stock, closed: 0, min: 2 })
+    ]);
+
+    const decision = {
+      id: 'dismiss:' + requirementId,
+      dismissalFor: requirementId,
+      dismissedUntil: Date.now() + 3600000,
+      name: stock.name,
+      auto: true,
+      done: false,
+      qty: 1
+    };
+
+    receive('shopping', decision, 'INSERT');
+
+    expect(document.querySelectorAll('.item-row'))
+      .toHaveLength(0);
+
+    expect(screen.getByText('Ausgeblendete Produkte (1)'))
+      .toBeTruthy();
+
+    receiveDeletion(decision.id);
+
+    expect(screen.getByText('2\u00d7 ' + stock.name))
+      .toBeTruthy();
+
+    expect(screen.queryByText('Ausgeblendete Produkte (1)'))
+      .toBeNull();
+
+    expectNoCloudWrites();
+  });
+
+  test('allows an explicit check on a requirement without a persisted shopping row', async () => {
+    await openShopping([
+      row('stock', { ...stock, closed: 0, min: 2 })
+    ]);
+
+    expect(savedData().shopping).toEqual([]);
+
+    const itemRow = screen.getByText('2\u00d7 ' + stock.name)
+      .closest('.item-row');
+
+    fireEvent.click(itemRow.querySelector('button.check'));
+
+    await waitFor(() => {
+      expect(savedData().shopping.find(
+        item => item.checkedFor === requirementId
+      )).toMatchObject({
+        qty: 2
+      });
+    });
+
+    expect(savedData().stock[0].closed).toBe(0);
+    expect(savedData().freezerLog).toEqual([]);
+
+    expect(client.rpc).not.toHaveBeenCalled();
+
+    expect(itemUpsert.mock.calls.flatMap(call => call[0]))
+      .toEqual([
+        expect.objectContaining({
+          kind: 'shopping',
+          id: 'check:' + requirementId
+        })
+      ]);
+
+    expect(savedData().shopping.some(
+      item => item.id === requirementId
+    )).toBe(false);
+
+    expect(itemUpsert.mock.calls.flatMap(call => call[0])
+      .every(record => record.kind === 'shopping'))
+      .toBe(true);
+
+    expect(screen.getByRole('button', {
+      name: 'Einkauf best\u00e4tigen'
+    }).disabled).toBe(false);
+  });
+
+  test('adding a manual item does not materialize automatic requirements', async () => {
+    await openShopping([
+      row('stock', { ...stock, closed: 0, min: 2 })
+    ]);
+
+    expect(savedData().shopping).toEqual([]);
+
+    fireEvent.change(
+      screen.getByPlaceholderText(
+        'Produkt hinzuf\u00fcgen\u2026'
+      ),
+      { target: { value: 'Fictional manual item' } }
+    );
+
+    fireEvent.click(screen.getByRole('button', {
+      name: 'Hinzuf\u00fcgen'
+    }));
+
+    await waitFor(() => {
+      expect(savedData().shopping).toHaveLength(1);
+    });
+
+    expect(savedData().shopping[0]).toMatchObject({
+      name: 'Fictional manual item',
+      done: false,
+      qty: 1
+    });
+
+    expect(screen.getByText(
+      '2\u00d7 ' + stock.name
+    )).toBeTruthy();
+
+    expect(itemUpsert).toHaveBeenCalledTimes(1);
+
+    expect(itemUpsert.mock.calls[0][0]).toEqual([
+      expect.objectContaining({
+        kind: 'shopping',
+        data: expect.objectContaining({
+          name: 'Fictional manual item'
+        })
+      })
+    ]);
+
+    expect(client.rpc).not.toHaveBeenCalled();
+  });
+
+  test('dismissing a derived requirement writes only the independent decision', async () => {
+    await openShopping([
+      row('stock', { ...stock, closed: 0, min: 2 })
+    ]);
+
+    const item = screen.getByText(
+      '2\u00d7 ' + stock.name
+    ).closest('.item-row');
+
+    fireEvent.click(
+      item.querySelector('[title="L\u00f6schen"]')
+    );
+
+    await waitFor(() => {
+      expect(savedData().shopping).toHaveLength(1);
+    });
+
+    expect(savedData().shopping[0]).toMatchObject({
+      id: 'dismiss:' + requirementId,
+      dismissalFor: requirementId,
+      done: false
+    });
+
+    expect(document.querySelectorAll('.item-row'))
+      .toHaveLength(0);
+
+    expect(screen.getByText(
+      'Ausgeblendete Produkte (1)'
+    )).toBeTruthy();
+
+    expect(itemUpsert).toHaveBeenCalledTimes(1);
+
+    expect(itemUpsert.mock.calls[0][0]).toEqual([
+      expect.objectContaining({
+        kind: 'shopping',
+        id: 'dismiss:' + requirementId
+      })
+    ]);
+
+    expect(client.rpc).not.toHaveBeenCalled();
+    expect(savedData().stock[0].closed).toBe(0);
+    expect(savedData().freezerLog).toEqual([]);
+  });
+
+  test('expires a dismissal after returning to the app without cloud writes', async () => {
+    const expiration = Date.now() + 60000;
+
+    const decision = {
+      id: 'dismiss:' + requirementId,
+      dismissalFor: requirementId,
+      dismissedUntil: expiration,
+      name: stock.name,
+      auto: true,
+      done: false,
+      qty: 1
+    };
+
+    await openShopping([
+      row('stock', { ...stock, closed: 0, min: 2 }),
+      row('shopping', decision)
+    ]);
+
+    expect(document.querySelectorAll('.item-row'))
+      .toHaveLength(0);
+
+    const before = structuredClone(savedData());
+
+    const clock = vi.spyOn(Date, 'now')
+      .mockReturnValue(expiration);
+
+    const visibility = vi.spyOn(
+      document, 'visibilityState', 'get'
+    ).mockReturnValue('visible');
+
+    try {
+      act(() => {
+        document.dispatchEvent(
+          new Event('visibilitychange')
+        );
+      });
+
+      expect(screen.getByText(
+        '2\u00d7 ' + stock.name
+      )).toBeTruthy();
+
+      expect(screen.queryByText(
+        'Ausgeblendete Produkte (1)'
+      )).toBeNull();
+
+      expect(savedData()).toEqual(before);
+
+      expectNoCloudWrites();
+    } finally {
+      clock.mockRestore();
+      visibility.mockRestore();
+    }
+  });
+
+  test('clears legacy purchase history without removing the current requirement', async () => {
+    const historical = {
+      id: requirementId,
+      stockId: stock.id,
+      name: stock.name,
+      qty: 5,
+      auto: true,
+      done: true
+    };
+
+    await openShopping([
+      row('stock', { ...stock, closed: 0, min: 2 }),
+      row('shopping', historical)
+    ]);
+
+    expect(screen.getByText('5\u00d7 ' + stock.name)
+      .closest('.item-row').classList.contains('completed'))
+      .toBe(true);
+
+    expect(screen.getByText('2\u00d7 ' + stock.name)
+      .closest('.item-row').classList.contains('completed'))
+      .toBe(false);
+
+    expect(savedData().shopping).toEqual([historical]);
+
+    expectNoCloudWrites();
+    expect(itemDelete).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', {
+      name: /Erledigtes/
+    }));
+
+    await waitFor(() => {
+      expect(savedData().shopping).toEqual([]);
+    });
+
+    expect(screen.queryByText('5\u00d7 ' + stock.name))
+      .toBeNull();
+
+    expect(screen.getByText('2\u00d7 ' + stock.name))
+      .toBeTruthy();
+
+    expect(itemDelete).toHaveBeenCalledExactlyOnceWith(
+      'id', [requirementId]
+    );
+
+    expect(itemUpsert).not.toHaveBeenCalled();
+    expect(client.rpc).not.toHaveBeenCalled();
+
+    expect(savedData().stock[0].closed).toBe(0);
+    expect(savedData().freezerLog).toEqual([]);
+  });
+
+  test('invalidates an incompatible remote unit check without cloud writes', async () => {
+    const initialStock = {
+      ...stock,
+      closed: 0,
+      min: 2,
+      unit: 'Dosen'
+    };
+
+    const decision = {
+      id: 'check:' + requirementId,
+      checkedFor: requirementId,
+      name: stock.name,
+      qty: 2,
+      unit: 'Dosen',
+      auto: true,
+      done: false
+    };
+
+    await openShopping([
+      row('stock', initialStock),
+      row('shopping', decision)
+    ]);
+
+    const currentItem = () =>
+      screen.getByText('2\u00d7 ' + stock.name)
+        .closest('.item-row');
+
+    expect(currentItem().classList.contains('completed'))
+      .toBe(true);
+
+    expect(currentItem().textContent).toContain('Dosen');
+
+    receive('stock', {
+      ...initialStock,
+      unit: 'Gl\u00e4ser'
+    });
+
+    expect(currentItem().classList.contains('completed'))
+      .toBe(false);
+
+    expect(currentItem().textContent)
+      .toContain('Gl\u00e4ser');
+
+    expect(savedData().shopping).toEqual([decision]);
+    expect(savedData().stock[0].closed).toBe(0);
+    expect(savedData().freezerLog).toEqual([]);
+
+    expectNoCloudWrites();
+    expect(itemDelete).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['larger shortage', { closed: 1 }],
+    ['different unit', { unit: 'Gläser' }],
+    ['covered shortage', { closed: 4 }]
+  ])('does not revive a server-invalidated check after %s returns to its former state', async (_label, change) => {
+    const initialStock = { ...stock, closed: 2, min: 4, unit: 'Dosen' };
+    const decision = {
+      id: 'check:' + requirementId,
+      checkedFor: requirementId,
+      decisionToken: 'fictional-old-token',
+      name: stock.name,
+      qty: 2,
+      unit: 'Dosen',
+      auto: true,
+      done: false
+    };
+    await openShopping([row('stock', initialStock), row('shopping', decision)]);
+
+    const checkbox = checked => screen.getByRole('button', {
+      name: stock.name + (checked ? ' abhaken aufheben' : ' abhaken'), exact: true
+    });
+    expect(checkbox(true).getAttribute('aria-pressed')).toBe('true');
+
+    receive('stock', { ...initialStock, ...change });
+    expect(screen.queryByRole('button', {
+      name: stock.name + ' abhaken aufheben', exact: true
+    })).toBeNull();
+    receive('shopping', { ...decision, invalidated: true });
+    receive('stock', initialStock);
+
+    expect(checkbox(false).getAttribute('aria-pressed')).toBe('false');
+    expect(savedData().shopping).toEqual([{ ...decision, invalidated: true }]);
+    expectNoCloudWrites();
+    expect(itemDelete).not.toHaveBeenCalled();
+
+    // A genuinely new user action replaces the tombstone with a new token.
+    fireEvent.click(checkbox(false));
+    await waitFor(() => {
+      expect(checkbox(true).getAttribute('aria-pressed')).toBe('true');
+      const fresh = savedData().shopping.find(item => item.id === decision.id);
+      expect(fresh.decisionToken).not.toBe(decision.decisionToken);
+      expect(fresh.invalidated).toBeUndefined();
+    });
+    expect(itemUpsert).toHaveBeenCalledTimes(1);
+    expect(savedData().stock[0].closed).toBe(2);
+    expect(savedData().freezerLog).toEqual([]);
+  });
+
+  test('does not hide an increased legacy free ingredient or revive its stale completion', async () => {
+    const recipe = {
+      id: 'fictional-free-recipe', name: 'Fictional recipe', portions: 0,
+      date: '2026-01-01', location: 'Großer Gefrierschrank',
+      ingredients: [{ stockId: '', name: 'Onion', qty: 1 }]
+    };
+    const completion = { id: 'rez:onion', name: 'Onion', qty: 1, auto: true, done: true };
+    await openShopping([
+      row('meal', recipe),
+      row('cook', { id: 'cook:1', slot: 1, mealId: recipe.id }),
+      row('shopping', completion)
+    ]);
+    expect(screen.getByRole('button', { name: 'Onion abhaken aufheben' })).toBeTruthy();
+
+    receive('meal', { ...recipe, ingredients: [{ stockId: '', name: 'Onion', qty: 3 }] });
+    expect(screen.getByText('3× Onion')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Onion abhaken', exact: true })).toBeTruthy();
+    receive('shopping', { ...completion, invalidated: true });
+    receive('meal', recipe);
+    expect(screen.getByRole('button', { name: 'Onion abhaken', exact: true })).toBeTruthy();
+    expect(savedData().shopping).toEqual([{ ...completion, invalidated: true }]);
+    expectNoCloudWrites();
   });
 });

@@ -95,3 +95,84 @@ If recovery is required after a successful commit, use the
 pre-migration backup of the affected records. Do not restore
 numeric identifiers without considering the strict cloud
 validation introduced by DB-04.
+
+## BUG-01: Derived shopping requirements and durable decisions
+
+### Migration order
+
+Requires the existing application schema and all DB-03
+inventory workflow migrations.
+
+Apply the following migrations in order, exactly once:
+
+1. migrations/20261211_confirm_shopping_purchase.sql
+2. migrations/20261211_z_invalidate_shopping_decisions.sql
+
+The first migration adds the atomic shopping purchase RPC.
+The second introduces internal requirement calculation,
+transactional locking and deferred decision reconciliation.
+
+### Data impact
+
+The purchase migration adds an RPC without rewriting existing
+household records.
+
+The invalidation migration flags existing incompatible
+automatic completion decisions. It does not change inventory
+quantities or delete purchase history.
+
+The existing household tables and row-level security
+policies are retained.
+
+### Test environment validation
+
+Run the following scripts only in the dedicated test project:
+
+- tests/confirm_shopping_purchase.sql
+- tests/invalidate_shopping_decisions.sql
+
+The first script validates ten SQL test groups. The second
+validates twelve SQL test groups. Both roll back their
+fictional fixtures.
+
+The developer reported successful execution of both suites
+and the additional two-session purchase contention test.
+
+Concurrency fixtures use committed fictional records and
+must be explicitly removed after both sessions finish.
+
+### Production deployment prerequisites
+
+- Review both migrations and the final application changes.
+- Verify a restorable backup before applying migrations.
+- Confirm the target database and installed dependencies.
+- Pause application writes during migration.
+- Apply only migrations that have not already been installed.
+- Verify the RPC, trigger configuration and household data.
+- Deploy the compatible frontend and refresh active clients.
+
+Do not execute the baseline or regression fixtures against
+production.
+
+Production deployment remains pending explicit authorization.
+
+### Recovery
+
+A failed migration transaction rolls back its changes.
+
+After a successful migration, do not edit the applied SQL
+file or blindly remove invalidation flags.
+
+If recovery is required, pause writes and assess the
+confirmed data and operation ledger. Use an independently
+reviewed forward correction or the verified backup according
+to the database maintenance procedure.
+
+No automatic destructive rollback is included.
+
+### Remaining limitations
+
+DB-02 is still required for durable pending operations and
+restart-safe synchronization. Dedicated API authorization
+and broader multi-client stress testing remain separate
+validation concerns.

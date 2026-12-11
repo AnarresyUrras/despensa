@@ -1,11 +1,12 @@
 import { Plus, Trash2, Check, Minus, Pencil } from 'lucide-react';
 import { EditForm } from '../../components/ui/EditForm.jsx';
 import { badgeStyle } from '../../components/ui/presentation.js';
+import { isShoppingCompleted } from './shoppingRequirements.js';
 
 export function ShoppingView({
   items, shoppingName, setShoppingName, mutationBusy, addShopping, doneCount,
   clearDone, isEditing, fields, cancelEdit, saveShopping, toggleShopping,
-  changeQty, startEdit, deleteItem
+  changeQty, startEdit, deleteItem, dismissedItems = [], restoreItem, registerShoppingPurchase
 }) {
   return (
     <>
@@ -45,7 +46,33 @@ export function ShoppingView({
         </div>
       )}
 
+      {dismissedItems.length > 0 && (
+        <details style={{ margin: '8px 0 12px' }}>
+          <summary>
+            Ausgeblendete Produkte ({dismissedItems.length})
+          </summary>
+
+          <p>Automatische Einträge werden für 24 Stunden ausgeblendet.</p>
+
+          {dismissedItems.map(item => (
+            <div className="card" key={item.id}>
+              <b>{item.name}</b>
+              <button
+                type="button"
+                className="secondary"
+                disabled={mutationBusy}
+                aria-label={item.name + ' wiederherstellen'}
+                onClick={() => restoreItem(item.id)}
+              >
+                Wiederherstellen
+              </button>
+            </div>
+          ))}
+        </details>
+      )}
+
       {items.map(x => {
+        const completed = isShoppingCompleted(x);
         if (isEditing(x.id)) {
           return (
             <EditForm
@@ -60,18 +87,28 @@ export function ShoppingView({
 
         return (
           <div
-            className={'item-row card ' + (x.done ? 'completed' : '')}
+            className={'item-row card ' + (completed ? 'completed' : '')}
             key={x.id}
           >
-            <button className="check" onClick={() => toggleShopping(x.id)}>
-              {x.done ? <Check size={17}/> : null}
+            <button
+              type="button"
+              className="check"
+              aria-label={x.name + (completed ? " abhaken aufheben" : " abhaken")}
+              aria-pressed={completed}
+              disabled={mutationBusy || (x.done && !!x.stockId)}
+              onClick={() => toggleShopping(x.id)}
+            >
+              {completed ? <Check size={17}/> : null}
             </button>
 
             <div className="item-main">
               <div>
                 <b>{x.qty > 1 ? `${x.qty}× ` : ''}{x.name}</b>
                 <small>
-                  {x.done ? 'Gekauft' : 'Offen'}
+                  {x.done && x.stockId ? 'Gekauft' : completed ? 'Abgehakt' : 'Offen'}
+                  {x.unit && (
+                    <span style={badgeStyle('info')}>{x.unit}</span>
+                  )}
                   {x.auto && (
                     <span style={badgeStyle('info')}>{x.note || 'automatisch'}</span>
                   )}
@@ -79,7 +116,7 @@ export function ShoppingView({
               </div>
             </div>
 
-            {!x.auto && !x.done && (
+            {!x.auto && !completed && (
               <div className="actions">
                 <button title="Weniger" onClick={() => changeQty(x.id, -1)}>
                   <Minus size={16}/>
@@ -91,6 +128,20 @@ export function ShoppingView({
                   <Pencil size={16}/>
                 </button>
               </div>
+            )}
+
+            {x.stockId && !x.done && (
+              <button
+                type="button"
+                className="secondary"
+                disabled={mutationBusy || x.purchaseReady === false}
+                title={x.purchaseReady === false
+                  ? 'Bitte Eintrag aktualisieren.'
+                  : undefined}
+                onClick={() => registerShoppingPurchase(x.id)}
+              >
+                Einkauf bestätigen
+              </button>
             )}
 
             <button

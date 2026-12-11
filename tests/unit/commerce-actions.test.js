@@ -155,55 +155,23 @@ describe('ARCH-08: Catalog actions', () => {
 });
 
 describe('ARCH-08: Shopping actions', () => {
-  test('uses the desired completion state in the cloud workflow without a local stock mutation', () => {
-    const {
-      shopping,
-      data,
-      dependencies
-    } = setup({ supabase: {} });
-
-    const item = {
-      id: 'shopping-1',
-      name: 'Fictional rice',
-      stockId: 'stock-1',
-      qty: 3,
-      done: false
-    };
-
-    data.shopping.push(item);
-
-    shopping.toggleShopping(item.id);
-
-    expect(dependencies.runInventoryWorkflow)
-      .toHaveBeenCalledExactlyOnceWith(
-        'set_shopping_done',
-        { shopping: item, done: true }
-      );
-
-    expect(item.done).toBe(false);
-
-    expect(dependencies.update)
-      .not.toHaveBeenCalled();
-  });
-
-  test('adds and reverses local stock when toggling a linked shopping item', () => {
-    const {
-      shopping,
-      data,
-      dependencies
-    } = setup();
+  test('persists a check without invoking the cloud inventory workflow', () => {
+    const { shopping, data, dependencies } = setup({ supabase: {} });
 
     const stock = {
       id: 'stock-1',
       name: 'Fictional rice',
       closed: 1,
-      opened: 0
+      opened: 0,
+      min: 4,
+      unit: 'Packungen'
     };
 
     const item = {
-      id: 'shopping-1',
+      id: 'auto:stock-1',
       name: stock.name,
       stockId: stock.id,
+      auto: true,
       qty: 3,
       done: false
     };
@@ -213,16 +181,69 @@ describe('ARCH-08: Shopping actions', () => {
 
     shopping.toggleShopping(item.id);
 
+    expect(stock.closed).toBe(1);
+    expect(item.done).toBe(false);
+    expect(dependencies.runInventoryWorkflow).not.toHaveBeenCalled();
+
+    expect(data.shopping.find(x => x.checkedFor === item.id))
+      .toMatchObject({ qty: 3 });
+
+    shopping.registerShoppingPurchase(item.id);
+
+    expect(dependencies.runInventoryWorkflow)
+      .toHaveBeenCalledExactlyOnceWith(
+        'confirm_shopping_purchase',
+        {
+          stockId: stock.id,
+          quantity: 3,
+          expected: {
+            closed: 1,
+            opened: 0,
+            min: 4,
+            unit: 'Packungen'
+          }
+        }
+      );
+  });
+
+  test('confirms a local purchase once without allowing checkbox reversal', () => {
+    const { shopping, data, dependencies } = setup();
+
+    const stock = {
+      id: 'stock-1',
+      name: 'Fictional rice',
+      closed: 1,
+      opened: 0
+    };
+
+    const item = {
+      id: 'auto:stock-1',
+      name: stock.name,
+      stockId: stock.id,
+      auto: true,
+      qty: 3,
+      done: false
+    };
+
+    data.stock.push(stock);
+    data.shopping.push(item);
+
+    shopping.toggleShopping(item.id);
+    shopping.toggleShopping(item.id);
+
+    expect(stock.closed).toBe(1);
+    expect(dependencies.logMove).not.toHaveBeenCalled();
+
+    shopping.registerShoppingPurchase(item.id);
+
     expect(item.done).toBe(true);
     expect(stock.closed).toBe(4);
 
-    shopping.toggleShopping(item.id);
+    expect(shopping.registerShoppingPurchase(item.id)).toBe(false);
+    expect(shopping.toggleShopping(item.id)).toBe(false);
 
-    expect(item.done).toBe(false);
-    expect(stock.closed).toBe(1);
-
-    expect(dependencies.logMove)
-      .toHaveBeenCalledTimes(2);
+    expect(stock.closed).toBe(4);
+    expect(dependencies.logMove).toHaveBeenCalledTimes(1);
   });
 
   test('combines missing ingredients only with matching unfinished manual shopping entries', () => {
