@@ -1,0 +1,120 @@
+import { LOC_PANTRY } from '../../constants/locations.js';
+import { num } from '../../utils/numbers.js';
+import { defaultStock } from './stockRules.js';
+import { lookupEan } from '../../services/openFoodFacts.js';
+
+export function createBarcodeActions({
+  supabase,
+  captureScope,
+  isCurrentScope,
+  scanTarget,
+  setScanTarget,
+  setMessage,
+  dataRef,
+  stockCat,
+  setScanned,
+  setScanQty,
+  setShowStockForm,
+  setStockForm,
+  setCatalogForm,
+  scanned,
+  scanQty,
+  adjustInventory,
+  runInventoryWorkflow,
+  update,
+  logMove,
+  formRetry
+}) {
+
+  async function handleScan(ean) {
+    const scope = captureScope();
+    if (!isCurrentScope(scope)) return;
+    const target = scanTarget;
+    setScanTarget(null);
+    setMessage('Suche Produkt zu ' + ean + '…');
+
+    const known = dataRef.current.stock.find(s => s.ean === ean);
+
+    if (target === 'stock') {
+      const catName = stockCat || dataRef.current.categories[0]?.name || LOC_PANTRY;
+      const info = known ? null : await lookupEan(ean);
+      if (!isCurrentScope(scope)) return;
+      const name = known?.name || info?.name || '';
+
+      if (name) {
+        setScanned({ ean, name, knownId: known?.id || null });
+        setScanQty('1');
+        setShowStockForm(false);
+        setMessage(
+          known
+            ? `„${name}“ ist schon im Vorrat – es werden Packungen ergänzt.`
+            : `Produkt erkannt: ${name}`
+        );
+      } else {
+        // Lesen/Erkennen fehlgeschlagen -> Formular zum manuellen Eintragen öffnen
+        setScanned(null);
+        setStockForm(f => ({ ...f, name: '', ean, location: catName }));
+        setShowStockForm(true);
+        setMessage(`Barcode ${ean} nicht gefunden. Bitte die Angaben manuell eintragen.`);
+      }
+      return;
+    }
+
+    const info = await lookupEan(ean);
+    if (!isCurrentScope(scope)) return;
+    setCatalogForm(f => ({
+      ...f,
+      name: info?.name || f.name,
+      size: info?.size ? String(info.size) : f.size,
+      unit: info?.unit || f.unit,
+      ean
+    }));
+    setMessage(
+      info
+        ? 'Produkt erkannt – bitte Angaben prüfen.'
+        : `Barcode ${ean} nicht gefunden. Bitte den Namen manuell eintragen.`
+    );
+  }
+
+  // Gescanntes Produkt speichern (neu oder zu vorhandenem Produkt addieren)
+  const saveScanned = () => {
+    if (!scanned) return;
+    const n = Math.max(1, Math.round(num(scanQty)) || 1);
+    const loc = stockCat || dataRef.current.categories[0]?.name || LOC_PANTRY;
+    if (supabase && scanned.knownId) {
+      return adjustInventory(scanned.knownId, 'closed', n, () => {
+        setMessage(`„${scanned.name}“ wurde im Vorrat gespeichert.`);
+        setScanned(null);
+      });
+    }
+
+    if (supabase) {
+      const stock = { ...defaultStock(scanned.name, loc), closed: n, ean: scanned.ean };
+      return runInventoryWorkflow('create_stock', { stock }, () => {
+        setMessage(`„${scanned.name}“ wurde im Vorrat gespeichert.`);
+        setScanned(null);
+      });
+    }
+    update(d => {
+      if (scanned.knownId) {
+        const st = d.stock.find(x => x.id === scanned.knownId);
+        if (st) {
+          st.closed += n;
+          logMove(d, st, 'in', n, 'Gescannt', 'stock');
+        }
+      } else {
+        const st = { ...defaultStock(scanned.name, loc), closed: n, ean: scanned.ean };
+        d.stock.push(st);
+        logMove(d, st, 'in', n, 'Neues Produkt (Barcode)', 'stock');
+      }
+    }, () => {
+      setMessage(`„${scanned.name}“ wurde im Vorrat gespeichert.`);
+      setScanned(null);
+    }, formRetry('scan-stock', [scanned, scanQty, loc]));
+  };
+
+  return {
+    handleScan,
+    saveScanned
+  };
+}

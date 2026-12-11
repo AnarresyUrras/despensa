@@ -1076,3 +1076,410 @@ tested against production.
 
 No database schema, RLS policy, Storage permission,
 production data or server contract changes were introduced.
+
+## 19. ARCH-08: Final application composition
+
+### Baseline
+
+- Base commit: `29a8a7311f96006cbd8f949461359b8d04f7b5c6`
+- App.jsx: 1702 lines.
+- Test files: 36.
+- Passed tests: 355.
+- Expected failures: 2.
+- ESLint: 0 errors, 3 warnings.
+- Production build: passed.
+
+### Phase 1: Application shell and shared UI
+
+`components/layout/AppShell.jsx` owns application header,
+navigation, status notices and footer presentation.
+
+`components/layout/AppStyles.jsx` owns the previously
+embedded application styles. The style element remains
+in its original render position to preserve cascade order.
+
+`components/ui/ViewControls.jsx` owns the shared search
+control and inventory/history view switch.
+
+`features/auth/AuthView.jsx` and
+`features/household/HouseholdSetup.jsx` own authentication
+and household setup presentation respectively.
+
+These components receive controlled values and callbacks.
+They do not access Supabase or introduce independent
+authentication, household or navigation state.
+
+Existing visibility conditions, operation guards, German
+labels, navigation resets and form submission behavior
+are preserved.
+
+Six presentation tests cover authentication, household setup,
+local and cloud status, navigation blocking, synchronization
+notices and shared search controls.
+
+Phase validation: 6 focused tests passed in the final suite.
+
+### Phase 2: Inventory and barcode actions
+
+`services/openFoodFacts.js` owns the external product
+lookup and its existing response mapping and error handling.
+
+`features/inventory/barcodeActions.js` owns barcode
+interpretation, manual entry fallback and scanned stock
+registration.
+
+`features/inventory/inventoryActions.js` owns stock creation,
+editing, consumption, deletion and category management.
+
+Action factories receive explicit state, setters, operation
+callbacks and scope guards. They do not introduce independent
+React state or additional persistence mechanisms.
+
+The existing session checks before and after external
+lookups are preserved.
+
+Cloud inventory operations continue to use the established
+atomic inventory workflows. Local draft mutations, movement
+logging, retry signatures and success callbacks are unchanged.
+
+Six focused tests cover external response mapping and network
+failure, known barcode recognition, stale lookup rejection,
+atomic scanned stock adjustment, local stock creation and
+category protection.
+
+Shared form state and editing coordination remain in App
+until the state ownership phase.
+
+Phase validation: 6 focused tests passed in the final suite.
+
+### Phase 3: Freezer and recipe actions
+
+`features/recipes/recipeActions.js` owns cooked meal creation,
+recipe template creation and recipe editing workflows.
+
+`features/freezer/freezerActions.js` owns portion adjustments,
+recooking, meal deletion and portion input prompts.
+
+Both controllers receive their existing dependencies explicitly.
+File uploads, attachment draft retention and scope validation
+remain owned by the existing file storage service.
+
+Cloud inventory mutations continue to use the established
+atomic inventory workflows. Local draft mutations and movement
+logging preserve their existing behavior.
+
+The shared missing-ingredient callback remains available to
+recipe creation, recooking and cooking completion.
+
+Six focused tests cover confirmed cloud meal creation,
+attachment upload failure, stale file actions, empty recipe
+templates, atomic portion adjustments and recooking cancellation.
+
+No Storage permissions, persisted data formats or server
+contracts have been changed.
+
+Phase validation: 6 focused tests passed in the final suite.
+
+### Phase 4: Catalog, shopping and spending actions
+
+`features/catalog/catalogActions.js` owns catalog creation,
+editing, deletion, price observations and stock registration.
+
+`features/shopping/shoppingActions.js` owns shopping list
+mutations, completion handling and missing ingredient offers.
+
+`features/spending/purchaseActions.js` owns catalog purchase
+registration, independent expenses and expense deletion.
+
+The controllers reuse the existing domain rules and write
+coordination mechanisms without introducing independent state.
+
+Inline JSX mutation handlers were replaced with named
+feature-owned actions.
+
+Shopping actions are initialized before recipe actions
+because recipe workflows depend on the missing ingredient
+callback.
+
+Atomic cloud purchase, shopping completion and catalog stock
+workflows preserve their existing contracts. Local draft
+mutations and movement logging are unchanged.
+
+Seven focused tests cover atomic stock registration, confirmed
+price input resets, desired shopping completion state, local
+stock adjustments, missing ingredients, atomic purchases and
+independent expense management.
+
+The existing automatic shopping consistency issue (#10)
+remains outside the scope of ARCH-08.
+
+Phase validation: 7 focused tests passed in the final suite.
+
+### Phase 5: Meal planning and cooking lifecycle
+
+`features/meal-planning/planActions.js` owns daily plan
+assignment, reservation calculations and automatic meal
+suggestions.
+
+`features/meal-planning/planProcessor.js` owns completion
+of overdue plans, pending operation retries, confirmed
+row reconciliation and historical plan cleanup.
+
+`features/meal-planning/cookingActions.js` owns weekly
+cooking slot assignment, removal and cooking completion.
+
+Existing atomic workflow contracts, operation identifiers,
+scope checks, concurrency guards and reconciliation
+attempts remain unchanged.
+
+Planning actions are initialized after the derived household
+selectors. Cooking actions receive the existing missing
+ingredient callback.
+
+The existing React scheduling effects remain in App until
+the dependency review phase.
+
+Seven focused tests cover daily plan identity, reserved
+portions, automatic suggestions, atomic cooking completion,
+local completion idempotency, operation guards, ambiguous
+cloud completion retries and stale session results.
+
+No independent state, additional persistence mechanism
+or server contract changes were introduced.
+
+Phase validation: 7 focused tests passed in the final suite.
+
+### Phase 6: UI state ownership and composition
+
+Feature-specific UI state is now owned by dedicated hooks:
+
+- `useNavigationUi`: navigation, search and scanner target.
+- `useInventoryUi`: stock forms, categories and scanned products.
+- `useFreezerUi`: meal forms, filters, attachments and previews.
+- `useCatalogUi`: catalog drafts, prices and price history.
+- `useShoppingUi`: shopping input.
+- `useSpendingUi`: expense form and selected month.
+- `usePlanningUi`: meal pickers and current date.
+- `useEditing`: shared editing lifecycle and original snapshots.
+
+The hooks are mounted unconditionally at the application
+composition level, preserving drafts when feature views
+unmount during navigation.
+
+All 36 original UI state declarations and 35 reset
+operations are represented by their respective owners.
+The current date remains independent of household resets.
+
+Household and session transitions invoke explicit UI reset
+callbacks. Infrastructure resets, pending operation guards,
+cache isolation and write coordination remain unchanged.
+
+Photo preview creation and URL cleanup remain tied to the
+selected photo through the original effect.
+
+Feature-owned edit field definitions were extracted into
+inventory, catalog and shopping formFields modules.
+
+Confirmed household data remains owned by usePersistence.
+No global state library, Context provider or duplicate
+confirmed data snapshot was introduced.
+
+Six characterization tests cover navigation continuity,
+inventory resets, freezer attachment resets, independent
+commerce drafts, planning reset behavior and editing snapshots.
+
+Phase validation: 6 focused tests passed in the final suite.
+
+### Phase 7: Dependency review and lint cleanup
+
+`features/meal-planning/usePlanScheduler.js` owns the
+existing 30-second timer, visibility listener and
+cloud-readiness/day-change processing triggers.
+
+React Effect Events provide the latest plan processor
+without restarting the scheduling effect.
+
+The scheduling effect explicitly declares its stable
+state setter dependency.
+
+BarcodeScanner uses an Effect Event for camera detection
+callbacks. Camera initialization, manual entry and
+cleanup behavior remain unchanged.
+
+Four focused tests cover current callback access,
+interval continuity, readiness and date transitions,
+visibility listener cleanup and camera detection continuity.
+
+`scripts/check-module-boundaries.mjs` provides an
+independent production module dependency audit using
+the existing ESLint parser.
+
+The audit checks relative import resolution, static
+module cycles, unexpected dependencies on App.jsx
+and non-static dynamic imports. It also reports
+the largest production JavaScript modules.
+
+No additional dependencies were installed.
+No ESLint rules were disabled or suppressed.
+
+Strict lint validation requires zero errors and zero
+warnings.
+
+Phase validation: 4 focused tests passed in the final suite.
+
+### Phase 8: Final validation and architecture review
+
+Local validation was completed on 2026-12-11 using
+Node.js 24.23.0 and npm 11.21.3.
+
+Baseline commit:
+29a8a7311f96006cbd8f949461359b8d04f7b5c6
+
+#### Measured results
+
+| Metric | ARCH-08 baseline | Final |
+| --- | ---: | ---: |
+| App.jsx lines | 1702 | 829 |
+| Test files | 36 | 43 |
+| Passed tests | 355 | 397 |
+| Expected failures | 2 | 2 |
+| Total tests | 357 | 399 |
+| ESLint errors | 0 | 0 |
+| ESLint warnings | 3 | 0 |
+
+All 42 new ARCH-08 characterization tests passed.
+
+The complete regression suite passed with 397 successful
+tests and two existing expected failures related to #10.
+
+The final regression suite took 26.50 seconds.
+The production build transformed 2573 modules and
+completed in 896 ms.
+
+npm ci completed successfully and reported zero
+vulnerabilities at the time of validation.
+
+Strict lint validation and git diff --check succeeded.
+
+#### Module dependency audit
+
+Run from the repository root:
+
+    node scripts/check-module-boundaries.mjs
+
+Observed results:
+
+- Production JavaScript/JSX modules: 84.
+- Internal module dependencies: 181.
+- Unresolved relative imports: 0.
+- Detected circular dependencies: 0.
+- Unexpected App consumers: 0.
+- Non-static dynamic imports: 0.
+
+The audit checks relative JavaScript module imports,
+exports and literal dynamic imports. It does not prove
+the absence of all runtime or architectural coupling.
+
+The parser is resolved through the installed ESLint
+dependency tree. Compatibility must be checked when
+upgrading ESLint.
+
+#### Largest production modules
+
+| Module | Lines |
+| --- | ---: |
+| src/App.jsx | 829 |
+| src/features/freezer/FreezerView.jsx | 506 |
+| src/features/catalog/OffersView.jsx | 372 |
+| src/features/inventory/InventoryView.jsx | 371 |
+| src/features/sync/writeCoordinator.js | 298 |
+| src/features/sync/useCloudSync.js | 227 |
+| src/features/recipes/recipeActions.js | 219 |
+
+No newly extracted production module exceeds 219 lines.
+The existing feature views remain larger because they
+contain their feature-specific presentation.
+
+App.jsx retains explicit composition, navigation,
+shared operation guards, session transition coordination
+and dependency injection into action controllers.
+
+Further extraction should be driven by cohesive
+responsibilities rather than arbitrary line limits.
+
+### ARCH-01 cumulative results
+
+| Stage | App.jsx lines |
+| --- | ---: |
+| ARCH-02 baseline | 5408 |
+| ARCH-02 final | 5301 |
+| ARCH-03 final | 4678 |
+| ARCH-04 final | 2928 |
+| ARCH-05 final | 2769 |
+| ARCH-06 final | 2276 |
+| ARCH-07 final | 1702 |
+| ARCH-08 final | 829 |
+
+App.jsx was reduced by 873 lines during ARCH-08,
+representing a reduction of 51.29 percent.
+
+The cumulative reduction from the ARCH-02 baseline
+is 4579 lines, or 84.67 percent.
+
+The automated test suite grew from 252 passing tests
+and two expected failures to 397 passing tests and
+two expected failures: 145 additional passing tests.
+
+ESLint warnings decreased from 12 to zero.
+
+### Final module ownership and dependency direction
+
+- App composes feature views, UI hooks, action controllers
+  and shared infrastructure.
+- Shared components receive controlled values and callbacks.
+- Feature UI hooks own transient inputs, selections,
+  filters and attachment drafts.
+- Action controllers receive explicit operation callbacks
+  and relevant state rather than importing App.
+- Domain rules perform calculations and draft mutations
+  independently of React.
+- Shared services and infrastructure own external access,
+  persistence, synchronization and atomic workflow contracts.
+- Utilities and constants provide lower-level dependencies.
+- Confirmed household data has one owner: usePersistence.
+
+Feature modules must not import App.jsx.
+
+Cross-feature workflows should use explicit shared
+coordination callbacks or appropriate domain services.
+
+Do not introduce a second confirmed data store or
+independent Supabase client in a feature.
+
+### Remaining limitations and release verification
+
+- The two expected failures related to #10 remain unchanged.
+- Persistent retry storage remains outside ARCH-01 (#7).
+- Automated cloud integration tests use mocked services
+  and do not establish live RLS or Storage authorization.
+- All 25 functional smoke checks passed in the isolated
+  despensa-tests Supabase environment on 2026-12-11,
+  as confirmed by the developer.
+- Validation covered two independent browser sessions,
+  shared household membership, inventory, barcode entry,
+  freezer portions, recipe attachments, catalog prices,
+  purchases, shopping, meal planning, cooking, Realtime
+  synchronization and session continuity.
+- ESLint 9.39.5 produces an installation deprecation
+  warning. Migration to a supported release is separate
+  dependency maintenance.
+- The main production JavaScript bundle is 582.47 kB
+  minified and 167.49 kB compressed with gzip.
+  Existing chunk-size and lucide-react directive warnings
+  remain. Bundle optimization is outside ARCH-08.
+- Final PR-head CI and deployment validation remain
+  required before merging.
+
+No database migrations, dependency upgrades, server
+contract changes or production data modifications
+were introduced by ARCH-08.

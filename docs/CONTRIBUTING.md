@@ -208,6 +208,39 @@ chore(deps): update development dependencies
 - Clean up subscriptions and asynchronous effects.
 - Consider accessibility when implementing user interfaces.
 
+### Frontend module ownership
+
+- Keep App.jsx focused on application composition and
+  necessary cross-feature coordination.
+- Place feature-specific views, UI hooks and action
+  controllers under the corresponding feature directory.
+- Place reusable presentation components in components/.
+- Place genuinely reusable hooks in hooks/.
+- Keep pure domain calculations independent of React.
+- Reuse the established services and atomic write
+  coordination for external operations.
+- Preserve the single confirmed household data source.
+- Avoid imports from feature modules back into App.jsx.
+- Pass cross-feature dependencies explicitly.
+- Preserve household reset, session isolation and
+  pending operation guards when introducing new state.
+- Add unit tests beside the corresponding test area
+  and integration tests for affected user workflows.
+
+Before submitting architecture-related changes, run:
+
+    node scripts/check-module-boundaries.mjs
+    npm run lint -- --max-warnings 0
+    npm test
+    npm run build
+
+Review module size, dependency direction and ownership.
+Passing the import audit is not a substitute for
+reviewing runtime dependencies or data integrity.
+
+Use isolated environments and fictional records for
+functional smoke tests involving cloud services.
+
 ### Database
 
 - Use version-controlled migrations for schema changes once the migration workflow is established.

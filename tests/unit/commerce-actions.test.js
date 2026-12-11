@@ -1,0 +1,368 @@
+import { describe, expect, test, vi } from 'vitest';
+
+import {
+  createCatalogActions
+} from '../../src/features/catalog/catalogActions.js';
+
+import {
+  createShoppingActions
+} from '../../src/features/shopping/shoppingActions.js';
+
+import {
+  createPurchaseActions
+} from '../../src/features/spending/purchaseActions.js';
+
+function setup(over = {}) {
+  const product = {
+    id: 'product-1',
+    name: 'Fictional rice',
+    packSize: 500,
+    usualPrice: 4,
+    bestPrice: 4,
+    targetPrice: 3,
+    defaultLocation: 'Schrank 1',
+    priceHistory: []
+  };
+
+  const data = {
+    stock: [],
+    catalog: [product],
+    shopping: [],
+    purchases: [],
+    freezerLog: []
+  };
+
+  const dependencies = {
+    supabase: null,
+    dataRef: { current: data },
+    catalogForm: {
+      name: 'Fictional rice',
+      size: '500',
+      unit: 'g',
+      usual: '4',
+      target: '3',
+      location: 'Schrank 1',
+      ean: ''
+    },
+    setCatalogForm: vi.fn(),
+    offerPrice: {
+      'product-1|Rewe': '2,49'
+    },
+    setOfferPrice: vi.fn(),
+    shoppingName: 'Fictional shopping item',
+    setShoppingName: vi.fn(),
+    purchaseForm: {
+      date: '2026-01-01',
+      shop: 'Rewe',
+      amount: '12,50',
+      note: 'Fictional purchase'
+    },
+    setPurchaseForm: vi.fn(),
+    setEditing: vi.fn(),
+    setMessage: vi.fn(),
+    runInventoryWorkflow: vi.fn(),
+    logMove: vi.fn(),
+    update: vi.fn((mutator, onSuccess) => {
+      mutator(data);
+      onSuccess?.();
+      return true;
+    }),
+    formRetry: vi.fn((kind, values) => ({
+      kind,
+      signature: JSON.stringify(values)
+    })),
+    ...over
+  };
+
+  return {
+    data,
+    product,
+    dependencies,
+    catalog: createCatalogActions(dependencies),
+    shopping: createShoppingActions(dependencies),
+    purchases: createPurchaseActions(dependencies)
+  };
+}
+
+describe('ARCH-08: Catalog actions', () => {
+  test('delegates catalog stock creation to the atomic cloud workflow', () => {
+    const {
+      catalog,
+      product,
+      dependencies
+    } = setup({ supabase: {} });
+
+    catalog.addToStock(product);
+
+    expect(dependencies.runInventoryWorkflow)
+      .toHaveBeenCalledExactlyOnceWith(
+        'add_catalog_stock',
+        { productId: product.id }
+      );
+
+    expect(dependencies.update)
+      .not.toHaveBeenCalled();
+
+    expect(dependencies.logMove)
+      .not.toHaveBeenCalled();
+  });
+
+  test('clears price input only after the write succeeds', () => {
+    const update = vi.fn();
+
+    const {
+      catalog,
+      product,
+      data,
+      dependencies
+    } = setup({ update });
+
+    catalog.savePrice(product, 'Rewe');
+
+    expect(update).toHaveBeenCalledTimes(1);
+
+    expect(dependencies.setOfferPrice)
+      .not.toHaveBeenCalled();
+
+    const [mutator, onSuccess] =
+      update.mock.calls[0];
+
+    mutator(data);
+
+    expect(product.priceHistory).toHaveLength(1);
+
+    expect(product.priceHistory[0]).toMatchObject({
+      shop: 'Rewe',
+      price: 2.49,
+      size: 500
+    });
+
+    expect(product.bestPrice).toBe(2.49);
+
+    onSuccess();
+
+    const reset =
+      dependencies.setOfferPrice.mock.calls[0][0];
+
+    expect(reset({
+      'product-1|Rewe': '2,49',
+      'product-1|Lidl': '3'
+    })).toEqual({
+      'product-1|Rewe': '',
+      'product-1|Lidl': '3'
+    });
+  });
+});
+
+describe('ARCH-08: Shopping actions', () => {
+  test('uses the desired completion state in the cloud workflow without a local stock mutation', () => {
+    const {
+      shopping,
+      data,
+      dependencies
+    } = setup({ supabase: {} });
+
+    const item = {
+      id: 'shopping-1',
+      name: 'Fictional rice',
+      stockId: 'stock-1',
+      qty: 3,
+      done: false
+    };
+
+    data.shopping.push(item);
+
+    shopping.toggleShopping(item.id);
+
+    expect(dependencies.runInventoryWorkflow)
+      .toHaveBeenCalledExactlyOnceWith(
+        'set_shopping_done',
+        { shopping: item, done: true }
+      );
+
+    expect(item.done).toBe(false);
+
+    expect(dependencies.update)
+      .not.toHaveBeenCalled();
+  });
+
+  test('adds and reverses local stock when toggling a linked shopping item', () => {
+    const {
+      shopping,
+      data,
+      dependencies
+    } = setup();
+
+    const stock = {
+      id: 'stock-1',
+      name: 'Fictional rice',
+      closed: 1,
+      opened: 0
+    };
+
+    const item = {
+      id: 'shopping-1',
+      name: stock.name,
+      stockId: stock.id,
+      qty: 3,
+      done: false
+    };
+
+    data.stock.push(stock);
+    data.shopping.push(item);
+
+    shopping.toggleShopping(item.id);
+
+    expect(item.done).toBe(true);
+    expect(stock.closed).toBe(4);
+
+    shopping.toggleShopping(item.id);
+
+    expect(item.done).toBe(false);
+    expect(stock.closed).toBe(1);
+
+    expect(dependencies.logMove)
+      .toHaveBeenCalledTimes(2);
+  });
+
+  test('combines missing ingredients only with matching unfinished manual shopping entries', () => {
+    const { shopping, data } = setup();
+
+    const manual = {
+      id: 'manual-1',
+      name: 'Rice',
+      qty: 2,
+      done: false
+    };
+
+    const automatic = {
+      id: 'auto:stock-1',
+      name: 'Rice',
+      qty: 1,
+      done: false,
+      auto: true
+    };
+
+    data.shopping.push(manual, automatic);
+
+    shopping.offerMissing({
+      used: [],
+      missing: [
+        { name: 'Rice', qty: 3 },
+        { name: 'Pasta', qty: 2 }
+      ]
+    });
+
+    expect(manual.qty).toBe(5);
+    expect(automatic.qty).toBe(1);
+    expect(data.shopping).toHaveLength(3);
+
+    expect(data.shopping[2]).toMatchObject({
+      name: 'Pasta',
+      qty: 2,
+      done: false
+    });
+
+    confirm.mockReturnValueOnce(false);
+
+    shopping.offerMissing({
+      used: [],
+      missing: [{ name: 'Oil', qty: 1 }]
+    });
+
+    expect(data.shopping).toHaveLength(3);
+  });
+});
+
+describe('ARCH-08: Purchase actions', () => {
+  test('registers cloud purchases once through the atomic workflow', () => {
+    const {
+      purchases,
+      product,
+      dependencies
+    } = setup({ supabase: {} });
+
+    const observation = {
+      price: 6,
+      size: 1000
+    };
+
+    prompt.mockReturnValueOnce('3');
+
+    purchases.buyProduct(
+      product,
+      'Rewe',
+      observation
+    );
+
+    expect(dependencies.runInventoryWorkflow)
+      .toHaveBeenCalledExactlyOnceWith(
+        'register_purchase',
+        {
+          productId: product.id,
+          shop: 'Rewe',
+          qty: 3,
+          observation
+        },
+        expect.any(Function)
+      );
+
+    expect(dependencies.update)
+      .not.toHaveBeenCalled();
+
+    expect(dependencies.setMessage)
+      .not.toHaveBeenCalled();
+
+    const onSuccess =
+      dependencies.runInventoryWorkflow.mock.calls[0][2];
+
+    onSuccess();
+
+    expect(dependencies.setMessage)
+      .toHaveBeenCalledTimes(1);
+  });
+
+  test('records an independent expense and deletes only the selected purchase', () => {
+    const {
+      purchases,
+      data,
+      dependencies
+    } = setup();
+
+    purchases.addPurchaseFree({
+      preventDefault: vi.fn()
+    });
+
+    expect(data.purchases).toHaveLength(1);
+
+    expect(data.purchases[0]).toMatchObject({
+      date: '2026-01-01',
+      shop: 'Rewe',
+      name: 'Fictional purchase',
+      price: 12.5,
+      qty: 1,
+      saving: 0
+    });
+
+    expect(dependencies.setPurchaseForm)
+      .toHaveBeenCalledWith(
+        expect.objectContaining({
+          amount: '',
+          note: ''
+        })
+      );
+
+    const id = data.purchases[0].id;
+
+    data.purchases.push({
+      id: 'another-purchase',
+      price: 5
+    });
+
+    purchases.deletePurchase(id);
+
+    expect(data.purchases).toEqual([
+      { id: 'another-purchase', price: 5 }
+    ]);
+  });
+});
