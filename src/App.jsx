@@ -787,6 +787,16 @@ function App() {
     />
   );
 
+  const navigationDisabled = !!supabase && (outboxStarting || mutationBusy || planBusy || mealBusy || busy);
+  const editingDisabled = !!supabase && ((!cloudReady && !offlineReady) || outboxStarting || mutationBusy || (adjustmentPending && !allowQueuedEdits) || planBusy || mealBusy || busy);
+
+  function navigateTo(id) {
+    setTab(id);
+    setSearch('');
+    setMessage('');
+    setEditing(null);
+  }
+
   if (supabase && !session) {
     return (
       <AuthView
@@ -825,13 +835,8 @@ function App() {
 
       <AppNavigation
         tab={tab}
-        disabled={!!supabase && (outboxStarting || mutationBusy || planBusy || mealBusy || busy)}
-        onNavigate={id => {
-          setTab(id);
-          setSearch('');
-          setMessage('');
-          setEditing(null);
-        }}
+        disabled={navigationDisabled}
+        onNavigate={navigateTo}
       />
 
       <main>
@@ -856,11 +861,11 @@ function App() {
           />
         )}
 
-        <fieldset disabled={!!supabase && ((!cloudReady && !offlineReady) || outboxStarting || mutationBusy || (adjustmentPending && !allowQueuedEdits) || planBusy || mealBusy || busy)} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-
         {/* ÜBERSICHT */}
         {tab === 'home' && (
           <DashboardView
+            onNavigate={navigateTo} navigationDisabled={navigationDisabled}
+            editingDisabled={editingDisabled}
             stockCount={data.stock.length} totalStockUnits={totalStockUnits} lowCount={lowCount}
             totalPortions={totalPortions} availableMealCount={data.freezerMeals.filter(m => m.portions > 0).length} mealCount={data.freezerMeals.length}
             catalogCount={data.catalog.length} shopping={shoppingItems.map(x => ({ ...x, done: isShoppingCompleted(x) }))} expiring={expiring}
@@ -871,6 +876,8 @@ function App() {
             setCookPicker={setCookPicker} removeCook={removeCook}
           />
         )}
+
+        <fieldset disabled={editingDisabled} hidden={tab === 'home'} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
 
         {/* VORRAT */}
         {tab === 'stock' && (

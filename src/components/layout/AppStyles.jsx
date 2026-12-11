@@ -2,6 +2,11 @@
 export function AppStyles() {
   return (
     <style>{`
+      .dashboard-content{border:0;padding:0;margin:0;min-width:0}
+      button.stat{text-align:left;color:inherit;min-width:0;overflow-wrap:anywhere;transition:border-color .15s,background-color .15s,box-shadow .15s}
+      button.stat:enabled:hover{border-color:#176c50;background:#f8fcf9;box-shadow:0 2px 6px #176c501a}
+      button.stat:enabled:active{background:#e8f3ec}
+      button.stat:focus-visible{outline:2px solid #176c50;outline-offset:3px}
       .offer-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:20px;align-items:start}
       @media(max-width:860px){.offer-grid{grid-template-columns:1fr}}
       .price-table{width:100%;border-collapse:collapse;font-size:14px}
