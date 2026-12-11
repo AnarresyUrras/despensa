@@ -1,3 +1,4 @@
+import { assertFormUnchanged } from '../../services/outbox/outboxReview.js';
 import { num } from '../../utils/numbers.js';
 import {
   dismissShoppingRequirement,
@@ -19,6 +20,7 @@ export function createShoppingActions({
   shoppingName,
   setShoppingName,
   setEditing,
+  editing = null,
   setMessage,
   runInventoryWorkflow,
   update,
@@ -247,6 +249,11 @@ export function createShoppingActions({
   const saveShopping = (id, f) => {
     update(d => {
       const it = d.shopping.find(x => x.id === id);
+
+      assertFormUnchanged(
+        editing, 'shopping', id, it
+      );
+
       if (!it) return;
       it.name = f.name.trim() || it.name;
       it.qty = Math.max(1, Math.round(num(f.qty)) || 1);

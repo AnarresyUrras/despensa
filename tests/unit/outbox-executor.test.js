@@ -1,0 +1,549 @@
+import {
+  describe,
+  expect,
+  test,
+  vi
+} from 'vitest';
+
+import {
+  createInventoryOutboxDraft,
+  createHouseholdMutationOutboxDraft,
+  createOutboxScope,
+  outboxScopeKey,
+  OPERATION_TYPES
+} from '../../src/services/outbox/operationContract.js';
+
+import {
+  openOutboxRepository
+} from '../../src/services/outbox/outboxRepository.js';
+
+import {
+  submitOutboxOperation,
+  reconcileOutboxOperation
+} from '../../src/services/outbox/operationExecutor.js';
+
+import {
+  IDBFactory
+} from 'fake-indexeddb';
+
+const USER = '00000000-0000-4000-8000-000000000001';
+const HOUSEHOLD = '00000000-0000-4000-8000-000000000002';
+const OPERATION = '00000000-0000-4000-8000-000000000003';
+const NOW = 1797000000000;
+
+const scope = createOutboxScope(
+  'https://fictional.example',
+  USER,
+  HOUSEHOLD
+);
+
+function changes() {
+  return [{
+    id: 'category-a',
+    kind: 'cat',
+    expected: {
+      id: 'category-a',
+      name: 'Fictional original'
+    },
+    next: {
+      id: 'category-a',
+      name: 'Fictional updated'
+    }
+  }];
+}
+
+function mutationDraft(input = changes()) {
+  return createHouseholdMutationOutboxDraft(
+    scope,
+    input,
+    OPERATION,
+    NOW
+  );
+}
+
+function adjustmentDraft() {
+  return createInventoryOutboxDraft(
+    scope,
+    {
+      confirmed: false,
+      request: {
+        p_household_id: HOUSEHOLD,
+        p_operation_id: OPERATION,
+        p_item_id: 'stock-a',
+        p_quantity: 'closed',
+        p_delta: 2
+      }
+    },
+    NOW
+  );
+}
+
+function purchaseDraft() {
+  return createInventoryOutboxDraft(
+    scope,
+    {
+      confirmed: false,
+      workflow: 'confirm_shopping_purchase',
+      request: {
+        p_household_id: HOUSEHOLD,
+        p_operation_id: OPERATION,
+        p_payload: {
+          stockId: 'stock-a',
+          quantity: 2,
+          expected: {
+            closed: 1,
+            opened: 0,
+            min: 3,
+            unit: 'Dosen'
+          }
+        }
+      }
+    },
+    NOW
+  );
+}
+
+function processing(draft = mutationDraft()) {
+  return {
+    ...draft,
+    scopeKey: outboxScopeKey(scope),
+    sequence: 1,
+    revision: 1,
+    status: 'processing',
+    attempts: 1,
+    reconciliationAttempts: 0,
+    updatedAt: NOW,
+    receipt: null,
+    failure: null,
+    nextAttemptAt: null
+  };
+}
+
+function mutationReceipt() {
+  return {
+    action: 'apply_household_mutation',
+    replayed: false,
+    records: [
+      { id: 'category-a', kind: 'cat' }
+    ]
+  };
+}
+
+function setup() {
+  const rpc = vi.fn();
+  const select = vi.fn();
+  const eq = vi.fn();
+  const inQuery = vi.fn();
+
+  select.mockReturnValue({ eq });
+  eq.mockReturnValue({ in: inQuery });
+
+  const context = {
+    scope,
+    isCurrent: vi.fn(() => true),
+    client: {
+      rpc,
+      from: vi.fn(() => ({ select }))
+    }
+  };
+
+  return {
+    context,
+    rpc,
+    select,
+    eq,
+    inQuery
+  };
+}
+
+describe('DB-02: Household mutation contract', () => {
+  test('preserves expected and next states', () => {
+    const input = changes();
+    const draft = mutationDraft(input);
+
+    expect(draft.type)
+      .toBe(OPERATION_TYPES.HOUSEHOLD_MUTATION);
+
+    expect(draft.operationId).toBe(OPERATION);
+
+    expect(draft.payload.request.p_payload.changes)
+      .toEqual(input);
+
+    input[0].next.name = 'Fictional later mutation';
+
+    expect(draft.payload.request.p_payload.changes[0].next.name)
+      .toBe('Fictional updated');
+  });
+
+  test('rejects duplicate record IDs', () => {
+    const input = changes();
+
+    expect(() => mutationDraft([
+      input[0], input[0]
+    ])).toThrow('Duplicate');
+  });
+
+  test('rejects unsupported stock writes', () => {
+    expect(() => mutationDraft([{
+      id: 'stock-a',
+      kind: 'stock',
+      expected: null,
+      next: { id: 'stock-a', closed: 10 }
+    }])).toThrow('Unsupported mutation kind');
+  });
+
+  test('rejects mismatched record identities', () => {
+    const input = changes();
+
+    input[0].next.id = 'other-record';
+
+    expect(() => mutationDraft(input))
+      .toThrow('identity mismatch');
+  });
+
+  test('rejects empty mutations', () => {
+    expect(() => mutationDraft([])).toThrow();
+  });
+
+  test('rejects an oversized mutation batch', () => {
+    const input = Array.from(
+      { length: 501 },
+      (_, index) => ({
+        id: 'cat-' + index,
+        kind: 'cat',
+        expected: null,
+        next: { id: 'cat-' + index }
+      })
+    );
+
+    expect(() => mutationDraft(input)).toThrow();
+  });
+
+  test('supports explicit missing record states', () => {
+    const input = changes();
+
+    input[0].next = null;
+
+    expect(
+      mutationDraft(input).payload.request
+        .p_payload.changes[0].next
+    ).toBeNull();
+  });
+
+  test('persists generic mutations through the repository', async () => {
+    const repository = await openOutboxRepository({
+      factory: new IDBFactory()
+    });
+
+    try {
+      const record = await repository.enqueue(
+        mutationDraft()
+      );
+
+      expect(record.status).toBe('pending');
+
+      expect(await repository.get(scope, OPERATION))
+        .toEqual(record);
+    } finally {
+      repository.close();
+    }
+  });
+});
+
+describe('DB-02: Outbox execution adapter', () => {
+  test('submits the exact generic mutation request', async () => {
+    const fixture = setup();
+    const record = processing();
+
+    fixture.rpc.mockResolvedValue({
+      data: mutationReceipt(),
+      error: null
+    });
+
+    expect(await submitOutboxOperation(
+      fixture.context, record
+    )).toEqual(mutationReceipt());
+
+    expect(fixture.rpc).toHaveBeenCalledExactlyOnceWith(
+      'apply_household_mutation',
+      record.payload.request
+    );
+  });
+
+  test('uses the existing atomic adjustment RPC', async () => {
+    const fixture = setup();
+    const record = processing(adjustmentDraft());
+
+    fixture.rpc.mockResolvedValue({
+      data: {
+        kind: 'stock',
+        item: { id: 'stock-a' },
+        movement: { id: 'op:' + OPERATION },
+        replayed: false
+      },
+      error: null
+    });
+
+    const receipt = await submitOutboxOperation(
+      fixture.context, record
+    );
+
+    expect(fixture.rpc).toHaveBeenCalledExactlyOnceWith(
+      'adjust_inventory_quantity',
+      record.payload.request
+    );
+
+    expect(receipt.records).toEqual([
+      { id: 'stock-a', kind: 'stock' },
+      { id: 'op:' + OPERATION, kind: 'log' }
+    ]);
+  });
+
+  test('preserves the BUG-01 purchase UUID and receipt', async () => {
+    const fixture = setup();
+    const record = processing(purchaseDraft());
+
+    const receipt = {
+      action: 'confirm_shopping_purchase',
+      replayed: true,
+      records: [
+        { id: 'stock-a', kind: 'stock' },
+        { id: 'bought:' + OPERATION, kind: 'shopping' },
+        { id: 'workflow:' + OPERATION + ':1', kind: 'log' }
+      ],
+      used: [],
+      missing: []
+    };
+
+    fixture.rpc.mockResolvedValue({
+      data: receipt,
+      error: null
+    });
+
+    expect(await submitOutboxOperation(
+      fixture.context, record
+    )).toEqual(receipt);
+
+    expect(fixture.rpc).toHaveBeenCalledExactlyOnceWith(
+      'confirm_shopping_purchase',
+      record.payload.request
+    );
+  });
+
+  test('rejects malformed or incomplete mutation receipts', async () => {
+    const fixture = setup();
+
+    fixture.rpc.mockResolvedValue({
+      data: {
+        ...mutationReceipt(),
+        records: [
+          { id: 'other-record', kind: 'cat' }
+        ]
+      },
+      error: null
+    });
+
+    await expect(submitOutboxOperation(
+      fixture.context, processing()
+    )).rejects.toThrow('Receipt records');
+  });
+
+  test('preserves explicit server conflict classification', async () => {
+    const fixture = setup();
+
+    fixture.rpc.mockResolvedValue({
+      data: null,
+      status: 409,
+      error: {
+        code: 'PT409',
+        message: 'Private fictional record'
+      }
+    });
+
+    await expect(submitOutboxOperation(
+      fixture.context, processing()
+    )).rejects.toMatchObject({
+      code: 'PT409',
+      status: 409
+    });
+  });
+
+  test('does not send an operation belonging to another scope', async () => {
+    const fixture = setup();
+
+    fixture.context.scope = createOutboxScope(
+      scope.projectScope,
+      '00000000-0000-4000-8000-000000000099',
+      HOUSEHOLD
+    );
+
+    await expect(submitOutboxOperation(
+      fixture.context, processing()
+    )).rejects.toThrow('scope mismatch');
+
+    expect(fixture.rpc).not.toHaveBeenCalled();
+  });
+
+  test('does not dispatch an unpersisted pending operation', async () => {
+    const fixture = setup();
+
+    await expect(submitOutboxOperation(
+      fixture.context,
+      { ...processing(), status: 'pending' }
+    )).rejects.toThrow('status');
+
+    expect(fixture.rpc).not.toHaveBeenCalled();
+  });
+
+  test('does not dispatch a confirmed operation again', async () => {
+    const fixture = setup();
+
+    await expect(submitOutboxOperation(
+      fixture.context,
+      {
+        ...processing(),
+        status: 'confirmed',
+        receipt: mutationReceipt()
+      }
+    )).rejects.toThrow('status');
+
+    expect(fixture.rpc).not.toHaveBeenCalled();
+  });
+
+  test('returns a valid late receipt for its original scope', async () => {
+    const fixture = setup();
+
+    fixture.rpc.mockImplementation(async () => {
+      fixture.context.isCurrent.mockReturnValue(false);
+
+      return {
+        data: mutationReceipt(),
+        error: null
+      };
+    });
+
+    expect(await submitOutboxOperation(
+      fixture.context, processing()
+    )).toEqual(mutationReceipt());
+  });
+});
+
+describe('DB-02: Outbox reconciliation', () => {
+  function confirmed() {
+    return {
+      ...processing(),
+      status: 'confirmed',
+      receipt: mutationReceipt()
+    };
+  }
+
+  test('reads current records instead of historical payloads', async () => {
+    const fixture = setup();
+
+    const current = {
+      id: 'category-a',
+      kind: 'cat',
+      data: {
+        id: 'category-a',
+        name: 'Fictional newer state'
+      }
+    };
+
+    fixture.inQuery.mockResolvedValue({
+      data: [current],
+      count: 1,
+      error: null
+    });
+
+    const snapshot = await reconcileOutboxOperation(
+      fixture.context, confirmed()
+    );
+
+    expect(snapshot).toEqual({
+      rows: [current],
+      missing: []
+    });
+
+    expect(fixture.eq).toHaveBeenCalledWith(
+      'household_id',
+      HOUSEHOLD
+    );
+
+    expect(fixture.inQuery).toHaveBeenCalledWith(
+      'id',
+      ['category-a']
+    );
+
+    expect(fixture.rpc).not.toHaveBeenCalled();
+  });
+
+  test('reports an authoritative missing record', async () => {
+    const fixture = setup();
+
+    fixture.inQuery.mockResolvedValue({
+      data: [],
+      count: 0,
+      error: null
+    });
+
+    const snapshot = await reconcileOutboxOperation(
+      fixture.context, confirmed()
+    );
+
+    expect(snapshot).toEqual({
+      rows: [],
+      missing: [['category-a', 'cat']]
+    });
+  });
+
+  test('propagates read failures without sending another RPC', async () => {
+    const fixture = setup();
+
+    fixture.inQuery.mockResolvedValue({
+      data: null,
+      error: { code: '08006' }
+    });
+
+    await expect(reconcileOutboxOperation(
+      fixture.context, confirmed()
+    )).rejects.toMatchObject({
+      code: '08006'
+    });
+
+    expect(fixture.rpc).not.toHaveBeenCalled();
+  });
+
+  test('rejects stale reconciliation after a session change', async () => {
+    const fixture = setup();
+
+    fixture.inQuery.mockImplementation(async () => {
+      fixture.context.isCurrent.mockReturnValue(false);
+
+      return {
+        data: [],
+        count: 0,
+        error: null
+      };
+    });
+
+    await expect(reconcileOutboxOperation(
+      fixture.context, confirmed()
+    )).rejects.toThrow('no longer active');
+  });
+
+  test('rejects a malformed persisted receipt before reading', async () => {
+    const fixture = setup();
+
+    const record = confirmed();
+    record.receipt.records = [
+      { id: 'unrelated-record', kind: 'cat' }
+    ];
+
+    await expect(reconcileOutboxOperation(
+      fixture.context, record
+    )).rejects.toThrow();
+
+    expect(fixture.context.client.from)
+      .not.toHaveBeenCalled();
+  });
+});

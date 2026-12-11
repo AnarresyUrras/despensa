@@ -23,6 +23,9 @@ import { createWriteCoordinator } from './features/sync/writeCoordinator.js';
 import { createFileStorage } from './features/sync/fileStorage.js';
 import { useSignedFileUrls } from './features/sync/useSignedFileUrls.js';
 import { useCloudSync } from './features/sync/useCloudSync.js';
+import { createDurableWriteCoordinator, readPendingOutbox } from './features/sync/durableWriteCoordinator.js';
+import { OutboxReview } from './features/sync/OutboxReview.jsx';
+import { useOutboxStartup } from './features/sync/useOutboxStartup.js';
 
 import { useNavigationUi } from './components/layout/useNavigationUi.js';
 import { useInventoryUi } from './features/inventory/useInventoryUi.js';
@@ -44,6 +47,7 @@ import { useHouseholdSelectors } from './features/household/useHouseholdSelector
 import { recordMovement } from './features/activity/movementRules.js';
 import { createPlanActions } from './features/meal-planning/planActions.js';
 import { createPlanProcessor } from './features/meal-planning/planProcessor.js';
+import { createDurablePlanProcessor } from './features/meal-planning/durablePlanProcessor.js';
 import { createCookingActions } from './features/meal-planning/cookingActions.js';
 import { createFreezerActions } from './features/freezer/freezerActions.js';
 import { createRecipeActions } from './features/recipes/recipeActions.js';
@@ -71,6 +75,7 @@ import {
   hasExpiredShoppingDismissal
 } from './features/shopping/shoppingRequirements.js';
 
+const OUTBOX_ENABLED = import.meta.env.VITE_OUTBOX_ENABLED === 'true';
 const CLIENT_ID = crypto.randomUUID(); // um eigene Realtime-Echos zu ignorieren
 
 /* ---------- Hilfsfunktionen ---------- */
@@ -84,9 +89,16 @@ function App() {
   const {
     data,
     dataRef,
+    actionDataRef,
+    canQueueOffline,
+    publishPendingProjection,
+    clearPendingProjection,
+    getPendingProjection,
     cacheKeyRef,
     cacheWarning,
     setCacheWarning,
+    clearConfirmedRows,
+    getConfirmedRows,
     commit
   } = usePersistence({
     client: supabase,
@@ -105,6 +117,9 @@ function App() {
   const fileActionRef = useRef(null);
   const fileDraftsRef = useRef(new Map());
   const processingRef = useRef(false);
+  const outboxCycleRef = useRef(null);
+  const outboxRefreshRef = useRef(null);
+  const [outboxWakeVersion, setOutboxWakeVersion] = useState(0);
 
   const [mutationBusy, setMutationBusy] = useState(false);
   const [adjustmentPending, setAdjustmentPending] = useState(false);
@@ -162,11 +177,15 @@ function App() {
     editing, setEditing, startEdit, isEditing,
     cancelEdit
   } = useEditing({
-    dataRef, setEditIngredients, setEditPhotoFile, setEditPhotoRemove,
+    dataRef: actionDataRef, setEditIngredients, setEditPhotoFile, setEditPhotoRemove,
     setEditPdfFile, setEditPdfRemove
   });
 
   function resetHouseholdUi() {
+    clearConfirmedRows();
+    outboxCycleRef.current = null;
+    outboxRefreshRef.current = null;
+    setOutboxWakeVersion(0);
     mutationRef.current = null;
     fileActionRef.current = null;
     retryFormsRef.current = new Map();
@@ -222,6 +241,7 @@ function App() {
   /* ----- Effekte ----- */
 
   function cleanupAuthSession() {
+    clearConfirmedRows();
     sessionEpochRef.current += 1;
     loadEpochRef.current += 1;
 
@@ -251,8 +271,23 @@ function App() {
     captureScope,
     isCurrentScope,
     removeRealtimeChannel,
+    getRealtimeRevision,
+    offlineReady,
+    isOutboxScope,
+    getOfflineRows,
     loadCloud
   } = useCloudSync({
+    offlineSnapshotsEnabled: OUTBOX_ENABLED,
+    reconnectVersion: outboxWakeVersion,
+    canReloadOutbox: () =>
+      !mutationRef.current &&
+      !fileActionRef.current &&
+      !processingRef.current &&
+      !logoutPendingRef.current &&
+      !(
+        pendingAdjustmentRef.current?.draft &&
+        !pendingAdjustmentRef.current.accepted
+      ),
     activeUserRef,
     sessionEpochRef,
     isCurrentSession,
@@ -278,6 +313,7 @@ function App() {
     household, setHousehold, houseName, setHouseName, joinCode, setJoinCode,
     membershipRequestRef, createHome, joinHome
   } = useHousehold({
+    offlineSnapshotsEnabled: OUTBOX_ENABLED,
     userId: session?.user?.id, sessionVersion, activeUserRef, sessionEpochRef,
     setBusy, setMessage, loadCloud,
     isHouseholdChangeBlocked: () => mutationRef.current || fileActionRef.current || logoutPendingRef.current
@@ -294,22 +330,34 @@ function App() {
 
   const { logout, logoutPendingRef } = useLogout({
     activeUserRef, sessionEpochRef, isCurrentSession, queueRef, fileActionRef, processingRef,
+    hasDurablePending: async () => {
+      if (!OUTBOX_ENABLED) return false;
+
+      const records = await readPendingOutbox(
+        import.meta.env.VITE_SUPABASE_URL,
+        captureScope()
+      );
+
+      return records.length > 0;
+    },
     hasPendingDrafts: () => (
-      pendingAdjustmentRef.current || retryFormsRef.current.size || fileDraftsRef.current.size ||
+      (
+        pendingAdjustmentRef.current &&
+        (
+          !OUTBOX_ENABLED ||
+          (
+            pendingAdjustmentRef.current.draft &&
+            !pendingAdjustmentRef.current.accepted
+          )
+        )
+      ) || retryFormsRef.current.size || fileDraftsRef.current.size ||
         stockForm.name.trim() || mealForm.name.trim() || catalogForm.name.trim() ||
         shoppingName.trim() || purchaseForm.amount.trim() || purchaseForm.note.trim() || editing || cookPicker || pickerDay
     ),
     resetSessionState, setSession, setBusy, setMessage
   });
 
-  const {
-    formRetry,
-    applyConfirmed,
-    update,
-    adjustInventory,
-    runInventoryWorkflow,
-    retryInventoryAdjustment
-  } = createWriteCoordinator({
+  const writeDependencies = {
     supabase,
     dataRef,
     queueRef,
@@ -331,6 +379,75 @@ function App() {
     KINDS,
     KEY_BY_KIND,
     CLIENT_ID
+  };
+
+  const outboxEnabled = Boolean(
+    supabase && OUTBOX_ENABLED
+  );
+
+  // Cloud readiness alone does not establish that the
+  // persistent outbox has completed startup recovery.
+  const outboxStarting =
+    outboxEnabled &&
+    (cloudReady || offlineReady) &&
+    outboxWakeVersion === 0;
+
+  const allowQueuedEdits =
+    outboxEnabled &&
+    canQueueOffline &&
+    (offlineReady || navigator.onLine === false);
+
+  const legacyCoordinator =
+    createWriteCoordinator(writeDependencies);
+
+  const coordinator = outboxEnabled
+    ? {
+        ...legacyCoordinator,
+        ...createDurableWriteCoordinator({
+          ...writeDependencies,
+          projectUrl: import.meta.env.VITE_SUPABASE_URL,
+          publicKey: import.meta.env.VITE_SUPABASE_ANON_KEY,
+          getConfirmedRows: () =>
+            getConfirmedRows() ?? getOfflineRows(),
+          isCurrentScope: isOutboxScope,
+          canDispatch: () => readyRef.current,
+          getPendingProjection,
+          publishPendingProjection,
+          clearPendingProjection,
+          getRealtimeRevision,
+          outboxCycleRef,
+          outboxRefreshRef,
+          notifyOutboxChanged: () => setOutboxWakeVersion(
+            version => version + 1
+          ),
+          commitConfirmedRows: rows => commit(
+            fromRows(structuredClone(rows)),
+            { replaceRows: rows }
+          )
+        })
+      }
+    : legacyCoordinator;
+
+  const {
+    formRetry,
+    applyConfirmed,
+    update,
+    adjustInventory,
+    runInventoryWorkflow,
+    retryInventoryAdjustment
+  } = coordinator;
+
+  useOutboxStartup({
+    enabled: outboxEnabled,
+    cloudReady: cloudReady || offlineReady,
+    userId: session?.user?.id,
+    householdId: household?.id,
+    projectUrl: import.meta.env.VITE_SUPABASE_URL,
+    requestRefresh: coordinator.requestOutboxRefresh,
+    resume: coordinator.resumeOutbox,
+    inspect: coordinator.getOutboxSchedule,
+    wakeVersion: outboxWakeVersion,
+    blocked: mutationBusy || planBusy || mealBusy || busy
   });
 
   function resetDemo() {
@@ -351,7 +468,10 @@ function App() {
     supabase,
     household,
     captureScope,
-    isCurrentScope,
+    isCurrentScope: outboxEnabled
+      ? isOutboxScope
+      : isCurrentScope,
+    durableAttachments: outboxEnabled,
     fileActionRef,
     fileDraftsRef,
     mutationRef,
@@ -375,7 +495,7 @@ function App() {
     scanTarget,
     setScanTarget,
     setMessage,
-    dataRef,
+    dataRef: actionDataRef,
     stockCat,
     setScanned,
     setScanQty,
@@ -400,7 +520,7 @@ function App() {
     deleteStock
   } = createInventoryActions({
     supabase,
-    dataRef,
+    dataRef: actionDataRef,
     stockForm,
     setStockForm,
     setShowStockForm,
@@ -429,10 +549,11 @@ function App() {
     offerMissing
   } = createShoppingActions({
     supabase,
-    dataRef,
+    dataRef: actionDataRef,
     shoppingName,
     setShoppingName,
     setEditing,
+    editing: outboxEnabled ? editing : null,
     setMessage,
     runInventoryWorkflow,
     update,
@@ -446,7 +567,7 @@ function App() {
     createRecipe
   } = createRecipeActions({
     supabase,
-    dataRef,
+    dataRef: actionDataRef,
     mealForm,
     mealIngredients,
     mealPhotoFile,
@@ -485,7 +606,7 @@ function App() {
     deleteMeal
   } = createFreezerActions({
     supabase,
-    dataRef,
+    dataRef: actionDataRef,
     adjustInventory,
     update,
     logMove,
@@ -509,6 +630,7 @@ function App() {
     offerPrice,
     setOfferPrice,
     setEditing,
+    editing: outboxEnabled ? editing : null,
     runInventoryWorkflow,
     update,
     logMove,
@@ -541,11 +663,28 @@ function App() {
     setMessage
   });
 
+  const durablePlanProcessor = createDurablePlanProcessor({
+    readyRef,
+    processingRef,
+    mutationRef,
+    pendingAdjustmentRef,
+    fileActionRef,
+    logoutPendingRef,
+    captureScope,
+    isCurrentScope,
+    getConfirmedRows,
+    runInventoryWorkflow,
+    update,
+    setMessage
+  });
+
   usePlanScheduler({
     cloudReady,
     todayStr,
     setTodayStr,
-    processPlans
+    processPlans: outboxEnabled
+      ? durablePlanProcessor.processPlans
+      : processPlans
   });
 
   const {
@@ -554,7 +693,7 @@ function App() {
     cookDone
   } = createCookingActions({
     supabase,
-    dataRef,
+    dataRef: actionDataRef,
     update,
     formRetry,
     runInventoryWorkflow,
@@ -620,7 +759,7 @@ function App() {
     removePlan,
     fillPlan
   } = createPlanActions({
-    dataRef,
+    dataRef: actionDataRef,
     days,
     planByDate,
     update,
@@ -665,7 +804,12 @@ function App() {
 
       <AppHeader
         cloudEnabled={!!supabase}
-        cloudReady={cloudReady} cloudLoading={cloudLoading}
+        cloudReady={
+          cloudReady &&
+          !outboxStarting &&
+          (!outboxEnabled || !adjustmentPending)
+        }
+        cloudLoading={cloudLoading || outboxStarting}
         household={household} signedIn={!!session}
         busy={busy} logout={logout}
       />
@@ -681,7 +825,7 @@ function App() {
 
       <AppNavigation
         tab={tab}
-        disabled={!!supabase && (mutationBusy || planBusy || mealBusy || busy)}
+        disabled={!!supabase && (outboxStarting || mutationBusy || planBusy || mealBusy || busy)}
         onNavigate={id => {
           setTab(id);
           setSearch('');
@@ -693,7 +837,7 @@ function App() {
       <main>
         <AppNotices
           message={message} pickerDay={pickerDay} cookPicker={cookPicker}
-          cacheWarning={cacheWarning} cloudEnabled={!!supabase}
+          cacheWarning={cacheWarning} cloudEnabled={!!supabase} offlineReady={offlineReady}
           household={household} cloudReady={cloudReady}
           cloudLoading={cloudLoading} busy={busy}
           mutationBusy={mutationBusy} adjustmentPending={adjustmentPending}
@@ -701,7 +845,18 @@ function App() {
           reloadCloud={() => loadCloud(household.id, activeUserRef.current)}
           retryInventoryAdjustment={retryInventoryAdjustment}
         />
-        <fieldset disabled={!!supabase && (!cloudReady || mutationBusy || adjustmentPending || planBusy || mealBusy || busy)} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+        {outboxEnabled && household && session?.user?.id && (
+          <OutboxReview
+            key={session.user.id + ':' + household.id}
+            read={coordinator.readReviewRecords}
+            retry={retryInventoryAdjustment}
+            discard={coordinator.discardConflict}
+            version={outboxWakeVersion}
+            disabled={mutationBusy || planBusy || mealBusy || busy}
+          />
+        )}
+
+        <fieldset disabled={!!supabase && ((!cloudReady && !offlineReady) || outboxStarting || mutationBusy || (adjustmentPending && !allowQueuedEdits) || planBusy || mealBusy || busy)} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
 
         {/* ÜBERSICHT */}
         {tab === 'home' && (

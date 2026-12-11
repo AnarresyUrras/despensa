@@ -68,7 +68,7 @@ export function createWriteCoordinator({
   }
 
   // Merge only confirmed records, not a stale full snapshot from before the request.
-  function applyConfirmed(upserts, deletes) {
+  function applyConfirmed(upserts, deletes, authoritative = true) {
     if (!upserts.length && !deletes.length) return;
     const next = structuredClone(dataRef.current);
     for (const row of upserts) {
@@ -80,7 +80,19 @@ export function createWriteCoordinator({
     for (const { key, id } of deletes) {
       next[key] = next[key].filter(x => x.id !== id);
     }
-    commit(normalize(next));
+    // RPC reconciliation supplies actual server rows.
+    // Legacy direct writes only acknowledge the request and
+    // may be affected by database triggers. Do not treat
+    // their submitted payload as an authoritative snapshot.
+    commit(
+      normalize(next),
+      authoritative
+        ? {
+            upserts,
+            deletedIds: deletes.map(record => record.id)
+          }
+        : undefined
+    );
   }
 
   // Demo operations remain synchronous. Cloud operations are committed only after acknowledgement.
@@ -137,14 +149,14 @@ export function createWriteCoordinator({
           if (!current()) return false;
           if (error) throw error;
           operation.upsertsDone = true;
-          applyConfirmed(operation.upserts, []);
+          applyConfirmed(operation.upserts, [], false);
         }
         if (operation.deletes.length) {
           if (!current()) return false;
           const { error } = await supabase.from('household_items').delete().eq('household_id', scope.hid).in('id', operation.deletes.map(x => x.id));
           if (!current()) return false;
           if (error) throw error;
-          applyConfirmed([], operation.deletes);
+          applyConfirmed([], operation.deletes, false);
         }
         if (retry) retryFormsRef.current.delete(retry.kind);
       } catch (error) {

@@ -1,6 +1,6 @@
 import { readPlanCompletion } from './mealPlanOperations.js';
 
-const actions = new Set(['complete_cooking', 'register_purchase', 'confirm_shopping_purchase', 'set_shopping_done', 'recook_meal', 'create_cooked_meal', 'edit_inventory_item', 'delete_inventory_item', 'create_stock', 'add_catalog_stock']);
+const actions = new Set(['complete_cooking', 'register_purchase', 'confirm_shopping_purchase', 'complete_outbox_meal_plan', 'set_shopping_done', 'recook_meal', 'create_cooked_meal', 'edit_inventory_item', 'delete_inventory_item', 'create_stock', 'add_catalog_stock']);
 const kinds = new Set(['stock', 'meal', 'log', 'cook', 'purchase', 'shopping']);
 
 export function createInventoryWorkflow(householdId, action, payload) {
@@ -18,12 +18,67 @@ export async function confirmInventoryWorkflow(client, operation) {
   if (error) throw error;
   if (data?.action !== operation.workflow || typeof data.replayed !== 'boolean' ||
       !Array.isArray(data.records) || !data.records.length ||
-      data.records.some(r => !r || typeof r.id !== 'string' || !r.id || !kinds.has(r.kind)) ||
+      data.records.some(r => !r || typeof r.id !== 'string' || !r.id || (!kinds.has(r.kind) && !(operation.workflow === 'complete_outbox_meal_plan' && r.kind === 'plan'))) ||
       new Set(data.records.map(r => r.id)).size !== data.records.length ||
       !Array.isArray(data.used) || data.used.some(x => typeof x !== 'string') ||
       !Array.isArray(data.missing) || data.missing.some(x => !x || typeof x.name !== 'string' || !Number.isFinite(x.qty) || x.qty <= 0)) {
     throw new Error('Ungültige Bestätigung der Bestandsänderung.');
   }
+  if (operation.workflow === 'complete_outbox_meal_plan') {
+    const { planId, expected } = operation.request.p_payload;
+
+    const statuses = [
+      'completed',
+      'already_completed',
+      'missing',
+      'not_due',
+      'superseded'
+    ];
+
+    if (
+      !statuses.includes(data.status) ||
+      !(data.meal_id === null || data.meal_id === expected?.mealId) ||
+      !(data.movement_id === null || (
+        typeof data.movement_id === 'string' &&
+        data.movement_id.startsWith('plan-op:')
+      )) ||
+      !(data.shortfall === null || (
+        Number.isSafeInteger(data.shortfall) &&
+        data.shortfall >= 0
+      ))
+    ) {
+      throw new Error('Invalid meal plan receipt');
+    }
+
+    const expectedRecords = new Map([
+      [planId, 'plan']
+    ]);
+
+    if (data.meal_id !== null) {
+      expectedRecords.set(data.meal_id, 'meal');
+    }
+
+    if (data.movement_id !== null) {
+      expectedRecords.set(data.movement_id, 'log');
+    }
+
+    const actualRecords = new Map(
+      data.records.map(record => [
+        record.id,
+        record.kind
+      ])
+    );
+
+    if (
+      actualRecords.size !== expectedRecords.size ||
+      [...expectedRecords].some(
+        ([id, kind]) => actualRecords.get(id) !== kind
+      )
+    ) {
+      throw new Error('Invalid meal plan receipt records');
+    }
+  }
+
   if (operation.workflow === 'confirm_shopping_purchase') {
     const { p_operation_id, p_payload } = operation.request;
 

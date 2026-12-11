@@ -1,3 +1,7 @@
+import {
+  prepareDurableFiles
+} from '../../services/outbox/durableAttachments.js';
+
 export const BUCKET = 'household-files';
 
 const fileError = (f, kind) => {
@@ -28,7 +32,8 @@ export function createFileStorage({
   processingRef,
   retryFormsRef,
   setMealBusy,
-  setMessage
+  setMessage,
+  durableAttachments = false
 }) {
   function assertUpload(file, kind) {
     if (!supabase || !household) {
@@ -87,6 +92,15 @@ export function createFileStorage({
   }
 
   async function prepareFiles(draft, action, originalPhoto = '', originalPdf = '') {
+    if (durableAttachments) {
+      return prepareDurableFiles({
+        draft,
+        householdId: action.scope.hid,
+        isCurrent: () => currentFileAction(action),
+        originalPhoto,
+        originalPdf
+      });
+    }
     if (draft.photo && draft.photoPath === undefined) {
       assertUpload(draft.photo, 'image');
       draft.photoPath = await uploadFile(draft.photo, draft.id, action);

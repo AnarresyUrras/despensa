@@ -7,7 +7,12 @@ export function useEditing({
   const [editing, setEditing] = useState(null); // { kind, id }
 
   const startEdit = (kind, id) => {
-    const key = kind === 'stock' ? 'stock' : kind === 'meal' ? 'freezerMeals' : null;
+    const key = {
+      stock: 'stock',
+      meal: 'freezerMeals',
+      catalog: 'catalog',
+      shopping: 'shopping'
+    }[kind];
     const original = key && dataRef.current[key].find(x => x.id === id);
     setEditing({ kind, id, original: original ? structuredClone(original) : null });
     if (kind === 'meal') {
