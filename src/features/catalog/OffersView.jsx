@@ -1,4 +1,3 @@
-import React from 'react';
 import { Plus, ScanLine, History, Pencil, Trash2, Check, ShoppingCart } from 'lucide-react';
 import { CATALOG_UNITS } from '../../constants/units.js';
 import { euro, fmtUnitPrice, parsePrice } from '../../utils/prices.js';

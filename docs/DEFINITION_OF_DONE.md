@@ -16,7 +16,9 @@ An issue is considered complete only when all applicable requirements below have
 - [ ] Required integration tests have been executed.
 - [ ] Existing automated tests pass.
 - [ ] Regression scenarios are covered.
-- [ ] No new lint errors have been introduced.
+- [ ] ESLint reports zero errors and zero warnings.
+- [ ] All lint contract tests pass.
+- [ ] The module boundary audit passes.
 - [ ] The production build succeeds.
 
 ## Security and privacy

@@ -1,15 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
-
-// Reuse the parser already installed by ESLint.
-const require = createRequire(import.meta.url);
-
-const eslintRequire = createRequire(
-  require.resolve('eslint')
-);
-
-const { parse } = eslintRequire('espree');
+import { parse } from 'espree';
 
 const root = path.resolve('src');
 

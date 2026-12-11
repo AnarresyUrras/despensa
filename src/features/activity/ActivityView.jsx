@@ -1,4 +1,3 @@
-import React from 'react';
 import { LogList } from '../../components/LogList.jsx';
 
 export function ActivityView({ entries, searchControl, empty }) {

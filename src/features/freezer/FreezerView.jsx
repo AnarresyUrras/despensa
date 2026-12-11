@@ -1,4 +1,3 @@
-import React from 'react';
 import { X, Plus, Snowflake, FileText, ExternalLink, Minus, Pencil, Trash2 } from 'lucide-react';
 import { MEAL_LOCATIONS } from '../../constants/locations.js';
 import { MEAL_CATS } from '../../constants/mealPlanning.js';

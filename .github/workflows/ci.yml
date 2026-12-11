@@ -21,11 +21,14 @@ jobs:
 
       - run: npm ci
 
-      # Lint ist vorerst nur eine Warnung (siehe docs/CODE_REVIEW.md).
-      # Zum Erzwingen: "continue-on-error" entfernen.
       - name: Lint
         run: npm run lint
-        continue-on-error: true
+
+      - name: Lint contract tests
+        run: npm run test:lint
+
+      - name: Module boundary audit
+        run: node scripts/check-module-boundaries.mjs
 
       - name: Tests
         run: npm test

@@ -1,4 +1,3 @@
-import React from 'react';
 import { Plus, Snowflake, Pencil, X } from 'lucide-react';
 import { PLAN_DAYS } from '../../constants/mealPlanning.js';
 import { dayLabel } from '../../utils/dates.js';

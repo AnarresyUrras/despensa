@@ -37,6 +37,9 @@ updates:
           - "eslint"
           - "@eslint/js"
           - "eslint-plugin-*"
+          - "@eslint-react/*"
+          - "espree"
+          - "typescript"
 
       vitest-ecosystem:
         patterns:
@@ -55,15 +58,6 @@ updates:
           - "minor"
           - "patch"
 
-    # Defer ESLint 10 until all plugins support it.
-    ignore:
-      - dependency-name: "eslint"
-        update-types:
-          - "version-update:semver-major"
-
-      - dependency-name: "@eslint/js"
-        update-types:
-          - "version-update:semver-major"
 
   # GitHub Actions dependencies
   - package-ecosystem: "github-actions"

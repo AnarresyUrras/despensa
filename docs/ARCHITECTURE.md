@@ -1483,3 +1483,140 @@ independent Supabase client in a feature.
 No database migrations, dependency upgrades, server
 contract changes or production data modifications
 were introduced by ARCH-08.
+
+## 20. ESLint toolchain migration (#63)
+
+### Background
+
+ESLint 9.39.5 generated a deprecation warning during
+dependency installation. The existing React plugin
+did not declare compatibility with ESLint 10.
+
+The migration replaces the unsupported toolchain
+without changing application functionality or
+database contracts.
+
+### Development dependencies
+
+| Package | Version |
+| --- | --- |
+| eslint | 10.16.0 |
+| @eslint/js | 10.0.1 |
+| @eslint-react/eslint-plugin | 5.30.8 |
+| eslint-plugin-react-hooks | 7.1.1 |
+| espree | 11.2.0 |
+| typescript | 5.9.3 |
+
+The old eslint-plugin-react package was removed.
+TypeScript is required only by the lint toolchain.
+Espree is now a direct development dependency;
+the architecture audit no longer resolves a
+transitive dependency through ESLint.
+
+### JSX compilation
+
+Vite and Vitest explicitly use the automatic JSX
+runtime. Default React imports used only by the
+previous JSX runtime have been removed.
+
+### Lint policy and compatibility
+
+ESLint 10 handles JSX reference tracking natively.
+The React Hooks plugin continues to enforce hook
+placement and exhaustive effect dependencies.
+
+The new React plugin provides explicit checks for
+list keys, component display names, DOM properties,
+unsafe external links, deprecated lifecycle methods
+and other applicable React rules.
+
+Local compatibility rules in scripts/eslint/
+react-compat.mjs check duplicate JSX attributes,
+string refs, selected legacy React APIs and class
+render methods without a return statement.
+
+Ordinary class components are prohibited; React
+error boundaries remain supported.
+
+### Limitations
+
+The new rule set is not an exact reproduction of
+the historical eslint-plugin-react implementation.
+Local rules target the ES module patterns used by
+this project. They do not exhaustively resolve
+CommonJS imports, indirect aliases, dynamic property
+names or legacy ES5 component definitions.
+
+The render-return rule checks for a return statement
+belonging to the render method. It does not prove
+that every execution path returns a renderable value.
+
+The lint contract tests characterize the supported
+patterns and expected diagnostic severity.
+
+### Continuous integration
+
+Lint, lint contract tests and the module boundary
+audit are mandatory CI checks. The lint command
+enforces zero warnings and zero errors.
+
+Dependabot groups ESLint, React lint plugins, Espree
+and TypeScript into one toolchain update group.
+The previous ESLint major-version block is removed.
+Dependency upgrades must still pass all validation.
+
+### Validation baseline
+
+- Base commit: a6738625b141.
+- Application tests: 397 passed, 2 expected failures.
+- Test files: 43.
+- ESLint: zero errors and zero warnings.
+- Module audit: 84 modules, 181 internal dependencies.
+- Production build: passed.
+
+### Final local validation
+
+Validated on 2026-12-11.
+
+| Check | Result |
+| --- | --- |
+| Clean npm ci with strict peer dependencies | Passed |
+| ESLint version | 10.16.0 |
+| npm audit findings during installation | 0 |
+| ESLint errors | 0 |
+| ESLint warnings | 0 |
+| Application test files | 43 |
+| Application tests passed | 397 |
+| Existing expected failures (#10) | 2 |
+| Lint contract tests passed | 45 |
+| Total passing tests | 442 |
+| Production modules | 84 |
+| Internal dependencies | 181 |
+| Circular dependencies | 0 |
+| Unresolved relative imports | 0 |
+| Unexpected App consumers | 0 |
+| Non-static dynamic imports | 0 |
+| Production build | Passed (3.58 seconds) |
+| Git diff check | Passed |
+
+Production dependency declarations and production
+lockfile entries remain unchanged.
+
+Unrelated direct development dependencies retain
+their previous declarations and resolved versions.
+
+The legacy React lint plugin is absent from the
+lockfile. All resolved ESLint packages use 10.16.0.
+
+Review confirmed that changes to the 33 existing
+application and test source files are restricted
+to removing unused default React imports.
+
+The production build retains the baseline asset
+names and reported sizes.
+
+The existing Vite chunk-size and lucide-react
+directive warnings remain outside this issue.
+
+Final PR-head CI and deployment validation remain
+required before merging #63.

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { supabase } from './services/supabaseClient.js';
 import { useAuthSession } from './features/auth/useAuthSession.js';
 import { useLogout } from './features/auth/useLogout.js';

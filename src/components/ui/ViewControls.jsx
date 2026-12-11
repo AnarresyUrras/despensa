@@ -1,4 +1,3 @@
-import React from 'react';
 import { Search, History } from 'lucide-react';
 
 export const SearchBox = ({ placeholder, search, setSearch }) => (

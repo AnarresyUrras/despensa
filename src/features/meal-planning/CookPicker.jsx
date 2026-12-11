@@ -1,4 +1,3 @@
-import React from 'react';
 import { useState } from 'react';
 import { Check, Plus, Snowflake, X } from 'lucide-react';
 import { badgeStyle } from '../../components/ui/presentation.js';

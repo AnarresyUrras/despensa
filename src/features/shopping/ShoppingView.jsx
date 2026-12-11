@@ -1,4 +1,3 @@
-import React from 'react';
 import { Plus, Trash2, Check, Minus, Pencil } from 'lucide-react';
 import { EditForm } from '../../components/ui/EditForm.jsx';
 import { badgeStyle } from '../../components/ui/presentation.js';

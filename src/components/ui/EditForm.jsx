@@ -1,4 +1,3 @@
-import React from 'react';
 import { useState } from 'react';
 import { Check, Pencil, X } from 'lucide-react';
 

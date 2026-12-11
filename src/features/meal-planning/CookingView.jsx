@@ -1,4 +1,3 @@
-import React from 'react';
 import { Snowflake, FileText, ExternalLink, Check, Pencil, X, Plus } from 'lucide-react';
 import { COOK_SLOTS } from '../../constants/mealPlanning.js';
 

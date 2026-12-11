@@ -1,4 +1,3 @@
-import React from 'react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 

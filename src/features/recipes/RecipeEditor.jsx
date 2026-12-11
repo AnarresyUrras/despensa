@@ -1,4 +1,3 @@
-import React from 'react';
 import { IngredientsEditor } from './IngredientsEditor.jsx';
 
 export function RecipeEditor({

@@ -1,4 +1,3 @@
-import React from 'react';
 import { ScanLine, Plus, X, Trash2, Minus, Pencil } from 'lucide-react';
 import { STOCK_UNITS } from '../../constants/units.js';
 import { expiryInfo } from '../../utils/expiry.js';
