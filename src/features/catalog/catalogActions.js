@@ -1,0 +1,102 @@
+import { num } from '../../utils/numbers.js';
+import { parsePrice } from '../../utils/prices.js';
+import { defaultStock } from '../inventory/stockRules.js';
+import { recordPrice, removePrice } from './priceRules.js';
+
+export function createCatalogActions({
+  supabase,
+  catalogForm,
+  setCatalogForm,
+  offerPrice,
+  setOfferPrice,
+  setEditing,
+  runInventoryWorkflow,
+  update,
+  logMove,
+  formRetry
+}) {
+
+  const addCatalog = e => {
+    e.preventDefault();
+
+    if (!catalogForm.name.trim() || !(+catalogForm.usual > 0)) return;
+
+    update(d => d.catalog.push({
+      id: crypto.randomUUID(),
+      name: catalogForm.name.trim(),
+      packSize: +catalogForm.size || 1,
+      unit: catalogForm.unit,
+      usualPrice: +catalogForm.usual,
+      bestPrice: +catalogForm.usual,
+      targetPrice: +catalogForm.target || +catalogForm.usual * 0.8,
+      bought8Weeks: 0,
+      defaultLocation: catalogForm.location,
+      priceHistory: [],
+      ean: catalogForm.ean
+    }), () => {
+      setCatalogForm({
+      ...catalogForm,
+        name: '', size: '', usual: '', target: '', ean: ''
+      });
+    }, formRetry('add-catalog', catalogForm));
+  };
+
+  const saveCatalog = (id, f) => {
+    update(d => {
+      const c = d.catalog.find(x => x.id === id);
+      if (!c) return;
+      c.name = f.name.trim() || c.name;
+      c.packSize = num(f.packSize) || 1;
+      c.unit = f.unit;
+      c.usualPrice = num(f.usualPrice);
+      c.bestPrice = num(f.bestPrice);
+      c.targetPrice = num(f.targetPrice);
+      c.defaultLocation = f.defaultLocation;
+    }, () => setEditing(null), formRetry('edit-catalog-' + id, f));
+  };
+
+  const addToStock = product => {
+    if (supabase) return runInventoryWorkflow('add_catalog_stock', { productId: product.id });
+    update(d => {
+      let s = d.stock.find(
+        x => x.name === product.name && x.location === product.defaultLocation
+      );
+
+      if (!s) {
+        s = defaultStock(product.name, product.defaultLocation);
+        s.ean = product.ean || '';
+        d.stock.push(s);
+      }
+
+      s.closed += 1;
+      logMove(d, s, 'in', 1, 'Aus Angebote', 'stock');
+    });
+  };
+
+  const savePrice = (p, shop) => {
+    const key = p.id + '|' + shop;
+    const v = parsePrice(offerPrice[key]);
+    if (!v) return;
+
+    update(d => recordPrice(d, p, shop, v), () => setOfferPrice(o => ({ ...o, [key]: '' })), formRetry('price-' + key, v));
+  };
+
+  const deletePrice = (p, entry) =>
+    update(d => removePrice(d, p, entry));
+
+  const deleteCatalog = p => {
+    if (!confirm(`„${p.name}“ aus der Beobachtung entfernen?`)) return;
+    update(d => {
+      d.catalog = d.catalog.filter(x => x.id !== p.id);
+    });
+  };
+
+  return {
+    addCatalog,
+    saveCatalog,
+    addToStock,
+    savePrice,
+    deletePrice,
+    deleteCatalog
+  };
+}

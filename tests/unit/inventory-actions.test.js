@@ -1,0 +1,311 @@
+import { describe, expect, test, vi } from 'vitest';
+
+import {
+  lookupEan
+} from '../../src/services/openFoodFacts.js';
+
+import {
+  createBarcodeActions
+} from '../../src/features/inventory/barcodeActions.js';
+
+import {
+  createInventoryActions
+} from '../../src/features/inventory/inventoryActions.js';
+
+function setup(over = {}) {
+  const scope = {
+    userId: 'fictional-user',
+    hid: 'fictional-household',
+    epoch: 1
+  };
+
+  const data = {
+    stock: [],
+    categories: [
+      { id: 'cat-1', name: 'Schrank 1' }
+    ],
+    freezerLog: []
+  };
+
+  const dependencies = {
+    supabase: null,
+    captureScope: vi.fn(() => scope),
+    isCurrentScope: vi.fn(() => true),
+    dataRef: { current: data },
+    scanTarget: 'stock',
+    setScanTarget: vi.fn(),
+    setMessage: vi.fn(),
+    stockCat: '',
+    scanned: null,
+    scanQty: '1',
+    setScanned: vi.fn(),
+    setScanQty: vi.fn(),
+    setShowStockForm: vi.fn(),
+    setStockForm: vi.fn(),
+    setCatalogForm: vi.fn(),
+    stockForm: {
+      name: 'Fictional rice',
+      location: 'Schrank 1',
+      closed: '2',
+      opened: '1',
+      unit: 'Packungen',
+      expiry: '',
+      min: '1',
+      ean: ''
+    },
+    editing: null,
+    setEditing: vi.fn(),
+    adjustInventory: vi.fn(),
+    runInventoryWorkflow: vi.fn(),
+    update: vi.fn((mutator, onSuccess) => {
+      mutator(data);
+      onSuccess?.();
+      return true;
+    }),
+    logMove: vi.fn(),
+    formRetry: vi.fn((kind, values) => ({
+      kind,
+      signature: JSON.stringify(values)
+    })),
+    ...over
+  };
+
+  return {
+    data,
+    scope,
+    dependencies,
+    barcode: createBarcodeActions(dependencies),
+    inventory: createInventoryActions(dependencies)
+  };
+}
+
+describe('ARCH-08: External product lookup', () => {
+  test('prefers the German product name and preserves the existing unit mapping', async () => {
+    fetch.mockResolvedValueOnce({
+      json: async () => ({
+        status: 1,
+        product: {
+          product_name: 'Fictional product',
+          product_name_de: 'Testprodukt',
+          brands: 'Fictional brand',
+          product_quantity: '500',
+          product_quantity_unit: 'g'
+        }
+      })
+    });
+
+    expect(await lookupEan('1234567890123')).toEqual({
+      name: 'Testprodukt',
+      size: 500,
+      unit: 'g'
+    });
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    expect(fetch.mock.calls[0][0]).toContain(
+      '/product/1234567890123.json'
+    );
+
+    fetch.mockResolvedValueOnce({
+      json: async () => ({ status: 0 })
+    });
+
+    expect(await lookupEan('unknown')).toBeNull();
+
+    fetch.mockRejectedValueOnce(
+      new Error('Fictional network failure')
+    );
+
+    expect(await lookupEan('unavailable')).toBeNull();
+  });
+});
+
+describe('ARCH-08: Barcode actions', () => {
+  test('recognizes existing stock without an external lookup', async () => {
+    const { data, barcode, dependencies } = setup();
+
+    data.stock.push({
+      id: 'stock-1',
+      name: 'Fictional rice',
+      ean: '1234567890123'
+    });
+
+    await barcode.handleScan('1234567890123');
+
+    expect(fetch).not.toHaveBeenCalled();
+
+    expect(dependencies.setScanned).toHaveBeenCalledWith({
+      ean: '1234567890123',
+      name: 'Fictional rice',
+      knownId: 'stock-1'
+    });
+
+    expect(dependencies.setScanQty)
+      .toHaveBeenCalledWith('1');
+
+    expect(dependencies.setShowStockForm)
+      .toHaveBeenCalledWith(false);
+  });
+
+  test('does not publish an external lookup result after a session change', async () => {
+    const { barcode, dependencies } = setup();
+
+    let resolve;
+
+    fetch.mockImplementationOnce(() =>
+      new Promise(done => {
+        resolve = done;
+      })
+    );
+
+    const pending = barcode.handleScan('1234567890123');
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    dependencies.isCurrentScope.mockReturnValue(false);
+
+    resolve({
+      json: async () => ({
+        status: 1,
+        product: {
+          product_name: 'Stale product',
+          product_quantity: 500,
+          product_quantity_unit: 'g'
+        }
+      })
+    });
+
+    await pending;
+
+    expect(dependencies.setScanned)
+      .not.toHaveBeenCalled();
+
+    expect(dependencies.setStockForm)
+      .not.toHaveBeenCalled();
+
+    expect(dependencies.setCatalogForm)
+      .not.toHaveBeenCalled();
+
+    expect(dependencies.setShowStockForm)
+      .not.toHaveBeenCalled();
+
+    expect(dependencies.setMessage)
+      .toHaveBeenCalledTimes(1);
+  });
+
+  test('uses the atomic adjustment for an existing scanned cloud product', () => {
+    const { barcode, dependencies } = setup({
+      supabase: {},
+      scanned: {
+        knownId: 'stock-1',
+        name: 'Fictional rice',
+        ean: '1234567890123'
+      },
+      scanQty: '3'
+    });
+
+    barcode.saveScanned();
+
+    expect(dependencies.adjustInventory)
+      .toHaveBeenCalledTimes(1);
+
+    expect(dependencies.adjustInventory)
+      .toHaveBeenCalledWith(
+        'stock-1',
+        'closed',
+        3,
+        expect.any(Function)
+      );
+
+    expect(dependencies.update)
+      .not.toHaveBeenCalled();
+
+    expect(dependencies.setScanned)
+      .not.toHaveBeenCalled();
+
+    const onSuccess =
+      dependencies.adjustInventory.mock.calls[0][3];
+
+    onSuccess();
+
+    expect(dependencies.setScanned)
+      .toHaveBeenCalledWith(null);
+  });
+});
+
+describe('ARCH-08: Inventory actions', () => {
+  test('creates stock locally and logs the existing quantity exactly once', () => {
+    const { data, inventory, dependencies } = setup();
+
+    const event = {
+      preventDefault: vi.fn()
+    };
+
+    inventory.addStock(event);
+
+    expect(event.preventDefault)
+      .toHaveBeenCalledTimes(1);
+
+    expect(data.stock).toHaveLength(1);
+
+    expect(data.stock[0]).toMatchObject({
+      name: 'Fictional rice',
+      location: 'Schrank 1',
+      closed: 2,
+      opened: 1,
+      min: 1
+    });
+
+    expect(dependencies.logMove)
+      .toHaveBeenCalledTimes(1);
+
+    expect(dependencies.logMove)
+      .toHaveBeenCalledWith(
+        data,
+        data.stock[0],
+        'in',
+        3,
+        'Neues Produkt',
+        'stock'
+      );
+
+    expect(dependencies.setShowStockForm)
+      .toHaveBeenCalledWith(false);
+
+    expect(dependencies.runInventoryWorkflow)
+      .not.toHaveBeenCalled();
+  });
+
+  test('rejects duplicate categories and deletion of categories containing stock', () => {
+    const { data, inventory, dependencies } = setup();
+
+    prompt.mockReturnValueOnce('  SCHRANK 1  ');
+
+    inventory.addCategory();
+
+    expect(data.categories).toHaveLength(1);
+
+    expect(dependencies.setMessage)
+      .toHaveBeenCalledWith(
+        'Diese Kategorie gibt es schon.'
+      );
+
+    expect(dependencies.update)
+      .not.toHaveBeenCalled();
+
+    data.stock.push({
+      id: 'stock-1',
+      name: 'Fictional rice',
+      location: 'Schrank 1'
+    });
+
+    inventory.deleteCategory(data.categories[0]);
+
+    expect(confirm).not.toHaveBeenCalled();
+
+    expect(dependencies.update)
+      .not.toHaveBeenCalled();
+
+    expect(data.categories).toHaveLength(1);
+  });
+});

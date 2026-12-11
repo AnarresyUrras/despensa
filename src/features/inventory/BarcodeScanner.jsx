@@ -1,11 +1,13 @@
 import React from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 
 export function BarcodeScanner({ onDetect, onClose }) {
   const videoRef = useRef(null);
   const [err, setErr] = useState('');
   const [manual, setManual] = useState('');
+
+  const detectFromCamera = useEffectEvent(onDetect);
 
   useEffect(() => {
     let controls = null;
@@ -22,7 +24,7 @@ export function BarcodeScanner({ onDetect, onClose }) {
             if (result && !stopped) {
               stopped = true;
               controls?.stop();
-              onDetect(result.getText());
+              detectFromCamera(result.getText());
             }
           }
         );
