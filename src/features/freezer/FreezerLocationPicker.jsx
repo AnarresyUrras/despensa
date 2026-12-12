@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { MEAL_LOCATIONS } from '../../constants/locations.js';
-import { findFreezerCompartment } from './freezerLayoutRules.js';
+import { findFreezerCompartment, freezerLevelCells } from './freezerLayoutRules.js';
 import { FreezerLevelButtons } from './FreezerLevelButtons.jsx';
 
 // A compartment ID is the assignment; the location string remains a readable snapshot.
@@ -47,12 +47,14 @@ export function FreezerLocationPicker({ layouts, location, box, onChange, visual
       <FreezerLevelButtons count={layout.levels} level={level} onChange={setPreviewLevel} label="Ebene im Plan"/>
       <div style={{ overflowX: 'auto', marginTop: 8 }}>
         <p className="muted">Rückseite</p>
+        {!layout.compartments.some(item => item.level === level) && <p className="muted">Keine Boxen auf dieser Ebene.</p>}
         <div style={{ display: 'grid', gridTemplateColumns: `repeat(${layout.columns}, minmax(100px, 1fr))`, gap: 8 }}>
-          {layout.compartments.filter(item => item.level === level).map(item => <button key={item.id}
+          {freezerLevelCells(layout, level).map(({ position, compartment: item }) => item ? <button key={item.id}
             type="button" className={box === item.id ? 'primary' : 'secondary'} aria-pressed={box === item.id}
             aria-label={`Box auswählen: ${item.name}`} onClick={() => onChange({ location: layout.name, box: item.id })}>
             {item.name}
-          </button>)}
+          </button> : <div key={`gap:${position.row}:${position.column}`} aria-hidden="true"
+            style={{ minHeight: 36, borderRadius: 8, border: '1px dashed #c9ccc2' }}/>)}
         </div>
         <p className="muted">Vorderseite</p>
       </div>

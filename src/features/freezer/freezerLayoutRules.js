@@ -33,7 +33,21 @@ function assertUnoccupied(compartments, meals) {
   }
 }
 
-function buildCompartments(size, previous, meals, makeId) {
+function containsPosition(size, { level, row, column }) {
+  return Number.isInteger(level) && level >= 0 && level < size.levels &&
+    Number.isInteger(row) && row >= 0 && row < size.rows &&
+    Number.isInteger(column) && column >= 0 && column < size.columns;
+}
+
+function createCompartment(position, names, makeId) {
+  let number = 1;
+  while (names.has(`Box ${number}`)) number++;
+  const name = `Box ${number}`;
+  names.add(name);
+  return { id: `freezer-box:${makeId()}`, name, ...position };
+}
+
+function buildCompartments(size, previous, meals, makeId, previousSize) {
   const { levels, rows, columns } = size;
   const old = new Map(previous.map(box => [key(box), box]));
   const removed = previous.filter(box =>
@@ -42,7 +56,6 @@ function buildCompartments(size, previous, meals, makeId) {
   assertUnoccupied(removed, meals);
   const names = new Set(previous.map(box => box.name));
   const boxes = [];
-  let number = 1;
   for (let level = 0; level < levels; level++) {
     for (let row = 0; row < rows; row++) {
       for (let column = 0; column < columns; column++) {
@@ -52,10 +65,10 @@ function buildCompartments(size, previous, meals, makeId) {
           boxes.push({ ...existing });
           continue;
         }
-        while (names.has(`Box ${number}`)) number++;
-        const name = `Box ${number++}`;
-        names.add(name);
-        boxes.push({ id: `freezer-box:${makeId()}`, name, ...position });
+        // Missing positions inside the old geometry are intentional gaps.
+        // Only newly introduced coordinates receive default compartments.
+        if (previousSize && containsPosition(previousSize, position)) continue;
+        boxes.push(createCompartment(position, names, makeId));
       }
     }
   }
@@ -76,8 +89,39 @@ export function updateFreezerLayout(layout, config, meals, makeId = newId) {
   const size = dimensions(config);
   return {
     ...layout, name, ...size, preferred: config.preferred === undefined ? layout.preferred === true : config.preferred === true,
-    compartments: buildCompartments(size, layout.compartments, meals, makeId)
+    compartments: buildCompartments(size, layout.compartments, meals, makeId, layout)
   };
+}
+
+export function setFreezerCompartmentEnabled(layout, position, enabled, meals, makeId = newId) {
+  if (!position || !containsPosition(dimensions(layout), position)) {
+    throw new RangeError('Invalid freezer compartment position');
+  }
+  if (typeof enabled !== 'boolean') throw new TypeError('Invalid compartment state');
+  const { level, row, column } = position;
+  const existing = layout.compartments.find(box => key(box) === key(position));
+  if (enabled === Boolean(existing)) return layout;
+  if (!enabled) {
+    assertUnoccupied([existing], meals);
+    return { ...layout, compartments: layout.compartments.filter(box => box.id !== existing.id) };
+  }
+  // Re-enabling creates a new identity, never reviving an old recipe assignment.
+  const names = new Set(layout.compartments.map(box => box.name));
+  const compartment = createCompartment({ level, row, column }, names, makeId);
+  return {
+    ...layout,
+    compartments: [...layout.compartments, compartment].sort((a, b) =>
+      a.level - b.level || a.row - b.row || a.column - b.column)
+  };
+}
+
+// Render the complete geometry even when only some positions contain boxes.
+export function freezerLevelCells(layout, level) {
+  const boxes = new Map(layout.compartments.map(box => [key(box), box]));
+  return Array.from({ length: layout.rows * layout.columns }, (_, index) => {
+    const position = { level, row: Math.floor(index / layout.columns), column: index % layout.columns };
+    return { position, compartment: boxes.get(key(position)) ?? null };
+  });
 }
 
 export function renameFreezerCompartment(layout, boxId, name) {
