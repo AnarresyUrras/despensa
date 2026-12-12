@@ -1835,3 +1835,18 @@ physical distribution of the same cooked meal, not independent cooking dates
 or batches. Clients must be upgraded together with the database changes;
 older clients do not understand split meals. Production deployment requires
 explicit authorization, verified backups and a coordinated frontend rollout.
+
+## FREEZER-02 (#91): Optional compartments
+
+Freezer layouts support sparse grids. Only active compartments
+are persisted, while grid dimensions define the full geometry.
+Removing a compartment preserves all remaining coordinates and IDs.
+Reactivating a position creates a new compartment ID.
+
+Unassigned meals can be dragged onto existing compartments using
+pointer events. Drops open the existing portion transfer form.
+Inventory changes require explicit confirmation.
+The click-based workflow remains available.
+
+Existing persistence, outbox, household isolation and atomic
+transfer contracts remain unchanged.

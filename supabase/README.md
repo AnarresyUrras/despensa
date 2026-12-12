@@ -248,3 +248,24 @@ remove `portionLocations`, discard secondary quantities or downgrade clients
 without first resolving split meal state. No destructive down migration is
 provided. Record each applied migration privately and keep production-applied
 migration files immutable.
+
+## FREEZER-02 (#91): Optional compartments
+
+Migration: migrations/20261212_zzz_freezer_optional_compartments.sql
+
+Requires all FREEZER-01 migrations. Allows sparse grids without
+rewriting existing household records or relaxing occupied-box
+protection, household isolation or concurrency guarantees.
+
+Validate using tests/freezer_optional_compartments.sql and
+the FREEZER-01 concurrency setup, session A and cleanup scripts,
+with tests/freezer_optional_compartments_concurrency_b.sql
+as session B.
+
+Use an isolated test database for regression fixtures.
+Before production deployment, verify backups and installed
+prerequisites, pause writes, apply the reviewed migration,
+deploy the compatible frontend and refresh active clients.
+
+Do not restore the full-grid restriction while sparse layouts exist.
+Production deployment verification must be recorded separately.
