@@ -134,6 +134,8 @@ export async function prepareDurableFiles({
 function referencedPaths(draft) {
   const payload = draft.payload.request.p_payload;
 
+  if (draft.payload.rpc === 'save_domain_master_data' && payload.kind === 'recipe') return payload.changes;
+
   if (draft.payload.rpc === 'create_cooked_meal') {
     return payload.meal;
   }
@@ -428,6 +430,14 @@ export async function uploadOutboxAttachments(
   record
 ) {
   const files = await readStoredFiles(record);
+  if (record.payload.rpc === 'save_domain_master_data') {
+    const { changes, expected } = record.payload.request.p_payload;
+    for (const [kind, field] of [['photo', 'photoPath'], ['pdf', 'pdfPath']]) {
+      if (changes[field] && changes[field] !== expected?.[field] && !files.some(file => file.kind === kind && file.path === changes[field])) {
+        throw new Error('Recipe attachment bytes missing');
+      }
+    }
+  }
 
   for (const file of files) {
     requireCurrent(context.isCurrent);

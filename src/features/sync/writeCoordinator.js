@@ -1,3 +1,4 @@
+import { reconcileLocalCookedMeals } from '../../domain/localCookedMeals.js';
 import { createInventoryAdjustment, confirmInventoryAdjustment, readInventoryAdjustment, isRejectedAdjustment } from '../../services/inventoryOperations.js';
 import { createInventoryWorkflow, confirmInventoryWorkflow, workflowRecords, readInventoryWorkflow } from '../../services/inventoryWorkflows.js';
 
@@ -99,10 +100,17 @@ export function createWriteCoordinator({
   // Retain the exact failed form payload in memory for an explicit retry, never auto-replay it.
   function update(mutator, onSuccess, retry, automatic = false) {
     if (!supabase) {
-      const next = structuredClone(dataRef.current);
-      mutator(next);
-      syncAutoShopping(next);
-      if (!commit(next)) return false;
+      try {
+        const previous = dataRef.current;
+        const draft = structuredClone(previous);
+        mutator(draft);
+        const next = reconcileLocalCookedMeals(previous, draft);
+        syncAutoShopping(next);
+        if (!commit(next)) return false;
+      } catch (error) {
+        setMessage('Lokale Änderung nicht gespeichert: ' + (error.message || error));
+        return false;
+      }
       onSuccess?.();
       return true;
     }

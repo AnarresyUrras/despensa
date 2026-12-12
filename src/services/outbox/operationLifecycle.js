@@ -278,6 +278,40 @@ export function transitionOperation(record, event) {
   let changes;
 
   switch (event?.type) {
+    case 'domain_reconcile': {
+      // A server-verified legacy intent is not a v2 mutation receipt.
+      // Keep both outcomes durable and non-dispatchable until the
+      // versioned read/review flow can safely resolve them.
+      requireStatus(record, 'pending', 'processing', 'retry_wait',
+        'auth_required', 'conflict', 'failed', 'confirmed', 'domain_review');
+      const decision = event.decision;
+      if (record.schemaVersion !== 1 || decision?.domainVersion !== 2 ||
+        decision.householdId !== record.householdId ||
+        decision.operationId !== record.operationId ||
+        !['committed', 'review_required'].includes(decision.status)) {
+        throw new TypeError('Invalid domain reconciliation decision');
+      }
+      if (decision.status === 'committed') {
+        changes = {
+          status: 'domain_confirmed',
+          domainConfirmation: cloneOperationPayload(decision),
+          failure: null,
+          nextAttemptAt: null
+        };
+      } else {
+        if (record.receipt || record.status === 'confirmed' ||
+          !['receipt_not_found', 'unverified_ledger_contract'].includes(decision.reason)) {
+          throw new Error('Cannot downgrade a confirmed or invalid operation');
+        }
+        changes = {
+          status: 'domain_review',
+          failure: { kind: 'domain_review', code: 'DOMAIN_REVIEW_REQUIRED' },
+          nextAttemptAt: null
+        };
+      }
+      break;
+    }
+
     case 'start': {
       requireStatus(record, 'pending', 'retry_wait');
       requireDue(record, now);
@@ -374,6 +408,37 @@ export function transitionOperation(record, event) {
       };
 
       // Do not change confirmed to pending or processing.
+      break;
+    }
+
+    case 'domain_archive': {
+      requireStatus(record, 'domain_review');
+      const decision = event.decision;
+      if (record.schemaVersion !== 1 || record.receipt || record.domainConfirmation ||
+          decision?.status !== 'review_required' || decision.reason !== 'receipt_not_found' ||
+          decision.domainVersion !== 2 || decision.householdId !== record.householdId ||
+          decision.operationId !== record.operationId) {
+        throw new TypeError('Invalid domain archival evidence');
+      }
+      // Explicit cancellation of a legacy intent, not a successful mutation.
+      // Keep the original payload and local attachments for manual recovery.
+      changes = { status: 'completed', failure: null, nextAttemptAt: null,
+        domainResolution: { status: 'archived', decision: cloneOperationPayload(decision), archivedAt: now } };
+      break;
+    }
+
+    case 'domain_complete': {
+      requireStatus(record, 'domain_confirmed');
+      const decision = event.decision;
+      if (record.domainConfirmation?.status !== 'committed' ||
+          decision?.status !== 'committed' || decision.domainVersion !== 2 ||
+          decision.householdId !== record.householdId || decision.operationId !== record.operationId ||
+          record.domainConfirmation.householdId !== record.householdId ||
+          record.domainConfirmation.operationId !== record.operationId ||
+          record.domainConfirmation.domainVersion !== 2) {
+        throw new TypeError('Invalid domain completion evidence');
+      }
+      changes = { status: 'completed', failure: null, nextAttemptAt: null };
       break;
     }
 

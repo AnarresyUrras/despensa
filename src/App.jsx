@@ -3,6 +3,7 @@ import { supabase } from './services/supabaseClient.js';
 import { useAuthSession } from './features/auth/useAuthSession.js';
 import { useLogout } from './features/auth/useLogout.js';
 import { useHousehold } from './features/household/useHousehold.js';
+import { VersionedInventoryWorkspace } from './features/household/VersionedInventoryWorkspace.jsx';
 import { AppHeader, AppNavigation, AppNotices, AppFooter } from './components/layout/AppShell.jsx';
 import { AppStyles } from './components/layout/AppStyles.jsx';
 import { SearchBox, InventoryViewSwitch } from './components/ui/ViewControls.jsx';
@@ -275,6 +276,10 @@ function App() {
     offlineReady,
     isOutboxScope,
     getOfflineRows,
+    versionedView,
+    getVersionedSnapshot,
+    getVersionedRevision,
+    commitVersionedSnapshot,
     loadCloud
   } = useCloudSync({
     offlineSnapshotsEnabled: OUTBOX_ENABLED,
@@ -805,6 +810,35 @@ function App() {
         password={password} setPassword={setPassword}
         busy={busy} auth={auth} message={message}
       />
+    );
+  }
+
+  if (versionedView && versionedView.householdId === household?.id && versionedView.userId === session?.user?.id) {
+    return (
+      <div className="app">
+        <AppStyles />
+        <AppHeader
+          cloudEnabled={!!supabase} cloudReady={!!versionedView.snapshot && !cloudLoading} cloudLoading={cloudLoading}
+          household={household} signedIn={!!session} busy={busy} logout={logout}
+        />
+        <AppNavigation tab={tab} disabled={busy} onNavigate={navigateTo}/>
+        <main>
+          {message && <p className="notice" role="status">{message}</p>}
+          <VersionedInventoryWorkspace
+            key={session.user.id + ":" + household.id}
+            enabled={OUTBOX_ENABLED && import.meta.env.VITE_DOMAIN_WRITES_ENABLED === 'true'}
+            client={supabase} projectUrl={import.meta.env.VITE_SUPABASE_URL} publicKey={import.meta.env.VITE_SUPABASE_ANON_KEY}
+            userId={session.user.id} householdId={household.id}
+            captureScope={captureScope} getVersionedRevision={getVersionedRevision}
+            getVersionedSnapshot={getVersionedSnapshot} commitVersionedSnapshot={commitVersionedSnapshot}
+            snapshot={versionedView.snapshot} now={versionedView.observedAt}
+            tab={tab} spendMonth={spendMonth} setSpendMonth={setSpendMonth}
+            loading={cloudLoading || busy}
+            onReload={() => loadCloud(household.id, session.user.id)}
+          />
+        </main>
+        <AppFooter cloudEnabled household={household}/>
+      </div>
     );
   }
 

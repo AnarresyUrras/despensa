@@ -3,12 +3,13 @@ import { PURCHASE_SHOPS } from '../../constants/shops.js';
 import { shiftMonth, monthLabel, monthShort, fmtDate } from '../../utils/dates.js';
 import { euro } from '../../utils/prices.js';
 import { shopKeys, shopColor } from '../../utils/shops.js';
+import { purchaseTotal } from './spendingSelectors.js';
 import { badgeStyle } from '../../components/ui/presentation.js';
 
 export function SpendingView({
   spendMonth, setSpendMonth, spendTotal, saveTotal, monthPurchases,
   last6, maxMonth, legendShops, spendByShop, purchaseForm, setPurchaseForm,
-  addPurchaseFree, deletePurchase
+  addPurchaseFree, deletePurchase, readOnly = false
 }) {
   return (
     <>
@@ -17,8 +18,8 @@ export function SpendingView({
           <p className="eyebrow">BUDGET</p>
           <h1>Ausgaben und Ersparnis</h1>
           <p>
-            Erfasst werden Einkäufe über „Gekauft“ in der Preistabelle
-            (mit Ersparnis gegenüber dem üblichen Preis) oder als freier Betrag.
+            {readOnly ? 'Gespeicherte Einkäufe und Auswertungen. Änderungen sind in dieser Ansicht noch gesperrt.' :
+              'Erfasst werden Einkäufe über „Gekauft“ in der Preistabelle (mit Ersparnis gegenüber dem üblichen Preis) oder als freier Betrag.'}
           </p>
         </div>
       </div>
@@ -114,7 +115,7 @@ export function SpendingView({
         )}
       </section>
 
-      <form className="form-card card" onSubmit={addPurchaseFree}>
+      {!readOnly && <form className="form-card card" onSubmit={addPurchaseFree}>
         <h2><Plus size={18}/> Einkauf erfassen</h2>
 
         <div className="form-grid">
@@ -160,7 +161,7 @@ export function SpendingView({
         <button className="primary">
           <Plus size={16}/> Einkauf speichern
         </button>
-      </form>
+      </form>}
 
       <div className="list-head">
         <h2>Einkäufe im {monthLabel(spendMonth)} ({monthPurchases.length})</h2>
@@ -190,16 +191,16 @@ export function SpendingView({
           </div>
 
           <div className="portion">
-            <b>{euro(x.price * x.qty)}</b>
+            <b>{euro(purchaseTotal(x))}</b>
           </div>
 
-          <button
+          {!readOnly && <button
             className="danger-icon"
             title="Löschen"
             onClick={() => deletePurchase(x.id)}
           >
             <Trash2 size={16}/>
-          </button>
+          </button>}
         </div>
       ))}
     </>

@@ -1,3 +1,10 @@
+import { MASTER_DATA_RPC, validateMasterDataReceipt } from '../masterDataWorkflow.js';
+import { BATCH_PURCHASE_RPC, validateBatchPurchaseReceipt } from '../batchPurchaseWorkflow.js';
+import { BATCH_PLAN_RPC, validateBatchPlanReceipt } from '../batchPlanWorkflow.js';
+import { COOKED_BATCH_RPC, validateCookedBatchReceipt } from '../cookedBatchWorkflow.js';
+import { STOCK_BATCH_RPC, validateStockBatchReceipt } from '../stockBatchWorkflow.js';
+import { BATCH_COOKING_RPC, validateBatchCookingReceipt } from '../batchCookingWorkflow.js';
+
 import {
   uploadOutboxAttachments
 } from './durableAttachments.js';
@@ -150,6 +157,13 @@ function requireExactRecords(actual, expected) {
 }
 
 function expectedReceiptRecords(record, operation, receipt) {
+  if (operation.workflow === BATCH_COOKING_RPC) return validateBatchCookingReceipt(operation, receipt);
+  if (operation.workflow === STOCK_BATCH_RPC) return validateStockBatchReceipt(operation, receipt);
+  if (operation.workflow === COOKED_BATCH_RPC) return validateCookedBatchReceipt(operation, receipt);
+  if (operation.workflow === BATCH_PLAN_RPC) return validateBatchPlanReceipt(operation, receipt);
+  if (operation.workflow === BATCH_PURCHASE_RPC) return validateBatchPurchaseReceipt(operation, receipt);
+  if (operation.workflow === MASTER_DATA_RPC) return validateMasterDataReceipt(operation, receipt);
+
   if (
     receipt?.action !== record.payload.rpc
   ) {
@@ -219,6 +233,11 @@ export async function submitOutboxOperation(context, record) {
   const operation = restoreOperation(record);
   const client = context.client;
 
+  // The runtime must support authoritative v2 reads before dispatching v2 writes.
+  if ([BATCH_COOKING_RPC, STOCK_BATCH_RPC, COOKED_BATCH_RPC, BATCH_PLAN_RPC, BATCH_PURCHASE_RPC, MASTER_DATA_RPC].includes(operation.workflow) && context.domainV2Ready !== true) {
+    throw new Error('Domain version 2 is not ready');
+  }
+
   // Processing has already been durably persisted.
   // Complete all required uploads before the mutation RPC.
   await uploadOutboxAttachments(context, record);
@@ -243,8 +262,14 @@ export async function submitOutboxOperation(context, record) {
       break;
 
     case OPERATION_TYPES.INVENTORY_WORKFLOW:
-      await confirmInventoryWorkflow(client, operation);
-      receipt = operation.receipt;
+      if ([BATCH_COOKING_RPC, STOCK_BATCH_RPC, COOKED_BATCH_RPC, BATCH_PLAN_RPC, BATCH_PURCHASE_RPC, MASTER_DATA_RPC].includes(operation.workflow)) {
+        const { data, error, status } = await client.rpc(operation.workflow, operation.request);
+        if (error) throw { code: error.code, status: error.status ?? status };
+        receipt = data;
+      } else {
+        await confirmInventoryWorkflow(client, operation);
+        receipt = operation.receipt;
+      }
       break;
 
     case OPERATION_TYPES.HOUSEHOLD_MUTATION: {
@@ -290,7 +315,8 @@ export async function reconcileOutboxOperation(context, record) {
   const snapshot = await readExpectedRows(
     context.client,
     record.householdId,
-    expected
+    expected,
+    { domainVersion: [BATCH_COOKING_RPC, STOCK_BATCH_RPC, COOKED_BATCH_RPC, BATCH_PLAN_RPC, BATCH_PURCHASE_RPC, MASTER_DATA_RPC].includes(operation.workflow) ? 2 : 1 }
   );
 
   assertActive(context, record, 'confirmed');

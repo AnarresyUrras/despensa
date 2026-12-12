@@ -1,5 +1,6 @@
 import { num } from '../../utils/numbers.js';
 import { today } from '../../utils/dates.js';
+import { appendLocalCookingBatch } from '../../domain/localCookedMeals.js';
 import { takeLocalPortion, addLocalPortion } from './portionRules.js';
 import { consumeIngredients } from '../recipes/ingredientRules.js';
 import { inventoryEditPayload } from '../../services/inventoryWorkflows.js';
@@ -48,9 +49,13 @@ export function createFreezerActions({
     update(d => {
       const m = d.freezerMeals.find(m => m.id === x.id);
       if (m) {
-        m.portions = n;
-        m.small = nS;
-        m.date = today();
+        if (m.portions > 0 || d.recipes?.some(recipe => recipe.id === m.id)) {
+          appendLocalCookingBatch(d, m, nM, nS, today());
+        } else {
+          m.portions = n;
+          m.small = nS;
+          m.date = today();
+        }
         logMove(
           d, m, 'in', n,
           nS > 0 ? `Neu zubereitet (${nM}× M, ${nS}× S)` : 'Neu zubereitet',

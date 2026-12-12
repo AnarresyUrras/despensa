@@ -1,3 +1,11 @@
+import { MASTER_DATA_RPC } from '../masterDataWorkflow.js';
+import { BATCH_PURCHASE_RPC } from '../batchPurchaseWorkflow.js';
+import { BATCH_PLAN_RPC } from '../batchPlanWorkflow.js';
+import { COOKED_BATCH_RPC } from '../cookedBatchWorkflow.js';
+import { STOCK_BATCH_RPC } from '../stockBatchWorkflow.js';
+import { BATCH_COOKING_RPC } from '../batchCookingWorkflow.js';
+import { readHouseholdDomainState } from './domainReconciliation.js';
+
 import {
   createOutboxScope,
   outboxScopeKey
@@ -182,6 +190,35 @@ export function createOutboxWorker({
       return { outcome: 'idle' };
     }
 
+    // Parked intentions are never replayed or discarded by the legacy worker.
+    if (record.status === 'domain_review') return result(record);
+    if (record.status === 'domain_confirmed') {
+      if (executionContext.domainV2Ready !== true || !executionContext.reconcileLegacy) return result(record);
+      if (!(await executionContext.verifyAuthorization(scope))) {
+        return executionContext.isCurrent() ? { outcome: 'authorization_required', operationId: record.operationId } : inactive();
+      }
+      if (!executionContext.isCurrent()) return inactive();
+      // Recheck the immutable request against the server ledger before completion.
+      let decision;
+      try {
+        decision = await executionContext.reconcileLegacy(record);
+        if (!executionContext.isCurrent()) return inactive();
+        if (decision.status !== 'committed') throw new Error('Legacy confirmation could not be verified');
+        const applied = await executionContext.reconcileConfirmed(record);
+        if (!executionContext.isCurrent()) return inactive();
+        if (applied !== true) throw new Error('Versioned reconciliation was not acknowledged');
+      } catch (error) {
+        if (!executionContext.isCurrent()) return inactive();
+        throw error;
+      }
+      return result(await transition(record, 'domain_complete', { decision }));
+    }
+
+    const v2Operation = [BATCH_COOKING_RPC, STOCK_BATCH_RPC, COOKED_BATCH_RPC, BATCH_PLAN_RPC, BATCH_PURCHASE_RPC, MASTER_DATA_RPC].includes(record.payload.rpc);
+    if (v2Operation && executionContext.domainV2Ready !== true) {
+      return { outcome: 'domain_v2_unavailable', operationId: record.operationId };
+    }
+
     const now = clock();
 
     const actionable =
@@ -189,7 +226,7 @@ export function createOutboxWorker({
       isDispatchable(record, now) ||
       isReconciliationDue(record, now);
 
-    if (!actionable) {
+    if (!actionable && !executionContext.reconcileLegacy) {
       return result(record);
     }
 
@@ -209,6 +246,32 @@ export function createOutboxWorker({
       };
     }
 
+    if (v2Operation) {
+      let domain;
+      try {
+        domain = await readHouseholdDomainState(executionContext.client, scope, executionContext.isCurrent);
+      } catch (error) {
+        if (!executionContext.isCurrent()) return inactive();
+        throw error;
+      }
+      if (!executionContext.isCurrent()) return inactive();
+      if (domain.domainVersion !== 2) return { outcome: 'domain_v2_unavailable', operationId: record.operationId };
+    } else if (executionContext.reconcileLegacy) {
+      let decision;
+      try {
+        decision = await executionContext.reconcileLegacy(record);
+      } catch (error) {
+        if (!executionContext.isCurrent()) return inactive();
+        throw error;
+      }
+      if (!executionContext.isCurrent()) return inactive();
+      if (decision.status !== 'legacy_domain') {
+        return result(await transition(record, 'domain_reconcile', { decision }));
+      }
+    }
+
+    if (!actionable) return result(record);
+
     if (record.status === 'processing') {
       // Exclusive ownership establishes that no other compliant
       // worker is currently processing this interrupted operation.
@@ -225,6 +288,38 @@ export function createOutboxWorker({
     }
 
     return submit(record);
+  }
+
+  async function resolveDomainReview(reviewed, action) {
+    if (!['recheck', 'archive'].includes(action)) throw new TypeError('Invalid review action');
+    if (!executionContext.isCurrent()) return inactive();
+    if (executionContext.domainV2Ready !== true || !executionContext.reconcileLegacy ||
+        typeof locks?.request !== 'function') return { outcome: 'coordination_unavailable' };
+    return locks.request(lockName, { mode: 'exclusive', ifAvailable: true }, async lock => {
+      if (!lock) return { outcome: 'worker_busy' };
+      if (!executionContext.isCurrent()) return inactive();
+      const records = await repository.list(scope);
+      if (!executionContext.isCurrent()) return inactive();
+      const head = records.find(record => record.status !== 'completed');
+      if (!head || head.status !== 'domain_review' || head.operationId !== reviewed?.operationId ||
+          head.revision !== reviewed.revision) throw new Error('Review changed; inspect again');
+      const authorized = await executionContext.verifyAuthorization(scope);
+      if (!executionContext.isCurrent()) return inactive();
+      if (!authorized) return { outcome: 'authorization_required', operationId: head.operationId };
+      const decision = await executionContext.reconcileLegacy(head);
+      if (!executionContext.isCurrent()) return inactive();
+      if (decision.status === 'committed') return result(await transition(head, 'domain_reconcile', { decision }));
+      if (decision.domainVersion !== 2 || decision.status !== 'review_required' ||
+          decision.operationId !== head.operationId || decision.householdId !== scope.householdId) {
+        throw new Error('Invalid review evidence');
+      }
+      if (action === 'recheck') return result(head);
+      if (decision.reason !== 'receipt_not_found') throw new Error('Cannot archive an unverified operation');
+      const refreshed = await executionContext.reconcileConfirmed(head);
+      if (!executionContext.isCurrent()) return inactive();
+      if (refreshed !== true) throw new Error('Versioned reconciliation was not acknowledged');
+      return result(await transition(head, 'domain_archive', { decision }));
+    });
   }
 
   async function processNext() {
@@ -256,6 +351,7 @@ export function createOutboxWorker({
   }
 
   return Object.freeze({
-    processNext
+    processNext,
+    resolveDomainReview
   });
 }

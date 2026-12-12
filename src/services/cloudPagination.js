@@ -1,11 +1,22 @@
-const kinds = new Set(['stock', 'meal', 'log', 'catalog', 'shopping', 'plan', 'purchase', 'cook', 'cat']);
+import { readHouseholdDomainState } from './outbox/domainReconciliation.js';
+
+const sharedKinds = ['log', 'catalog', 'shopping', 'plan', 'purchase', 'cook', 'cat'];
+const legacyKinds = new Set([...sharedKinds, 'stock', 'meal']);
+const batchKinds = new Set([...sharedKinds, 'product', 'stock_batch', 'recipe', 'cooked_batch']);
+
+function kindsForVersion(domainVersion) {
+  if (domainVersion === 1) return legacyKinds;
+  if (domainVersion === 2) return batchKinds;
+  throw new TypeError('Unsupported household domain version');
+}
 export const CLOUD_PAGE_SIZE = 500;
 
 // The household/id primary key provides a unique, stable cursor. Keep requesting
 // pages until an empty response, including when the server caps a page below our limit.
 export async function loadHouseholdPages(client, householdId, {
-  pageSize = CLOUD_PAGE_SIZE, isCurrent = () => true
+  pageSize = CLOUD_PAGE_SIZE, isCurrent = () => true, domainVersion = 1
 } = {}) {
+  const kinds = kindsForVersion(domainVersion);
   if (!Number.isSafeInteger(pageSize) || pageSize <= 0) throw new Error('Invalid page size');
   const records = new Map();
   let cursor = null;
@@ -28,6 +39,31 @@ export async function loadHouseholdPages(client, householdId, {
   }
   // Preserve the previous insertion order (seq); use the ID as a deterministic tie-breaker.
   return [...records.values()].sort((a, b) => a.seq - b.seq || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+// A versioned scan must not publish rows spanning a cutover. The caller still
+// owns authorization, Realtime revision checks and the final snapshot commit.
+export async function loadVersionedHouseholdPages(client, scope, {
+  domainVersion, pageSize = CLOUD_PAGE_SIZE, isCurrent = () => true
+} = {}) {
+  kindsForVersion(domainVersion);
+  async function verifyVersion() {
+    const state = await readHouseholdDomainState(client, scope, isCurrent);
+    if (state.domainVersion !== domainVersion) {
+      throw new Error('Household domain version changed');
+    }
+  }
+  if (!isCurrent()) return null;
+  try {
+    await verifyVersion();
+    const rows = await loadHouseholdPages(client, scope.householdId, { domainVersion, pageSize, isCurrent });
+    if (rows === null || !isCurrent()) return null;
+    await verifyVersion();
+    return isCurrent() ? rows : null;
+  } catch (error) {
+    if (!isCurrent()) return null;
+    throw error;
+  }
 }
 
 // Wait for the Realtime subscription before the first page. A failed or cancelled
@@ -62,7 +98,13 @@ export function waitForCloudSubscription(channel, onStatus, timeoutMs = 10000) {
 
 // Use exact counts for targeted reads so a response truncated by an API row limit
 // cannot be interpreted as a deletion. Split large requests to avoid oversized URLs.
-export async function readExpectedRows(client, householdId, expected) {
+export async function readExpectedRows(client, householdId, expected, { domainVersion = 1 } = {}) {
+  const kinds = kindsForVersion(domainVersion);
+  for (const [id, kind] of expected) {
+    if (typeof id !== 'string' || !id.trim() || !kinds.has(kind)) {
+      throw new TypeError('Invalid expected record identity or kind');
+    }
+  }
   const records = new Map();
   async function read(ids) {
     const { data, count, error } = await client.from('household_items')

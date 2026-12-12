@@ -256,6 +256,15 @@ export function createDurableWriteCoordinator({
       case 'auth_required':
         return 'Anmeldung erforderlich. Lokale Vorg\u00e4nge bleiben gespeichert.';
 
+      case 'domain_v2_unavailable':
+        return 'Aktualisierte Bestandsansicht erforderlich. Lokaler Vorgang bleibt gespeichert.';
+
+      case 'domain_confirmed':
+        return 'Vorgang vor der Datenmigration bestätigt. Aktualisierte Bestandsansicht erforderlich.';
+
+      case 'domain_review':
+        return 'Lokaler Vorgang muss nach der Datenmigration geprüft werden. Eingaben bleiben gespeichert.';
+
       case 'conflict':
         return 'Synchronisierungskonflikt. Der lokale Vorgang bleibt gespeichert.';
 
@@ -343,6 +352,7 @@ export function createDurableWriteCoordinator({
         scope: owner,
         publicKey,
         authClient: supabase,
+        domainReconciliationEnabled: import.meta.env.VITE_DOMAIN_RECONCILIATION_ENABLED === 'true',
         isCurrent: current,
         getConfirmedRows: () => {
           const projection = offline()

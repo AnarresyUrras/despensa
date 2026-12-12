@@ -28,6 +28,15 @@ const tr = v => MIGRATE[v] || v;
 
 /* ---------- Datenmodell ---------- */
 // Jede Liste wird in Supabase als einzelne Zeile (Tabelle household_items) gespeichert.
+// New domain kinds are additive until the versioned migration and write
+// contracts are implemented. Legacy records remain authoritative for legacy workflows.
+const BATCH_DOMAIN_KINDS = {
+  products: 'product',
+  stockBatches: 'stock_batch',
+  recipes: 'recipe',
+  cookedBatches: 'cooked_batch'
+};
+
 export const KINDS = {
   stock: 'stock',
   freezerMeals: 'meal',
@@ -37,7 +46,8 @@ export const KINDS = {
   plan: 'plan',
   purchases: 'purchase',
   cooks: 'cook',
-  categories: 'cat'
+  categories: 'cat',
+  ...BATCH_DOMAIN_KINDS
 };
 export const KEY_BY_KIND = Object.fromEntries(
   Object.entries(KINDS).map(([k, v]) => [v, k])
@@ -51,7 +61,15 @@ export const defaultCategories = () => [
   { id: 'cat:kuehlschrank', name: 'Kühlschrank' }
 ];
 
+// Preserve new records without deriving dates, quantities or identities from
+// legacy rows. Migration and domain validation are separate explicit operations.
+const copyDomainRecords = (records = []) => records.map(record => structuredClone(record));
+
 export const normalize = (d = {}) => ({
+  products: copyDomainRecords(d.products),
+  stockBatches: copyDomainRecords(d.stockBatches),
+  recipes: copyDomainRecords(d.recipes),
+  cookedBatches: copyDomainRecords(d.cookedBatches),
   cooks: (d.cooks || []).map(withId),
   categories: Array.isArray(d.categories)
     ? d.categories.map(withId)
@@ -91,7 +109,7 @@ export const demoData = () => normalize(structuredClone(demo));
 
 export const toRows = (d, hid, client) =>
   Object.entries(KINDS).flatMap(([key, kind]) =>
-    d[key].map(x => ({
+    (Object.hasOwn(BATCH_DOMAIN_KINDS, key) ? (d[key] ?? []) : d[key]).map(x => ({
       household_id: hid,
       id: x.id,
       kind,

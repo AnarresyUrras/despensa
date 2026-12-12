@@ -17,7 +17,9 @@ const labels = {
   auth_required: 'Anmeldung erforderlich',
   conflict: 'Synchronisierungskonflikt',
   failed: 'Synchronisierung fehlgeschlagen',
-  confirmed: 'Serverbestätigung vorhanden'
+  confirmed: 'Serverbestätigung vorhanden',
+  domain_confirmed: 'Vor Datenmigration bestätigt – aktualisierte Ansicht erforderlich',
+  domain_review: 'Datenmigration – lokale Eingabe muss geprüft werden'
 };
 
 export function OutboxReview({

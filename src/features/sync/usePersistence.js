@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { fromRows } from '../../domain/householdData.js';
+import { localCookedSnapshot, projectLocalCookedMeals } from '../../domain/localCookedMeals.js';
 import {
   updateConfirmedSnapshot,
   readConfirmedSnapshot
@@ -19,7 +20,7 @@ export function usePersistence({
       return emptyData();
     }
 
-    const initial = readCache(DEMO_CACHE_KEY, normalize) ?? demoData();
+    const initial = projectLocalCookedMeals(readCache(DEMO_CACHE_KEY, normalize) ?? demoData());
     syncAutoShopping(initial, { preserveCompleted: true });
     return initial;
   });
@@ -74,7 +75,7 @@ export function usePersistence({
   const [cacheWarning, setCacheWarning] = useState(false);
 
   function commit(next, confirmedChange) {
-    if (!client && !writeCache(DEMO_CACHE_KEY, next)) {
+    if (!client && !writeCache(DEMO_CACHE_KEY, localCookedSnapshot(next))) {
       setCacheWarning(true);
       setMessage('Lokale Speicherung fehlgeschlagen. Bitte erneut versuchen.');
       return false;
@@ -111,7 +112,7 @@ export function usePersistence({
   // Never persist an unverified cloud snapshot during initialization.
   useEffect(() => {
     if (!client) {
-      setCacheWarning(!writeCache(DEMO_CACHE_KEY, dataRef.current));
+      setCacheWarning(!writeCache(DEMO_CACHE_KEY, localCookedSnapshot(dataRef.current)));
     }
   }, [client]);
 

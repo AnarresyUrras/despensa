@@ -256,6 +256,57 @@ describe('DB-02: Binary recipe attachments', () => {
     }
   });
 
+  test('DOMAIN-01: an explicitly archived legacy operation retains binary bodies and original request', async () => {
+    const factory = new IDBFactory();
+    const draft = await operation();
+    const repo = await openOutboxRepository({ factory });
+    const decision = { householdId: HOUSEHOLD, operationId: OPERATION, domainVersion: 2,
+      status: 'review_required', reason: 'receipt_not_found' };
+    try {
+      const record = await repo.enqueue(draft);
+      const parked = await repo.transition(scope, OPERATION, record.revision, { type: 'domain_reconcile', decision, now: NOW });
+      await repo.transition(scope, OPERATION, parked.revision, { type: 'domain_archive', decision, now: NOW });
+    } finally { repo.close(); }
+    const reopened = await openOutboxRepository({ factory });
+    try {
+      const saved = await reopened.get(scope, OPERATION);
+      expect(saved.status).toBe('completed');
+      expect(saved.domainResolution.status).toBe('archived');
+      expect(saved.receipt).toBeNull();
+      expect(saved.payload).toEqual(draft.payload);
+      expect(await saved.attachmentBlobs[0].text()).toBe('fictional-image');
+      expect(await saved.attachmentBlobs[1].text()).toBe('fictional-pdf');
+    } finally { reopened.close(); }
+  });
+
+  test('DOMAIN-01: migrated pending and confirmed intentions retain binary bodies across reopening', async () => {
+    for (const status of ['committed', 'review_required']) {
+      const factory = new IDBFactory();
+      const draft = await operation();
+      const first = await openOutboxRepository({ factory });
+      try {
+        const record = await first.enqueue(draft);
+        await first.transition(scope, OPERATION, record.revision, {
+          type: 'domain_reconcile', now: NOW,
+          decision: { householdId: HOUSEHOLD, operationId: OPERATION, domainVersion: 2, status,
+            ...(status === 'review_required' ? { reason: 'receipt_not_found' } : {}) }
+        });
+      } finally {
+        first.close();
+      }
+      const reopened = await openOutboxRepository({ factory });
+      try {
+        const saved = await reopened.get(scope, OPERATION);
+        expect(saved.status).toBe(status === 'committed' ? 'domain_confirmed' : 'domain_review');
+        expect(saved.payload).toEqual(draft.payload);
+        expect(await saved.attachmentBlobs[0].text()).toBe('fictional-image');
+        expect(await saved.attachmentBlobs[1].text()).toBe('fictional-pdf');
+      } finally {
+        reopened.close();
+      }
+    }
+  });
+
   test('rejects missing binary bodies before persistence', async () => {
     const repository = await openOutboxRepository({
       factory: new IDBFactory()

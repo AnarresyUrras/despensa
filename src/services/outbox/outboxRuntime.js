@@ -4,6 +4,8 @@ import {
   createOutboxScope
 } from './operationContract.js';
 
+import { reconcileLegacyOperation, readHouseholdDomainState } from './domainReconciliation.js';
+
 import {
   createOperationAdmission
 } from './operationAdmission.js';
@@ -14,7 +16,7 @@ import {
 } from './outboxWorker.js';
 
 import {
-  loadHouseholdPages
+  loadHouseholdPages, loadVersionedHouseholdPages
 } from '../cloudPagination.js';
 
 import {
@@ -84,7 +86,10 @@ export function createOutboxRuntime({
   random = Math.random,
   clientFactory = createClient,
   loadRows = loadHouseholdPages,
-  persistSnapshot
+  persistSnapshot,
+  domainReconciliationEnabled = false,
+  commitVersionedSnapshot,
+  loadVersionedRows = loadVersionedHouseholdPages
 }) {
   if (
     typeof authClient?.auth?.getSession !== 'function' ||
@@ -102,6 +107,10 @@ export function createOutboxRuntime({
     scope.householdId
   );
 
+  // A separate snapshot consumer opts this runtime into v2-only execution.
+  // Legacy caches and legacy writes are never used in this mode.
+  const domainV2Ready = typeof commitVersionedSnapshot === 'function';
+
   const admission = createOperationAdmission({
     repository,
     scope: owner,
@@ -111,7 +120,7 @@ export function createOutboxRuntime({
     clock
   });
 
-  async function runCycle(refreshOnly = false) {
+  async function runCycle(refreshOnly = false, review = null) {
     if (!isCurrent()) {
       return { outcome: 'inactive' };
     }
@@ -215,11 +224,9 @@ export function createOutboxRuntime({
 
         const observedAt = clock();
 
-        const rows = await loadRows(
-          client,
-          owner.householdId,
-          { isCurrent }
-        );
+        const rows = domainV2Ready
+          ? await loadVersionedRows(client, owner, { domainVersion: 2, isCurrent })
+          : await loadRows(client, owner.householdId, { isCurrent });
 
         if (!isCurrent()) return false;
 
@@ -240,6 +247,15 @@ export function createOutboxRuntime({
 
         if (getRealtimeRevision() !== revision) {
           continue;
+        }
+
+        if (domainV2Ready) {
+          const state = await readHouseholdDomainState(client, owner, isCurrent);
+          if (!isCurrent()) return false;
+          if (state.domainVersion !== 2) throw new Error('Household domain version changed');
+          if (getRealtimeRevision() !== revision) continue;
+          // Do not write to the legacy offline cache or pass v2 rows to legacy selectors.
+          return commitVersionedSnapshot({ domainVersion: 2, rows: structuredClone(rows) }) === true;
         }
 
         const confirmedRows = replaceConfirmedRows(rows);
@@ -334,11 +350,21 @@ export function createOutboxRuntime({
         scope: owner,
         isCurrent,
         verifyAuthorization,
-        reconcileConfirmed
+        reconcileConfirmed,
+        // Use the verified, fixed-token client under the worker's lock.
+        // Enable only after the domain-state RPCs are deployed.
+        domainV2Ready,
+        ...(domainReconciliationEnabled === true || domainV2Ready ? {
+          reconcileLegacy: async record => {
+            const decision = await reconcileLegacyOperation(client, owner, record, isCurrent);
+            if (domainV2Ready && decision.domainVersion !== 2) throw new Error('Household domain version changed');
+            return decision;
+          }
+        } : {})
       }
     });
 
-    return worker.processNext();
+    return review ? worker.resolveDomainReview(review.reviewed, review.action) : worker.processNext();
   }
 
   return Object.freeze({
@@ -346,6 +372,7 @@ export function createOutboxRuntime({
     prepareInventory: admission.prepareInventory,
     accept: admission.accept,
     processNext: () => runCycle(false),
-    refreshConfirmed: () => runCycle(true)
+    refreshConfirmed: () => runCycle(true),
+    resolveDomainReview: (reviewed, action) => runCycle(false, { reviewed, action })
   });
 }

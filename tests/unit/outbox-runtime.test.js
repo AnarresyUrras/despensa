@@ -286,6 +286,38 @@ describe('DB-02: Authenticated outbox runtime', () => {
     expect(await options.accessToken()).toBe(TOKEN);
   });
 
+  test('DOMAIN-01: an enabled version check parks a committed legacy operation in IndexedDB', async () => {
+    await enqueue();
+    const original = await repository.get(scope, OPERATION);
+    client.rpc.mockImplementation(async (name, args) => {
+      expect(auth.getUser).toHaveBeenCalledWith(TOKEN);
+      expect(membership).toHaveBeenCalledTimes(1);
+      expect(args.p_household_id).toBe(HOUSEHOLD);
+      if (name === 'get_household_domain_state') {
+        return { data: { householdId: HOUSEHOLD, domainVersion: 2 } };
+      }
+      if (name === 'get_household_operation_status') {
+        expect(args.p_operation_id).toBe(OPERATION);
+        expect(args.p_request).toEqual({
+          action: original.payload.rpc,
+          payload: original.payload.request.p_payload
+        });
+        return { data: { householdId: HOUSEHOLD, domainVersion: 2, operationId: OPERATION, status: 'committed' } };
+      }
+      throw new Error('Legacy mutation must not be sent');
+    });
+    const enabled = createOutboxRuntime({ ...dependencies, domainReconciliationEnabled: true });
+    expect((await enabled.processNext()).outcome).toBe('domain_confirmed');
+    const saved = await repository.get(scope, OPERATION);
+    expect(saved.payload).toEqual(original.payload);
+    expect(saved.attempts).toBe(0);
+    expect(saved.receipt).toBeNull();
+    expect(saved.domainConfirmation.status).toBe('committed');
+    expect((await enabled.processNext()).outcome).toBe('domain_confirmed');
+    expect(client.rpc).toHaveBeenCalledTimes(2);
+    expect(dependencies.loadRows).not.toHaveBeenCalled();
+  });
+
   test('does not execute an operation under another session', async () => {
     await enqueue();
 

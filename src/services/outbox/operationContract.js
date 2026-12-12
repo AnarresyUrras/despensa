@@ -1,3 +1,10 @@
+import { MASTER_DATA_RPC, validateMasterDataPayload, validateMasterDataAttachmentScope } from '../masterDataWorkflow.js';
+import { BATCH_PURCHASE_RPC, validateBatchPurchasePayload } from '../batchPurchaseWorkflow.js';
+import { BATCH_PLAN_RPC, validateBatchPlanPayload } from '../batchPlanWorkflow.js';
+import { COOKED_BATCH_RPC, validateCookedBatchPayload } from '../cookedBatchWorkflow.js';
+import { STOCK_BATCH_RPC, validateStockBatchPayload } from '../stockBatchWorkflow.js';
+import { BATCH_COOKING_RPC, validateBatchCookingPayload } from '../batchCookingWorkflow.js';
+
 export const OUTBOX_SCHEMA_VERSION = 1;
 
 export const OPERATION_TYPES = Object.freeze({
@@ -8,6 +15,12 @@ export const OPERATION_TYPES = Object.freeze({
 
 const workflowActions = new Set([
   'complete_cooking',
+  BATCH_COOKING_RPC,
+  STOCK_BATCH_RPC,
+  COOKED_BATCH_RPC,
+  BATCH_PLAN_RPC,
+  BATCH_PURCHASE_RPC,
+  MASTER_DATA_RPC,
   'register_purchase',
   'confirm_shopping_purchase', 'complete_outbox_meal_plan',
   'set_shopping_done',
@@ -352,6 +365,15 @@ export function createInventoryOutboxDraft(
       validateHouseholdChanges(request.p_payload);
       type = OPERATION_TYPES.HOUSEHOLD_MUTATION;
     } else {
+      if (operation.workflow === BATCH_COOKING_RPC) validateBatchCookingPayload(request.p_payload);
+      if (operation.workflow === STOCK_BATCH_RPC) validateStockBatchPayload(request.p_payload);
+      if (operation.workflow === COOKED_BATCH_RPC) validateCookedBatchPayload(request.p_payload);
+      if (operation.workflow === BATCH_PLAN_RPC) validateBatchPlanPayload(request.p_payload);
+      if (operation.workflow === BATCH_PURCHASE_RPC) validateBatchPurchasePayload(request.p_payload);
+      if (operation.workflow === MASTER_DATA_RPC) {
+        validateMasterDataPayload(request.p_payload);
+        validateMasterDataAttachmentScope(request.p_payload, validatedScope.householdId);
+      }
       type = OPERATION_TYPES.INVENTORY_WORKFLOW;
     }
 

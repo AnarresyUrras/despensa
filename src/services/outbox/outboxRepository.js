@@ -370,7 +370,7 @@ export async function openOutboxRepository({
             );
 
             const next =
-              transitioned.status !== 'completed' &&
+              (transitioned.status !== 'completed' || transitioned.domainResolution?.status === 'archived') &&
               attachmentBlobs
                 ? {
                     ...transitioned,

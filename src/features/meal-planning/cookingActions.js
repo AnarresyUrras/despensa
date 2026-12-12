@@ -1,4 +1,5 @@
 import { today } from '../../utils/dates.js';
+import { appendLocalCookingBatch } from '../../domain/localCookedMeals.js';
 import { askPortions } from '../freezer/freezerActions.js';
 import { consumeIngredients } from '../recipes/ingredientRules.js';
 import { assignCookingSlot, removeCookingSlot } from './planRules.js';
@@ -36,13 +37,12 @@ export function createCookingActions({
       const m = d.freezerMeals.find(x => x.id === c.mealId);
       if (m) {
         if (n > 0) {
-          if (m.portions <= 0) {
+          if (m.portions > 0 || d.recipes?.some(recipe => recipe.id === m.id)) {
+            appendLocalCookingBatch(d, m, nM, nS, today());
+          } else {
             m.portions = n;
             m.small = nS;
             m.date = today();
-          } else {
-            m.portions += n;
-            m.small = (m.small || 0) + nS;
           }
           logMove(
             d, m, 'in', n,
