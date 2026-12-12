@@ -1765,3 +1765,73 @@ shopping purchase behavior after deployment.
 | Production build | Passed |
 
 Final PR-head CI and deployment verification remain required.
+
+## FREEZER-01 (#71): Configurable freezer storage and portion transfers
+
+### Storage model
+
+`household_items` stores each freezer configuration as a `freezer_layout`
+record. `freezerLayouts` is the corresponding household data collection.
+Each layout has a stable ID, name, grid dimensions, and stable compartment
+IDs with zero-based level, row and column coordinates. Each dimension is
+limited to 1–10, with at most 100 compartments per freezer. Renaming a
+freezer or compartment does not change its ID. A household may designate
+at most one preferred freezer; the preference is optional.
+
+A meal retains its existing `meal` record, ID, preparation date, recipe,
+attachments, total `portions` and `small` count. The `location` and `box`
+fields identify its primary location. A structured `box` references a stable
+compartment ID; legacy free-text locations remain unassigned until explicitly
+mapped. Only meals with multiple occupied locations have a `portionLocations`
+array, containing `{ location, box, medium, small }` entries. Entries are
+unique, nonempty, and their M/S totals must match the meal totals. When one
+location remains, the array is removed and the remaining address becomes the
+primary location. No independent cooking batches or duplicate recipes are
+introduced.
+
+### Frontend and inventory operations
+
+The freezer navigation is Bestand, Lagerorte, Bewegungen. Lagerorte groups
+meals by physical compartment, displays photo/portion tiles, supports search
+across levels and defaults to an occupied level when available. Grid editing
+and the transfer form use buttons rather than dimension or location dropdowns.
+A transfer selects an existing source, destination and M/S quantities, and
+preserves the meal's total and metadata. Whole-meal and partial transfers
+share the same rules; moving into an existing location merges its counts.
+The occupied-freezer deletion notice is displayed at the corresponding control.
+
+`mealLocationRules.js` owns canonical distribution, transfers, deductions and
+quantity corrections. `freezerLayoutRules.js` owns layout identity, grouping,
+search and occupancy. Existing local inventory and meal planning operations
+reuse the distribution rules. New portions go to the primary location.
+Automatic deductions prioritize the preferred freezer, then other locations;
+within a priority group M precedes S unless an explicit size is selected.
+The meal plan continues to reference the original meal ID and total portions.
+
+### Shared persistence and integrity
+
+Layout records use the existing household persistence and outbox contract.
+The `transfer_meal_portions` workflow checks membership, expected source
+snapshot and destination, updates the meal atomically and reuses the
+operation ledger for idempotent retry. Existing quantity, cooking, meal
+planning and edit workflows reconcile the same canonical distribution.
+The server validates occupied compartments, household-scoped references,
+layout geometry and the final preferred-freezer count. Household locking and
+conflict rejection protect concurrent updates. Direct API insert/update of
+split meal records is rejected; inventory workflows must be used instead.
+A rejected or stale operation must not be retried as an absolute overwrite.
+
+### Validation and limitations
+
+The owner reported completion of the application checks, manual acceptance
+checks, SQL regression scripts and the two-session freezer and portion
+concurrency scenarios in the dedicated test environment. Exact final test
+counts and PR-head CI results must be recorded from the final run; no final
+CI result or production migration is asserted here. See
+[Supabase migration notes](../supabase/README.md#freezer-01-71-configurable-storage-and-portion-transfers).
+
+Freezer layout is a rectangular grid, not a capacity model. Transfers track
+physical distribution of the same cooked meal, not independent cooking dates
+or batches. Clients must be upgraded together with the database changes;
+older clients do not understand split meals. Production deployment requires
+explicit authorization, verified backups and a coordinated frontend rollout.

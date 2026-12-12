@@ -2,6 +2,7 @@ import { today } from '../../utils/dates.js';
 import { askPortions } from '../freezer/freezerActions.js';
 import { consumeIngredients } from '../recipes/ingredientRules.js';
 import { assignCookingSlot, removeCookingSlot } from './planRules.js';
+import { addMealLocations, applyMealLocations } from '../freezer/mealLocationRules.js';
 
 export function createCookingActions({
   supabase,
@@ -40,6 +41,8 @@ export function createCookingActions({
             m.portions = n;
             m.small = nS;
             m.date = today();
+          } else if (m.portionLocations !== undefined) {
+            applyMealLocations(m, addMealLocations(m, nM, nS));
           } else {
             m.portions += n;
             m.small = (m.small || 0) + nS;

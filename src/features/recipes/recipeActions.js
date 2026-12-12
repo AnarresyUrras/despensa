@@ -3,6 +3,8 @@ import { today } from '../../utils/dates.js';
 import { num } from '../../utils/numbers.js';
 import { cleanIngs, consumeIngredients } from './ingredientRules.js';
 import { inventoryEditPayload } from '../../services/inventoryWorkflows.js';
+import { findFreezerCompartment } from '../freezer/freezerLayoutRules.js';
+import { applyMealLocations, mealLocationKey, resizeMealLocations } from '../freezer/mealLocationRules.js';
 
 const normUrl = u => {
   const t = (u || '').trim();
@@ -43,9 +45,16 @@ export function createRecipeActions({
   setEditing
 }) {
 
+  function validAssignment(box, previousBox) {
+    if (box === previousBox || typeof box !== 'string' || !box.startsWith('freezer-box:')) return true;
+    if (findFreezerCompartment(dataRef.current.freezerLayouts ?? [], box)) return true;
+    setMessage('Die ausgewählte Box existiert nicht mehr. Bitte erneut zuordnen.');
+    return false;
+  }
+
   const addMeal = async e => {
     e.preventDefault();
-    if (!mealForm.name.trim()) return;
+    if (!mealForm.name.trim() || !validAssignment(mealForm.box)) return;
     const action = beginFileAction();
     if (!action) return;
     try {
@@ -109,7 +118,11 @@ export function createRecipeActions({
 
   const saveMeal = async (id, f) => {
     const cur = dataRef.current.freezerMeals.find(x => x.id === id);
-    if (!cur) return;
+    if (!cur || !validAssignment(f.box, editing?.original?.box ?? cur.box)) return;
+    if (cur.portionLocations !== undefined && mealLocationKey(cur) !== mealLocationKey(f)) {
+      setMessage('Bitte verschiebe Portionen unter Lagerorte.');
+      return false;
+    }
     const action = beginFileAction();
     if (!action) return;
     const kind = 'edit-meal-' + id;
@@ -148,10 +161,14 @@ export function createRecipeActions({
         m.date = f.date || m.date;
         const nM = Math.round(num(f.portionsM));
         const nS = Math.round(num(f.portionsS));
-        m.portions = nM + nS;
-        m.small = nS;
-        m.location = f.location;
-        m.box = f.box;
+        if (m.portionLocations !== undefined) {
+          applyMealLocations(m, resizeMealLocations(m, nM, nS, d.freezerLayouts));
+        } else {
+          m.portions = nM + nS;
+          m.small = nS;
+          m.location = f.location;
+          m.box = f.box;
+        }
         m.category = f.category;
         m.recipeUrl = normUrl(f.recipeUrl);
         m.recipeText = f.recipeText;

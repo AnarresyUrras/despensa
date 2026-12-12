@@ -603,7 +603,9 @@ function App() {
     takeMeal,
     addMealPortion,
     recookMeal,
-    deleteMeal
+    deleteMeal,
+    moveMeal,
+    transferPortions
   } = createFreezerActions({
     supabase,
     dataRef: actionDataRef,
@@ -611,7 +613,8 @@ function App() {
     update,
     logMove,
     runInventoryWorkflow,
-    offerMissing
+    offerMissing,
+    setMessage
   });
 
   /* ----- Aktionen: Angebote ----- */
@@ -780,10 +783,10 @@ function App() {
     <SearchBox placeholder={placeholder} search={search} setSearch={setSearch} />
   );
 
-  const viewSwitch = (view, setView, logCount, resetSearch = true) => (
+  const viewSwitch = (view, setView, logCount, resetSearch = true, showLayout = false) => (
     <InventoryViewSwitch
       view={view} setView={setView} logCount={logCount}
-      resetSearch={resetSearch} setSearch={setSearch}
+      resetSearch={resetSearch} setSearch={setSearch} showLayout={showLayout}
     />
   );
 
@@ -898,7 +901,9 @@ function App() {
         {/* GEFRIERSCHRANK */}
         {tab === 'freezer' && (
           <FreezerView
-            totalPortions={totalPortions} freezerView={freezerView} viewControl={viewSwitch(freezerView, setFreezerView, freezerLogAll.length)}
+            totalPortions={totalPortions} freezerView={freezerView} viewControl={viewSwitch(freezerView, setFreezerView, freezerLogAll.length, true, true)}
+            layouts={data.freezerLayouts} updateLayouts={update} setMessage={setMessage}
+            onMoveLayoutMeal={moveMeal} onTransferPortions={transferPortions}
             showMealForm={showMealForm} setShowMealForm={setShowMealForm} addMeal={addMeal}
             mealForm={mealForm} setMealForm={setMealForm} mealFileKey={mealFileKey}
             setMealPhotoFile={setMealPhotoFile} setMealPdfFile={setMealPdfFile} stock={data.stock}

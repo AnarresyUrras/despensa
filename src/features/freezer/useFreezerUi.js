@@ -3,7 +3,7 @@ import { LOC_FREEZER_BIG } from '../../constants/locations.js';
 import { today } from '../../utils/dates.js';
 
 export function useFreezerUi() {
-  const [freezerView, setFreezerView] = useState('stock'); // 'stock' | 'log'
+  const [freezerView, setFreezerView] = useState('stock'); // 'stock' | 'log' | 'layout'
   const [mealForm, setMealForm] = useState({
     name: '', date: today(), portions: '1', portionsS: '0', location: LOC_FREEZER_BIG,
     box: '', category: '', recipeUrl: '', recipeText: ''

@@ -3,6 +3,8 @@ import { today } from '../../utils/dates.js';
 import { takeLocalPortion, addLocalPortion } from './portionRules.js';
 import { consumeIngredients } from '../recipes/ingredientRules.js';
 import { inventoryEditPayload } from '../../services/inventoryWorkflows.js';
+import { findFreezerCompartment } from './freezerLayoutRules.js';
+import { applyMealLocations, readMealLocations, resizeMealLocations, transferMealPortions } from './mealLocationRules.js';
 
 // Fragt M- und S-Portionen ab; null = abgebrochen
 export const askPortions = (textM, defM) => {
@@ -20,7 +22,8 @@ export function createFreezerActions({
   update,
   logMove,
   runInventoryWorkflow,
-  offerMissing
+  offerMissing,
+  setMessage
 }) {
 
   // 1 Portion entnehmen; ohne Größe zuerst M, sonst die vorhandene Größe
@@ -48,8 +51,12 @@ export function createFreezerActions({
     update(d => {
       const m = d.freezerMeals.find(m => m.id === x.id);
       if (m) {
-        m.portions = n;
-        m.small = nS;
+        if (m.portionLocations !== undefined) {
+          applyMealLocations(m, resizeMealLocations(m, nM, nS, d.freezerLayouts));
+        } else {
+          m.portions = n;
+          m.small = nS;
+        }
         m.date = today();
         logMove(
           d, m, 'in', n,
@@ -59,6 +66,76 @@ export function createFreezerActions({
         res = consumeIngredients(d, m, 'Gekocht: ' + m.name, logMove);
       }
     }, () => offerMissing(res));
+  };
+
+  // Move only the location fields; never submit recipe, attachment or portion changes.
+  const moveMeal = (original, assignment, onSuccess) => {
+    function validate(data) {
+      const current = data.freezerMeals.find(meal => meal.id === original.id);
+      if (!current || current.portionLocations !== undefined || (current.box ?? '') !== (original.box ?? '') ||
+          (current.location ?? '') !== (original.location ?? '') ||
+          current.portions !== original.portions || (current.small ?? 0) !== (original.small ?? 0)) {
+        throw new Error('Das Gericht wurde geändert. Bitte erneut öffnen.');
+      }
+      if (assignment.box.startsWith('freezer-box:')) {
+        const target = findFreezerCompartment(data.freezerLayouts ?? [], assignment.box);
+        if (!target) throw new Error('Die ausgewählte Box existiert nicht mehr. Bitte erneut zuordnen.');
+        return { box: target.compartment.id, location: target.layout.name };
+      }
+      return { box: assignment.box, location: assignment.location };
+    }
+    try {
+      const values = validate(dataRef.current);
+      const payload = inventoryEditPayload('meal', original, values);
+      if (!Object.keys(payload.changes).length) {
+        onSuccess?.();
+        return true;
+      }
+      if (supabase) return runInventoryWorkflow('edit_inventory_item', payload, onSuccess);
+      return update(data => {
+        const next = validate(data);
+        Object.assign(data.freezerMeals.find(meal => meal.id === original.id), next);
+      }, onSuccess);
+    } catch (error) {
+      setMessage(error.message);
+      return false;
+    }
+  };
+
+  // Cloud transfers use the atomic workflow, never absolute writes to the meal.
+  const transferPortions = (original, source, assignment, quantities, onSuccess) => {
+    function prepare(data) {
+      const current = data.freezerMeals.find(meal => meal.id === original.id);
+      if (!current || JSON.stringify(readMealLocations(current)) !== JSON.stringify(readMealLocations(original))) {
+        throw new Error('Das Gericht wurde geändert. Bitte erneut öffnen.');
+      }
+      const target = findFreezerCompartment(data.freezerLayouts ?? [], assignment.box);
+      if (assignment.box && !target) throw new Error('Die ausgewählte Box existiert nicht mehr. Bitte erneut zuordnen.');
+      const destination = target ? { box: target.compartment.id, location: target.layout.name }
+        : { box: '', location: assignment.location };
+      const next = transferMealPortions(current, source, destination, quantities);
+      return { next, destination };
+    }
+    try {
+      const { destination } = prepare(dataRef.current);
+      if (supabase) {
+        return runInventoryWorkflow('transfer_meal_portions', {
+          id: original.id,
+          expectedLocations: readMealLocations(original),
+          source: { location: source.location ?? '', box: source.box ?? '' },
+          destination,
+          medium: quantities.medium,
+          small: quantities.small
+        }, onSuccess);
+      }
+      return update(data => {
+        const { next } = prepare(data);
+        applyMealLocations(data.freezerMeals.find(meal => meal.id === original.id), next);
+      }, onSuccess);
+    } catch (error) {
+      setMessage(error.message);
+      return false;
+    }
   };
 
   const deleteMeal = x => {
@@ -76,6 +153,8 @@ export function createFreezerActions({
     takeMeal,
     addMealPortion,
     recookMeal,
-    deleteMeal
+    deleteMeal,
+    moveMeal,
+    transferPortions
   };
 }
