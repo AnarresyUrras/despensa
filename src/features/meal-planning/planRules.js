@@ -1,5 +1,6 @@
 import { DEFAULT_PORTIONS } from '../../constants/mealPlanning.js';
 import { fmtDate } from '../../utils/dates.js';
+import { applyMealLocations, consumeMealPortions } from '../freezer/mealLocationRules.js';
 
 export const reservedPortions = (plan, mealId, exceptDate) =>
   plan
@@ -60,7 +61,16 @@ export function completeLocalPlan(d, planId, logMove) {
   if (!m) return;
   const n = Math.min(e.portions, m.portions);
   if (n > 0) {
-    // zuerst M-Portionen, dann S-Portionen abbuchen
+    if (m.portionLocations !== undefined) {
+      const result = consumeMealPortions(m, n, d.freezerLayouts);
+      applyMealLocations(m, result.meal);
+      for (const entry of result.deducted) {
+        logMove(d, { ...m, location: entry.location, box: entry.box }, 'out',
+          entry.medium + entry.small, 'Geplant: ' + fmtDate(e.date), 'freezer');
+      }
+      return;
+    }
+    // Consume medium portions before small portions.
     const medium = m.portions - (m.small || 0);
     const takeS = Math.max(0, n - medium);
     m.portions -= n;

@@ -1,5 +1,6 @@
 import { createInventoryAdjustment, confirmInventoryAdjustment, readInventoryAdjustment, isRejectedAdjustment } from '../../services/inventoryOperations.js';
 import { createInventoryWorkflow, confirmInventoryWorkflow, workflowRecords, readInventoryWorkflow } from '../../services/inventoryWorkflows.js';
+import { hasUnavailableFreezerAssignment } from '../freezer/freezerLayoutRules.js';
 
 // Coordinate writes through the existing shared operation references.
 // Do not allocate a second queue or mutation lock here.
@@ -101,6 +102,10 @@ export function createWriteCoordinator({
     if (!supabase) {
       const next = structuredClone(dataRef.current);
       mutator(next);
+      if (hasUnavailableFreezerAssignment(dataRef.current, next)) {
+        setMessage('Die ausgewählte Box existiert nicht mehr. Bitte erneut zuordnen oder die Zuordnung aufheben.');
+        return false;
+      }
       syncAutoShopping(next);
       if (!commit(next)) return false;
       onSuccess?.();

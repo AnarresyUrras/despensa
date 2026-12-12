@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Check, Pencil, X } from 'lucide-react';
 
-export function EditForm({ fields, initial, onSave, onCancel, extra, busy }) {
+export function EditForm({ fields, initial, onSave, onCancel, extra, busy, renderField }) {
   const [f, setF] = useState(() =>
     Object.fromEntries(fields.map(([k]) => [k, initial[k] ?? '']))
   );
@@ -15,8 +15,10 @@ export function EditForm({ fields, initial, onSave, onCancel, extra, busy }) {
       <h2><Pencil size={18}/> Bearbeiten</h2>
 
       <div className="form-grid">
-        {fields.map(([k, label, type, opts]) => (
-          <label key={k}>
+        {fields.map(([k, label, type, opts]) => {
+          const custom = renderField?.(k, f, setF);
+          if (custom !== undefined) return custom;
+          return <label key={k}>
             {label}
             {type === 'select' ? (
               <select value={f[k]} onChange={e => set(k, e.target.value)}>
@@ -39,8 +41,8 @@ export function EditForm({ fields, initial, onSave, onCancel, extra, busy }) {
                 onChange={e => set(k, e.target.value)}
               />
             )}
-          </label>
-        ))}
+          </label>;
+        })}
       </div>
 
       {extra}

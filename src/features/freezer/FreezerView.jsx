@@ -8,6 +8,9 @@ import { EditForm } from '../../components/ui/EditForm.jsx';
 import { IngredientsEditor } from '../recipes/IngredientsEditor.jsx';
 import { RecipeEditor } from '../recipes/RecipeEditor.jsx';
 import { ActivityView } from '../activity/ActivityView.jsx';
+import { FreezerLayoutView } from './FreezerLayoutView.jsx';
+import { FreezerLocationPicker } from './FreezerLocationPicker.jsx';
+import { freezerLocationLabel } from './freezerLayoutRules.js';
 
 const MEAL_FIELDS = [
   ['name', 'Name des Gerichts', 'text'],
@@ -35,6 +38,7 @@ const chipStyle = on => ({
 
 export function FreezerView({
   totalPortions, freezerView, viewControl, showMealForm, setShowMealForm,
+  layouts = [], updateLayouts, setMessage, onMoveLayoutMeal, onTransferPortions,
   addMeal, mealForm, setMealForm, mealFileKey, setMealPhotoFile,
   setMealPdfFile, stock, mealIngredients, setMealIngredients, mealPhotoPreview,
   setMealFileKey, mealBusy, meals, searchBox, mealStatus,
@@ -53,12 +57,17 @@ export function FreezerView({
           <h1>Zubereitete Gerichte</h1>
           <p>
             {totalPortions} Portionen verfügbar ·
-            Großer und kleiner Gefrierschrank.
+            Gefrierschränke und Boxen.
           </p>
         </div>
       </div>
 
       {viewControl}
+
+      {freezerView === 'layout' && (
+        <FreezerLayoutView layouts={layouts} meals={meals} update={updateLayouts} setMessage={setMessage}
+          onMoveMeal={onMoveLayoutMeal} onTransferPortions={onTransferPortions} fileUrls={fileUrls}/>
+      )}
 
       {freezerView === 'stock' && (
         <>
@@ -126,28 +135,8 @@ export function FreezerView({
                 />
               </label>
 
-              <label>
-                Lagerort
-                <select
-                  value={mealForm.location}
-                  onChange={e =>
-                    setMealForm({ ...mealForm, location: e.target.value })
-                  }
-                >
-                  {MEAL_LOCATIONS.map(l => <option key={l}>{l}</option>)}
-                </select>
-              </label>
-
-              <label>
-                Box
-                <input
-                  value={mealForm.box}
-                  onChange={e =>
-                    setMealForm({ ...mealForm, box: e.target.value })
-                  }
-                  placeholder="Optional"
-                />
-              </label>
+              <FreezerLocationPicker layouts={layouts} location={mealForm.location} box={mealForm.box}
+                onChange={assignment => setMealForm(previous => ({ ...previous, ...assignment }))}/>
 
               <label>
                 Kategorie
@@ -313,6 +302,12 @@ export function FreezerView({
                 <EditForm
                   key={x.id}
                   fields={MEAL_FIELDS}
+                  renderField={(field, values, setValues) => field === 'location'
+                    ? x.portionLocations !== undefined
+                      ? <p key="location" className="muted">{freezerLocationLabel(layouts, x)}. Änderungen der Lagerorte unter Lagerorte. Neue Portionen werden am ersten Lagerort ergänzt.</p>
+                      : <FreezerLocationPicker key="location" layouts={layouts} location={values.location} box={values.box}
+                        onChange={assignment => setValues(previous => ({ ...previous, ...assignment }))}/>
+                    : field === 'box' ? null : undefined}
                   initial={{ ...x, portionsM: x.portions - (x.small || 0), portionsS: x.small || 0 }}
                   busy={mealBusy}
                   onCancel={cancelEdit}
@@ -421,8 +416,7 @@ export function FreezerView({
                 {open && (
                   <div style={{ fontSize: 13 }}>
                     <small style={{ display: 'block' }}>
-                      {fmtDate(x.date)} · {x.location}
-                      {x.box ? ' · ' + x.box : ''}
+                      {fmtDate(x.date)} · {freezerLocationLabel(layouts, x)}
                     </small>
                     {x.ingredients?.length > 0 && (
                       <small style={{ display: 'block' }}>

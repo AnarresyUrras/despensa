@@ -8,7 +8,11 @@ export default defineConfig({
     include: ['tests/**/*.test.{js,jsx}'],
     // WICHTIG: Tests laufen IMMER im lokalen Modus – nie gegen die echte Supabase-Datenbank,
     // auch wenn in .env echte Zugangsdaten stehen.
-    env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '' },
+    env: {
+    VITE_SUPABASE_URL: '',
+    VITE_SUPABASE_ANON_KEY: '',
+    VITE_OUTBOX_ENABLED: 'false'
+  },
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{js,jsx}'],

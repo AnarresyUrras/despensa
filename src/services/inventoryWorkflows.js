@@ -1,6 +1,6 @@
 import { readPlanCompletion } from './mealPlanOperations.js';
 
-const actions = new Set(['complete_cooking', 'register_purchase', 'confirm_shopping_purchase', 'complete_outbox_meal_plan', 'set_shopping_done', 'recook_meal', 'create_cooked_meal', 'edit_inventory_item', 'delete_inventory_item', 'create_stock', 'add_catalog_stock']);
+const actions = new Set(['complete_cooking', 'register_purchase', 'confirm_shopping_purchase', 'complete_outbox_meal_plan', 'set_shopping_done', 'recook_meal', 'create_cooked_meal', 'edit_inventory_item', 'delete_inventory_item', 'create_stock', 'add_catalog_stock', 'transfer_meal_portions']);
 const kinds = new Set(['stock', 'meal', 'log', 'cook', 'purchase', 'shopping']);
 
 export function createInventoryWorkflow(householdId, action, payload) {
@@ -102,6 +102,14 @@ export async function confirmInventoryWorkflow(client, operation) {
       )
     ) {
       throw new Error('Invalid shopping purchase receipt.');
+    }
+  }
+
+  if (operation.workflow === 'transfer_meal_portions') {
+    if (data.records.length !== 1 || data.records[0].kind !== 'meal' ||
+        data.records[0].id !== operation.request.p_payload.id ||
+        data.used.length || data.missing.length) {
+      throw new Error('Invalid portion transfer receipt');
     }
   }
 

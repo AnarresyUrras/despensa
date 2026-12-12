@@ -1,0 +1,192 @@
+import { readMealLocations } from './mealLocationRules.js';
+
+const MAX_DIMENSION = 10;
+const MAX_COMPARTMENTS = 100;
+const newId = () => crypto.randomUUID();
+const key = ({ level, row, column }) => `${level}:${row}:${column}`;
+
+function requiredName(value) {
+  if (typeof value !== 'string' || !value.trim()) {
+    throw new TypeError('A freezer or compartment name is required');
+  }
+  return value.trim();
+}
+
+function dimensions({ levels, rows, columns }) {
+  if ([levels, rows, columns].some(n =>
+    !Number.isInteger(n) || n < 1 || n > MAX_DIMENSION
+  ) || levels * rows * columns > MAX_COMPARTMENTS) {
+    throw new RangeError('Invalid freezer dimensions');
+  }
+  return { levels, rows, columns };
+}
+
+export function hasOccupiedFreezerCompartment(meals, ids) {
+  return meals.some(meal => meal.portions > 0 &&
+    readMealLocations(meal).some(location => ids.has(location.box)));
+}
+
+function assertUnoccupied(compartments, meals) {
+  const ids = new Set(compartments.map(box => box.id));
+  if (hasOccupiedFreezerCompartment(meals, ids)) {
+    throw new Error('An occupied compartment cannot be removed');
+  }
+}
+
+function buildCompartments(size, previous, meals, makeId) {
+  const { levels, rows, columns } = size;
+  const old = new Map(previous.map(box => [key(box), box]));
+  const removed = previous.filter(box =>
+    box.level >= levels || box.row >= rows || box.column >= columns
+  );
+  assertUnoccupied(removed, meals);
+  const names = new Set(previous.map(box => box.name));
+  const boxes = [];
+  let number = 1;
+  for (let level = 0; level < levels; level++) {
+    for (let row = 0; row < rows; row++) {
+      for (let column = 0; column < columns; column++) {
+        const position = { level, row, column };
+        const existing = old.get(key(position));
+        if (existing) {
+          boxes.push({ ...existing });
+          continue;
+        }
+        while (names.has(`Box ${number}`)) number++;
+        const name = `Box ${number++}`;
+        names.add(name);
+        boxes.push({ id: `freezer-box:${makeId()}`, name, ...position });
+      }
+    }
+  }
+  return boxes;
+}
+
+export function createFreezerLayout(config, makeId = newId) {
+  const name = requiredName(config.name);
+  const size = dimensions(config);
+  return {
+    id: `freezer-layout:${makeId()}`, name, ...size, preferred: config.preferred === true,
+    compartments: buildCompartments(size, [], [], makeId)
+  };
+}
+
+export function updateFreezerLayout(layout, config, meals, makeId = newId) {
+  const name = requiredName(config.name);
+  const size = dimensions(config);
+  return {
+    ...layout, name, ...size, preferred: config.preferred === undefined ? layout.preferred === true : config.preferred === true,
+    compartments: buildCompartments(size, layout.compartments, meals, makeId)
+  };
+}
+
+export function renameFreezerCompartment(layout, boxId, name) {
+  const label = requiredName(name);
+  if (!layout.compartments.some(box => box.id === boxId)) {
+    throw new Error('Unknown freezer compartment');
+  }
+  return {
+    ...layout,
+    compartments: layout.compartments.map(box =>
+      box.id === boxId ? { ...box, name: label } : box
+    )
+  };
+}
+
+export function removeFreezerLayout(layouts, layoutId, meals) {
+  const layout = layouts.find(item => item.id === layoutId);
+  if (!layout) return layouts;
+  assertUnoccupied(layout.compartments, meals);
+  return layouts.filter(item => item.id !== layoutId);
+}
+
+export function findFreezerCompartment(layouts, boxId) {
+  if (!boxId) return null;
+  for (const layout of layouts) {
+    const compartment = layout.compartments.find(box => box.id === boxId);
+    if (compartment) return { layout, compartment };
+  }
+  return null;
+}
+
+export function freezerLocationLabel(layouts, meal) {
+  const label = location => {
+    const assignment = findFreezerCompartment(layouts, location.box);
+    if (assignment) return `${assignment.layout.name} · ${assignment.compartment.name}`;
+    return [location.location, location.box].filter(Boolean).join(' · ');
+  };
+  if (meal.portionLocations === undefined) return label(meal);
+  return readMealLocations(meal).map(location =>
+    `${label(location) || 'Nicht zugeordnet'} (${location.medium + location.small} P.)`).join(' / ');
+}
+
+// The existing box field carries a stable compartment ID for explicit assignments.
+// Legacy free-text values are never guessed or matched by label.
+export function groupFreezerMeals(layouts, meals, search = '') {
+  const query = search.trim().toLowerCase();
+  const matches = meal => Boolean(query) && meal.name.toLowerCase().includes(query);
+  const byBox = new Map();
+  const freezers = layouts.map(layout => ({
+    ...layout,
+    compartments: layout.compartments.map(box => {
+      const entry = { ...box, meals: [], medium: 0, small: 0, matches: false };
+      byBox.set(box.id, entry);
+      return entry;
+    })
+  }));
+  const unassigned = [];
+  for (const meal of meals) {
+    if (!(meal.portions > 0)) continue;
+    for (const location of readMealLocations(meal)) {
+      // A tile is a location-specific projection, not a second recipe record.
+      const tile = meal.portionLocations === undefined ? meal : {
+        ...meal, location: location.location, box: location.box,
+        portions: location.medium + location.small, small: location.small
+      };
+      if (tile !== meal) delete tile.portionLocations;
+      const box = byBox.get(location.box);
+      if (!box) {
+        unassigned.push(tile);
+        continue;
+      }
+      box.meals.push(tile);
+      box.medium += location.medium;
+      box.small += location.small;
+      box.matches ||= matches(meal);
+    }
+  }
+  return { freezers, unassigned, unassignedMatches: unassigned.filter(matches) };
+}
+
+// A removed box may still be referenced by an empty recipe. Require an explicit
+// new assignment (or clearing the old one) before adding food to that recipe.
+export function hasUnavailableFreezerAssignment(previous, next) {
+  const before = new Map((previous.freezerMeals ?? []).map(meal => [meal.id, meal]));
+  const layouts = next.freezerLayouts ?? [];
+  return (next.freezerMeals ?? []).some(meal => {
+    const old = before.get(meal.id);
+    if (meal.portionLocations !== undefined) {
+      return readMealLocations(meal).some(location => location.box.startsWith('freezer-box:') &&
+        !findFreezerCompartment(layouts, location.box));
+    }
+    if (typeof meal.box !== 'string' || !meal.box.startsWith('freezer-box:')) return false;
+    const changed = old?.box !== meal.box;
+    const refilled = !(old?.portions > 0) && meal.portions > 0;
+    return (changed || refilled) && !findFreezerCompartment(layouts, meal.box);
+  });
+}
+
+// Prefer occupied levels only until the user explicitly selects a level.
+export function defaultFreezerLevel(layout) {
+  const occupied = layout.compartments.filter(box => box.meals.length > 0);
+  return occupied.length ? Math.min(...occupied.map(box => box.level)) : 0;
+}
+
+// The preference is household-wide, not a separate flag per device.
+// This helper operates on the same mutation as the layout save.
+export function saveFreezerPreference(layouts, selected) {
+  if (!selected.preferred) return layouts;
+  return layouts.map(layout => layout.id !== selected.id && layout.preferred === true
+    ? { ...layout, preferred: false }
+    : layout);
+}

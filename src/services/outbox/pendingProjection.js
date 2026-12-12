@@ -95,6 +95,7 @@ function applyAdjustment(index, request) {
     row.kind === 'meal' &&
     ['M', 'S'].includes(quantity)
   ) {
+    if (data.portionLocations !== undefined) return null;
     const total = data.portions;
     const small = data.small ?? 0;
 

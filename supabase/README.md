@@ -176,3 +176,75 @@ DB-02 is still required for durable pending operations and
 restart-safe synchronization. Dedicated API authorization
 and broader multi-client stress testing remain separate
 validation concerns.
+
+## FREEZER-01 (#71): Configurable storage and portion transfers
+
+### Prerequisites and migration order
+
+Requires the existing household schema, DB-03 inventory workflows, and DB-02
+outbox migrations through `20261211_zzzz_merge_catalog_price_observations.sql`.
+Review and apply these three new migrations in order, exactly once:
+
+1. `migrations/20261212_freezer_layout_kind.sql` — register `freezer_layout`
+   records and extend the generic mutation RPC.
+2. `migrations/20261212_z_freezer_layout_integrity.sql` — validate layout
+   geometry, assignment references and occupied-compartment removal.
+3. `migrations/20261212_zz_freezer_portion_locations.sql` — validate split meal
+   distributions, enforce the optional unique preferred freezer, add the
+   atomic `transfer_meal_portions` workflow and adapt existing inventory and
+   meal-plan workflows.
+
+These migrations do not backfill or rewrite existing meals. Split locations
+are stored in the existing meal JSON only when needed. The last migration
+also rejects existing duplicate preferred-freezer selections instead of
+silently choosing a winner. Existing RLS remains in place. Direct API writes
+that insert or update split meals are rejected; use the inventory workflows.
+The coordinated frontend must support the new record kind and RPC before
+allowing normal household writes again.
+
+### Test project validation
+
+Run only against a separate test project, with fictional users and data.
+
+- `tests/freezer_layout_integrity.sql` and `tests/freezer_portion_locations.sql`
+  are transactional regression scripts; their fictional fixtures are rolled
+  back on success.
+- `tests/freezer_layout_concurrency_setup.sql`, followed by
+  `tests/freezer_layout_concurrency_a.sql` and `tests/freezer_layout_concurrency_b.sql`
+  in separate concurrent sessions, then
+  `tests/freezer_layout_concurrency_verify_cleanup.sql`.
+- `tests/freezer_portion_concurrency_setup.sql`, followed by the two concurrent
+  pairs `tests/freezer_portion_concurrency_1_a.sql` / `_1_b.sql` and
+  `tests/freezer_portion_concurrency_2_a.sql` / `_2_b.sql` (complete the first
+  pair before starting the second), then
+  `tests/freezer_portion_concurrency_verify_cleanup.sql`.
+
+Concurrency scripts create committed fictional fixtures and require explicit
+cleanup. They check actual lock contention and the final persisted state.
+The owner reported successful test-project execution. During development the
+portion workflow regression exposed a JSON operator precedence error in
+`_apply_inventory_workflow`; the unreleased migration was corrected to
+parenthesize `(payload->'changes')` before subtracting the text array, and the
+installed test function was repaired separately. The owner confirmed the
+regression rerun. Do not rerun an already installed migration to repair it.
+
+### Production deployment and recovery
+
+Production application has not been authorized or verified. Before release:
+verify the target database, dependencies, restorable database and Storage
+backups, final PR-head CI and test-project results. Pause application writes,
+apply only the unapplied reviewed migrations in order, verify the installed
+functions, triggers, privileges and household data, and deploy the compatible
+frontend before resuming writes. Refresh active clients and verify that no
+pending old-client writes can overwrite the new representation. Check layout
+persistence, partial transfers, recipe preservation and planned deductions in
+an explicitly authorized smoke test.
+
+A failed migration transaction rolls back that transaction. If an earlier
+migration committed or a problem arises after deployment, stop writes and
+review the actual database state. Use an independently reviewed forward
+correction or a verified backup under the database recovery procedure. Do not
+remove `portionLocations`, discard secondary quantities or downgrade clients
+without first resolving split meal state. No destructive down migration is
+provided. Record each applied migration privately and keep production-applied
+migration files immutable.

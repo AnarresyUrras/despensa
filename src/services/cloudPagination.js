@@ -1,4 +1,4 @@
-const kinds = new Set(['stock', 'meal', 'log', 'catalog', 'shopping', 'plan', 'purchase', 'cook', 'cat']);
+const kinds = new Set(['stock', 'meal', 'log', 'catalog', 'shopping', 'plan', 'purchase', 'cook', 'cat', 'freezer_layout']);
 export const CLOUD_PAGE_SIZE = 500;
 
 // The household/id primary key provides a unique, stable cursor. Keep requesting

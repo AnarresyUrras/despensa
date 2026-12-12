@@ -16,7 +16,8 @@ const workflowActions = new Set([
   'edit_inventory_item',
   'delete_inventory_item',
   'create_stock',
-  'add_catalog_stock'
+  'add_catalog_stock',
+  'transfer_meal_portions'
 ]);
 
 const quantities = new Set([
@@ -221,6 +222,7 @@ function freezePayload(value) {
 }
 
 const mutationKinds = new Set([
+  'freezer_layout',
   'cat',
   'catalog',
   'shopping',
