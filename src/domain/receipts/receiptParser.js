@@ -135,17 +135,24 @@ export function parseReceipt(text, { retailerOverride = null } = {}) {
       const quantity = Number(multi[1].replace(',', '.'));
       const unitPriceCents = cents(multi[3]);
       const amountCents = cents(multi[4]);
-      if (precedingDescription && Number.isFinite(quantity) && quantity > 0 &&
-          unitPriceCents !== null && unitPriceCents >= 0 && amountCents !== null &&
-          Math.round(quantity * unitPriceCents) === amountCents) {
+      const valid = precedingDescription && Number.isFinite(quantity) && quantity > 0 &&
+          unitPriceCents !== null && unitPriceCents >= 0 && amountCents !== null;
+      const consistent = valid && Math.round(quantity * unitPriceCents) === amountCents;
+      // Preserve a syntactically complete product draft when OCR digits disagree.
+      // Neither the printed line amount nor the quantity is trusted until reviewed.
+      const recoverable = valid && Number.isSafeInteger(quantity) && amountCents > 0 &&
+          classify(precedingDescription, amountCents) === 'product';
+      if (consistent || recoverable) {
+        if (!consistent) invalidItemAmount = true;
         unparsedLines.pop();
         items.push({
           description: precedingDescription,
           kind: classify(precedingDescription, amountCents),
           quantity,
           unit: multi[2]?.toLowerCase().replace('.', '') ?? null,
-          unitPriceCents,
+          unitPriceCents: consistent ? unitPriceCents : null,
           amountCents,
+          ...(!consistent ? { quantityConflict: { quantity, unitPriceCents, amountCents } } : {}),
           rawLine: `${precedingDescription}\n${line}`
         });
       } else {
@@ -187,7 +194,9 @@ export function parseReceipt(text, { retailerOverride = null } = {}) {
     if (!match || !match[1] || !/[\p{L}]/u.test(match[1])) {
       // Preserve unrecognized content for review rather than inventing fields.
       unparsedLines.push(line);
-      if (supportsMultiline && (parser?.isDescription ?? genericDescription)(line)) pendingDescription = line;
+      // A standalone store header ending in MARKT is not merchandise.
+      const marketHeader = line === lines[0] && /\bMARKT$/i.test(line);
+      if (supportsMultiline && !marketHeader && (parser?.isDescription ?? genericDescription)(line)) pendingDescription = line;
       continue;
     }
     const amountCents = cents(match[2]);

@@ -2,6 +2,7 @@ import { receiptOcrWorkerOptions } from './receiptOcrAssets.js';
 import { prepareReceiptOcrInput, preprocessReceiptImage } from './receiptImagePreprocessing.js';
 import { createReceiptOcrDiagnostics, summarizeOcrPass } from './ocrDiagnostics.js';
 import { reconstructReceiptText } from './spatialOcr.js';
+import { planReceiptRegions } from './receiptOcrRegions.js';
 import { findNumericTotalRegion, numericTotalCandidate } from './numericOcr.js';
 import { needsReceiptOcrRetry, parseReceiptOcr, shouldPreferReceiptOcr } from '../../domain/receipts/receiptOcrSelection.js';
 
@@ -73,7 +74,35 @@ async function withReceiptWorker(signal, diagnostics, mode, loadEngine, read) {
   }
 }
 
-async function recognizeStructuredReceipt(photo, input, signal, preprocess, diagnostics, strategy, loadEngine) {
+// Read each band on the same bounded input. All three must be readable;
+// do not splice missing text or conflicting fields from the full-page draft.
+async function readRegionalCandidate(worker, aborted, signal, diagnostics, input, regions) {
+  if (!regions) return null;
+  const parts = [];
+  try {
+    for (const { name, rectangle } of regions) {
+      signal?.throwIfAborted();
+      const { data } = await diagnostics.measure('recognition', () => Promise.race([
+        worker.recognize(input, { rectangle }, { text: true }), aborted
+      ]), { mode: PSM.SINGLE_BLOCK, source: 'regions', region: name }, summarizeOcrPass);
+      signal?.throwIfAborted();
+      const text = data.text.trim();
+      if (!text) return null;
+      parts.push({ text, confidence: data.confidence });
+    }
+    const text = parts.map(part => part.text).join('\n');
+    // A length-weighted descriptive score, not a comparable full-page confidence.
+    const confidence = parts.every(part => Number.isFinite(part.confidence))
+      ? Math.round(parts.reduce((sum, part) => sum + part.confidence * part.text.length, 0) /
+        parts.reduce((sum, part) => sum + part.text.length, 0)) : null;
+    return { mode: 'regions', source: 'regions', result: { text, confidence } };
+  } catch {
+    signal?.throwIfAborted();
+    return null;
+  }
+}
+
+async function recognizeStructuredReceipt(photo, input, signal, preprocess, diagnostics, strategy, loadEngine, collectCandidates, compareRegions, inputSize) {
   return withReceiptWorker(signal, diagnostics, strategy, loadEngine, async (worker, aborted) => {
     async function read(image, mode, source) {
       signal?.throwIfAborted();
@@ -81,14 +110,21 @@ async function recognizeStructuredReceipt(photo, input, signal, preprocess, diag
       signal?.throwIfAborted();
       const { data } = await diagnostics.measure('recognition', () => Promise.race([worker.recognize(image, {}, { text: true, blocks: true }), aborted]), { mode, source }, summarizeOcrPass);
       signal?.throwIfAborted();
+      const regions = compareRegions ? await diagnostics.measure('region-plan', () => planReceiptRegions(data.blocks, inputSize), {}, value => ({ regionCount: value?.length ?? 0 })) : null;
       return diagnostics.measure('parse', () => {
         const result = normalizeResult(data);
         if (strategy === 'fast') return { result, image, mode, source };
-        return { result, image, mode, source, receipt: parseReceiptOcr(result), region: findNumericTotalRegion(result.text, data.blocks) };
+        return { result, image, mode, source, receipt: parseReceiptOcr(result), region: findNumericTotalRegion(result.text, data.blocks),
+          ...(compareRegions ? { regions } : {}) };
       }, { mode, source }, summarizeCandidate);
     }
 
+    const candidates = [];
+    function remember({ mode, source, result }) {
+      if (collectCandidates && result.text) candidates.push({ mode, source, result });
+    }
     let selected = await read(input, PSM.SINGLE_BLOCK, 'full-frame');
+    remember(selected);
     let result = selected.result;
     if (strategy === 'fast') {
       // A readable draft is useful even if incomplete or low-confidence.
@@ -97,9 +133,17 @@ async function recognizeStructuredReceipt(photo, input, signal, preprocess, diag
       diagnostics.select(selected.mode, selected.source, result.confidence);
       return result;
     }
+    if (compareRegions) {
+      if (!result.text) throw ocrError('OCR_EMPTY', 'No receipt text recognized');
+      const candidate = await readRegionalCandidate(worker, aborted, signal, diagnostics, input, selected.regions);
+      signal?.throwIfAborted();
+      diagnostics.select(selected.mode, selected.source, result.confidence);
+      return { ...result, candidates: candidate ? [candidate] : [] };
+    }
     async function tryRead(image, mode, source) {
       try {
         const candidate = await read(image, mode, source);
+        remember(candidate);
         if (await diagnostics.measure('selection', () => shouldPreferReceiptOcr(selected, candidate), { mode, source }, preferred => ({ preferred }))) {
           selected = candidate;
           result = candidate.result;
@@ -110,18 +154,27 @@ async function recognizeStructuredReceipt(photo, input, signal, preprocess, diag
       }
     }
 
-    if (!result.text || result.confidence < RETRY_CONFIDENCE || needsReceiptOcrRetry(selected.receipt, Boolean(selected.region))) {
-      let enhanced = null;
-      try {
-        enhanced = await diagnostics.measure('preprocess', () => Promise.race([preprocess(photo, { signal, onDimensions: diagnostics.enhancedDimensions }), aborted]));
-      } catch {
-        signal?.throwIfAborted();
+    if (collectCandidates || !result.text || result.confidence < RETRY_CONFIDENCE || needsReceiptOcrRetry(selected.receipt, Boolean(selected.region))) {
+      async function tryEnhance(image, source, fullFrameOnly) {
+        try {
+          return await diagnostics.measure('preprocess', () => Promise.race([
+            preprocess(image, { signal, fullFrameOnly, onDimensions: diagnostics.enhancedDimensions }), aborted
+          ]), { source }, output => ({ hasImage: Boolean(output) }));
+        } catch {
+          signal?.throwIfAborted();
+          return null;
+        }
       }
+      let enhanced = await tryEnhance(photo, 'original', false);
+      signal?.throwIfAborted();
+      // A prepared image may still be decodable when the original fails.
+      // Use only bounded full-frame enhancement, without perspective correction.
+      if (!enhanced && input !== photo) enhanced = await tryEnhance(input, 'prepared', true);
       signal?.throwIfAborted();
       // A receipt usually has a single column of variable-height text.
       // Segmentation is useful even if image preprocessing was unavailable.
       await tryRead(enhanced ?? input, PSM.SINGLE_COLUMN, enhanced ? 'enhanced' : 'full-frame');
-      if (!result.text || result.confidence < SEVERE_CONFIDENCE || needsReceiptOcrRetry(selected.receipt, Boolean(selected.region))) {
+      if (collectCandidates || !result.text || result.confidence < SEVERE_CONFIDENCE || needsReceiptOcrRetry(selected.receipt, Boolean(selected.region))) {
         // Use the full original for the final alternative, avoiding reliance
         // on a potentially incomplete crop. At most three local OCR passes.
         await tryRead(input, PSM.AUTO, 'full-frame');
@@ -145,7 +198,7 @@ async function recognizeStructuredReceipt(photo, input, signal, preprocess, diag
       }
     }
     diagnostics.select(selected.mode, selected.source, result.confidence);
-    return result;
+    return collectCandidates ? { ...result, candidates } : result;
   });
 }
 
@@ -160,18 +213,22 @@ async function recognizeBasicReceipt(input, signal, diagnostics, loadEngine) {
   });
 }
 
-async function recognizeReceiptAttempt(photo, { signal, preprocess, prepare, diagnostics, strategy, loadEngine }) {
+async function recognizeReceiptAttempt(photo, { signal, preprocess, prepare, diagnostics, strategy, loadEngine, collectCandidates, compareRegions }) {
   signal?.throwIfAborted();
   let input;
+  let inputSize = null;
   try {
-    input = await diagnostics.measure('prepare', () => prepare(photo, { signal, onDimensions: diagnostics.dimensions }));
+    input = await diagnostics.measure('prepare', () => prepare(photo, { signal, onDimensions: (original, size, reused) => {
+      inputSize = size;
+      diagnostics.dimensions(original, size, reused);
+    } }));
   } catch (error) {
     signal?.throwIfAborted();
     throw ocrError('OCR_IMAGE', 'Receipt image preparation failed', error);
   }
   signal?.throwIfAborted();
   try {
-    return await recognizeStructuredReceipt(photo, input, signal, preprocess, diagnostics, strategy, loadEngine);
+    return await recognizeStructuredReceipt(photo, input, signal, preprocess, diagnostics, strategy, loadEngine, collectCandidates, compareRegions, inputSize);
   } catch (error) {
     signal?.throwIfAborted();
     // A worker initialization failure is not repaired by changing OCR output.
@@ -190,13 +247,14 @@ async function recognizeReceiptAttempt(photo, { signal, preprocess, prepare, dia
 
 export async function recognizeReceipt(photo, {
   signal, preprocess = preprocessReceiptImage, prepare = prepareReceiptOcrInput,
-  strategy = 'fast', onDiagnostics, clock = () => performance.now(),
+  strategy = 'fast', collectCandidates = false, compareRegions = false, onDiagnostics, clock = () => performance.now(),
   loadEngine = () => import('tesseract.js')
 } = {}) {
   if (strategy !== 'fast' && strategy !== 'advanced') throw new TypeError('Unsupported receipt OCR strategy');
   const diagnostics = createReceiptOcrDiagnostics(clock, onDiagnostics, strategy);
   try {
-    const result = await recognizeReceiptAttempt(photo, { signal, preprocess, prepare, diagnostics, strategy, loadEngine });
+    const result = await recognizeReceiptAttempt(photo, { signal, preprocess, prepare, diagnostics, strategy, loadEngine, collectCandidates: strategy === 'advanced' && collectCandidates,
+      compareRegions: strategy === 'advanced' && collectCandidates && compareRegions });
     diagnostics.finish('success');
     return result;
   } catch (error) {

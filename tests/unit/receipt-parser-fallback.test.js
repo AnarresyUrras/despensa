@@ -32,9 +32,10 @@ describe('receipt fallback and NORMA layout regression', () => {
     expect(result.reconciled).toBe(false);
   });
 
-  it('does not attach a contradictory quantity line', () => {
+  it('keeps a contradictory quantity line for explicit review', () => {
     const result = parse('Brötchen', '3 x 0,59 € 1,97 € A', 'Summe 1,97 €');
-    expect(result.items).toEqual([]);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({ quantity: 3, amountCents: 197, unitPriceCents: null });
     expect(result.reconciled).toBe(false);
   });
 
@@ -82,9 +83,12 @@ describe('receipt reconciliation with rejected quantity lines', () => {
     ['NORMA', 'Milch 1,49 € A', 'Brötchen', '3 x 0,599 € 1,77 € A', 'Summe 1,49 €']
   ].map(lines => [lines]))('does not reconcile an incomplete draft: %j', lines => {
     const result = parse(...lines);
-    expect(result.differenceCents).toBe(0);
+    expect(result.differenceCents).toBe(lines.at(-2) === '3 x 0,59 € 1,97 € A' ? -197 : 0);
     expect(result.reconciled).toBe(false);
-    expect(result.unparsedLines).toContain(lines.at(-2));
+    if (lines.at(-2) === '3 x 0,59 € 1,97 € A') {
+      expect(result.items).toHaveLength(2);
+      expect(result.items[1].quantityConflict).toBeTruthy();
+    } else expect(result.unparsedLines).toContain(lines.at(-2));
   });
 
   it('still reconciles a valid quantity breakdown', () => {
