@@ -40,7 +40,10 @@ original file for each comparison. Do not commit the files or raw receipt text.
 4. Run **Erweiterten OCR-Benchmark starten**. Three independent advanced
    attempts use the identical File. The first successful attempt becomes the
    reference; failed attempts still count towards the three runs.
-5. Save the two reports privately. Repeat with a fresh camera capture and
+5. Use **Diagnose kopieren** and **Benchmark kopieren** to copy the complete
+   JSON reports. The technical JSON is collapsed by default; if clipboard
+   access is unavailable, select the JSON in the read-only text field and
+   copy it manually. Keep reports private. Repeat with a fresh camera capture and
    distinguish initial/cached asset conditions when recording measurements.
    Never confirm a purchase merely to test OCR.
 

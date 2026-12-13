@@ -3,6 +3,7 @@ import { recognizeReceipt } from '../../services/receipts/ocrService.js';
 import { runReceiptBenchmark } from '../../services/receipts/receiptOcrBenchmark.js';
 import { parseReceiptOcr } from '../../domain/receipts/receiptOcrSelection.js';
 import { ReceiptReview } from './ReceiptReview.jsx';
+import { ReceiptOcrDiagnostics, ReceiptOcrBenchmarkReport } from './ReceiptOcrReport.jsx';
 
 function canSharePhoto(photo) {
   try {
@@ -40,6 +41,7 @@ export function ReceiptPreparation({
     purchase.id === 'receipt:' + operationId && typeof purchase.receiptFingerprint === 'string'
   ));
   const locked = submitting || pending || busy || benchmarkRunning;
+  const receipt = result && !confirmed ? parseReceiptOcr(result) : null;
 
   async function submit(payload) {
     if (!onConfirm || !canConfirm || locked || confirmed || submissionRef.current || benchmarkRef.current) return;
@@ -191,7 +193,8 @@ export function ReceiptPreparation({
       onKeyDown={event => {
         if (event.key === 'Escape') close();
         if (event.key === 'Tab') {
-          const buttons = [...event.currentTarget.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), summary')];
+          const buttons = [...event.currentTarget.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary')]
+            .filter(element => element.tagName === 'SUMMARY' || !element.closest('details:not([open])'));
           const first = buttons[0];
           const last = buttons.at(-1);
           if (event.shiftKey && document.activeElement === first) {
@@ -216,11 +219,7 @@ export function ReceiptPreparation({
           </>
         )}
         {diagnostics && !confirmed && (
-          <details className="notice">
-            <summary>OCR-Diagnose</summary>
-            <p>{diagnostics.totalMs} ms · {diagnostics.passCount} OCR-Durchläufe</p>
-            <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(diagnostics, null, 2)}</pre>
-          </details>
+          <ReceiptOcrDiagnostics report={diagnostics} receipt={receipt} result={result}/>
         )}
         {result && !confirmed && operationId === null && (
           <section className="notice" aria-label="OCR-Benchmark">
@@ -239,13 +238,7 @@ export function ReceiptPreparation({
             )}
             {benchmarkMessage && <p role="status">{benchmarkMessage}</p>}
             {Object.entries(benchmarkReports).map(([strategy, report]) => (
-              <div key={strategy}>
-                <h4>{strategy === 'fast' ? 'Schneller Benchmark' : 'Erweiterter Benchmark'}</h4>
-                <p>{report.successCount}/3 erfolgreiche Läufe</p>
-                <p>Median: {report.timing.medianMs ?? '–'} ms · Min: {report.timing.minMs ?? '–'} ms · Max: {report.timing.maxMs ?? '–'} ms</p>
-                <p>Gleiche Ergebnisse sind kein Nachweis für korrekte Erkennung. Bitte mit dem Original vergleichen.</p>
-                <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(report, null, 2)}</pre>
-              </div>
+              <ReceiptOcrBenchmarkReport key={strategy} strategy={strategy} report={report}/>
             ))}
           </section>
         )}
@@ -259,7 +252,7 @@ export function ReceiptPreparation({
         ) : (
           <>
             {result && <ReceiptReview
-              receipt={parseReceiptOcr(result)} ocrResult={result} canReparse={operationId === null} catalog={catalog} locations={locations}
+              receipt={receipt} ocrResult={result} canReparse={operationId === null} catalog={catalog} locations={locations}
               onConfirm={onConfirm ? submit : undefined} canConfirm={canConfirm} locked={locked}
             />}
             {operationId === null ? <p>Noch kein Einkauf gespeichert.</p> :
