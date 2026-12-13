@@ -1,0 +1,36 @@
+import { expiryInfo } from '../../utils/expiry.js';
+import { selectByName } from '../../domain/householdSelectors.js';
+
+export function getInventoryProductStatus(product) {
+  const total = product.closed + product.opened;
+  return {
+    total,
+    low: product.min > 0 && total < product.min,
+    expiry: expiryInfo(product.expiry)
+  };
+}
+
+// Keep the confirmed inventory untouched; this is only a presentation projection.
+export function filterInventoryGroups(groups, { search, location, status, isEditing }) {
+  const query = search.toLowerCase();
+  const filtering = Boolean(query) || status !== 'all';
+  let matchCount = 0;
+  const visibleGroups = groups.flatMap(group => {
+    const locationMatches = location === 'all' || location === `location:${group.cat.id}`;
+    const matches = locationMatches ? selectByName(group.items, query).filter(product => {
+      if (status === 'all') return true;
+      if (status === 'opened') return product.opened > 0;
+      const flags = getInventoryProductStatus(product);
+      if (status === 'low') return flags.low;
+      if (status === 'expiry') return Boolean(flags.expiry);
+      return false;
+    }) : [];
+    matchCount += matches.length;
+    const matchIds = new Set(matches.map(product => product.id));
+    // Retain the same keyed editor even if a newly selected filter excludes it.
+    const items = group.items.filter(product => matchIds.has(product.id) || isEditing(product.id));
+    if (!items.length && (!locationMatches || filtering)) return [];
+    return [{ ...group, items, matchCount: matches.length }];
+  });
+  return { visibleGroups, matchCount };
+}
