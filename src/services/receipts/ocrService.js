@@ -1,4 +1,4 @@
-import { preprocessReceiptImage } from './receiptImagePreprocessing.js';
+import { prepareReceiptOcrInput, preprocessReceiptImage } from './receiptImagePreprocessing.js';
 import { reconstructReceiptText } from './spatialOcr.js';
 import { findNumericTotalRegion, numericTotalCandidate } from './numericOcr.js';
 import { needsReceiptOcrRetry, parseReceiptOcr, shouldPreferReceiptOcr } from '../../domain/receipts/receiptOcrSelection.js';
@@ -14,17 +14,39 @@ function normalizeResult(data) {
   return { text, confidence: data.confidence, ...(spatialText ? { spatialText } : {}) };
 }
 
-export async function recognizeReceipt(photo, { signal, preprocess = preprocessReceiptImage } = {}) {
+function ocrError(code, message, cause) {
+  const error = new Error(message, { cause });
+  error.code = code;
+  return error;
+}
+
+async function withReceiptWorker(signal, read) {
   signal?.throwIfAborted();
-  const { createWorker } = await import('tesseract.js');
-  signal?.throwIfAborted();
-  const worker = await createWorker('deu');
+  let worker;
+  try {
+    const { createWorker } = await import('tesseract.js');
+    signal?.throwIfAborted();
+    worker = await createWorker('deu');
+  } catch (error) {
+    signal?.throwIfAborted();
+    throw ocrError('OCR_INIT', 'Receipt OCR initialization failed', error);
+  }
   let rejectAbort;
   const aborted = new Promise((_, reject) => { rejectAbort = reject; });
   const cancel = () => rejectAbort(signal.reason);
   signal?.addEventListener('abort', cancel, { once: true });
   try {
     signal?.throwIfAborted();
+    return await read(worker, aborted);
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+    // Cleanup failure must not mask a readable result or an abort.
+    try { await worker.terminate(); } catch { /* Best effort cleanup. */ }
+  }
+}
+
+async function recognizeAdvancedReceipt(photo, input, signal, preprocess) {
+  return withReceiptWorker(signal, async (worker, aborted) => {
     async function read(image, mode) {
       signal?.throwIfAborted();
       await Promise.race([worker.setParameters({ tessedit_pageseg_mode: mode }), aborted]);
@@ -35,7 +57,7 @@ export async function recognizeReceipt(photo, { signal, preprocess = preprocessR
       return { result, image, receipt: parseReceiptOcr(result), region: findNumericTotalRegion(result.text, data.blocks) };
     }
 
-    let selected = await read(photo, PSM.SINGLE_BLOCK);
+    let selected = await read(input, PSM.SINGLE_BLOCK);
     let result = selected.result;
     async function tryRead(image, mode) {
       try {
@@ -60,15 +82,15 @@ export async function recognizeReceipt(photo, { signal, preprocess = preprocessR
       signal?.throwIfAborted();
       // A receipt usually has a single column of variable-height text.
       // Segmentation is useful even if image preprocessing was unavailable.
-      await tryRead(enhanced ?? photo, PSM.SINGLE_COLUMN);
+      await tryRead(enhanced ?? input, PSM.SINGLE_COLUMN);
       if (!result.text || result.confidence < SEVERE_CONFIDENCE || needsReceiptOcrRetry(selected.receipt, Boolean(selected.region))) {
         // Use the full original for the final alternative, avoiding reliance
         // on a potentially incomplete crop. At most three local OCR passes.
-        await tryRead(photo, PSM.AUTO);
+        await tryRead(input, PSM.AUTO);
       }
     }
     signal?.throwIfAborted();
-    if (!result.text) throw new Error('No receipt text recognized');
+    if (!result.text) throw ocrError('OCR_EMPTY', 'No receipt text recognized');
     if (selected.region) {
       try {
         // Last operation on this worker: restrict only the localized amount.
@@ -85,8 +107,45 @@ export async function recognizeReceipt(photo, { signal, preprocess = preprocessR
       }
     }
     return result;
-  } finally {
-    signal?.removeEventListener('abort', cancel);
-    await worker.terminate();
+  });
+}
+
+async function recognizeBasicReceipt(input, signal) {
+  return withReceiptWorker(signal, async (worker, aborted) => {
+    const { data } = await Promise.race([worker.recognize(input), aborted]);
+    signal?.throwIfAborted();
+    const text = data.text.trim();
+    if (!text) throw ocrError('OCR_EMPTY', 'No receipt text recognized');
+    return { text, confidence: data.confidence };
+  });
+}
+
+export async function recognizeReceipt(photo, {
+  signal, preprocess = preprocessReceiptImage, prepare = prepareReceiptOcrInput
+} = {}) {
+  signal?.throwIfAborted();
+  let input;
+  try {
+    input = await prepare(photo, { signal });
+  } catch (error) {
+    signal?.throwIfAborted();
+    throw ocrError('OCR_IMAGE', 'Receipt image preparation failed', error);
+  }
+  signal?.throwIfAborted();
+  try {
+    return await recognizeAdvancedReceipt(photo, input, signal, preprocess);
+  } catch (error) {
+    signal?.throwIfAborted();
+    // A worker initialization failure is not repaired by changing OCR output.
+    if (error?.code === 'OCR_INIT') throw error;
+  }
+  // The advanced worker has been released. Recover with the original plain
+  // text workflow, without block output, geometry, or numeric recognition.
+  try {
+    return await recognizeBasicReceipt(input, signal);
+  } catch (error) {
+    signal?.throwIfAborted();
+    if (error?.code === 'OCR_INIT' || error?.code === 'OCR_EMPTY') throw error;
+    throw ocrError('OCR_READ', 'Receipt OCR recognition failed', error);
   }
 }
