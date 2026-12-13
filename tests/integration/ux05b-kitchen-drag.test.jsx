@@ -32,7 +32,7 @@ test('moves furniture on pointer release, keeping its identity and mapping', () 
   const { svg, furniture, onApply } = openEditor();
   pointer(furniture(), 'pointerdown', 110, 60);
   pointer(svg, 'pointermove', 130, 80);
-  expect(furniture().querySelector('rect').getAttribute('x')).toBe('2.05');
+  expect(furniture().querySelector('[data-furniture-drawing]').getAttribute('x')).toBe('2');
   expect(onApply).not.toHaveBeenCalled();
   pointer(svg, 'pointerup', 130, 80);
   fireEvent.click(button('Entwurf übernehmen'));
@@ -70,7 +70,7 @@ test('cancels a pointer gesture and ignores unrelated pointers', () => {
   const { svg, furniture, onApply } = openEditor();
   pointer(furniture(), 'pointerdown', 110, 60);
   pointer(svg, 'pointermove', 130, 80, 2);
-  expect(furniture().querySelector('rect').getAttribute('x')).toBe('0.05');
+  expect(furniture().querySelector('[data-furniture-drawing]').getAttribute('x')).toBe('0');
   pointer(svg, 'pointermove', 130, 80);
   pointer(svg, 'pointercancel', 130, 80);
   pointer(svg, 'pointerup', 130, 80);
@@ -86,4 +86,19 @@ test('rejects resizing into another cabinet and keeps its original geometry', ()
   expect(screen.getByRole('alert').textContent).toMatch(/überlappen/);
   fireEvent.click(button('Entwurf übernehmen'));
   expect(onApply.mock.calls[0][0]).toEqual(layout);
+});
+
+
+test('selects a furniture row on the canvas without opening a blocking form', () => {
+  const { svg, furniture, onApply } = openEditor();
+  pointer(furniture(), 'pointerdown', 110, 60);
+  pointer(svg, 'pointerup', 110, 60);
+  const row = button('Schrank A bearbeiten').closest('li');
+  expect(row.getAttribute('aria-current')).toBe('true');
+  expect(screen.queryByRole('heading', { name: 'Möbel konfigurieren' })).toBeNull();
+  pointer(furniture(), 'pointerdown', 110, 60);
+  pointer(svg, 'pointerup', 130, 80);
+  expect(row.getAttribute('aria-current')).toBe('true');
+  fireEvent.click(button('Entwurf übernehmen'));
+  expect(onApply.mock.calls[0][0].walls[0].furniture[0]).toEqual({ ...item, x: 2, y: 2 });
 });
