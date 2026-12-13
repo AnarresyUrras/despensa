@@ -4,6 +4,7 @@ import {
   openReceiptCamera,
   stopReceiptCamera
 } from '../../services/receipts/cameraService.js';
+import { inspectReceiptPhoto } from '../../services/receipts/photoQuality.js';
 
 const MAX_BYTES = 48 * 1024 * 1024;
 
@@ -16,8 +17,26 @@ function releaseSession(session) {
   }
 }
 
+const QUALITY_MESSAGES = {
+  dark: 'Das Foto ist möglicherweise zu dunkel.',
+  lowContrast: 'Der Kontrast ist möglicherweise zu gering.',
+  lowDetail: 'Das Foto enthält möglicherweise zu wenig scharfe Details.',
+  lowResolution: 'Die Fotoauflösung ist möglicherweise zu gering.'
+};
+
 function ReceiptPreview({ photo, onRemove, onRetake, disabled }) {
   const imageRef = useRef(null);
+  const [warnings, setWarnings] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    void inspectReceiptPhoto(photo).then(result => {
+      if (active && result !== null) setWarnings(result);
+    }).catch(() => {
+      // A failed optional quality check must not interrupt capture.
+    });
+    return () => { active = false; };
+  }, [photo]);
 
   useEffect(() => {
     const image = imageRef.current;
@@ -33,6 +52,13 @@ function ReceiptPreview({ photo, onRemove, onRetake, disabled }) {
         alt="Kassenbon Foto"
         style={{ width: '100%', maxHeight: 360, objectFit: 'contain' }}
       />
+      {warnings.length > 0 && (
+        <div className="notice" role="status">
+          <strong>Fotoqualität prüfen</strong>
+          <ul>{warnings.map(warning => <li key={warning}>{QUALITY_MESSAGES[warning]}</li>)}</ul>
+          <p>Du kannst das Foto trotzdem übernehmen oder ein neues aufnehmen.</p>
+        </div>
+      )}
       <button type="button" className="secondary" disabled={disabled} onClick={onRemove}>
         Foto entfernen
       </button>
@@ -170,16 +196,24 @@ export function ReceiptCapture({ onComplete, onClose }) {
       <div className="card" style={{ maxWidth: 480, margin: '0 auto', padding: 16, background: '#fff' }}>
         <h2>Kassenbon scannen</h2>
         <button ref={closeRef} type="button" className="secondary" onClick={close}>Abbrechen</button>
-        <p>Halte den gesamten Kassenbon gut beleuchtet und vollständig vor die Kamera.</p>
-        <video
-          ref={videoRef}
-          muted
-          playsInline
-          autoPlay
-          onLoadedData={markReady}
-          onCanPlay={markReady}
-          style={{ width: '100%', maxHeight: 420, background: '#000', objectFit: 'contain' }}
-        />
+        <p>Halte den Kassenbon möglichst formatfüllend und gerade vor die Kamera. Alle Ränder müssen sichtbar sein. Vermeide Schatten und warte, bis die Schrift scharf ist.</p>
+        <div style={{ position: 'relative' }}>
+          <video
+            ref={videoRef}
+            muted
+            playsInline
+            autoPlay
+            onLoadedData={markReady}
+            onCanPlay={markReady}
+            style={{ display: 'block', width: '100%', maxHeight: 420, background: '#000', objectFit: 'contain' }}
+          />
+          {status === 'ready' && (!photo || retaking) && (
+            <div aria-hidden="true" style={{
+              position: 'absolute', inset: '5% 12%', border: '2px dashed white',
+              boxShadow: '0 0 0 1px #333', borderRadius: 8, pointerEvents: 'none'
+            }}/>
+          )}
+        </div>
         {status === 'opening' && <p role="status">Kamera wird geöffnet…</p>}
         {error && <p role="alert" className="notice">{error}</p>}
         {status === 'error' && <button type="button" className="secondary" onClick={retry}>Kamera erneut öffnen</button>}
@@ -189,6 +223,7 @@ export function ReceiptCapture({ onComplete, onClose }) {
         {retaking && <button type="button" className="secondary" disabled={capturing} onClick={() => setRetaking(false)}>Wiederholung abbrechen</button>}
         {photo && (
           <ReceiptPreview
+            key={photo.name}
             photo={photo}
             disabled={capturing || retaking}
             onRetake={() => setRetaking(true)}

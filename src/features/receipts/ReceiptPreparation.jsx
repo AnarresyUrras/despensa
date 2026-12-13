@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { recognizeReceipt } from '../../services/receipts/ocrService.js';
-import { parseReceipt } from '../../domain/receipts/receiptParser.js';
+import { parseReceiptOcr } from '../../domain/receipts/receiptOcrSelection.js';
 import { ReceiptReview } from './ReceiptReview.jsx';
 
 function canSharePhoto(photo) {
@@ -166,7 +166,7 @@ export function ReceiptPreparation({
         ) : (
           <>
             {result && <ReceiptReview
-              receipt={parseReceipt(result.text)} catalog={catalog} locations={locations}
+              receipt={parseReceiptOcr(result)} ocrResult={result} canReparse={operationId === null} catalog={catalog} locations={locations}
               onConfirm={onConfirm ? submit : undefined} canConfirm={canConfirm} locked={locked}
             />}
             {operationId === null ? <p>Noch kein Einkauf gespeichert.</p> :

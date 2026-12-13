@@ -1,3 +1,5 @@
+import { detectRetailerParser, getRetailerParser } from './parsers/registry.js';
+
 // Amounts are represented in integer cents. Unknown values stay unknown.
 const amountPattern = '-?(?:\\d{1,3}(?:\\.\\d{3})+|\\d+),\\d{2}-?';
 const pricedLine = new RegExp(`^(.*?)\\s+(${amountPattern})(?:\\s*(?:€|EUR))?(?:\\s+[A-Z])?$`, 'i');
@@ -5,6 +7,10 @@ const totalLabel = /^(?:GESAMTSUMME|GESAMTBETRAG|ENDSUMME|SUMME|TOTAL|ZU ZAHLEN|
 const totalLine = new RegExp(`^${totalLabel.source}\\s*:?\\s*(${amountPattern})(?:\\s*(?:€|EUR))?$`, 'i');
 const quantityPattern = '(\\d+(?:,\\d{1,3})?)\\s*(kg|g|l|ml|stk\\.?)?';
 const quantityDetail = new RegExp(`^${quantityPattern}\\s*[x×*]\\s*(${amountPattern})(?:\\s*(?:€|EUR))?(?:\\s*\\/\\s*(?:kg|g|l|ml|stk\\.?))?$`, 'i');
+const multilineAmount = new RegExp(`^${quantityPattern}\\s*[x×*]\\s*(${amountPattern})(?:\\s*(?:€|EUR))?\\s+(${amountPattern})(?:\\s*(?:€|EUR))?(?:\\s+[A-Z])?$`, 'i');
+const numericQuantityLine = new RegExp(`^${quantityPattern}\\s*[x×*]\\s*[-\\d]`, 'i');
+const inlineAmount = new RegExp(`^(.+?)\\s+(${amountPattern})\\s*[x×*]\\s*(\\d+)\\s+(${amountPattern})(?:\\s*(?:€|EUR))?(?:\\s+[A-Z])?$`, 'i');
+const inlineAmountLike = /\s+[-\d.,]+\s*[x×*]\s*\d/i;
 const retailerPattern = /^(REWE|LIDL|ALDI(?:\s+(?:NORD|SÜD|SUED))?|EDEKA|KAUFLAND)\b/i;
 const metadata = /^(?:ZWISCHENSUMME|NETTO|BRUTTO|MWST|UST|STEUER|BAR(?:ZAHLUNG)?|KARTENZAHLUNG|EC(?:-KARTE)?|GIROCARD|VISA|MASTERCARD|GEGEBEN|RÜCKGELD|WECHSELGELD|ZAHLART)\b/i;
 
@@ -35,41 +41,105 @@ function classify(description, amount) {
 }
 
 // A shared parser for common German receipt lines, not a guarantee of correct OCR.
-export function parseReceipt(text) {
+export function parseReceipt(text, { retailerOverride = null } = {}) {
   if (typeof text !== 'string') throw new TypeError('Receipt text must be a string');
   const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-  const retailer = lines.slice(0, 5).map(line => line.match(retailerPattern)?.[1]).find(Boolean)?.toUpperCase() ?? null;
+  const header = lines.slice(0, 5);
+  const knownRetailer = header.map(line => line.match(retailerPattern)?.[1]).find(Boolean)?.toUpperCase() ?? null;
+  const parser = retailerOverride === null ? detectRetailerParser(header, lines, knownRetailer) : getRetailerParser(retailerOverride);
+  const retailer = parser?.retailer ?? knownRetailer;
   const items = [];
   const unparsedLines = [];
   const totals = new Set();
+  const reportedSubtotals = new Set();
   let afterTotal = false;
+  let inFooter = false;
+  let invalidInlineAmount = false;
   let invalidTotal = false;
   let previousItem = null;
+  let pendingDescription = null;
 
   for (const line of lines) {
-    const total = line.match(totalLine);
+    const precedingDescription = pendingDescription;
+    pendingDescription = null;
+    // A card slip or VAT summary is never a second purchase total.
+    if (parser?.stopAtFooter && parser.isFooter(line)) inFooter = true;
+    if (inFooter) continue;
+    const isSubtotal = parser?.subtotalLabel?.test(line) ?? false;
+    const amountLine = parser?.normalizeAmounts?.(line) ?? line;
+    const normalized = isSubtotal ? amountLine.replace(parser.subtotalLabel, 'SUMME') :
+      (parser?.normalizeTotalLine?.(amountLine) ?? amountLine);
+    const total = normalized.match(totalLine);
     if (total) {
       const amount = cents(total[1]);
       if (amount === null) {
         invalidTotal = true;
         unparsedLines.push(line);
-      } else totals.add(amount);
-      afterTotal = true;
+      } else if (isSubtotal) reportedSubtotals.add(amount);
+      else totals.add(amount);
+      if (!isSubtotal) afterTotal = true;
       previousItem = null;
       continue;
     }
-    if (totalLabel.test(line)) {
+    if (totalLabel.test(normalized)) {
       invalidTotal = true;
+      if (parser && !isSubtotal) afterTotal = true;
       unparsedLines.push(line);
       previousItem = null;
       continue;
     }
+    if (parser?.isFooter(line)) afterTotal = true;
     if (afterTotal || metadata.test(line)) {
       previousItem = null;
       continue;
     }
 
-    const detail = line.match(quantityDetail);
+    if (parser?.inlineAmounts && (inlineAmountLike.test(amountLine) || parser.isDamagedInlineAmount?.(amountLine))) {
+      const match = amountLine.match(inlineAmount);
+      if (match) {
+        const [, description, priceText, quantityText, amountText] = match;
+        const quantity = Number(quantityText);
+        const unitPriceCents = cents(priceText);
+        const amountCents = cents(amountText);
+        if (/[\p{L}]/u.test(description) && Number.isSafeInteger(quantity) && quantity > 0 &&
+            unitPriceCents !== null && unitPriceCents >= 0 && amountCents !== null &&
+            BigInt(quantity) * BigInt(unitPriceCents) === BigInt(amountCents)) {
+          items.push({ description: description.trim(), kind: classify(description, amountCents),
+            quantity, unit: null, unitPriceCents, amountCents, rawLine: line });
+          previousItem = null;
+          continue;
+        }
+      }
+      invalidInlineAmount = true;
+      unparsedLines.push(line);
+      previousItem = null;
+      continue;
+    }
+
+    const multi = parser?.multilineAmounts ? amountLine.match(multilineAmount) : null;
+    if (multi) {
+      const quantity = Number(multi[1].replace(',', '.'));
+      const unitPriceCents = cents(multi[3]);
+      const amountCents = cents(multi[4]);
+      if (precedingDescription && Number.isFinite(quantity) && quantity > 0 &&
+          unitPriceCents !== null && unitPriceCents >= 0 && amountCents !== null &&
+          Math.round(quantity * unitPriceCents) === amountCents) {
+        unparsedLines.pop();
+        items.push({
+          description: precedingDescription,
+          kind: classify(precedingDescription, amountCents),
+          quantity,
+          unit: multi[2]?.toLowerCase().replace('.', '') ?? null,
+          unitPriceCents,
+          amountCents,
+          rawLine: `${precedingDescription}\n${line}`
+        });
+      } else unparsedLines.push(line);
+      previousItem = null;
+      continue;
+    }
+
+    const detail = amountLine.match(quantityDetail);
     if (detail) {
       const quantity = Number(detail[1].replace(',', '.'));
       const unitPriceCents = cents(detail[3]);
@@ -86,11 +156,19 @@ export function parseReceipt(text) {
       continue;
     }
 
-    const match = line.match(pricedLine);
+    // A numeric quantity detail with invalid amounts must not fall through
+    // to the generic product matcher as if its unit price were a name.
+    if (parser?.multilineAmounts && numericQuantityLine.test(line)) {
+      unparsedLines.push(line);
+      previousItem = null;
+      continue;
+    }
+    const match = amountLine.match(pricedLine);
     previousItem = null;
     if (!match || !match[1] || !/[\p{L}]/u.test(match[1])) {
       // Preserve unrecognized content for review rather than inventing fields.
       unparsedLines.push(line);
+      if (parser?.multilineAmounts && parser.isDescription(line)) pendingDescription = line;
       continue;
     }
     const amountCents = cents(match[2]);
@@ -115,20 +193,30 @@ export function parseReceipt(text) {
     previousItem = item;
   }
 
-  const totalCents = !invalidTotal && totals.size === 1 ? [...totals][0] : null;
+  // Einkaufswert corroborates the final total but never replaces it. A
+  // conflicting subtotal (including OCR corruption) requires manual review.
+  const finalTotal = totals.size === 1 ? [...totals][0] : null;
+  const conflictingSubtotal = [...reportedSubtotals].some(amount => amount !== finalTotal);
+  const totalCents = !invalidTotal && !conflictingSubtotal ? finalTotal : null;
+  const taxTotal = parser?.readTaxTotal?.(lines, cents) ?? null;
+  const taxTotalSuggestionCents = taxTotal !== null && taxTotal !== totalCents ? taxTotal : null;
+  const paymentTotal = totalCents === null && totals.size === 0 && taxTotal === null
+    ? parser?.readPaymentTotal?.(lines, cents) ?? null : null;
   const subtotal = items.reduce((sum, item) => sum + BigInt(item.amountCents), 0n);
   const subtotalCents = Number.isSafeInteger(Number(subtotal)) ? Number(subtotal) : null;
   const difference = totalCents === null || subtotalCents === null ? null : totalCents - subtotalCents;
   const differenceCents = Number.isSafeInteger(difference) ? difference : null;
   return {
     retailer,
-    date: receiptDate(lines),
+    date: receiptDate(parser?.normalizeDateLine ? lines.map(parser.normalizeDateLine) : lines),
     items,
     totalCents,
+    ...(taxTotalSuggestionCents !== null ? { taxTotalSuggestionCents } : {}),
+    ...(paymentTotal !== null ? { paymentTotalSuggestionCents: paymentTotal } : {}),
     subtotalCents,
     differenceCents,
     // Arithmetic agreement is not a substitute for the user's review.
-    reconciled: items.length > 0 && differenceCents === 0,
+    reconciled: items.length > 0 && differenceCents === 0 && taxTotalSuggestionCents === null && !invalidInlineAmount,
     unparsedLines,
     rawText: text
   };
