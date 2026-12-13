@@ -78,6 +78,8 @@ export function useCloudSync({
   }
 
   const [cloudReady, setCloudReady] = useState(false);
+  // Presentation only: an interrupted subscription does not verify a fresh snapshot.
+  const [realtimeConfirmed, setRealtimeConfirmed] = useState(false);
   const [cloudLoading, setCloudLoading] = useState(false);
 
   function captureScope() {
@@ -100,6 +102,7 @@ export function useCloudSync({
   function removeRealtimeChannel() {
     offlineSnapshotRef.current = null;
     setOfflineReady(false);
+    setRealtimeConfirmed(false);
     realtimeRevisionRef.current = null;
     cancelLoadSubscriptionRef.current?.();
     cancelLoadSubscriptionRef.current = null;
@@ -333,6 +336,7 @@ export function useCloudSync({
           if (reconnected) advanceRevision();
         } else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) {
           connected = false;
+          setRealtimeConfirmed(false);
           advanceRevision();
         }
       });
@@ -423,6 +427,7 @@ export function useCloudSync({
           replaceRows: rows
         });
         readyRef.current = true;
+        setRealtimeConfirmed(true);
         setCloudReady(true);
         return;
       }
@@ -437,6 +442,17 @@ export function useCloudSync({
       if (isCurrentLoad()) setCloudLoading(false);
     }
   }
+
+  // A browser offline event may precede the channel status callback.
+  // Returning online alone cannot confirm a fresh server snapshot.
+  useEffect(() => {
+    if (!supabase) return undefined;
+    function invalidateConfirmation() {
+      setRealtimeConfirmed(false);
+    }
+    window.addEventListener('offline', invalidateConfirmation);
+    return () => window.removeEventListener('offline', invalidateConfirmation);
+  }, []);
 
   const reconnectOffline = useEffectEvent(() => {
     const scope = captureScope();
@@ -477,6 +493,7 @@ export function useCloudSync({
     readyRef,
     cloudReady,
     setCloudReady,
+    realtimeConfirmed,
     cloudLoading,
     setCloudLoading,
     captureScope,

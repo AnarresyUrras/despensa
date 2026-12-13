@@ -66,7 +66,8 @@ describe('ARCH-06: Persistence continuity', () => {
 
       render(<App />);
 
-      expect(screen.getByText('Lokaler Modus')).toBeTruthy();
+      expect(screen.getByText('Speicherfehler')).toBeTruthy();
+      expect(screen.queryByText('Lokaler Modus')).toBeNull();
       expect(screen.getByText(WARNING)).toBeTruthy();
       expect(localStorage.getItem(DEMO_KEY)).toBeNull();
     } finally {
@@ -77,5 +78,6 @@ describe('ARCH-06: Persistence continuity', () => {
 
     expect(localStorage.getItem(DEMO_KEY)).not.toBeNull();
     expect(screen.queryByText(WARNING)).toBeNull();
+    expect(screen.getByText('Lokaler Modus')).toBeTruthy();
   });
 });

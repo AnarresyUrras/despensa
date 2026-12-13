@@ -20,7 +20,9 @@ function expectDestination(menuLabel, heading) {
   const navigation = screen.getByRole('navigation');
   const active = within(navigation).getByRole('button', { name: menuLabel });
   expect(active.classList.contains('active')).toBe(true);
-  expect(navigation.querySelectorAll('.active')).toHaveLength(1);
+  expect(active.getAttribute('aria-current')).toBe('page');
+  expect(navigation.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+  expect(within(navigation).getByRole('button', { name: 'Mehr' }).hasAttribute('aria-current')).toBe(false);
 }
 
 describe('Dashboard summary card navigation (#65)', () => {
