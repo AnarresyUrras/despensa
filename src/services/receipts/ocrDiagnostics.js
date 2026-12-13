@@ -1,6 +1,18 @@
 // A local, per-attempt report. Never include receipt text, file names, images,
 // exception messages, identifiers or other household data in this report.
 const errorCodes = ['OCR_INIT', 'OCR_IMAGE', 'OCR_READ', 'OCR_EMPTY'];
+const imageFailures = ['decode', 'dimensions', 'canvas', 'draw', 'encode'];
+// Export only fixed categories; browser error messages may contain URLs or data.
+function initFailureCategory(error) {
+  switch (error?.name) {
+    case 'NetworkError': return 'network';
+    case 'SecurityError': return 'security';
+    case 'NotSupportedError': return 'unsupported';
+    case 'TypeError': return 'type';
+    case 'AbortError': return 'abort';
+    default: return 'unknown';
+  }
+}
 const elapsed = (start, end) => Math.max(0, Math.round(end - start));
 const size = (width, height) => ({ width, height });
 
@@ -9,6 +21,7 @@ export function createReceiptOcrDiagnostics(clock, onDiagnostics, strategy) {
   const stages = [];
   let originalSize = null;
   let inputSize = null;
+  let inputReused = null;
   let enhancedSize = null;
   let selectedMode = null;
   let selectedSource = null;
@@ -28,16 +41,21 @@ export function createReceiptOcrDiagnostics(clock, onDiagnostics, strategy) {
       end('ok', summarize(value));
       return value;
     } catch (error) {
-      end('error');
+      const imageFailure = stage === 'prepare' && imageFailures.includes(error?.imageFailure)
+        ? { imageFailure: error.imageFailure } : {};
+      const initFailure = stage === 'worker-import' || stage === 'worker-init'
+        ? { initFailure: initFailureCategory(error) } : {};
+      end('error', { ...imageFailure, ...initFailure });
       throw error;
     }
   }
 
   return {
     measure,
-    dimensions(original, input) {
+    dimensions(original, input, reused = false) {
       originalSize = size(original.width, original.height);
       inputSize = size(input.width, input.height);
+      inputReused = reused === true;
     },
     enhancedDimensions(width, height) { enhancedSize = size(width, height); },
     select(mode, source, value) {
@@ -50,7 +68,7 @@ export function createReceiptOcrDiagnostics(clock, onDiagnostics, strategy) {
       const report = {
         schemaVersion: 1, strategy, status, totalMs: elapsed(start, clock()),
         passCount: stages.filter(entry => entry.stage === 'recognition').length,
-        originalSize, inputSize, enhancedSize, selectedMode, selectedSource, confidence,
+        originalSize, inputSize, inputReused, enhancedSize, selectedMode, selectedSource, confidence,
         ...(status === 'error' ? { errorCode: errorCodes.includes(error?.code) ? error.code : 'OCR_UNKNOWN' } : {}),
         stages
       };

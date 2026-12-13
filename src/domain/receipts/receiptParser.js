@@ -12,7 +12,7 @@ const numericQuantityLine = new RegExp(`^${quantityPattern}\\s*[x×*]\\s*[-\\d]`
 const inlineAmount = new RegExp(`^(.+?)\\s+(${amountPattern})\\s*[x×*]\\s*(\\d+)\\s+(${amountPattern})(?:\\s*(?:€|EUR))?(?:\\s+[A-Z])?$`, 'i');
 const inlineAmountLike = /\s+[-\d.,]+\s*[x×*]\s*\d/i;
 const retailerPattern = /^(REWE|LIDL|ALDI(?:\s+(?:NORD|SÜD|SUED))?|EDEKA|KAUFLAND)\b/i;
-const metadata = /^(?:ZWISCHENSUMME|NETTO|BRUTTO|MWST|UST|STEUER|BAR(?:ZAHLUNG)?|KARTENZAHLUNG|EC(?:-KARTE)?|GIROCARD|VISA|MASTERCARD|GEGEBEN|RÜCKGELD|WECHSELGELD|ZAHLART)\b/i;
+const metadata = /^(?:EINKAUFSWERT|ZWISCHENSUMME|NETTO|BRUTTO|MWST|UST|STEUER|BAR(?:ZAHLUNG)?|KARTENZAHLUNG|EC(?:-KARTE)?|GIROCARD|VISA|MASTERCARD|GEGEBEN|RÜCKGELD|WECHSELGELD|ZAHLART)\b/i;
 
 function cents(value) {
   if (value.startsWith('-') && value.endsWith('-')) return null;
@@ -23,14 +23,27 @@ function cents(value) {
 
 function receiptDate(lines) {
   for (const line of lines) {
-    const match = line.match(/\b(\d{2})\.(\d{2})\.(\d{4})\b/);
+    const full = line.match(/\b(\d{2})\.(\d{2})\.(\d{4})\b/);
+    // Only expand a short year in an explicit transaction-date field, not
+    // in a product description, best-before date or isolated OCR fragment.
+    const short = line.match(/^DATUM\s*:?\s+(\d{2})\.(\d{2})\.(\d{2})(?:\s+(?:[01]\d|2[0-3]):[0-5]\d(?:\s+UHR)?)?$/i);
+    const match = full ?? short;
     if (!match) continue;
     const [, day, month, year] = match;
-    const value = `${year}-${month}-${day}`;
+    const value = `${year.length === 2 ? `20${year}` : year}-${month}-${day}`;
     const date = new Date(`${value}T00:00:00Z`);
     if (!Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value) return value;
   }
   return null;
+}
+
+// Only adjacent, unpriced descriptions can introduce a quantity breakdown.
+// A generic receipt has no retailer-specific header grammar; exclude common
+// non-product fields and do not infer missing amounts from the quantity.
+function genericDescription(line) {
+  return /^\p{L}/u.test(line) && !/[€©%]|\d[,.]\d|\bEUR\b/i.test(line) &&
+    !/^(?:NORMA|WWW\b|HTTPS?\b|UST\b|DATUM\b|ARTIKEL\b|TERMINAL\b|KUNDENBELEG\b|KASSE\b)/i.test(line) &&
+    !retailerPattern.test(line) && !metadata.test(line) && !totalLabel.test(line);
 }
 
 function classify(description, amount) {
@@ -48,13 +61,14 @@ export function parseReceipt(text, { retailerOverride = null } = {}) {
   const knownRetailer = header.map(line => line.match(retailerPattern)?.[1]).find(Boolean)?.toUpperCase() ?? null;
   const parser = retailerOverride === null ? detectRetailerParser(header, lines, knownRetailer) : getRetailerParser(retailerOverride);
   const retailer = parser?.retailer ?? knownRetailer;
+  const supportsMultiline = parser?.multilineAmounts ?? !parser;
   const items = [];
   const unparsedLines = [];
   const totals = new Set();
   const reportedSubtotals = new Set();
   let afterTotal = false;
   let inFooter = false;
-  let invalidInlineAmount = false;
+  let invalidItemAmount = false;
   let invalidTotal = false;
   let previousItem = null;
   let pendingDescription = null;
@@ -110,13 +124,13 @@ export function parseReceipt(text, { retailerOverride = null } = {}) {
           continue;
         }
       }
-      invalidInlineAmount = true;
+      invalidItemAmount = true;
       unparsedLines.push(line);
       previousItem = null;
       continue;
     }
 
-    const multi = parser?.multilineAmounts ? amountLine.match(multilineAmount) : null;
+    const multi = supportsMultiline ? amountLine.match(multilineAmount) : null;
     if (multi) {
       const quantity = Number(multi[1].replace(',', '.'));
       const unitPriceCents = cents(multi[3]);
@@ -134,7 +148,10 @@ export function parseReceipt(text, { retailerOverride = null } = {}) {
           amountCents,
           rawLine: `${precedingDescription}\n${line}`
         });
-      } else unparsedLines.push(line);
+      } else {
+        invalidItemAmount = true;
+        unparsedLines.push(line);
+      }
       previousItem = null;
       continue;
     }
@@ -150,6 +167,7 @@ export function parseReceipt(text, { retailerOverride = null } = {}) {
         previousItem.unit = detail[2]?.toLowerCase().replace('.', '') ?? null;
         previousItem.unitPriceCents = unitPriceCents;
       } else {
+        invalidItemAmount = true;
         unparsedLines.push(line);
       }
       previousItem = null;
@@ -158,7 +176,8 @@ export function parseReceipt(text, { retailerOverride = null } = {}) {
 
     // A numeric quantity detail with invalid amounts must not fall through
     // to the generic product matcher as if its unit price were a name.
-    if (parser?.multilineAmounts && numericQuantityLine.test(line)) {
+    if (supportsMultiline && numericQuantityLine.test(line)) {
+      invalidItemAmount = true;
       unparsedLines.push(line);
       previousItem = null;
       continue;
@@ -168,7 +187,7 @@ export function parseReceipt(text, { retailerOverride = null } = {}) {
     if (!match || !match[1] || !/[\p{L}]/u.test(match[1])) {
       // Preserve unrecognized content for review rather than inventing fields.
       unparsedLines.push(line);
-      if (parser?.multilineAmounts && parser.isDescription(line)) pendingDescription = line;
+      if (supportsMultiline && (parser?.isDescription ?? genericDescription)(line)) pendingDescription = line;
       continue;
     }
     const amountCents = cents(match[2]);
@@ -197,11 +216,16 @@ export function parseReceipt(text, { retailerOverride = null } = {}) {
   // conflicting subtotal (including OCR corruption) requires manual review.
   const finalTotal = totals.size === 1 ? [...totals][0] : null;
   const conflictingSubtotal = [...reportedSubtotals].some(amount => amount !== finalTotal);
-  const totalCents = !invalidTotal && !conflictingSubtotal ? finalTotal : null;
   const taxTotal = parser?.readTaxTotal?.(lines, cents) ?? null;
-  const taxTotalSuggestionCents = taxTotal !== null && taxTotal !== totalCents ? taxTotal : null;
-  const paymentTotal = totalCents === null && totals.size === 0 && taxTotal === null
-    ? parser?.readPaymentTotal?.(lines, cents) ?? null : null;
+  const corroboratedPayment = parser?.readCorroboratedPayment?.(lines, cents) ?? null;
+  const totalEvidenceConflict = taxTotal !== null && corroboratedPayment !== null && taxTotal !== corroboratedPayment;
+  const totalCents = !invalidTotal && !conflictingSubtotal && !totalEvidenceConflict ? finalTotal : null;
+  const taxTotalSuggestionCents = !totalEvidenceConflict && taxTotal !== null && taxTotal !== totalCents ? taxTotal : null;
+  // Keep the existing REWE recovery policy; only independently repeated
+  // payment evidence may contradict an already recognized purchase total.
+  const paymentTotal = taxTotal !== null ? null : corroboratedPayment !== null
+    ? (corroboratedPayment !== totalCents ? corroboratedPayment : null)
+    : totalCents === null && totals.size === 0 ? parser?.readPaymentTotal?.(lines, cents) ?? null : null;
   const subtotal = items.reduce((sum, item) => sum + BigInt(item.amountCents), 0n);
   const subtotalCents = Number.isSafeInteger(Number(subtotal)) ? Number(subtotal) : null;
   const difference = totalCents === null || subtotalCents === null ? null : totalCents - subtotalCents;
@@ -211,12 +235,13 @@ export function parseReceipt(text, { retailerOverride = null } = {}) {
     date: receiptDate(parser?.normalizeDateLine ? lines.map(parser.normalizeDateLine) : lines),
     items,
     totalCents,
+    ...(totalEvidenceConflict ? { totalEvidenceConflict: true } : {}),
     ...(taxTotalSuggestionCents !== null ? { taxTotalSuggestionCents } : {}),
     ...(paymentTotal !== null ? { paymentTotalSuggestionCents: paymentTotal } : {}),
     subtotalCents,
     differenceCents,
     // Arithmetic agreement is not a substitute for the user's review.
-    reconciled: items.length > 0 && differenceCents === 0 && taxTotalSuggestionCents === null && !invalidInlineAmount,
+    reconciled: items.length > 0 && differenceCents === 0 && taxTotalSuggestionCents === null && paymentTotal === null && !invalidItemAmount,
     unparsedLines,
     rawText: text
   };

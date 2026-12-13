@@ -55,7 +55,8 @@ only; consider failures and their durations separately. Raw/draft match flags
 compare within each strategy, not against ground truth or the other strategy.
 The report contains aggregate receipt information (including retailer and
 amounts), but not raw OCR text or filenames; treat it as private. There is no
-external diagnostics telemetry. Existing OCR asset loading may use the network.
+external diagnostics telemetry. OCR assets are served by the application, not
+a third-party runtime CDN.
 
 A benchmark does not replace or select a different purchase draft. Advanced
 per-item accuracy and comparison with the fast draft still require additional
@@ -67,11 +68,33 @@ unfinished report; existing completed reports remain available in the session.
 Run the full Vitest suite, lint, lint contract tests, module boundary audit,
 production build and diff checks. Record actual results for the current PR head.
 The two earlier cloud integration setup timeouts must be investigated or
-retested successfully before merge. No database migration or new runtime
-package is introduced by this delivery.
+retested successfully before merge. No database migration is introduced.
+Local OCR asset delivery adds a pinned German language-data package.
 
 If the measurement-first delivery is merged for production mobile testing,
 record that explicit scope/validation exception in the PR and use `Refs #111`.
 Keep #111 open until measured performance and accuracy, advanced draft review,
 worker reuse decision, remaining acceptance criteria and deployment checks are
 resolved. Do not claim real-device validation before collecting actual results.
+
+## Local OCR assets
+
+Install the pinned `@tesseract.js-data/deu` dependency and commit the updated
+`package-lock.json`. `npm ci` installs the locked versions. `npm run dev` and
+`npm run build` automatically stage the worker, the six Tesseract 7 core
+variants and the German `4.0.0_best_int` model in `public/ocr/`. Vite copies
+these files to `dist/ocr/`; generated binaries must not be committed. License
+notices are copied alongside the assets. The runtime keeps the same model
+and recognition strategy; only asset delivery changes.
+
+Use the npm scripts rather than invoking Vite directly. The preparation fails
+if any required asset is absent or empty. `npm run test:ocr-assets` checks the
+asset contract and worker options with fictional fixtures. On upgrades, review
+the core variants and model before changing the pinned dependencies.
+
+Verify `dist/ocr/` after a production build. With a fresh browser profile,
+inspect the network requests while scanning a fictional receipt: the worker,
+core and language assets must load from the application origin, with no CDN
+requests. Confirm that a real Android browser can initialize and recognize a
+receipt. This change is not a guarantee of offline use or a fix for every
+worker initialization failure.

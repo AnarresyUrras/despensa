@@ -1,3 +1,4 @@
+import { receiptOcrWorkerOptions } from '../../src/services/receipts/receiptOcrAssets.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createWorker } from 'tesseract.js';
 import { recognizeReceipt as recognizeReceiptWithStrategy } from '../../src/services/receipts/ocrService.js';
@@ -21,7 +22,7 @@ beforeEach(() => {
 describe('receipt OCR service', () => {
   it('uses German OCR on the original file and terminates the worker', async () => {
     expect(await recognizeReceipt(photo)).toEqual({ text: 'MILCH 1,49', confidence: 90 });
-    expect(createWorker).toHaveBeenCalledWith('deu');
+    expect(createWorker).toHaveBeenCalledWith('deu', 1, receiptOcrWorkerOptions());
     expect(worker.recognize).toHaveBeenCalledWith(photo, {}, { text: true, blocks: true });
     expect(worker.terminate).toHaveBeenCalledOnce();
   });

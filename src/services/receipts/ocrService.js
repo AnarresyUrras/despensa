@@ -1,3 +1,4 @@
+import { receiptOcrWorkerOptions } from './receiptOcrAssets.js';
 import { prepareReceiptOcrInput, preprocessReceiptImage } from './receiptImagePreprocessing.js';
 import { createReceiptOcrDiagnostics, summarizeOcrPass } from './ocrDiagnostics.js';
 import { reconstructReceiptText } from './spatialOcr.js';
@@ -8,6 +9,16 @@ import { needsReceiptOcrRetry, parseReceiptOcr, shouldPreferReceiptOcr } from '.
 const RETRY_CONFIDENCE = 85;
 const SEVERE_CONFIDENCE = 50;
 const PSM = { SINGLE_BLOCK: '6', SINGLE_COLUMN: '4', AUTO: '3' };
+
+function summarizeCandidate({ receipt }) {
+  return receipt ? { receiptEvidence: {
+    itemCount: receipt.items.length,
+    hasRetailer: receipt.retailer != null,
+    hasDate: receipt.date != null,
+    hasTotal: receipt.totalCents != null,
+    reconciled: receipt.reconciled
+  } } : {};
+}
 
 function normalizeResult(data) {
   const text = data.text.trim();
@@ -21,19 +32,33 @@ function ocrError(code, message, cause) {
   return error;
 }
 
-async function withReceiptWorker(signal, diagnostics, mode, read) {
+// Keep module loading separate from worker startup. Retry only an explicit
+// network rejection, never an ambiguous failure or an in-flight worker.
+async function initializeReceiptWorker(signal, diagnostics, mode, loadEngine) {
   signal?.throwIfAborted();
-  let worker;
   try {
-    worker = await diagnostics.measure('worker-init', async () => {
-      const { createWorker } = await import('tesseract.js');
-      signal?.throwIfAborted();
-      return createWorker('deu');
+    const createWorker = await diagnostics.measure('worker-import', async () => {
+      const engine = await loadEngine();
+      if (typeof engine?.createWorker !== 'function') throw new TypeError('OCR worker factory unavailable');
+      return engine.createWorker;
     }, { mode });
+    for (let initAttempt = 1; initAttempt <= 2; initAttempt++) {
+      signal?.throwIfAborted();
+      try {
+        return await diagnostics.measure('worker-init', () => createWorker('deu', 1, receiptOcrWorkerOptions()), { mode, initAttempt });
+      } catch (error) {
+        signal?.throwIfAborted();
+        if (error?.name !== 'NetworkError' || initAttempt === 2) throw error;
+      }
+    }
   } catch (error) {
     signal?.throwIfAborted();
     throw ocrError('OCR_INIT', 'Receipt OCR initialization failed', error);
   }
+}
+
+async function withReceiptWorker(signal, diagnostics, mode, loadEngine, read) {
+  const worker = await initializeReceiptWorker(signal, diagnostics, mode, loadEngine);
   let rejectAbort;
   const aborted = new Promise((_, reject) => { rejectAbort = reject; });
   const cancel = () => rejectAbort(signal.reason);
@@ -48,8 +73,8 @@ async function withReceiptWorker(signal, diagnostics, mode, read) {
   }
 }
 
-async function recognizeStructuredReceipt(photo, input, signal, preprocess, diagnostics, strategy) {
-  return withReceiptWorker(signal, diagnostics, strategy, async (worker, aborted) => {
+async function recognizeStructuredReceipt(photo, input, signal, preprocess, diagnostics, strategy, loadEngine) {
+  return withReceiptWorker(signal, diagnostics, strategy, loadEngine, async (worker, aborted) => {
     async function read(image, mode, source) {
       signal?.throwIfAborted();
       await diagnostics.measure('configure', () => Promise.race([worker.setParameters({ tessedit_pageseg_mode: mode }), aborted]), { mode });
@@ -60,7 +85,7 @@ async function recognizeStructuredReceipt(photo, input, signal, preprocess, diag
         const result = normalizeResult(data);
         if (strategy === 'fast') return { result, image, mode, source };
         return { result, image, mode, source, receipt: parseReceiptOcr(result), region: findNumericTotalRegion(result.text, data.blocks) };
-      }, { mode, source });
+      }, { mode, source }, summarizeCandidate);
     }
 
     let selected = await read(input, PSM.SINGLE_BLOCK, 'full-frame');
@@ -124,8 +149,8 @@ async function recognizeStructuredReceipt(photo, input, signal, preprocess, diag
   });
 }
 
-async function recognizeBasicReceipt(input, signal, diagnostics) {
-  return withReceiptWorker(signal, diagnostics, 'basic', async (worker, aborted) => {
+async function recognizeBasicReceipt(input, signal, diagnostics, loadEngine) {
+  return withReceiptWorker(signal, diagnostics, 'basic', loadEngine, async (worker, aborted) => {
     const { data } = await diagnostics.measure('recognition', () => Promise.race([worker.recognize(input), aborted]), { mode: 'basic', source: 'full-frame' }, summarizeOcrPass);
     signal?.throwIfAborted();
     const text = data.text.trim();
@@ -135,7 +160,7 @@ async function recognizeBasicReceipt(input, signal, diagnostics) {
   });
 }
 
-async function recognizeReceiptAttempt(photo, { signal, preprocess, prepare, diagnostics, strategy }) {
+async function recognizeReceiptAttempt(photo, { signal, preprocess, prepare, diagnostics, strategy, loadEngine }) {
   signal?.throwIfAborted();
   let input;
   try {
@@ -146,7 +171,7 @@ async function recognizeReceiptAttempt(photo, { signal, preprocess, prepare, dia
   }
   signal?.throwIfAborted();
   try {
-    return await recognizeStructuredReceipt(photo, input, signal, preprocess, diagnostics, strategy);
+    return await recognizeStructuredReceipt(photo, input, signal, preprocess, diagnostics, strategy, loadEngine);
   } catch (error) {
     signal?.throwIfAborted();
     // A worker initialization failure is not repaired by changing OCR output.
@@ -155,7 +180,7 @@ async function recognizeReceiptAttempt(photo, { signal, preprocess, prepare, dia
   // The structured worker has been released. Recover with the original plain
   // text workflow, without block output, geometry, or numeric recognition.
   try {
-    return await recognizeBasicReceipt(input, signal, diagnostics);
+    return await recognizeBasicReceipt(input, signal, diagnostics, loadEngine);
   } catch (error) {
     signal?.throwIfAborted();
     if (error?.code === 'OCR_INIT' || error?.code === 'OCR_EMPTY') throw error;
@@ -165,12 +190,13 @@ async function recognizeReceiptAttempt(photo, { signal, preprocess, prepare, dia
 
 export async function recognizeReceipt(photo, {
   signal, preprocess = preprocessReceiptImage, prepare = prepareReceiptOcrInput,
-  strategy = 'fast', onDiagnostics, clock = () => performance.now()
+  strategy = 'fast', onDiagnostics, clock = () => performance.now(),
+  loadEngine = () => import('tesseract.js')
 } = {}) {
   if (strategy !== 'fast' && strategy !== 'advanced') throw new TypeError('Unsupported receipt OCR strategy');
   const diagnostics = createReceiptOcrDiagnostics(clock, onDiagnostics, strategy);
   try {
-    const result = await recognizeReceiptAttempt(photo, { signal, preprocess, prepare, diagnostics, strategy });
+    const result = await recognizeReceiptAttempt(photo, { signal, preprocess, prepare, diagnostics, strategy, loadEngine });
     diagnostics.finish('success');
     return result;
   } catch (error) {

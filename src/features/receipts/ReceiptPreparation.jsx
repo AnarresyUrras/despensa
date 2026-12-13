@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { recognizeReceipt } from '../../services/receipts/ocrService.js';
+import { createReceiptOcrPreparation } from '../../services/receipts/receiptImagePreprocessing.js';
 import { runReceiptBenchmark } from '../../services/receipts/receiptOcrBenchmark.js';
 import { parseReceiptOcr } from '../../domain/receipts/receiptOcrSelection.js';
 import { ReceiptReview } from './ReceiptReview.jsx';
@@ -19,6 +20,7 @@ export function ReceiptPreparation({
   onConfirm, canConfirm = true, pending = false, busy = false, message = '', onRetry, syncControls
 }) {
   const closeRef = useRef(null);
+  const prepare = useMemo(() => createReceiptOcrPreparation(photo), [photo]);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(false);
@@ -123,7 +125,7 @@ export function ReceiptPreparation({
   useEffect(() => {
     const controller = new AbortController();
     recognizeReceipt(photo, {
-      signal: controller.signal, strategy: 'fast',
+      signal: controller.signal, strategy: 'fast', prepare,
       onDiagnostics: report => { if (!controller.signal.aborted) setDiagnostics(report); }
     }).then(value => {
       if (!controller.signal.aborted) setResult(value);
@@ -134,7 +136,7 @@ export function ReceiptPreparation({
       }
     });
     return () => controller.abort();
-  }, [photo, attempt]);
+  }, [photo, attempt, prepare]);
 
   useEffect(() => () => {
     const controller = benchmarkRef.current;
@@ -156,7 +158,7 @@ export function ReceiptPreparation({
       const report = await runReceiptBenchmark(photo, {
         baseline: strategy === 'fast' ? result : null,
         baselineDiagnostics: strategy === 'fast' ? diagnostics : null,
-        strategy, recognize: recognizeReceipt,
+        strategy, recognize: (file, options) => recognizeReceipt(file, { ...options, prepare }),
         signal: controller.signal,
         onProgress: count => {
           if (benchmarkRef.current === controller && !controller.signal.aborted) setBenchmarkProgress(count);
