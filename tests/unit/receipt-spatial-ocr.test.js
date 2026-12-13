@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createWorker } from 'tesseract.js';
-import { recognizeReceipt } from '../../src/services/receipts/ocrService.js';
+import { recognizeReceipt as recognizeReceiptWithStrategy } from '../../src/services/receipts/ocrService.js';
 import { reconstructReceiptText } from '../../src/services/receipts/spatialOcr.js';
 import { parseReceiptOcr } from '../../src/domain/receipts/receiptOcrSelection.js';
+
+const recognizeReceipt = (photo, options = {}) => recognizeReceiptWithStrategy(photo, { strategy: 'advanced', ...options });
 
 vi.mock('tesseract.js', () => ({ createWorker: vi.fn() }));
 

@@ -13,7 +13,7 @@ export function receiptImageSize(width, height) {
 
 // Bound the full-frame input before the first OCR pass. Keep the original File
 // for sharing and for optional crop detection; never replace the captured photo.
-export async function prepareReceiptOcrInput(photo, { signal, api = globalThis } = {}) {
+export async function prepareReceiptOcrInput(photo, { signal, api = globalThis, onDimensions } = {}) {
   signal?.throwIfAborted();
   if (typeof api.createImageBitmap !== 'function' || !api.document) return photo;
   const bitmap = await api.createImageBitmap(photo);
@@ -21,7 +21,10 @@ export async function prepareReceiptOcrInput(photo, { signal, api = globalThis }
   try {
     signal?.throwIfAborted();
     const { width, height } = receiptImageSize(bitmap.width, bitmap.height);
-    if (width === bitmap.width && height === bitmap.height) return photo;
+    if (width === bitmap.width && height === bitmap.height) {
+      onDimensions?.({ width: bitmap.width, height: bitmap.height }, { width, height });
+      return photo;
+    }
     canvas = api.document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -31,6 +34,7 @@ export async function prepareReceiptOcrInput(photo, { signal, api = globalThis }
     const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
     signal?.throwIfAborted();
     if (!blob?.size || blob.type !== 'image/png') throw new Error('OCR image encoding failed');
+    onDimensions?.({ width: bitmap.width, height: bitmap.height }, { width, height });
     return blob;
   } finally {
     bitmap.close();
@@ -130,7 +134,7 @@ function drawRectifiedImage(bitmap, canvas, context) {
   return image;
 }
 
-export async function preprocessReceiptImage(photo, { signal } = {}) {
+export async function preprocessReceiptImage(photo, { signal, onDimensions } = {}) {
   signal?.throwIfAborted();
   if (typeof globalThis.createImageBitmap !== 'function' || typeof document === 'undefined') return null;
   const bitmap = await globalThis.createImageBitmap(photo);
@@ -153,7 +157,9 @@ export async function preprocessReceiptImage(photo, { signal } = {}) {
     signal?.throwIfAborted();
     const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
     signal?.throwIfAborted();
-    return blob?.size && blob.type === 'image/png' ? blob : null;
+    if (!blob?.size || blob.type !== 'image/png') return null;
+    onDimensions?.(canvas.width, canvas.height);
+    return blob;
   } finally {
     bitmap.close();
     if (canvas) {

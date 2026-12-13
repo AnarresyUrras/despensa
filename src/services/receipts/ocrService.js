@@ -1,4 +1,5 @@
 import { prepareReceiptOcrInput, preprocessReceiptImage } from './receiptImagePreprocessing.js';
+import { createReceiptOcrDiagnostics, summarizeOcrPass } from './ocrDiagnostics.js';
 import { reconstructReceiptText } from './spatialOcr.js';
 import { findNumericTotalRegion, numericTotalCandidate } from './numericOcr.js';
 import { needsReceiptOcrRetry, parseReceiptOcr, shouldPreferReceiptOcr } from '../../domain/receipts/receiptOcrSelection.js';
@@ -20,13 +21,15 @@ function ocrError(code, message, cause) {
   return error;
 }
 
-async function withReceiptWorker(signal, read) {
+async function withReceiptWorker(signal, diagnostics, mode, read) {
   signal?.throwIfAborted();
   let worker;
   try {
-    const { createWorker } = await import('tesseract.js');
-    signal?.throwIfAborted();
-    worker = await createWorker('deu');
+    worker = await diagnostics.measure('worker-init', async () => {
+      const { createWorker } = await import('tesseract.js');
+      signal?.throwIfAborted();
+      return createWorker('deu');
+    }, { mode });
   } catch (error) {
     signal?.throwIfAborted();
     throw ocrError('OCR_INIT', 'Receipt OCR initialization failed', error);
@@ -41,28 +44,38 @@ async function withReceiptWorker(signal, read) {
   } finally {
     signal?.removeEventListener('abort', cancel);
     // Cleanup failure must not mask a readable result or an abort.
-    try { await worker.terminate(); } catch { /* Best effort cleanup. */ }
+    try { await diagnostics.measure('worker-cleanup', () => worker.terminate(), { mode }); } catch { /* Best effort cleanup. */ }
   }
 }
 
-async function recognizeAdvancedReceipt(photo, input, signal, preprocess) {
-  return withReceiptWorker(signal, async (worker, aborted) => {
-    async function read(image, mode) {
+async function recognizeStructuredReceipt(photo, input, signal, preprocess, diagnostics, strategy) {
+  return withReceiptWorker(signal, diagnostics, strategy, async (worker, aborted) => {
+    async function read(image, mode, source) {
       signal?.throwIfAborted();
-      await Promise.race([worker.setParameters({ tessedit_pageseg_mode: mode }), aborted]);
+      await diagnostics.measure('configure', () => Promise.race([worker.setParameters({ tessedit_pageseg_mode: mode }), aborted]), { mode });
       signal?.throwIfAborted();
-      const { data } = await Promise.race([worker.recognize(image, {}, { text: true, blocks: true }), aborted]);
+      const { data } = await diagnostics.measure('recognition', () => Promise.race([worker.recognize(image, {}, { text: true, blocks: true }), aborted]), { mode, source }, summarizeOcrPass);
       signal?.throwIfAborted();
-      const result = normalizeResult(data);
-      return { result, image, receipt: parseReceiptOcr(result), region: findNumericTotalRegion(result.text, data.blocks) };
+      return diagnostics.measure('parse', () => {
+        const result = normalizeResult(data);
+        if (strategy === 'fast') return { result, image, mode, source };
+        return { result, image, mode, source, receipt: parseReceiptOcr(result), region: findNumericTotalRegion(result.text, data.blocks) };
+      }, { mode, source });
     }
 
-    let selected = await read(input, PSM.SINGLE_BLOCK);
+    let selected = await read(input, PSM.SINGLE_BLOCK, 'full-frame');
     let result = selected.result;
-    async function tryRead(image, mode) {
+    if (strategy === 'fast') {
+      // A readable draft is useful even if incomplete or low-confidence.
+      // Only a failed or empty first pass can trigger automatic recovery.
+      if (!result.text) throw ocrError('OCR_EMPTY', 'No receipt text recognized');
+      diagnostics.select(selected.mode, selected.source, result.confidence);
+      return result;
+    }
+    async function tryRead(image, mode, source) {
       try {
-        const candidate = await read(image, mode);
-        if (shouldPreferReceiptOcr(selected, candidate)) {
+        const candidate = await read(image, mode, source);
+        if (await diagnostics.measure('selection', () => shouldPreferReceiptOcr(selected, candidate), { mode, source }, preferred => ({ preferred }))) {
           selected = candidate;
           result = candidate.result;
         }
@@ -75,18 +88,18 @@ async function recognizeAdvancedReceipt(photo, input, signal, preprocess) {
     if (!result.text || result.confidence < RETRY_CONFIDENCE || needsReceiptOcrRetry(selected.receipt, Boolean(selected.region))) {
       let enhanced = null;
       try {
-        enhanced = await Promise.race([preprocess(photo, { signal }), aborted]);
+        enhanced = await diagnostics.measure('preprocess', () => Promise.race([preprocess(photo, { signal, onDimensions: diagnostics.enhancedDimensions }), aborted]));
       } catch {
         signal?.throwIfAborted();
       }
       signal?.throwIfAborted();
       // A receipt usually has a single column of variable-height text.
       // Segmentation is useful even if image preprocessing was unavailable.
-      await tryRead(enhanced ?? input, PSM.SINGLE_COLUMN);
+      await tryRead(enhanced ?? input, PSM.SINGLE_COLUMN, enhanced ? 'enhanced' : 'full-frame');
       if (!result.text || result.confidence < SEVERE_CONFIDENCE || needsReceiptOcrRetry(selected.receipt, Boolean(selected.region))) {
         // Use the full original for the final alternative, avoiding reliance
         // on a potentially incomplete crop. At most three local OCR passes.
-        await tryRead(input, PSM.AUTO);
+        await tryRead(input, PSM.AUTO, 'full-frame');
       }
     }
     signal?.throwIfAborted();
@@ -94,58 +107,74 @@ async function recognizeAdvancedReceipt(photo, input, signal, preprocess) {
     if (selected.region) {
       try {
         // Last operation on this worker: restrict only the localized amount.
-        await Promise.race([worker.setParameters({ tessedit_pageseg_mode: '7',
-          tessedit_char_whitelist: '0123456789,.' }), aborted]);
+        await diagnostics.measure('configure', () => Promise.race([worker.setParameters({ tessedit_pageseg_mode: '7',
+          tessedit_char_whitelist: '0123456789,.' }), aborted]), { mode: '7' });
         signal?.throwIfAborted();
-        const { data } = await Promise.race([worker.recognize(selected.image,
-          { rectangle: selected.region.rectangle }, { text: true }), aborted]);
+        const { data } = await diagnostics.measure('recognition', () => Promise.race([worker.recognize(selected.image,
+          { rectangle: selected.region.rectangle }, { text: true }), aborted]), { mode: '7', source: selected.source }, summarizeOcrPass);
         signal?.throwIfAborted();
-        const candidate = numericTotalCandidate(result.text, selected.region, data);
+        const candidate = await diagnostics.measure('parse', () => numericTotalCandidate(result.text, selected.region, data), { mode: '7' });
         if (candidate) result = { ...result, numericTotalText: candidate };
       } catch {
         signal?.throwIfAborted();
       }
     }
+    diagnostics.select(selected.mode, selected.source, result.confidence);
     return result;
   });
 }
 
-async function recognizeBasicReceipt(input, signal) {
-  return withReceiptWorker(signal, async (worker, aborted) => {
-    const { data } = await Promise.race([worker.recognize(input), aborted]);
+async function recognizeBasicReceipt(input, signal, diagnostics) {
+  return withReceiptWorker(signal, diagnostics, 'basic', async (worker, aborted) => {
+    const { data } = await diagnostics.measure('recognition', () => Promise.race([worker.recognize(input), aborted]), { mode: 'basic', source: 'full-frame' }, summarizeOcrPass);
     signal?.throwIfAborted();
     const text = data.text.trim();
     if (!text) throw ocrError('OCR_EMPTY', 'No receipt text recognized');
+    diagnostics.select('basic', 'full-frame', data.confidence);
     return { text, confidence: data.confidence };
   });
 }
 
-export async function recognizeReceipt(photo, {
-  signal, preprocess = preprocessReceiptImage, prepare = prepareReceiptOcrInput
-} = {}) {
+async function recognizeReceiptAttempt(photo, { signal, preprocess, prepare, diagnostics, strategy }) {
   signal?.throwIfAborted();
   let input;
   try {
-    input = await prepare(photo, { signal });
+    input = await diagnostics.measure('prepare', () => prepare(photo, { signal, onDimensions: diagnostics.dimensions }));
   } catch (error) {
     signal?.throwIfAborted();
     throw ocrError('OCR_IMAGE', 'Receipt image preparation failed', error);
   }
   signal?.throwIfAborted();
   try {
-    return await recognizeAdvancedReceipt(photo, input, signal, preprocess);
+    return await recognizeStructuredReceipt(photo, input, signal, preprocess, diagnostics, strategy);
   } catch (error) {
     signal?.throwIfAborted();
     // A worker initialization failure is not repaired by changing OCR output.
     if (error?.code === 'OCR_INIT') throw error;
   }
-  // The advanced worker has been released. Recover with the original plain
+  // The structured worker has been released. Recover with the original plain
   // text workflow, without block output, geometry, or numeric recognition.
   try {
-    return await recognizeBasicReceipt(input, signal);
+    return await recognizeBasicReceipt(input, signal, diagnostics);
   } catch (error) {
     signal?.throwIfAborted();
     if (error?.code === 'OCR_INIT' || error?.code === 'OCR_EMPTY') throw error;
     throw ocrError('OCR_READ', 'Receipt OCR recognition failed', error);
+  }
+}
+
+export async function recognizeReceipt(photo, {
+  signal, preprocess = preprocessReceiptImage, prepare = prepareReceiptOcrInput,
+  strategy = 'fast', onDiagnostics, clock = () => performance.now()
+} = {}) {
+  if (strategy !== 'fast' && strategy !== 'advanced') throw new TypeError('Unsupported receipt OCR strategy');
+  const diagnostics = createReceiptOcrDiagnostics(clock, onDiagnostics, strategy);
+  try {
+    const result = await recognizeReceiptAttempt(photo, { signal, preprocess, prepare, diagnostics, strategy });
+    diagnostics.finish('success');
+    return result;
+  } catch (error) {
+    diagnostics.finish(signal?.aborted ? 'aborted' : 'error', error);
+    throw error;
   }
 }
