@@ -2,38 +2,11 @@ import { useRef, useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { KitchenLayoutEditor } from './KitchenLayoutEditor.jsx';
 import { KITCHEN_STORAGE_TYPES, projectKitchenInventory } from './kitchenLayoutRules.js';
-import { kitchenLabelColor } from './kitchenPresentation.js';
+import { KitchenFurnitureDrawing } from './KitchenFurnitureDrawing.jsx';
 import { createKitchenPreview } from './kitchenLayoutPreview.js';
 import './kitchenLayout.css';
 
 const preview = createKitchenPreview();
-
-// Draw an elevation in grid coordinates. The visible furniture list provides
-// a readable alternative when a wall is too small to read its SVG labels.
-function FurnitureDrawing({ item }) {
-  const { x, y, width, height, color, type, name } = item;
-  const foreground = kitchenLabelColor(color);
-  const handle = ['upper-cabinet', 'lower-cabinet', 'tall-cabinet', 'refrigerator'].includes(type);
-  const labelSize = Math.min(0.7, width / Math.max(3, name.length) * 1.65);
-  const showCount = item.location !== null && height >= 2;
-  return (
-    <svg x={x} y={y} width={width} height={height} viewBox={`0 0 ${width} ${height}`} overflow="hidden">
-      <rect x="0.05" y="0.05" width={width - 0.1} height={height - 0.1} rx="0.18"
-        fill={color} stroke="var(--color-control-border)" strokeWidth="0.08"/>
-      {handle && (
-        <rect x={width - 0.48} y={height / 2 - 0.35} width="0.14" height="0.7" rx="0.07" fill="var(--color-muted)"/>
-      )}
-      {type === 'drawer' && [1 / 3, 2 / 3].map(fraction => (
-        <line key={fraction} x1="0.1" y1={height * fraction} x2={width - 0.1} y2={height * fraction}
-          stroke="var(--color-control-border)" strokeWidth="0.06"/>
-      ))}
-      <text x={width / 2} y={height / 2 - (showCount ? 0.35 : 0)} dominantBaseline="middle" textAnchor="middle"
-        fontSize={labelSize} fontWeight="600" fill={foreground}>{name}</text>
-      {showCount && <text x={width / 2} y={height / 2 + 0.45} textAnchor="middle"
-        fontSize={Math.min(0.55, width / 8)} fill={foreground}>{productCount(item.items.length)}</text>}
-    </svg>
-  );
-}
 
 const productCount = count => `${count} ${count === 1 ? 'Produkt' : 'Produkte'}`;
 const isStorage = item => KITCHEN_STORAGE_TYPES.includes(item.type);
@@ -128,7 +101,7 @@ export function KitchenLayoutView({ layout = preview, isPreview = true, groups =
           <div className="kitchen-elevation-stage" style={{ '--kitchen-wall-ratio': wall.width / wall.height }}>
             <svg className="kitchen-elevation" viewBox={`0 0 ${wall.width} ${wall.height}`} aria-hidden="true" focusable="false">
               <rect width={wall.width} height={wall.height} fill="var(--color-canvas)"/>
-              {wall.furniture.map(item => <FurnitureDrawing key={item.id} item={item}/>)}
+              {wall.furniture.map(item => <KitchenFurnitureDrawing key={item.id} item={item}/>)}
             </svg>
             {wall.furniture.filter(isStorage).map(item => (
               <button key={item.id} type="button" className="kitchen-furniture-hitbox"

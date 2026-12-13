@@ -238,7 +238,6 @@
 
 .kitchen-layout :is(h2, h3, p, small, summary) { overflow-wrap: anywhere; }
 .kitchen-layout :is(.kitchen-wall-selector, .kitchen-editor-actions, .kitchen-editor-form) { min-width: 0; }
-.kitchen-layout .kitchen-editor-form input[type='color'] { padding: var(--space-1); cursor: pointer; }
 .kitchen-layout .kitchen-edit-trigger,
 .kitchen-layout .kitchen-wall-icon { min-width: var(--touch-target); }
 
@@ -267,4 +266,71 @@
   .kitchen-editor-form { padding: var(--space-2); }
   .kitchen-editor-footer > button { flex: 1 1 120px; }
   .kitchen-furniture-alternative ul { padding-inline-start: var(--space-3); }
+}
+
+/* Furniture presets and the app palette are available without opening a creation form. */
+.kitchen-catalog { display: grid; gap: var(--space-3); min-width: 0; }
+.kitchen-catalog h3 { margin: 0 0 var(--space-2); }
+.kitchen-preset-grid, .kitchen-color-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 94px), 1fr));
+  gap: var(--space-2);
+}
+.kitchen-editor .kitchen-preset, .kitchen-editor .kitchen-color-option {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: var(--space-1); min-width: 0; padding: var(--space-2);
+  font-size: var(--text-supporting); overflow-wrap: anywhere;
+}
+.kitchen-preset > svg:first-child { width: 100%; max-width: 64px; height: 52px; }
+.kitchen-color-palette { display: grid; grid-column: 1 / -1; gap: var(--space-2); min-width: 0; }
+.kitchen-color-option[aria-pressed='true'] { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.kitchen-color-swatch {
+  display: grid; place-items: center; width: 100%; height: 36px;
+  border: 1px solid var(--color-control-border); border-radius: var(--radius-control);
+}
+.kitchen-color-swatch svg { color: var(--color-primary); background: var(--color-on-primary); border-radius: 50%; }
+
+/* Keep the canvas and its catalog together; properties occupy their own pane.
+   Use the actual editor width, not the viewport including the sidebar. */
+.kitchen-editor { container-type: inline-size; }
+.kitchen-editor-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.kitchen-editor-board, .kitchen-editor-properties {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.kitchen-editor-properties {
+  padding: var(--space-3);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-card);
+}
+.kitchen-editor-properties > h3 { margin: 0; }
+.kitchen-properties-hint { font-size: var(--text-supporting); }
+.kitchen-editor-properties .kitchen-editor-form {
+  grid-template-columns: minmax(0, 1fr);
+  border: 0;
+  padding: 0;
+}
+.kitchen-editor-furniture li[data-selected='true'] {
+  background: var(--color-selected);
+  border-radius: var(--radius-control);
+  box-shadow: inset 3px 0 var(--color-primary);
+  padding-inline: var(--space-2);
+}
+.kitchen-editor-board .kitchen-preset-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 92px), 1fr));
+}
+.kitchen-editor .kitchen-preset { position: relative; padding: var(--space-2); }
+.kitchen-preset > svg:last-child { position: absolute; top: 5px; right: 5px; }
+.kitchen-editor-properties .kitchen-color-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 64px), 1fr));
+}
+@container (min-width: 820px) {
+  .kitchen-editor-workspace { grid-template-columns: minmax(0, 1.65fr) minmax(270px, 1fr); }
 }

@@ -1,10 +1,10 @@
 import { useId, useRef, useState } from 'react';
-import { kitchenLabelColor } from './kitchenPresentation.js';
+import { KitchenFurnitureDrawing } from './KitchenFurnitureDrawing.jsx';
 import { kitchenPointerChanges, updateKitchenFurniture } from './kitchenLayoutRules.js';
 
 // Pointer gestures preview a draft; only a valid release updates that draft.
 // The numeric editor remains the keyboard and precision alternative.
-export function KitchenFurnitureDragCanvas({ layout, wall, categories, disabled, onChange, onError }) {
+export function KitchenFurnitureDragCanvas({ layout, wall, categories, disabled, selectedId, onSelect, onChange, onError }) {
   const gridId = useId();
   const [preview, setPreview] = useState(null);
   const gesture = useRef(null);
@@ -59,6 +59,7 @@ export function KitchenFurnitureDragCanvas({ layout, wall, categories, disabled,
     const result = candidate(event, active);
     if (!result) return;
     if (result.valid) {
+      onSelect?.(active.item.id);
       const { x, y, width, height } = result.item;
       if (x !== active.item.x || y !== active.item.y || width !== active.item.width || height !== active.item.height) {
         onChange(result.next);
@@ -88,11 +89,7 @@ export function KitchenFurnitureDragCanvas({ layout, wall, categories, disabled,
         const gripY = shown.y + shown.height - gripSize - 0.05;
         return <g key={item.id} className="kitchen-gesture-furniture" data-furniture-id={item.id}
           onPointerDown={event => start(event, item, 'move')}>
-          <rect x={shown.x + 0.05} y={shown.y + 0.05} width={shown.width - 0.1} height={shown.height - 0.1} rx="0.12"
-            fill={item.color} stroke={active ? 'var(--color-primary)' : 'var(--color-control-border)'} strokeWidth={active ? '0.14' : '0.08'}/>
-          <text x={shown.x + shown.width / 2} y={shown.y + shown.height / 2} textAnchor="middle" dominantBaseline="middle"
-            fontSize={Math.min(0.65, shown.width / Math.max(3, item.name.length) * 1.6)}
-            fill={kitchenLabelColor(item.color)}>{item.name}</text>
+          <KitchenFurnitureDrawing item={shown} active={active || selectedId === item.id}/>
           <g className="kitchen-resize-grip" data-resize-handle={item.id}
             transform={`translate(${gripX} ${gripY}) scale(${gripSize})`}
             onPointerDown={event => { event.stopPropagation(); start(event, item, 'resize'); }}>

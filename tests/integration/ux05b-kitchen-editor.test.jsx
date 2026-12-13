@@ -24,9 +24,9 @@ test('adds a named wall and mapped furniture to a draft without mutating its ini
   fireEvent.click(button('Wand hinzufügen'));
   change('Name', 'Wand B');
   fireEvent.click(button('Wand übernehmen'));
-  fireEvent.click(button('Möbel hinzufügen'));
+  fireEvent.click(button('Regal hinzufügen'));
+  fireEvent.click(button('Regal bearbeiten'));
   change('Name', 'Regal B');
-  change('Möbeltyp', 'shelf');
   change('Lagerort zuordnen', category.id);
   fireEvent.click(button('Möbel übernehmen'));
   expect(onApply).not.toHaveBeenCalled();
@@ -39,7 +39,8 @@ test('adds a named wall and mapped furniture to a draft without mutating its ini
 
 test('rejects overlapping furniture and preserves the invalid draft for correction', () => {
   const { onApply } = openEditor();
-  fireEvent.click(button('Möbel hinzufügen'));
+  fireEvent.click(button('Oberschrank hinzufügen'));
+  fireEvent.click(button('Oberschrank bearbeiten'));
   change('Name', 'Second cabinet');
   const precision = screen.getByText('Position und Maße manuell eingeben').closest('details');
   expect(precision.open).toBe(false);
@@ -95,8 +96,10 @@ test('applies a temporary kitchen draft to the pantry without writing stock', ()
 
 test('places new furniture in free space without asking for coordinates', () => {
   const { onApply } = openEditor();
-  fireEvent.click(button('Möbel hinzufügen'));
-  change('Name', 'New shelf');
+  fireEvent.click(button('Oberschrank hinzufügen'));
+  expect(screen.queryByRole('heading', { name: 'Möbel konfigurieren' })).toBeNull();
+  fireEvent.click(button('Oberschrank bearbeiten'));
+  change('Name', 'New cabinet');
   expect(screen.getByText('Position und Maße manuell eingeben').closest('details').open).toBe(false);
   fireEvent.click(button('Möbel übernehmen'));
   fireEvent.click(button('Entwurf übernehmen'));
@@ -114,4 +117,61 @@ test('renames a cabinet whose original storage location was removed', () => {
   expect(screen.queryByRole('alert')).toBeNull();
   fireEvent.click(button('Entwurf übernehmen'));
   expect(onApply.mock.calls[0][0].walls[0].furniture[0]).toMatchObject({ name: 'Renamed cabinet', locationId: category.id });
+});
+
+
+test('adds a reference preset without exposing a storage mapping', () => {
+  const { onApply } = openEditor();
+  fireEvent.click(button('Dunstabzug hinzufügen'));
+  fireEvent.click(button('Dunstabzug bearbeiten'));
+  expect(screen.queryByLabelText('Lagerort zuordnen')).toBeNull();
+  fireEvent.click(button('Möbel übernehmen'));
+  fireEvent.click(button('Entwurf übernehmen'));
+  expect(onApply.mock.calls[0][0].walls[0].furniture[1]).toMatchObject({ type: 'hood', locationId: null, color: '#E0EBF0' });
+});
+
+test('keeps an existing custom color unless the user selects an app swatch', () => {
+  const custom = structuredClone(layout);
+  custom.walls[0].furniture[0].color = '#123456';
+  const { onApply } = openEditor(custom);
+  fireEvent.click(button('Schrank A bearbeiten'));
+  expect(button('Bisherige Farbe').getAttribute('aria-pressed')).toBe('true');
+  change('Name', 'Renamed');
+  fireEvent.click(button('Möbel übernehmen'));
+  fireEvent.click(button('Entwurf übernehmen'));
+  expect(onApply.mock.calls[0][0].walls[0].furniture[0].color).toBe('#123456');
+  fireEvent.click(button('Renamed bearbeiten'));
+  fireEvent.click(button('Sand'));
+  expect(button('Sand').getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(button('Möbel übernehmen'));
+  fireEvent.click(button('Entwurf übernehmen'));
+  expect(onApply.mock.calls[1][0].walls[0].furniture[0].color).toBe('#F1E9D7');
+});
+
+test('rejects a preset on a full wall and preserves the draft', () => {
+  const full = structuredClone(layout);
+  full.walls[0].width = 4;
+  full.walls[0].height = 3;
+  const { onApply } = openEditor(full);
+  fireEvent.click(button('Fenster hinzufügen'));
+  expect(screen.getByRole('alert').textContent).toMatch(/kein Platz/);
+  fireEvent.click(button('Entwurf übernehmen'));
+  expect(onApply.mock.calls[0][0]).toEqual(full);
+});
+
+
+test('selects an inserted preset and resets selection when changing walls', () => {
+  const withSecondWall = { ...layout, walls: [...layout.walls,
+    { id: 'wall:b', name: 'Wand B', width: 20, height: 10, furniture: [] }] };
+  const { onApply } = openEditor(withSecondWall);
+  fireEvent.click(button('Dunstabzug hinzufügen'));
+  const properties = screen.getByRole('region', { name: 'Eigenschaften' });
+  expect(within(properties).getByRole('button', { name: 'Dunstabzug bearbeiten' })
+    .closest('li').getAttribute('aria-current')).toBe('true');
+  fireEvent.click(button('Wand B'));
+  expect(properties.querySelector('[aria-current="true"]')).toBeNull();
+  fireEvent.click(button('Wand A'));
+  expect(properties.querySelector('[aria-current="true"]')).toBeNull();
+  fireEvent.click(button('Entwurf übernehmen'));
+  expect(onApply.mock.calls[0][0].walls[0].furniture).toHaveLength(2);
 });
