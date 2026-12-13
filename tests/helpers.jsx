@@ -99,6 +99,6 @@ export const buttonIn = (root, text) =>
 
 /** Find the input associated with a label. */
 export const field = label =>
-  screen
-    .getByText(label, { selector: 'label' })
-    .querySelector('input, select, textarea');
+  screen.getByLabelText(label, {
+    selector: 'input, select, textarea'
+  });

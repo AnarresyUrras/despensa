@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Check, Pencil, X } from 'lucide-react';
+import { Button } from './Button.jsx';
+import { FormField } from './FormField.jsx';
 
 export function EditForm({ fields, initial, onSave, onCancel, extra, busy, renderField }) {
   const [f, setF] = useState(() =>
@@ -10,7 +12,7 @@ export function EditForm({ fields, initial, onSave, onCancel, extra, busy, rende
   return (
     <form
       className="form-card card"
-      onSubmit={e => { e.preventDefault(); onSave(f); }}
+      onSubmit={e => { e.preventDefault(); if (!busy) onSave(f); }}
     >
       <h2><Pencil size={18}/> Bearbeiten</h2>
 
@@ -18,42 +20,40 @@ export function EditForm({ fields, initial, onSave, onCancel, extra, busy, rende
         {fields.map(([k, label, type, opts]) => {
           const custom = renderField?.(k, f, setF);
           if (custom !== undefined) return custom;
-          return <label key={k}>
-            {label}
-            {type === 'select' ? (
-              <select value={f[k]} onChange={e => set(k, e.target.value)}>
+          const fieldProps = { label, value: f[k], onChange: e => set(k, e.target.value) };
+          if (type === 'select') {
+            return (
+              <FormField key={k} as="select" {...fieldProps}>
                 {[...new Set([f[k], ...opts])].map(o => (
                   <option key={o} value={o}>{o || '–'}</option>
                 ))}
-              </select>
-            ) : type === 'textarea' ? (
-              <textarea
-                rows={3}
-                value={f[k]}
-                onChange={e => set(k, e.target.value)}
-              />
-            ) : (
-              <input
-                type={type}
-                step={type === 'number' ? 'any' : undefined}
-                min={type === 'number' ? '0' : undefined}
-                value={f[k]}
-                onChange={e => set(k, e.target.value)}
-              />
-            )}
-          </label>;
+              </FormField>
+            );
+          }
+          if (type === 'textarea') {
+            return <FormField key={k} as="textarea" rows={3} {...fieldProps} />;
+          }
+          return (
+            <FormField
+              key={k}
+              type={type}
+              step={type === 'number' ? 'any' : undefined}
+              min={type === 'number' ? '0' : undefined}
+              {...fieldProps}
+            />
+          );
         })}
       </div>
 
       {extra}
 
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-        <button className="primary" disabled={busy}>
+        <Button type="submit" pending={busy}>
           <Check size={16}/> {busy ? 'Speichern…' : 'Speichern'}
-        </button>
-        <button type="button" className="secondary" onClick={onCancel}>
+        </Button>
+        <Button variant="secondary" onClick={onCancel}>
           <X size={16}/> Abbrechen
-        </button>
+        </Button>
       </div>
     </form>
   );

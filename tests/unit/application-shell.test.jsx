@@ -174,7 +174,7 @@ describe('ARCH-08: Application shell', () => {
 
     expect(screen.getByText('Synchronisiert')).toBeTruthy();
     expect(screen.getByText('Haushalt: Fictional household')).toBeTruthy();
-    expect(screen.getByText('TEST-CODE')).toBeTruthy();
+    expect(screen.queryByText('TEST-CODE')).toBeNull();
 
     fireEvent.click(screen.getByTitle('Abmelden'));
 
@@ -195,8 +195,10 @@ describe('ARCH-08: Application shell', () => {
       />
     );
 
-    expect(screen.getByRole('button', { name: 'Übersicht' }).className)
-      .toBe('active');
+    const home = screen.getByRole('button', { name: 'Übersicht' });
+    expect(home.classList.contains('active')).toBe(true);
+    expect(home.getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('button', { name: 'Vorrat' }).getAttribute('aria-current')).toBeNull();
 
     fireEvent.click(
       screen.getByRole('button', { name: 'Vorrat' })
@@ -212,9 +214,17 @@ describe('ARCH-08: Application shell', () => {
       />
     );
 
-    const buttons = screen.getAllByRole('button');
+    const destinations = ['Übersicht', 'Vorrat', 'Gefrierschrank', 'Angebote', 'Einkaufsliste', 'Ausgaben', 'Einstellungen'];
+    for (const name of destinations) {
+      expect(screen.getByRole('button', { name }).disabled).toBe(true);
+    }
+    expect(screen.getByRole('button', { name: 'Vorrat' }).classList.contains('active')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Vorrat' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('button', { name: 'Übersicht' }).getAttribute('aria-current')).toBeNull();
 
-    expect(buttons).toHaveLength(6);
+    expect(screen.getByRole('button', { name: 'Navigation einklappen' }).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Mehr' }).disabled).toBe(true);
+    const buttons = screen.getAllByRole('button');
     expect(buttons.every(button => button.disabled)).toBe(true);
 
     fireEvent.click(

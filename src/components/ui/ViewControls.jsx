@@ -1,10 +1,12 @@
 import { Search, History } from 'lucide-react';
+import { Button } from './Button.jsx';
 
 export const SearchBox = ({ placeholder, search, setSearch }) => (
   <div className="search">
-    <Search size={16}/>
+    <Search size={16} aria-hidden="true"/>
     <input
       placeholder={placeholder}
+      aria-label={placeholder || 'Suchen'}
       value={search}
       onChange={e => setSearch(e.target.value)}
     />
@@ -13,21 +15,21 @@ export const SearchBox = ({ placeholder, search, setSearch }) => (
 
 export const InventoryViewSwitch = ({ view, setView, logCount, resetSearch = true, setSearch, showLayout = false }) => (
   <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
-    <button
-      type="button"
-      className={view === 'stock' ? 'primary' : 'secondary'}
+    <Button
+      variant={view === 'stock' ? 'primary' : 'secondary'}
+      aria-pressed={view === 'stock'}
       onClick={() => { setView('stock'); if (resetSearch) setSearch(''); }}
     >
       Bestand
-    </button>
-    {showLayout && <button type="button" className={view === 'layout' ? 'primary' : 'secondary'}
-      onClick={() => { setView('layout'); if (resetSearch) setSearch(''); }}>Lagerorte</button>}
-    <button
-      type="button"
-      className={view === 'log' ? 'primary' : 'secondary'}
+    </Button>
+    {showLayout && <Button variant={view === 'layout' ? 'primary' : 'secondary'} aria-pressed={view === 'layout'}
+      onClick={() => { setView('layout'); if (resetSearch) setSearch(''); }}>Lagerorte</Button>}
+    <Button
+      variant={view === 'log' ? 'primary' : 'secondary'}
+      aria-pressed={view === 'log'}
       onClick={() => { setView('log'); if (resetSearch) setSearch(''); }}
     >
       <History size={16}/> Bewegungen ({logCount})
-    </button>
+    </Button>
   </div>
 );
