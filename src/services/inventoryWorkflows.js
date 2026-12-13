@@ -1,6 +1,6 @@
 import { readPlanCompletion } from './mealPlanOperations.js';
 
-const actions = new Set(['complete_cooking', 'register_purchase', 'register_receipt_purchase', 'confirm_shopping_purchase', 'complete_outbox_meal_plan', 'set_shopping_done', 'recook_meal', 'create_cooked_meal', 'edit_inventory_item', 'delete_inventory_item', 'create_stock', 'add_catalog_stock', 'transfer_meal_portions']);
+const actions = new Set(['complete_cooking', 'register_purchase', 'register_receipt_purchase', 'confirm_shopping_purchase', 'complete_outbox_meal_plan', 'set_shopping_done', 'recook_meal', 'create_cooked_meal', 'edit_inventory_item', 'delete_inventory_item', 'create_stock', 'add_catalog_stock', 'transfer_meal_portions', 'save_kitchen_layout']);
 const kinds = new Set(['stock', 'meal', 'log', 'cook', 'purchase', 'shopping']);
 
 export function createInventoryWorkflow(householdId, action, payload, operationId = crypto.randomUUID()) {
@@ -18,7 +18,7 @@ export async function confirmInventoryWorkflow(client, operation) {
   if (error) throw error;
   if (data?.action !== operation.workflow || typeof data.replayed !== 'boolean' ||
       !Array.isArray(data.records) || !data.records.length ||
-      data.records.some(r => !r || typeof r.id !== 'string' || !r.id || (!kinds.has(r.kind) && !(operation.workflow === 'complete_outbox_meal_plan' && r.kind === 'plan') && !(operation.workflow === 'register_receipt_purchase' && r.kind === 'catalog'))) ||
+      data.records.some(r => !r || typeof r.id !== 'string' || !r.id || (!kinds.has(r.kind) && !(operation.workflow === 'complete_outbox_meal_plan' && r.kind === 'plan') && !(operation.workflow === 'register_receipt_purchase' && r.kind === 'catalog') && !(operation.workflow === 'save_kitchen_layout' && r.kind === 'kitchen_layout'))) ||
       new Set(data.records.map(r => r.id)).size !== data.records.length ||
       !Array.isArray(data.used) || data.used.some(x => typeof x !== 'string') ||
       !Array.isArray(data.missing) || data.missing.some(x => !x || typeof x.name !== 'string' || !Number.isFinite(x.qty) || x.qty <= 0)) {
@@ -121,6 +121,13 @@ export async function confirmInventoryWorkflow(client, operation) {
         data.records[0].id !== operation.request.p_payload.id ||
         data.used.length || data.missing.length) {
       throw new Error('Invalid portion transfer receipt');
+    }
+  }
+
+  if (operation.workflow === 'save_kitchen_layout') {
+    if (data.records.length !== 1 || data.records[0].kind !== 'kitchen_layout' ||
+        data.records[0].id !== 'kitchen-layout:household' || data.used.length || data.missing.length) {
+      throw new Error('Invalid kitchen layout receipt');
     }
   }
 

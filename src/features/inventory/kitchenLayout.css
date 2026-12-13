@@ -1,0 +1,270 @@
+.kitchen-layout.card {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  margin-bottom: var(--space-3);
+}
+
+.kitchen-layout h2,
+.kitchen-layout p {
+  margin: 0;
+}
+
+.kitchen-layout-preview {
+  color: var(--color-muted);
+  font-size: var(--text-supporting);
+  overflow-wrap: anywhere;
+}
+
+.kitchen-wall-selector {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.kitchen-wall-selector button {
+  min-height: var(--touch-target);
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.kitchen-wall-selector button[aria-pressed='true'] {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.kitchen-elevation {
+  display: block;
+  width: 100%;
+  max-width: 760px;
+  height: auto;
+  justify-self: center;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-control);
+}
+
+.kitchen-furniture-alternative summary {
+  min-height: var(--touch-target);
+  padding: var(--space-3) 0;
+  cursor: pointer;
+  color: var(--color-pantry);
+}
+
+.kitchen-furniture-alternative ul {
+  margin: 0;
+  padding-inline-start: var(--space-5);
+  overflow-wrap: anywhere;
+}
+
+.kitchen-layout :is(button, summary):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.kitchen-inventory-note {
+  font-size: var(--text-supporting);
+}
+
+@media (max-width: 360px) {
+  .inventory-workspace .inventory-list-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'search' 'heading' 'views';
+  }
+}
+
+.kitchen-elevation-stage {
+  position: relative;
+  width: 100%;
+  max-width: 760px;
+  justify-self: center;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-control);
+}
+
+.kitchen-elevation-stage .kitchen-elevation {
+  border: 0;
+  border-radius: inherit;
+}
+
+/* The overlay follows the exact geometry of the drawing. The alternative
+   furniture list below provides full-size touch targets even on tiny walls. */
+.kitchen-elevation-stage .kitchen-furniture-hitbox {
+  position: absolute;
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 2px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.kitchen-elevation-stage .kitchen-furniture-hitbox:hover {
+  border-color: var(--color-control-border);
+  background: transparent;
+}
+
+.kitchen-elevation-stage .kitchen-furniture-hitbox[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 8%, transparent);
+  box-shadow: inset 0 0 0 1px var(--color-on-primary);
+}
+
+.kitchen-elevation-stage .kitchen-furniture-hitbox:focus-visible {
+  outline-offset: -3px;
+  z-index: 1;
+}
+
+.kitchen-furniture-alternative ul {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.kitchen-furniture-alternative .kitchen-furniture-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  min-height: var(--touch-target);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.kitchen-furniture-choice[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  background: var(--color-selected);
+}
+
+.kitchen-selection-note,
+.kitchen-location-selection {
+  padding: var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--color-pantry-surface);
+  color: var(--color-pantry);
+  overflow-wrap: anywhere;
+}
+
+.kitchen-location-selection {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.kitchen-location-selection button {
+  min-height: var(--touch-target);
+  max-width: 100%;
+  white-space: normal;
+}
+
+.kitchen-editor-heading,
+.kitchen-editor-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.kitchen-editor-heading { justify-content: space-between; }
+.kitchen-editor-heading button,
+.kitchen-editor-actions button,
+.kitchen-editor button { min-height: var(--touch-target); max-width: 100%; white-space: normal; }
+.kitchen-editor-furniture { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.kitchen-editor-furniture li { display: flex; align-items: center; gap: var(--space-2); min-width: 0; border-top: 1px solid var(--color-divider); padding-block: var(--space-2); }
+.kitchen-editor-furniture li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.kitchen-editor-furniture small { display: block; color: var(--color-muted); }
+.kitchen-editor-furniture button { min-width: var(--touch-target); }
+.kitchen-editor .kitchen-editor-danger { color: var(--color-danger); }
+.kitchen-editor-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--color-divider); border-radius: var(--radius-control); }
+.kitchen-editor-form h3, .kitchen-editor-form .kitchen-editor-actions { grid-column: 1 / -1; margin: 0; }
+.kitchen-editor-form label { display: grid; gap: var(--space-1); min-width: 0; }
+.kitchen-editor-form :is(input, select) { min-width: 0; width: 100%; min-height: var(--touch-target); }
+.kitchen-editor-form :is(input, select):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.kitchen-editor-footer { border-top: 1px solid var(--color-divider); padding-top: var(--space-3); }
+.kitchen-editor-error { background: var(--color-danger-surface); color: var(--color-danger); padding: var(--space-2); border-radius: var(--radius-control); }
+
+/* Direct manipulation is limited to the editor drawing. The rest of the page
+   keeps its normal scrolling behavior, including the numeric editor. */
+.kitchen-gesture-canvas { touch-action: none; user-select: none; border: 0; outline: 1px solid var(--color-divider); overflow: hidden; }
+.kitchen-gesture-furniture { cursor: grab; }
+.kitchen-gesture-furniture:active { cursor: grabbing; }
+.kitchen-gesture-furniture .kitchen-resize-grip { cursor: nwse-resize; }
+.kitchen-gesture-furniture text, .kitchen-gesture-furniture path, .kitchen-gesture-invalid { pointer-events: none; }
+.kitchen-editor-precision { grid-column: 1 / -1; }
+.kitchen-editor-precision summary { min-height: var(--touch-target); cursor: pointer; color: var(--color-muted); padding-block: var(--space-2); }
+.kitchen-editor-precision-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap: var(--space-2); }
+.kitchen-gesture-hint { font-size: var(--text-supporting); overflow-wrap: anywhere; }
+
+/* Search is a separate state from selection. Dashed borders and textual counts
+   make matches identifiable without relying on color alone. */
+.kitchen-search-summary {
+  background: var(--color-pantry-surface);
+  color: var(--color-pantry);
+  padding: var(--space-2);
+  border-radius: var(--radius-control);
+  overflow-wrap: anywhere;
+}
+.kitchen-search-summary small, .kitchen-wall-matches { display: block; font-size: var(--text-supporting); }
+.kitchen-wall-selector button[data-search-match='true'],
+.kitchen-furniture-choice[data-search-match='true'] {
+  border: 2px dashed var(--color-primary);
+}
+.kitchen-wall-selector button[data-search-match='true'][aria-pressed='true'] { border-color: var(--color-on-primary); }
+.kitchen-elevation-stage .kitchen-furniture-hitbox[data-search-match='true'] {
+  border: 3px dashed var(--color-primary);
+  box-shadow: inset 0 0 0 1px var(--color-on-primary);
+  background: color-mix(in srgb, var(--color-selected) 25%, transparent);
+}
+.kitchen-elevation-stage .kitchen-furniture-hitbox[data-search-match='true'][aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--color-primary), inset 0 0 0 3px var(--color-on-primary);
+}
+
+/* The editor fieldset is a single guarded workspace, not a row of controls. */
+.kitchen-editor-body {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.kitchen-layout :is(h2, h3, p, small, summary) { overflow-wrap: anywhere; }
+.kitchen-layout :is(.kitchen-wall-selector, .kitchen-editor-actions, .kitchen-editor-form) { min-width: 0; }
+.kitchen-layout .kitchen-editor-form input[type='color'] { padding: var(--space-1); cursor: pointer; }
+.kitchen-layout .kitchen-edit-trigger,
+.kitchen-layout .kitchen-wall-icon { min-width: var(--touch-target); }
+
+/* Limit very tall elevations without distorting their coordinates or overlay.
+   The same width rule applies to the view stage and the pointer canvas. */
+.kitchen-elevation-stage,
+.kitchen-gesture-canvas {
+  width: min(100%, 760px, calc(65vh * var(--kitchen-wall-ratio, 1)));
+  box-sizing: border-box;
+}
+.kitchen-elevation-stage .kitchen-elevation { width: 100%; }
+
+@media (max-width: 767px) {
+  .kitchen-layout.card { gap: var(--space-2); padding: var(--space-2); }
+  .kitchen-editor-body { gap: var(--space-2); }
+  .kitchen-layout .kitchen-wide-label { display: none; }
+  .kitchen-layout :is(.kitchen-edit-trigger, .kitchen-wall-icon) {
+    flex: 0 0 var(--touch-target);
+    width: var(--touch-target);
+    min-height: var(--touch-target);
+    padding: 0;
+    justify-content: center;
+  }
+  .kitchen-wall-selector { flex-wrap: nowrap; overflow-x: auto; padding: 3px; }
+  .kitchen-wall-selector button { flex: 0 0 auto; max-width: 100%; }
+  .kitchen-editor-form { padding: var(--space-2); }
+  .kitchen-editor-footer > button { flex: 1 1 120px; }
+  .kitchen-furniture-alternative ul { padding-inline-start: var(--space-3); }
+}
