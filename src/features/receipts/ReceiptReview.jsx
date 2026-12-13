@@ -1,12 +1,40 @@
 import { useState } from 'react';
-import { createReceiptReview, reviewTotals } from '../../domain/receipts/receiptReview.js';
+import { createReceiptReview, reviewAmount, reviewTotals } from '../../domain/receipts/receiptReview.js';
+import { parseReceiptOcr } from '../../domain/receipts/receiptOcrSelection.js';
+import { supportedReceiptParsers } from '../../domain/receipts/parsers/registry.js';
 import { prepareReceiptPurchase } from '../../domain/receipts/receiptPurchase.js';
 
-export function ReceiptReview({ receipt, catalog, locations, onConfirm, canConfirm = true, locked = false }) {
+export function ReceiptReview({ receipt: initialReceipt, ocrResult, catalog, locations, onConfirm, canConfirm = true, locked = false, canReparse = true }) {
+  const [receipt, setReceipt] = useState(initialReceipt);
+  const [retailerOverride, setRetailerOverride] = useState('');
   const [review, setReview] = useState(() => createReceiptReview(receipt, catalog));
   const [nextId, setNextId] = useState(receipt.items.length);
   const totals = reviewTotals(review);
+  const taxSuggestion = receipt.taxTotalSuggestionCents;
+  const showTaxSuggestion = Number.isSafeInteger(taxSuggestion) && taxSuggestion > 0 &&
+    taxSuggestion !== reviewAmount(review.total);
+  const suggestedTotal = showTaxSuggestion ? (taxSuggestion / 100).toFixed(2).replace('.', ',') : '';
+  const numericSuggestion = receipt.numericTotalSuggestionCents;
+  const showNumericSuggestion = Number.isSafeInteger(numericSuggestion) && numericSuggestion > 0 &&
+    numericSuggestion !== reviewAmount(review.total);
+  const numericTotal = showNumericSuggestion ? (numericSuggestion / 100).toFixed(2).replace('.', ',') : '';
+  const paymentSuggestion = receipt.paymentTotalSuggestionCents;
+  const showPaymentSuggestion = Number.isSafeInteger(paymentSuggestion) && paymentSuggestion > 0 &&
+    paymentSuggestion !== reviewAmount(review.total);
+  const paymentTotal = showPaymentSuggestion ? (paymentSuggestion / 100).toFixed(2).replace('.', ',') : '';
   const [validationError, setValidationError] = useState('');
+
+  function reparse() {
+    if (!ocrResult || locked || !canReparse) return;
+    const initialReview = createReceiptReview(receipt, catalog);
+    if (JSON.stringify(review) !== JSON.stringify(initialReview) &&
+        !window.confirm('Die erneute Auswertung ersetzt deine Änderungen. Möchtest du fortfahren?')) return;
+    const next = parseReceiptOcr(ocrResult, { retailerOverride: retailerOverride || null });
+    setReceipt(next);
+    setReview(createReceiptReview(next, catalog));
+    setNextId(next.items.length);
+    setValidationError('');
+  }
 
   function confirmPurchase() {
     let payload;
@@ -52,11 +80,38 @@ export function ReceiptReview({ receipt, catalog, locations, onConfirm, canConfi
     <section aria-label="Kassenbon prüfen">
       <h3>Kassenbon prüfen</h3>
       <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+      {ocrResult && (
+        <div className="form-grid">
+          <label>Kassenbon-Format<select value={retailerOverride} disabled={!canReparse} onChange={event => setRetailerOverride(event.target.value)}>
+            <option value="">Automatisch</option>
+            {supportedReceiptParsers.map(retailer => <option key={retailer} value={retailer}>{retailer}</option>)}
+          </select></label>
+          <button type="button" className="secondary" disabled={locked || !canReparse} onClick={reparse}>Text neu auswerten</button>
+        </div>
+      )}
       <div className="form-grid">
         <label>Supermarkt<input value={review.retailer} onChange={event => updateField('retailer', event.target.value)}/></label>
         <label>Datum<input type="date" value={review.date} onChange={event => updateField('date', event.target.value)}/></label>
         <label>Kassenbonsumme (€)<input inputMode="decimal" value={review.total} onChange={event => updateField('total', event.target.value)}/></label>
       </div>
+      {showTaxSuggestion && (
+        <div className="notice">
+          <p>Vorgeschlagene Kassenbonsumme: {suggestedTotal} € (aus erkannten Steuerzeilen). Bitte mit dem Original vergleichen; Steuerzeilen können fehlen.</p>
+          <button type="button" className="secondary" disabled={locked} onClick={() => updateField('total', suggestedTotal)}>MwSt.-Vorschlag übernehmen</button>
+        </div>
+      )}
+      {showNumericSuggestion && (
+        <div className="notice">
+          <p>Vorgeschlagene Kassenbonsumme: {numericTotal} € (aus erneuter Zahlenerkennung). Bitte mit dem Original vergleichen.</p>
+          <button type="button" className="secondary" disabled={locked} onClick={() => updateField('total', numericTotal)}>OCR-Vorschlag übernehmen</button>
+        </div>
+      )}
+      {showPaymentSuggestion && (
+        <div className="notice">
+          <p>Vorgeschlagene Kassenbonsumme: {paymentTotal} € (aus erkanntem Zahlungsbetrag). Bitte mit dem Original vergleichen.</p>
+          <button type="button" className="secondary" disabled={locked} onClick={() => updateField('total', paymentTotal)}>Zahlungsbetrag übernehmen</button>
+        </div>
+      )}
       {review.items.map((item, index) => (
         <fieldset className="card" key={item.id}>
           <legend>Position {index + 1}</legend>
@@ -105,6 +160,11 @@ export function ReceiptReview({ receipt, catalog, locations, onConfirm, canConfi
           ? 'Bitte Beträge und Kassenbonsumme prüfen.'
           : `Abweichung: ${(totals.differenceCents / 100).toFixed(2).replace('.', ',')} €`}</p>}
       <p>Bitte alle erkannten und fehlenden Angaben prüfen.</p>
+      {receipt.spatialText && <p className="notice">Textzeilen wurden anhand ihrer Position neu zugeordnet. Bitte Produktnamen und Preise mit dem Foto vergleichen.</p>}
+      {receipt.spatialText && <details>
+        <summary>Räumlich zugeordneter Text</summary>
+        <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{receipt.spatialText}</pre>
+      </details>}
       <details>
         <summary>Erkannter Text</summary>
         <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{receipt.rawText}</pre>

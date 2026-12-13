@@ -9,6 +9,7 @@ let worker;
 beforeEach(() => {
   createWorker.mockReset();
   worker = {
+    setParameters: vi.fn(async () => {}),
     recognize: vi.fn(async () => ({ data: { text: ' MILCH 1,49\n', confidence: 90 } })),
     terminate: vi.fn(async () => {})
   };
@@ -19,7 +20,7 @@ describe('receipt OCR service', () => {
   it('uses German OCR on the original file and terminates the worker', async () => {
     expect(await recognizeReceipt(photo)).toEqual({ text: 'MILCH 1,49', confidence: 90 });
     expect(createWorker).toHaveBeenCalledWith('deu');
-    expect(worker.recognize).toHaveBeenCalledWith(photo);
+    expect(worker.recognize).toHaveBeenCalledWith(photo, {}, { text: true, blocks: true });
     expect(worker.terminate).toHaveBeenCalledOnce();
   });
 
@@ -30,8 +31,8 @@ describe('receipt OCR service', () => {
   });
 
   it('rejects empty OCR text', async () => {
-    worker.recognize.mockResolvedValueOnce({ data: { text: '  ', confidence: 0 } });
-    await expect(recognizeReceipt(photo)).rejects.toThrow('No receipt text');
+    worker.recognize.mockResolvedValue({ data: { text: '  ', confidence: 0 } });
+    await expect(recognizeReceipt(photo, { preprocess: async () => null })).rejects.toThrow('No receipt text');
     expect(worker.terminate).toHaveBeenCalledOnce();
   });
 

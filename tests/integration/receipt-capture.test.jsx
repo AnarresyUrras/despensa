@@ -103,16 +103,23 @@ describe('receipt capture', () => {
   it('retakes the photo without retaining the previous file', async () => {
     const { onComplete } = mount();
     await ready();
-    fireEvent.click(takeButton());
-    await screen.findByAltText('Kassenbon Foto');
+    await act(async () => { fireEvent.click(takeButton()); });
+    await waitFor(() => {
+      expect(screen.getByAltText('Kassenbon Foto').getAttribute('src')).toBe('blob:receipt-1.jpg');
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Foto wiederholen' }));
     expect(completeButton().disabled).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Ersatzfoto aufnehmen' }));
-    await waitFor(() => expect(completeButton().disabled).toBe(false));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Ersatzfoto aufnehmen' }));
+    });
+    await waitFor(() => {
+      expect(completeButton().disabled).toBe(false);
+      expect(screen.getByAltText('Kassenbon Foto').getAttribute('src')).toBe('blob:receipt-2.jpg');
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:receipt-1.jpg');
+    });
     expect(screen.getAllByAltText('Kassenbon Foto')).toHaveLength(1);
     fireEvent.click(completeButton());
     expect(onComplete.mock.calls[0][0].name).toBe('receipt-2.jpg');
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:receipt-1.jpg');
   });
 
   it('canceling a retake preserves the original file', async () => {
