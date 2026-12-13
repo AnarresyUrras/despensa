@@ -1005,7 +1005,7 @@ function App() {
         {/* EINKAUFSLISTE */}
         {tab === 'shopping' && (
           <ShoppingView
-            onScanReceipt={openReceipt}
+            onScanReceipt={openReceipt} receiptDisabled={!canOpenReceipt}
             items={shoppingItems} shoppingName={shoppingName} setShoppingName={setShoppingName}
             mutationBusy={mutationBusy} addShopping={addShopping} doneCount={doneCount}
             clearDone={clearDone} isEditing={id => isEditing('shopping', id)}

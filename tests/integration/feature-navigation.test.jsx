@@ -17,6 +17,7 @@ describe('Feature navigation contracts (ARCH-04)', () => {
 
   test('discards unsaved shopping edits when navigating away', () => {
     renderApp({ shopping: [{ id: 'item-1', name: 'Fictional rice', qty: 1, done: false }] }, 'Einkaufsliste');
+    click(screen.getByRole('button', { name: 'Fictional rice Aktionen' }));
     click(screen.getByTitle('Bearbeiten'));
     type(field('Produkt'), 'Unsaved name');
     goTab('Ausgaben');

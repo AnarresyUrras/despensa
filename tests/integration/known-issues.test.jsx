@@ -24,6 +24,7 @@ describe('bekannte Probleme', () => {
     type(screen.getByPlaceholderText('Produkt hinzufügen…'), 'Milch');
     click(screen.getByText('Hinzufügen')); // erzeugt den Auto-Eintrag
     const row = screen.getByText(/Reis/).closest('.item-row');
+    click(screen.getByRole('button', { name: 'Reis Aktionen' }));
     const trash = row.querySelector('[title="Löschen"]');
 
     // Erwartung (derzeit verletzt): entweder kein Löschen-Button …
@@ -137,6 +138,7 @@ describe('BUG-01: Shopping dismissal persistence', () => {
     const { unmount } = renderApp(lowStock, 'Einkaufsliste');
 
     const row = screen.getByText('2\u00d7 Reis').closest('.item-row');
+    click(screen.getByRole('button', { name: 'Reis Aktionen' }));
     click(row.querySelector('[title="L\u00f6schen"]'));
 
     expect(state().shopping.some(
@@ -163,6 +165,7 @@ describe('BUG-01: Shopping dismissal persistence', () => {
     renderApp(lowStock, 'Einkaufsliste');
 
     const row = screen.getByText('2\u00d7 Reis').closest('.item-row');
+    click(screen.getByRole('button', { name: 'Reis Aktionen' }));
     click(row.querySelector('[title="L\u00f6schen"]'));
 
     click(screen.getByText('Ausgeblendete Produkte (1)'));
