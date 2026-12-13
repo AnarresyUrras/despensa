@@ -1,0 +1,69 @@
+/* Semantic light-theme tokens. See docs/design/DESIGN_SYSTEM.md. */
+:root {
+  --color-primary: #244e3d;
+  --color-on-primary: #ffffff;
+  --color-selected: #dcebdd;
+  --color-canvas: #f8f9f5;
+  --color-surface: #ffffff;
+  --color-text: #203d2e;
+  --color-muted: #617064;
+  --color-divider: #dce4da;
+  --color-control-border: #7a897d;
+  --color-hover: #eaf1e7;
+  --color-focus: #315c46;
+
+  --color-success: #315c46;
+  --color-success-surface: #e4efe4;
+  --color-warning: #805817;
+  --color-warning-surface: #fff0d9;
+  --color-danger: #a33c36;
+  --color-danger-surface: #f8e3e0;
+  --color-info: #365f75;
+  --color-info-surface: #e0ebf0;
+
+  --color-pantry: #315c46;
+  --color-pantry-surface: #e3eddf;
+  --color-freezer: #365f75;
+  --color-freezer-surface: #e0ebf0;
+  --color-shopping: #806235;
+  --color-shopping-surface: #f1e9d7;
+  --color-offers: #735983;
+  --color-offers-surface: #eae3f0;
+  --color-expenses: #425c83;
+  --color-expenses-surface: #e3e9f3;
+  --color-cooking: #875940;
+  --color-cooking-surface: #f0e3db;
+
+  --font-body: 'DM Sans', system-ui, sans-serif;
+  --font-heading: Manrope, system-ui, sans-serif;
+  --text-supporting: 0.875rem;
+  --text-body: 1rem;
+  --text-page-heading: clamp(1.75rem, 2.5vw, 2rem);
+  --line-body: 1.5;
+  --line-heading: 1.15;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --radius-control: 10px;
+  --radius-card: 16px;
+  --radius-hero: 22px;
+  --radius-pill: 999px;
+  --touch-target: 44px;
+  --sidebar-expanded: 232px;
+  --sidebar-collapsed: 72px;
+  --shadow-card: 0 2px 8px rgb(32 61 46 / 6%);
+  --motion-fast: 150ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+  }
+}

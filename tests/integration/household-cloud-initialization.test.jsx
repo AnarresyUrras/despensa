@@ -205,7 +205,15 @@ describe('SEC-01: Cloud household initialization', () => {
 
     await screen.findByText('Synchronisiert');
 
-    expect(screen.queryByText(/Einladungscode:/i)).not.toBeNull();
+    expect(screen.queryByText(household.join_code)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Einstellungen' }));
+    expect(screen.queryByText(household.join_code)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Einladungscode anzeigen' }));
+    expect(screen.getByText(household.join_code)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Übersicht' }));
+    expect(screen.queryByText(household.join_code)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Einstellungen' }));
+    expect(screen.queryByText(household.join_code)).toBeNull();
   });
 });
 
@@ -767,7 +775,8 @@ describe('SEC-03: Final data safety checks', () => {
     const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Storage unavailable'); });
     try {
       render(<App />);
-      await screen.findByText('Synchronisiert');
+      await screen.findByText('Speicherfehler');
+      expect(screen.queryByText('Synchronisiert')).toBeNull();
       await screen.findByText(/Lokale Speicherung fehlgeschlagen/);
       expect(itemUpsert).not.toHaveBeenCalled();
       expect(legacyUpsert).not.toHaveBeenCalled();
@@ -986,6 +995,53 @@ describe('DB-04: complete cloud loading', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cloud-Daten erneut laden' }));
     await screen.findByText('Synchronisiert');
     expect(savedData().stock).toHaveLength(998);
+  });
+
+  test('UX-02: a lost Realtime subscription invalidates the displayed confirmation', async () => {
+    existingLargeHousehold(1001);
+    render(<App />);
+    await screen.findByText('Synchronisiert');
+    const callback = channel.subscribe.mock.calls[0][0];
+    const before = savedData();
+    await act(async () => callback('CHANNEL_ERROR'));
+    expect(screen.getByText('Nicht synchronisiert')).toBeTruthy();
+    expect(screen.queryByText('Synchronisiert')).toBeNull();
+    expect(screen.getByText(/Cloud-Bestand nach Verbindungsunterbrechung/)).toBeTruthy();
+    expect(screen.getByText(/Melde dich anschließend ab und erneut an/)).toBeTruthy();
+    await act(async () => callback('SUBSCRIBED'));
+    expect(screen.queryByText('Synchronisiert')).toBeNull();
+    expect(savedData()).toEqual(before);
+    expect(itemUpsert).not.toHaveBeenCalled();
+    expect(legacyUpsert).not.toHaveBeenCalled();
+  });
+
+  test('UX-02: returning online without a new snapshot cannot restore the synchronized indicator', async () => {
+    existingLargeHousehold(20);
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    try {
+      render(<App />);
+      await screen.findByText('Synchronisiert');
+      const before = savedData();
+      const reads = pageRead.mock.calls.length;
+      await act(async () => {
+        online.mockReturnValue(false);
+        window.dispatchEvent(new Event('offline'));
+      });
+      expect(screen.getByText('Offline')).toBeTruthy();
+      await act(async () => {
+        online.mockReturnValue(true);
+        window.dispatchEvent(new Event('online'));
+      });
+      expect(screen.getByText('Nicht synchronisiert')).toBeTruthy();
+      expect(screen.queryByText('Synchronisiert')).toBeNull();
+      expect(screen.getByText(/Cloud-Bestand nach Verbindungsunterbrechung/)).toBeTruthy();
+      expect(pageRead).toHaveBeenCalledTimes(reads);
+      expect(savedData()).toEqual(before);
+      expect(itemUpsert).not.toHaveBeenCalled();
+      expect(legacyUpsert).not.toHaveBeenCalled();
+    } finally {
+      online.mockRestore();
+    }
   });
 
   test('does not publish an incomplete result when Realtime disconnects during paging', async () => {

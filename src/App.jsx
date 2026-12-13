@@ -8,6 +8,7 @@ import { AppStyles } from './components/layout/AppStyles.jsx';
 import { SearchBox, InventoryViewSwitch } from './components/ui/ViewControls.jsx';
 import { AuthView } from './features/auth/AuthView.jsx';
 import { HouseholdSetup } from './features/household/HouseholdSetup.jsx';
+import { HouseholdSettings } from './features/household/HouseholdSettings.jsx';
 import {
   KINDS,
   KEY_BY_KIND,
@@ -278,6 +279,7 @@ function App() {
     readyRef,
     cloudReady,
     setCloudReady,
+    realtimeConfirmed,
     cloudLoading,
     setCloudLoading,
     captureScope,
@@ -837,12 +839,17 @@ function App() {
 
       <AppHeader
         cloudEnabled={!!supabase}
-        cloudReady={
-          cloudReady &&
-          !outboxStarting &&
-          (!outboxEnabled || !adjustmentPending)
-        }
-        cloudLoading={cloudLoading || outboxStarting}
+        cloudReady={cloudReady}
+        cloudLoading={cloudLoading}
+        realtimeConfirmed={realtimeConfirmed}
+        offlineReady={offlineReady}
+        cacheWarning={cacheWarning}
+        mutationBusy={mutationBusy}
+        planBusy={planBusy}
+        mealBusy={mealBusy}
+        adjustmentPending={adjustmentPending}
+        outboxStarting={outboxStarting}
+        outboxOutcome={outboxEnabled ? outboxCycleRef.current?.cycle?.outcome : undefined}
         household={household} signedIn={!!session}
         busy={busy || receiptOpen} logout={logout}
       />
@@ -867,6 +874,7 @@ function App() {
           message={message} pickerDay={pickerDay} cookPicker={cookPicker}
           cacheWarning={cacheWarning} cloudEnabled={!!supabase} offlineReady={offlineReady}
           household={household} cloudReady={cloudReady}
+          realtimeConfirmed={realtimeConfirmed}
           cloudLoading={cloudLoading} busy={busy}
           mutationBusy={mutationBusy} adjustmentPending={adjustmentPending}
           planBusy={planBusy} mealBusy={mealBusy}
@@ -900,7 +908,15 @@ function App() {
           />
         )}
 
-        <fieldset disabled={editingDisabled} hidden={tab === 'home'} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+        {tab === 'settings' && (
+          <HouseholdSettings
+            key={`${session?.user?.id ?? 'local'}:${household?.id ?? 'none'}`}
+            cloudEnabled={!!supabase} signedIn={!!session}
+            household={household} disabled={navigationDisabled}
+          />
+        )}
+
+        <fieldset disabled={editingDisabled} hidden={tab === 'home' || tab === 'settings'} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
 
         {/* VORRAT */}
         {tab === 'stock' && (
