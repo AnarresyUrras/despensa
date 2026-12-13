@@ -92,11 +92,13 @@ describe('receipt OCR fast path', () => {
     expect(worker.terminate).toHaveBeenCalledOnce();
   });
 
-  it('retains the previous multi-pass strategy for an explicit advanced request', async () => {
+  it('retains the multi-pass strategy and tries the prepared image when enhancement returns no image', async () => {
     worker.recognize.mockResolvedValueOnce(response('BROT 1,49', 25)).mockResolvedValueOnce(response('BROT 1,49', 35));
     expect(await run({ strategy: 'advanced' })).toEqual({ text: 'BROT 1,49', confidence: 95 });
     expect(worker.recognize).toHaveBeenCalledTimes(3);
-    expect(preprocess).toHaveBeenCalledOnce();
+    expect(preprocess).toHaveBeenCalledTimes(2);
+    expect(preprocess).toHaveBeenNthCalledWith(1, photo, expect.objectContaining({ fullFrameOnly: false }));
+    expect(preprocess).toHaveBeenNthCalledWith(2, input, expect.objectContaining({ fullFrameOnly: true }));
     expect(report.mock.calls[0][0]).toMatchObject({ strategy: 'advanced', passCount: 3 });
   });
 });

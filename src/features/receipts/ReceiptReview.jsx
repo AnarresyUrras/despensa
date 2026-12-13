@@ -1,15 +1,21 @@
 import { useState } from 'react';
-import { createReceiptReview, reviewAmount, reviewTotals } from '../../domain/receipts/receiptReview.js';
+import { createReceiptReview, hasUnconfirmedQuantityConflicts, reviewAmount, reviewTotals } from '../../domain/receipts/receiptReview.js';
 import { parseReceiptOcr } from '../../domain/receipts/receiptOcrSelection.js';
 import { supportedReceiptParsers } from '../../domain/receipts/parsers/registry.js';
 import { prepareReceiptPurchase } from '../../domain/receipts/receiptPurchase.js';
 
-export function ReceiptReview({ receipt: initialReceipt, ocrResult, catalog, locations, onConfirm, canConfirm = true, locked = false, canReparse = true }) {
+const alternativeLabel = alternative => alternative.mode === 'fast' ? 'Schneller Entwurf' : alternative.mode === 'regions' ? 'Regionen' : `PSM ${alternative.mode}`;
+const displayAmount = cents => Number.isSafeInteger(cents) ? `${(cents / 100).toFixed(2).replace('.', ',')} €` : 'nicht erkannt';
+
+export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternatives = [], catalog, locations, onConfirm, canConfirm = true, locked = false, canReparse = true }) {
   const [receipt, setReceipt] = useState(initialReceipt);
   const [retailerOverride, setRetailerOverride] = useState('');
+  const [selectedAlternative, setSelectedAlternative] = useState(null);
+  const activeOcrResult = selectedAlternative?.result ?? ocrResult;
   const [review, setReview] = useState(() => createReceiptReview(receipt, catalog));
   const [nextId, setNextId] = useState(receipt.items.length);
   const totals = reviewTotals(review);
+  const pendingQuantityConflicts = hasUnconfirmedQuantityConflicts(review);
   const taxSuggestion = receipt.taxTotalSuggestionCents;
   const showTaxSuggestion = Number.isSafeInteger(taxSuggestion) && taxSuggestion > 0 &&
     taxSuggestion !== reviewAmount(review.total);
@@ -24,16 +30,25 @@ export function ReceiptReview({ receipt: initialReceipt, ocrResult, catalog, loc
   const paymentTotal = showPaymentSuggestion ? (paymentSuggestion / 100).toFixed(2).replace('.', ',') : '';
   const [validationError, setValidationError] = useState('');
 
-  function reparse() {
-    if (!ocrResult || locked || !canReparse) return;
+  function replaceDraft(result) {
+    if (!result || locked || !canReparse) return false;
     const initialReview = createReceiptReview(receipt, catalog);
     if (JSON.stringify(review) !== JSON.stringify(initialReview) &&
-        !window.confirm('Die erneute Auswertung ersetzt deine Änderungen. Möchtest du fortfahren?')) return;
-    const next = parseReceiptOcr(ocrResult, { retailerOverride: retailerOverride || null });
+        !window.confirm('Die erneute Auswertung ersetzt deine Änderungen. Möchtest du fortfahren?')) return false;
+    const next = parseReceiptOcr(result, { retailerOverride: retailerOverride || null });
     setReceipt(next);
     setReview(createReceiptReview(next, catalog));
     setNextId(next.items.length);
     setValidationError('');
+    return true;
+  }
+
+  function reparse() {
+    replaceDraft(activeOcrResult);
+  }
+
+  function selectAlternative(alternative) {
+    if (replaceDraft(alternative.result)) setSelectedAlternative(alternative);
   }
 
   function confirmPurchase() {
@@ -55,7 +70,12 @@ export function ReceiptReview({ receipt: initialReceipt, ocrResult, catalog, loc
   function updateItem(id, changes) {
     setReview(previous => ({
       ...previous,
-      items: previous.items.map(item => item.id === id ? { ...item, ...changes } : item)
+      items: previous.items.map(item => item.id === id ? {
+        ...item,
+        ...(item.quantityConflict && ['description', 'kind', 'amount', 'quantity', 'unit', 'destination', 'productId']
+          .some(key => Object.hasOwn(changes, key) && changes[key] !== item[key]) ? { quantityConfirmed: false } : {}),
+        ...changes
+      } : item)
     }));
   }
 
@@ -80,7 +100,7 @@ export function ReceiptReview({ receipt: initialReceipt, ocrResult, catalog, loc
     <section aria-label="Kassenbon prüfen">
       <h3>Kassenbon prüfen</h3>
       <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-      {ocrResult && (
+      {activeOcrResult && (
         <div className="form-grid">
           <label>Kassenbon-Format<select value={retailerOverride} disabled={!canReparse} onChange={event => setRetailerOverride(event.target.value)}>
             <option value="">Automatisch</option>
@@ -88,6 +108,34 @@ export function ReceiptReview({ receipt: initialReceipt, ocrResult, catalog, loc
           </select></label>
           <button type="button" className="secondary" disabled={locked || !canReparse} onClick={reparse}>Text neu auswerten</button>
         </div>
+      )}
+      {ocrAlternatives.length > 0 && (
+        <section aria-label="Alternative OCR-Entwürfe">
+          <h4>Alternative OCR-Entwürfe</h4>
+          <p>Aktiver Entwurf: {selectedAlternative ? alternativeLabel(selectedAlternative) : 'Schneller Entwurf'}. Die OCR-Diagnose oben gehört zur ersten Erkennung.</p>
+          <p>Vergleiche die erkannten Angaben mit dem Original. Die Übernahme ersetzt den gesamten Entwurf, nicht nur einzelne Felder.</p>
+          {ocrAlternatives.map(alternative => {
+            const label = alternativeLabel(alternative);
+            const preview = parseReceiptOcr(alternative.result, { retailerOverride: retailerOverride || null });
+            return (
+              <details key={alternative.mode}>
+                <summary>{label} · {preview.items.length} Positionen · {displayAmount(preview.totalCents)}</summary>
+                <p>Supermarkt: {preview.retailer ?? 'nicht erkannt'} · Datum: {preview.date ?? 'nicht erkannt'}</p>
+                <p>OCR-Konfidenz: {Number.isFinite(alternative.result.confidence) ? `${alternative.result.confidence} %` : '–'} · {alternative.source === 'enhanced' ? 'Bild verbessert' : 'Unverbessertes Bild'}</p>
+                {alternative.mode === 'regions' && <p>Experimentelle Regionenerkennung. Konfidenz ist ein gewichteter Mittelwert; bitte auf fehlende oder doppelte Zeilen prüfen.</p>}
+                <p>{preview.reconciled ? 'Rechnerisch stimmig – bitte prüfen.' : 'Nicht abgeglichen – bitte prüfen.'}</p>
+                <ul>
+                  {preview.items.map((item, index) => <li key={index}>{item.description} · {item.quantity ?? '–'} · {displayAmount(item.amountCents)}{item.quantityConflict ? ' · Menge prüfen' : ''}</li>)}
+                </ul>
+                <details>
+                  <summary>Erkannter Text ({label})</summary>
+                  <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{alternative.result.text}</pre>
+                </details>
+                <button type="button" className="secondary" disabled={locked || !canReparse} onClick={() => selectAlternative(alternative)}>{label} übernehmen</button>
+              </details>
+            );
+          })}
+        </section>
       )}
       <div className="form-grid">
         <label>Supermarkt<input value={review.retailer} onChange={event => updateField('retailer', event.target.value)}/></label>
@@ -148,6 +196,18 @@ export function ReceiptReview({ receipt: initialReceipt, ocrResult, catalog, loc
               </>
             )}
           </div>
+          {item.quantityConflict && (
+            <div className="notice">
+              <p>OCR-Mengenabweichung: {item.quantityConflict.quantity} × {(item.quantityConflict.unitPriceCents / 100).toFixed(2).replace('.', ',')} €;
+                Positionsbetrag: {(item.quantityConflict.amountCents / 100).toFixed(2).replace('.', ',')} €.</p>
+              {Number.isSafeInteger(item.quantityConflict.amountCents / item.quantityConflict.quantity) && (
+                <p>Rechnerischer Einzelpreis: {(item.quantityConflict.amountCents / item.quantityConflict.quantity / 100).toFixed(2).replace('.', ',')} € (nicht bestätigt).</p>
+              )}
+              <p>Bitte Menge und Positionsbetrag mit dem Original vergleichen und gegebenenfalls korrigieren.</p>
+              <label><input type="checkbox" checked={item.quantityConfirmed === true}
+                onChange={event => updateItem(item.id, { quantityConfirmed: event.target.checked })}/> Position mit Original verglichen</label>
+            </div>
+          )}
           <button type="button" className="secondary" onClick={() => setReview(previous => ({
             ...previous, items: previous.items.filter(entry => entry.id !== item.id)
           }))}>Position entfernen</button>
@@ -159,6 +219,7 @@ export function ReceiptReview({ receipt: initialReceipt, ocrResult, catalog, loc
         : <p className="notice" role="alert">{totals.differenceCents === null
           ? 'Bitte Beträge und Kassenbonsumme prüfen.'
           : `Abweichung: ${(totals.differenceCents / 100).toFixed(2).replace('.', ',')} €`}</p>}
+      {pendingQuantityConflicts && <p className="notice" role="alert">Bitte Positionen mit Mengenabweichungen prüfen.</p>}
       <p>Bitte alle erkannten und fehlenden Angaben prüfen.</p>
       {receipt.spatialText && <p className="notice">Textzeilen wurden anhand ihrer Position neu zugeordnet. Bitte Produktnamen und Preise mit dem Foto vergleichen.</p>}
       {receipt.spatialText && <details>
@@ -170,7 +231,7 @@ export function ReceiptReview({ receipt: initialReceipt, ocrResult, catalog, loc
         <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{receipt.rawText}</pre>
       </details>
       {validationError && <p className="notice" role="alert">{validationError}</p>}
-      {onConfirm && <button type="button" className="primary" disabled={!canConfirm || !totals.reconciled} onClick={confirmPurchase}>Einkauf bestätigen</button>}
+      {onConfirm && <button type="button" className="primary" disabled={!canConfirm || !totals.reconciled || pendingQuantityConflicts} onClick={confirmPurchase}>Einkauf bestätigen</button>}
       </fieldset>
     </section>
   );

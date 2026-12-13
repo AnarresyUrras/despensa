@@ -46,11 +46,12 @@ describe('RECEIPT-02: NORMA receipt regression', () => {
     expect(result.unparsedLines).toContain('Reis 1,799 © A');
   });
 
-  it('does not attach a contradictory multiline quantity to merchandise', () => {
+  it('preserves contradictory multiline merchandise for explicit review', () => {
     const result = parseReceipt(receipt('NORMA', 'Brötchen', '3 x 0,59 € 1,97 € A', 'Summe 1,97 €'));
     expect(result.reconciled).toBe(false);
-    expect(result.items.some(item => item.quantity === 3)).toBe(false);
-    expect(result.unparsedLines).toContain('3 x 0,59 € 1,97 € A');
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({ quantity: 3, amountCents: 197, unitPriceCents: null,
+      quantityConflict: { quantity: 3, unitPriceCents: 59, amountCents: 197 } });
   });
 
   it('does not identify NORMA from an unrelated product description', () => {

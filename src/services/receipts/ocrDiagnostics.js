@@ -1,7 +1,7 @@
 // A local, per-attempt report. Never include receipt text, file names, images,
 // exception messages, identifiers or other household data in this report.
 const errorCodes = ['OCR_INIT', 'OCR_IMAGE', 'OCR_READ', 'OCR_EMPTY'];
-const imageFailures = ['decode', 'dimensions', 'canvas', 'draw', 'encode'];
+const imageFailures = ['decode', 'dimensions', 'canvas', 'draw', 'read-pixels', 'enhance', 'write-pixels', 'encode'];
 // Export only fixed categories; browser error messages may contain URLs or data.
 function initFailureCategory(error) {
   switch (error?.name) {
@@ -41,7 +41,7 @@ export function createReceiptOcrDiagnostics(clock, onDiagnostics, strategy) {
       end('ok', summarize(value));
       return value;
     } catch (error) {
-      const imageFailure = stage === 'prepare' && imageFailures.includes(error?.imageFailure)
+      const imageFailure = (stage === 'prepare' || stage === 'preprocess') && imageFailures.includes(error?.imageFailure)
         ? { imageFailure: error.imageFailure } : {};
       const initFailure = stage === 'worker-import' || stage === 'worker-init'
         ? { initFailure: initFailureCategory(error) } : {};
