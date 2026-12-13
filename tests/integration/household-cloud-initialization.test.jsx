@@ -98,6 +98,9 @@ afterAll(() => vi.unstubAllEnvs());
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // Discard unused one-time RPC responses from previous tests.
+  client.rpc.mockReset();
+  client.rpc.mockImplementation(async () => ({ data: household.id, error: null }));
   pageRead.mockReset();
   pageRead.mockImplementation(async (cursor, limit, order) => pageFromRows(cursor, limit, order));
   membership = null;
@@ -727,7 +730,7 @@ describe('SEC-03: Final data safety checks', () => {
     const before = savedData();
     fireEvent.click(screen.getByText('Vorrat', { selector: 'nav span' }));
     // Open the existing manual-entry form without invoking the camera.
-    fireEvent.click(screen.getByText('Barcode scannen', { selector: 'button' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Barcode scannen', exact: true }));
     const scanner = screen.getByText('Barcode scannen', { selector: 'b' }).closest('.card');
     fireEvent.click(scanner.querySelector('button'));
     fireEvent.change(screen.getByPlaceholderText('z. B. Basmatireis'), { target: { value: 'Pending pantry item' } });

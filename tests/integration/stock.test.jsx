@@ -89,6 +89,7 @@ describe('Vorrat: Kategorien und kleine Karten', () => {
 
   test('Produkt bearbeiten (Name, Kategorie) und Mengenkorrektur wird protokolliert', () => {
     openStock();
+    click(screen.getByRole('button', { name: 'Reis Aktionen' }));
     click(screen.getByTitle('Bearbeiten'));
     type(field('Produkt'), 'Basmatireis');
     type(field('Geschlossene Packungen'), '5');
@@ -101,10 +102,46 @@ describe('Vorrat: Kategorien und kleine Karten', () => {
   test('Produkt löschen nur nach Bestätigung', () => {
     openStock();
     globalThis.confirm.mockReturnValueOnce(false);
+    click(screen.getByRole('button', { name: 'Reis Aktionen' }));
     click(screen.getByTitle('Löschen'));
     expect(state().stock).toHaveLength(1);
+    click(screen.getByRole('button', { name: 'Reis Aktionen' }));
     click(screen.getByTitle('Löschen'));
     expect(state().stock).toHaveLength(0);
+  });
+
+  test('UX-05: collapsing a location hides its products without changing inventory', () => {
+    openStock();
+    const before = state();
+    const toggle = screen.getByRole('button', { name: 'Lagerort Schrank 1', exact: true });
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByTitle('Geschlossene Packung verbrauchen')).toBeNull();
+    expect(state()).toEqual(before);
+    click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByTitle('Geschlossene Packung verbrauchen')).toBeTruthy();
+  });
+
+  test('UX-05: search reveals matches in collapsed locations and restores collapse state', () => {
+    openStock({ stock: [
+      { id: 'a', name: 'Reis', location: 'Schrank 1', closed: 2, opened: 0, unit: 'Packungen' },
+      { id: 'b', name: 'Reis Vollkorn', location: 'Schrank 2', closed: 1, opened: 0, unit: 'Packungen' }
+    ] });
+    const first = () => screen.getByRole('button', { name: 'Lagerort Schrank 1', exact: true });
+    const second = () => screen.getByRole('button', { name: 'Lagerort Schrank 2', exact: true });
+    click(first());
+    click(second());
+    const search = screen.getByPlaceholderText('Produkt suchen…');
+    type(search, 'reis');
+    expect(first().getAttribute('aria-expanded')).toBe('true');
+    expect(second().getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getAllByTitle('Geschlossene Packung verbrauchen')).toHaveLength(2);
+    expect(first().disabled).toBe(true);
+    type(search, '');
+    expect(first().getAttribute('aria-expanded')).toBe('false');
+    expect(second().getAttribute('aria-expanded')).toBe('false');
   });
 
   test('Suche blendet leere Kategorien aus', () => {
@@ -116,10 +153,10 @@ describe('Vorrat: Kategorien und kleine Karten', () => {
 });
 
 describe('Vorrat: Hinzufügen per Barcode', () => {
-  test('das ausführliche Formular ist zu; „Im Bestand speichern“ ist ohne Scan deaktiviert', () => {
+  test('das ausführliche Formular ist zu; ohne Scan gibt es keine Scan-Speicheraktion', () => {
     openStock();
     expect(screen.queryByText('Produkt manuell hinzufügen')).toBeNull();
-    expect(screen.getByText('Im Bestand speichern').closest('button').disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Im Bestand speichern' })).toBeNull();
   });
 
   test('Scanner abbrechen öffnet das Formular; manuell speichern legt das Produkt an', () => {
@@ -150,6 +187,57 @@ describe('Vorrat: Hinzufügen per Barcode', () => {
     expect(s).toMatchObject({ ean: '4001234567890', closed: 1 });
   });
 
+  test('UX-05: saves a recognized barcode with the chosen category and quantity', async () => {
+    mockOff({ product_name_de: 'Test Bohnen' });
+    openStock();
+    expect(screen.queryByRole('combobox', { name: 'Lagerort' })).toBeNull();
+    click(screen.getByRole('button', { name: 'Barcode scannen' }));
+    type(screen.getByPlaceholderText(/EAN/), '4001234567890');
+    click(screen.getByText('OK'));
+
+    const review = await screen.findByRole('group', { name: 'Gescanntes Produkt' });
+    expect(review.textContent).toContain('Test Bohnen');
+    type(screen.getByRole('combobox', { name: 'Lagerort' }), 'Schrank 2');
+    type(field('Anzahl'), '3');
+    click(screen.getByRole('button', { name: 'Im Bestand speichern' }));
+
+    expect(state().stock.find(x => x.name === 'Test Bohnen')).toMatchObject({
+      location: 'Schrank 2', closed: 3, ean: '4001234567890'
+    });
+    expect(screen.queryByRole('group', { name: 'Gescanntes Produkt' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Im Bestand speichern' })).toBeNull();
+  });
+
+  test('UX-05: scanning from a collapsed location preselects that location', async () => {
+    mockOff({ product_name_de: 'Test Bohnen' });
+    openStock();
+    click(screen.getByRole('button', { name: 'Lagerort Schrank 2', exact: true }));
+    click(screen.getByRole('button', { name: 'Produkt in Schrank 2 scannen' }));
+    type(screen.getByPlaceholderText(/EAN/), '4001234567890');
+    click(screen.getByText('OK'));
+    await screen.findByRole('group', { name: 'Gescanntes Produkt' });
+    expect(screen.getByRole('combobox', { name: 'Lagerort' }).value).toBe('Schrank 2');
+    click(screen.getByRole('button', { name: 'Im Bestand speichern' }));
+    expect(state().stock.find(x => x.name === 'Test Bohnen').location).toBe('Schrank 2');
+  });
+
+  test('UX-05: discarding a recognized barcode does not change stock or movements', async () => {
+    mockOff({ product_name_de: 'Test Bohnen' });
+    openStock();
+    const before = state();
+    click(screen.getByRole('button', { name: 'Barcode scannen' }));
+    type(screen.getByPlaceholderText(/EAN/), '4001234567890');
+    click(screen.getByText('OK'));
+    await screen.findByRole('group', { name: 'Gescanntes Produkt' });
+
+    click(screen.getByRole('button', { name: 'Gescanntes Produkt verwerfen' }));
+
+    expect(screen.queryByRole('group', { name: 'Gescanntes Produkt' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Im Bestand speichern' })).toBeNull();
+    expect(state().stock).toEqual(before.stock);
+    expect(state().freezerLog).toEqual(before.freezerLog);
+  });
+
   test('Barcode eines vorhandenen Produkts erhöht dessen Menge statt ein Duplikat anzulegen', async () => {
     mockOff(null); // Open Food Facts wird gar nicht gebraucht
     openStock({ stock: [{ id: 'a', name: 'Reis', ean: '123', location: 'Schrank 1', closed: 1, opened: 0, unit: 'Packungen' }] });
@@ -158,11 +246,13 @@ describe('Vorrat: Hinzufügen per Barcode', () => {
     click(screen.getByText('OK'));
 
     await screen.findByText('bereits im Vorrat');
+    expect(screen.queryByRole('combobox', { name: 'Lagerort' })).toBeNull();
+    expect(screen.getByText('Wird am bisherigen Lagerort ergänzt.')).toBeTruthy();
     type(screen.getByText('Anzahl').querySelector('input'), '2');
     click(screen.getByText('Im Bestand speichern').closest('button'));
 
     expect(state().stock).toHaveLength(1);
-    expect(state().stock[0].closed).toBe(3);
+    expect(state().stock[0]).toMatchObject({ closed: 3, location: 'Schrank 1' });
   });
 
   test('unbekannter Barcode öffnet das Formular mit vorausgefülltem Barcode', async () => {
@@ -200,6 +290,7 @@ describe('Vorrat: Hinzufügen per Barcode', () => {
 describe('Vorrat: Mindestbestand und Ablaufdatum', () => {
   test('Mindestbestand unterschritten -> Eintrag auf der Einkaufsliste; Einkauf bucht den Vorrat', () => {
     openStock({ stock: [{ id: 's1', name: 'Reis', location: 'Schrank 1', closed: 2, opened: 1, unit: 'Packungen' }] });
+    click(screen.getByRole('button', { name: 'Reis Aktionen' }));
     click(screen.getByTitle('Bearbeiten'));
     type(field('Mindestbestand (0 = aus)'), '5');
     click(screen.getByText('Speichern'));

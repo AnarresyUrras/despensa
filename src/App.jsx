@@ -939,7 +939,7 @@ function App() {
             effCat={effCat} setStockCat={setStockCat} catNames={catNames}
             scanned={scanned} saveScanned={saveScanned} scanQty={scanQty} setScanQty={setScanQty} setScanned={setScanned}
             stockForm={stockForm} setStockForm={setStockForm} addStock={addStock}
-            stockCount={data.stock.length} searchBox={searchBox} addCategory={addCategory}
+            stockCount={data.stock.length} search={search} searchBox={searchBox} addCategory={addCategory}
             stockGroups={stockGroups} deleteCategory={deleteCategory}
             isEditing={id => isEditing('stock', id)} fields={stockFields(catNames)}
             cancelEdit={cancelEdit} saveStock={saveStock} consumeStock={consumeStock}

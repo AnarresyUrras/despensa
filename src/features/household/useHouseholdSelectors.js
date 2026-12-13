@@ -33,11 +33,6 @@ export function useHouseholdSelectors({
 }) {
   const q = search.toLowerCase();
 
-  const stockFiltered = useMemo(
-    () => selectByName(data.stock, q),
-    [data.stock, q]
-  );
-
   const mealsView = useMemo(
     () => selectMeals(data.freezerMeals, q, mealSort, mealCat, mealStatus),
     [data.freezerMeals, q, mealSort, mealCat, mealStatus]
@@ -101,7 +96,7 @@ export function useHouseholdSelectors({
   const cookBySlot = selectCookBySlot(data.cooks);
 
   const stockGroups = selectStockGroups(
-    data.categories, stockFiltered, catNames, search
+    data.categories, data.stock, catNames, ''
   );
 
   return {
