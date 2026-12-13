@@ -57,6 +57,7 @@ import { usePlanScheduler } from './features/meal-planning/usePlanScheduler.js';
 import { ShoppingView } from './features/shopping/ShoppingView.jsx';
 import { OffersView } from './features/catalog/OffersView.jsx';
 import { InventoryView } from './features/inventory/InventoryView.jsx';
+import { replaceKitchenLayout } from './features/inventory/kitchenLayoutPersistence.js';
 import { FreezerView } from './features/freezer/FreezerView.jsx';
 import { DashboardView } from './features/dashboard/DashboardView.jsx';
 import { SpendingView } from './features/spending/SpendingView.jsx';
@@ -463,6 +464,26 @@ function App() {
     wakeVersion: outboxWakeVersion,
     blocked: mutationBusy || planBusy || mealBusy || busy
   });
+
+  // Save exactly one layout through the existing guarded write coordinator.
+  function saveKitchenLayout(nextLayout, expectedLayout, onSaved) {
+    try {
+      const next = replaceKitchenLayout(dataRef.current, expectedLayout, nextLayout);
+      if (!supabase) {
+        return commit(next);
+      }
+      if (!cloudReady || navigator.onLine === false || adjustmentPending || mutationBusy || outboxStarting) {
+        setMessage('Küchenlayout kann erst bei aktiver Cloud-Verbindung gespeichert werden.');
+        return false;
+      }
+      return runInventoryWorkflow('save_kitchen_layout', {
+        expected: expectedLayout ?? null, next: next.kitchenLayouts[0]
+      }, onSaved);
+    } catch {
+      setMessage('Küchenlayout wurde nicht gespeichert. Bitte den aktuellen Entwurf prüfen.');
+      return false;
+    }
+  }
 
   function resetDemo() {
   if (confirm('Ausgangsdaten wiederherstellen? Lokale Änderungen gehen verloren.')) {
@@ -934,6 +955,7 @@ function App() {
         {/* VORRAT */}
         {tab === 'stock' && (
           <InventoryView
+            key={supabase ? `${session?.user?.id ?? 'none'}:${household?.id ?? 'none'}` : 'local'}
             stockView={stockView} viewControl={viewSwitch(stockView, setStockView, stockLogAll.length)}
             onScan={() => setScanTarget('stock')} showStockForm={showStockForm} setShowStockForm={setShowStockForm}
             effCat={effCat} setStockCat={setStockCat} catNames={catNames}
@@ -944,6 +966,7 @@ function App() {
             isEditing={id => isEditing('stock', id)} fields={stockFields(catNames)}
             cancelEdit={cancelEdit} saveStock={saveStock} consumeStock={consumeStock}
             startEdit={id => startEdit('stock', id)} deleteStock={deleteStock} stockLog={stockLog}
+            kitchenLayout={data.kitchenLayouts?.[0]} onSaveKitchenLayout={saveKitchenLayout}
           />
         )}
 

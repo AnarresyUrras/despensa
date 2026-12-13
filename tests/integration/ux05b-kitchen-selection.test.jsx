@@ -1,0 +1,152 @@
+import { describe, expect, test, vi } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { InventoryView } from '../../src/features/inventory/InventoryView.jsx';
+
+const categories = [
+  { id: 'cat:a', name: 'Schrank A' },
+  { id: 'cat:b', name: 'Schrank B' },
+  { id: 'cat:c', name: 'Schrank C' }
+];
+const stock = [
+  { id: 'stock:a', name: 'Fictional rice', location: 'Schrank A', closed: 3, opened: 1, unit: 'Packungen' },
+  { id: 'stock:b', name: 'Fictional pasta', location: 'Schrank B', closed: 2, opened: 0, unit: 'Packungen' },
+  { id: 'stock:other', name: 'Fictional oats', location: 'Old location', closed: 1, opened: 0, unit: 'Packungen' }
+];
+const groups = [
+  ...categories.map(cat => ({ cat, items: stock.filter(product => product.location === cat.name) })),
+  { cat: { id: '_other', name: 'Sonstige' }, items: [stock[2]], virtual: true }
+];
+const furniture = (id, name, x, locationId) => ({
+  id, name, type: 'upper-cabinet', color: '#E3EDDF', x, y: 0, width: 4, height: 4, locationId
+});
+const layout = {
+  id: 'kitchen-layout:fictional',
+  walls: [{ id: 'wall:a', name: 'Wand A', width: 20, height: 10, furniture: [
+    furniture('f:a', 'Reisschrank', 0, 'cat:a'),
+    furniture('f:b', 'Nudelschrank', 4, 'cat:b'),
+    furniture('f:c', 'Leerer Schrank', 8, 'cat:c'),
+    furniture('f:stale', 'Alter Schrank', 12, 'cat:missing'),
+    furniture('f:unmapped', 'Freier Schrank', 16, null)
+  ] }]
+};
+
+function openKitchen(kitchenLayout = layout) {
+  const consumeStock = vi.fn();
+  const saveStock = vi.fn();
+  const deleteStock = vi.fn();
+  render(<InventoryView stockView="stock" viewControl={null} catNames={categories.map(cat => cat.name)}
+    stockGroups={groups} stockCount={stock.length} searchBox={() => null} isEditing={() => false}
+    kitchenLayout={kitchenLayout} consumeStock={consumeStock} saveStock={saveStock} deleteStock={deleteStock}/>);
+  fireEvent.click(screen.getByRole('button', { name: 'Meine Küche', exact: true }));
+  return { consumeStock, saveStock, deleteStock };
+}
+
+const kitchen = () => screen.getByRole('region', { name: 'Meine Küche – Wandansicht' });
+const plan = name => within(kitchen()).getByRole('button', { name: new RegExp(`^${name}:.*Plan`) });
+const product = name => screen.queryByText(name, { selector: 'b.sc-name' });
+const showAll = () => fireEvent.click(within(kitchen()).getByRole('button', { name: 'Alle Lagerorte anzeigen' }));
+
+describe('UX-05B: kitchen storage selection', () => {
+  test('selects a mapped location in the existing inventory view without duplicating or writing products', () => {
+    const before = structuredClone(groups);
+    const { consumeStock, saveStock, deleteStock } = openKitchen();
+    fireEvent.click(plan('Reisschrank'));
+    expect(plan('Reisschrank').getAttribute('aria-pressed')).toBe('true');
+    expect(product('Fictional rice')).toBeTruthy();
+    expect(product('Fictional pasta')).toBeNull();
+    expect(product('Fictional oats')).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Geschlossene Packung verbrauchen: Fictional rice' })).toHaveLength(1);
+    expect(consumeStock).not.toHaveBeenCalled();
+    expect(saveStock).not.toHaveBeenCalled();
+    expect(deleteStock).not.toHaveBeenCalled();
+    expect(groups).toEqual(before);
+    fireEvent.click(screen.getByRole('button', { name: 'Geschlossene Packung verbrauchen: Fictional rice' }));
+    expect(consumeStock).toHaveBeenCalledExactlyOnceWith('stock:a', 'closed');
+    showAll();
+    expect(product('Fictional oats')).toBeTruthy();
+    expect(product('Fictional pasta')).toBeTruthy();
+    expect(plan('Reisschrank').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  test('allows selection through the full-size furniture-list alternative and shows empty locations', () => {
+    openKitchen();
+    fireEvent.click(within(kitchen()).getByText('Möbel dieser Wand (5)'));
+    const alternative = within(kitchen()).getByRole('button', { name: /^Leerer Schrank:.*Liste/ });
+    fireEvent.click(alternative);
+    expect(alternative.getAttribute('aria-pressed')).toBe('true');
+    expect(plan('Leerer Schrank').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('Noch keine Produkte.')).toBeTruthy();
+    expect(product('Fictional rice')).toBeNull();
+    showAll();
+    expect(product('Fictional rice')).toBeTruthy();
+  });
+
+  test('unmapped and stale furniture never guess a location or hide inventory', () => {
+    const { consumeStock, saveStock, deleteStock } = openKitchen();
+    fireEvent.click(plan('Reisschrank'));
+    expect(product('Fictional pasta')).toBeNull();
+    for (const name of ['Alter Schrank', 'Freier Schrank']) {
+      fireEvent.click(plan(name));
+      expect(plan(name).getAttribute('aria-pressed')).toBe('true');
+      expect(within(kitchen()).getByText(/Es werden keine Produkte verschoben/)).toBeTruthy();
+      expect(product('Fictional rice')).toBeTruthy();
+      expect(product('Fictional pasta')).toBeTruthy();
+      expect(product('Fictional oats')).toBeTruthy();
+      expect(screen.getByLabelText('Lagerort filtern').value).toBe('all');
+    }
+    expect(consumeStock).not.toHaveBeenCalled();
+    expect(saveStock).not.toHaveBeenCalled();
+    expect(deleteStock).not.toHaveBeenCalled();
+  });
+});
+
+describe('UX-05B: kitchen search highlighting', () => {
+  const twoWalls = { ...layout, walls: [...layout.walls, {
+    id: 'wall:b', name: 'Wand B', width: 20, height: 10, furniture: [furniture('f:second', 'Zweiter Schrank', 0, 'cat:b')]
+  }] };
+
+  function openSearch(initialSearch) {
+    const consumeStock = vi.fn();
+    const props = { stockView: 'stock', viewControl: null, catNames: categories.map(cat => cat.name),
+      stockGroups: groups, stockCount: stock.length, searchBox: () => null, isEditing: () => false,
+      kitchenLayout: twoWalls, consumeStock };
+    const { rerender } = render(<InventoryView {...props} search={initialSearch}/>);
+    fireEvent.click(screen.getByRole('button', { name: 'Meine Küche', exact: true }));
+    return { consumeStock, search: next => rerender(<InventoryView {...props} search={next}/>) };
+  }
+
+  test('highlights matches on every wall without automatically changing selection', () => {
+    const before = structuredClone(groups);
+    const { consumeStock, search } = openSearch('pasta');
+    const wallA = within(kitchen()).getByRole('button', { name: /Wand A/ });
+    const wallB = within(kitchen()).getByRole('button', { name: /Wand B/ });
+    expect(wallA.getAttribute('aria-pressed')).toBe('true');
+    expect(wallB.getAttribute('data-search-match')).toBe('true');
+    expect(wallB.textContent).toContain('1 Treffer');
+    expect(plan('Nudelschrank').getAttribute('data-search-match')).toBe('true');
+    expect(plan('Reisschrank').getAttribute('data-search-match')).toBe('false');
+    fireEvent.click(wallB);
+    expect(plan('Zweiter Schrank').getAttribute('data-search-match')).toBe('true');
+    fireEvent.click(plan('Zweiter Schrank'));
+    search('rice');
+    expect(wallB.getAttribute('aria-pressed')).toBe('true');
+    expect(plan('Zweiter Schrank').getAttribute('aria-pressed')).toBe('true');
+    expect(plan('Zweiter Schrank').getAttribute('data-search-match')).toBe('false');
+    expect(wallA.getAttribute('data-search-match')).toBe('true');
+    expect(consumeStock).not.toHaveBeenCalled();
+    expect(groups).toEqual(before);
+  });
+
+  test('reports unassigned matches and clears highlights without hiding unmatched stock permanently', () => {
+    const { search } = openSearch('oats');
+    expect(within(kitchen()).getByText(/1 ohne Möbelzuordnung/)).toBeTruthy();
+    expect(product('Fictional oats')).toBeTruthy();
+    expect(plan('Reisschrank').getAttribute('data-search-match')).toBe('false');
+    search('missing');
+    expect(within(kitchen()).getByText('0 Treffer', { selector: 'b' })).toBeTruthy();
+    search('');
+    expect(within(kitchen()).queryByText(/ohne Möbelzuordnung/)).toBeNull();
+    expect(product('Fictional rice')).toBeTruthy();
+    expect(product('Fictional oats')).toBeTruthy();
+  });
+});

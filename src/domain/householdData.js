@@ -38,7 +38,8 @@ export const KINDS = {
   purchases: 'purchase',
   cooks: 'cook',
   categories: 'cat',
-  freezerLayouts: 'freezer_layout'
+  freezerLayouts: 'freezer_layout',
+  kitchenLayouts: 'kitchen_layout'
 };
 export const KEY_BY_KIND = Object.fromEntries(
   Object.entries(KINDS).map(([k, v]) => [v, k])
@@ -53,6 +54,7 @@ export const defaultCategories = () => [
 ];
 
 export const normalize = (d = {}) => ({
+  kitchenLayouts: Array.isArray(d.kitchenLayouts) ? d.kitchenLayouts : [],
   freezerLayouts: (d.freezerLayouts || []).map(withId),
   cooks: (d.cooks || []).map(withId),
   categories: Array.isArray(d.categories)

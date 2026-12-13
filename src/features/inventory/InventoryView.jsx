@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react';
-import { ScanLine, Plus, X, Minus, Archive, ChevronDown, ChevronUp, ChevronRight, List, LayoutGrid, FolderPlus, SlidersHorizontal, Package, PackageOpen } from 'lucide-react';
+import { ScanLine, Plus, X, Minus, Archive, ChevronDown, ChevronUp, ChevronRight, List, LayoutGrid, FolderPlus, SlidersHorizontal, Package, PackageOpen, House } from 'lucide-react';
 import { STOCK_UNITS } from '../../constants/units.js';
 import { EditForm } from '../../components/ui/EditForm.jsx';
 import { badgeStyle } from '../../components/ui/presentation.js';
@@ -8,6 +8,7 @@ import { InventoryLocationActions } from './InventoryLocationActions.jsx';
 import { InventoryProductActions } from './InventoryProductActions.jsx';
 import { InventoryProductStatus } from './InventoryProductStatus.jsx';
 import { filterInventoryGroups } from './inventoryPresentation.js';
+import { KitchenLayoutView } from './KitchenLayoutView.jsx';
 import './inventory.css';
 
 export function InventoryView({
@@ -15,10 +16,11 @@ export function InventoryView({
   effCat, setStockCat, catNames, scanned, saveScanned, scanQty, setScanQty, setScanned,
   stockForm, setStockForm, addStock, stockCount, search = '', searchBox, addCategory,
   stockGroups, deleteCategory, isEditing, fields, cancelEdit, saveStock,
-  consumeStock, startEdit, deleteStock, stockLog
+  consumeStock, startEdit, deleteStock, stockLog, kitchenLayout, onSaveKitchenLayout
 }) {
   const [collapsedLocations, setCollapsedLocations] = useState([]);
   const [productView, setProductView] = useState('list');
+  const [kitchenDraft, setKitchenDraft] = useState(null);
   const [locationFilter, setLocationFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -296,8 +298,19 @@ export function InventoryView({
               <button type="button" className="secondary" aria-label="Karten" title="Karten" aria-pressed={productView === 'cards'} onClick={() => setProductView('cards')}>
                 <LayoutGrid size={18} aria-hidden="true"/> <span className="inventory-desktop-label">Karten</span>
               </button>
+              <button type="button" className="secondary" aria-label="Meine Küche" title="Meine Küche" aria-pressed={productView === 'kitchen'} onClick={() => setProductView('kitchen')}>
+                <House size={18} aria-hidden="true"/> <span className="inventory-desktop-label">Meine Küche</span>
+              </button>
             </div>
           </div>
+
+          {productView === 'kitchen' && (
+            <KitchenLayoutView layout={kitchenDraft ?? kitchenLayout} isPreview={!kitchenDraft && !kitchenLayout}
+              onApplyLayout={onSaveKitchenLayout ?? (next => { setKitchenDraft(next); return true; })}
+              temporary={Boolean(kitchenDraft)} persistent={Boolean(onSaveKitchenLayout)}
+              groups={stockGroups} search={search} selectedLocationId={selectedLocation === 'all' ? null : selectedLocation.slice('location:'.length)}
+              onSelectLocation={id => setLocationFilter(id === null ? 'all' : `location:${id}`)}/>
+          )}
 
           {filtering && matchCount === 0 && !visibleGroups.some(group => group.items.length === 0) && (
             <p className="card inventory-no-matches">Keine passenden Produkte.</p>
@@ -347,7 +360,7 @@ export function InventoryView({
                       {!items.length ? (
                         <p className="muted">Noch keine Produkte.</p>
                       ) : (
-                        <div className={`stock-grid inventory-product-layout inventory-product-layout--${productView}`}>
+                        <div className={`stock-grid inventory-product-layout inventory-product-layout--${productView === 'cards' ? 'cards' : 'list'}`}>
                           {items.map(x => {
                             if (isEditing(x.id)) {
                               return (
