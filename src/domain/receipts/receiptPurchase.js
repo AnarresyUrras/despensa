@@ -1,4 +1,4 @@
-import { reviewAmount, reviewTotals } from './receiptReview.js';
+import { hasUnconfirmedQuantityConflicts, reviewAmount, reviewTotals } from './receiptReview.js';
 
 const kinds = new Set(['product', 'deposit', 'discount', 'return', 'other']);
 const units = new Map([
@@ -34,6 +34,7 @@ export function prepareReceiptPurchase(review, catalog, locations) {
       parsedDate.toISOString().slice(0, 10) !== date || date.startsWith('0000-')) {
     throw new RangeError('Bitte Datum prüfen.');
   }
+  if (hasUnconfirmedQuantityConflicts(review)) throw new RangeError('Bitte Positionen mit Mengenabweichungen prüfen.');
   if (!reviewTotals(review).reconciled) throw new RangeError('Bitte Kassenbonsumme prüfen.');
 
   const items = review.items.map(item => {

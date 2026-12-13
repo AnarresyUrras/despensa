@@ -143,14 +143,6 @@ function findReceiptRegion(bitmap, canvas, context) {
   return { x, y, width: right - x, height: bottom - y, corners: source };
 }
 
-function drawFullImage(bitmap, canvas, context) {
-  const { width, height } = receiptImageSize(bitmap.width, bitmap.height, { enhanced: true });
-  canvas.width = width;
-  canvas.height = height;
-  context.drawImage(bitmap, 0, 0, width, height);
-  return context.getImageData(0, 0, width, height);
-}
-
 function drawRectifiedImage(bitmap, canvas, context) {
   const region = findReceiptRegion(bitmap, canvas, context);
   if (!region) return null;
@@ -176,37 +168,59 @@ function drawRectifiedImage(bitmap, canvas, context) {
   return image;
 }
 
-export async function preprocessReceiptImage(photo, { signal, onDimensions, api = globalThis } = {}) {
+export async function preprocessReceiptImage(photo, { signal, onDimensions, api = globalThis, fullFrameOnly = false } = {}) {
   signal?.throwIfAborted();
   if (typeof api.createImageBitmap !== 'function' || !api.document) return null;
-  const bitmap = await api.createImageBitmap(photo);
+  let bitmap;
   let canvas;
+  let phase = 'decode';
   try {
+    bitmap = await api.createImageBitmap(photo);
     signal?.throwIfAborted();
+    phase = 'dimensions';
+    const { width, height } = receiptImageSize(bitmap.width, bitmap.height, { enhanced: !fullFrameOnly });
+    phase = 'canvas';
     canvas = api.document.createElement('canvas');
     const context = canvas.getContext('2d', { willReadFrequently: true });
-    if (!context) return null;
+    if (!context) throw new Error('Canvas context unavailable');
     let image = null;
-    try {
-      image = drawRectifiedImage(bitmap, canvas, context);
-    } catch {
-      // Optional geometry must never prevent full-frame preprocessing.
+    if (!fullFrameOnly) {
+      try {
+        image = drawRectifiedImage(bitmap, canvas, context);
+      } catch {
+        // Optional geometry must never prevent full-frame preprocessing.
+      }
     }
     signal?.throwIfAborted();
-    if (!image) image = drawFullImage(bitmap, canvas, context);
+    if (!image) {
+      phase = 'canvas';
+      canvas.width = width;
+      canvas.height = height;
+      phase = 'draw';
+      context.drawImage(bitmap, 0, 0, width, height);
+      phase = 'read-pixels';
+      image = context.getImageData(0, 0, width, height);
+    }
+    phase = 'enhance';
     enhanceReceiptPixels(image.data);
+    phase = 'write-pixels';
     context.putImageData(image, 0, 0);
     signal?.throwIfAborted();
+    phase = 'encode';
     const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
     signal?.throwIfAborted();
-    if (!blob?.size || blob.type !== 'image/png') return null;
+    if (!blob?.size || blob.type !== 'image/png') throw new Error('OCR image encoding failed');
     onDimensions?.(canvas.width, canvas.height);
     return blob;
+  } catch (cause) {
+    signal?.throwIfAborted();
+    const error = new Error('Receipt image enhancement failed', { cause });
+    error.imageFailure = phase;
+    throw error;
   } finally {
-    bitmap.close();
+    try { bitmap?.close(); } catch { /* Best effort cleanup. */ }
     if (canvas) {
-      canvas.width = 0;
-      canvas.height = 0;
+      try { canvas.width = 0; canvas.height = 0; } catch { /* Best effort cleanup. */ }
     }
   }
 }

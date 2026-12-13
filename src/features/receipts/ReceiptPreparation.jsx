@@ -31,6 +31,9 @@ export function ReceiptPreparation({
   const [benchmarkReports, setBenchmarkReports] = useState({});
   const [benchmarkStrategy, setBenchmarkStrategy] = useState('fast');
   const [benchmarkMessage, setBenchmarkMessage] = useState('');
+  const [comparisonRunning, setComparisonRunning] = useState(false);
+  const [comparisonMessage, setComparisonMessage] = useState('');
+  const [comparison, setComparison] = useState(null);
   const [operationId, setOperationId] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -42,7 +45,7 @@ export function ReceiptPreparation({
   const confirmed = saved || (operationId !== null && purchases.some(purchase =>
     purchase.id === 'receipt:' + operationId && typeof purchase.receiptFingerprint === 'string'
   ));
-  const locked = submitting || pending || busy || benchmarkRunning;
+  const locked = submitting || pending || busy || benchmarkRunning || comparisonRunning;
   const receipt = result && !confirmed ? parseReceiptOcr(result) : null;
 
   async function submit(payload) {
@@ -179,7 +182,47 @@ export function ReceiptPreparation({
     }
   }
 
+  async function compareDrafts(compareRegions = false) {
+    if (!result || locked || confirmed || operationId !== null || benchmarkRef.current || submissionRef.current) return;
+    const controller = new AbortController();
+    benchmarkRef.current = controller;
+    setComparisonRunning(true);
+    setComparisonMessage('');
+    try {
+      const advanced = await recognizeReceipt(photo, {
+        signal: controller.signal, strategy: 'advanced', prepare, collectCandidates: true, compareRegions
+      });
+      if (benchmarkRef.current !== controller) return;
+      if (controller.signal.aborted) {
+        setComparisonMessage('Vergleich abgebrochen.');
+        return;
+      }
+      if (!advanced.candidates?.length) {
+        setComparisonMessage(compareRegions ? 'Keine vollständige Regionenerkennung verfügbar. Der aktuelle Entwurf bleibt erhalten.' :
+          'Keine OCR-Varianten verfügbar. Der aktuelle Entwurf bleibt erhalten.');
+        return;
+      }
+      setComparison(previous => {
+        const existing = previous?.photo === photo ? previous.alternatives : [{ mode: 'fast', source: 'initial', result }];
+        const alternatives = new Map(existing.map(candidate => [candidate.mode, candidate]));
+        for (const candidate of advanced.candidates) alternatives.set(candidate.mode, candidate);
+        return { photo, alternatives: [...alternatives.values()] };
+      });
+    } catch {
+      if (benchmarkRef.current === controller) {
+        setComparisonMessage(controller.signal.aborted ? 'Vergleich abgebrochen.' : 'Vergleich fehlgeschlagen.');
+      }
+    } finally {
+      if (benchmarkRef.current === controller) {
+        benchmarkRef.current = null;
+        setComparisonRunning(false);
+      }
+    }
+  }
+
   function retry() {
+    setComparison(null);
+    setComparisonMessage('');
     setDiagnostics(null);
     setBenchmarkReports({});
     setBenchmarkMessage('');
@@ -244,6 +287,22 @@ export function ReceiptPreparation({
             ))}
           </section>
         )}
+        {result && !confirmed && operationId === null && (
+          <section aria-label="OCR-Varianten">
+            {comparisonRunning ? (
+              <>
+                <p role="status">OCR-Varianten werden verglichen…</p>
+                <button type="button" className="secondary" onClick={() => benchmarkRef.current?.abort()}>Vergleich abbrechen</button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="secondary" disabled={locked} onClick={() => void compareDrafts()}>OCR-Varianten vergleichen</button>
+                <button type="button" className="secondary" disabled={locked} onClick={() => void compareDrafts(true)}>OCR nach Regionen</button>
+              </>
+            )}
+            {comparisonMessage && <p role="status">{comparisonMessage}</p>}
+          </section>
+        )}
         {confirmed ? (
           <>
             <p role="status">Einkauf erfolgreich erfasst!</p>
@@ -254,7 +313,7 @@ export function ReceiptPreparation({
         ) : (
           <>
             {result && <ReceiptReview
-              receipt={receipt} ocrResult={result} canReparse={operationId === null} catalog={catalog} locations={locations}
+              receipt={receipt} ocrResult={result} ocrAlternatives={comparison?.photo === photo ? comparison.alternatives : []} canReparse={operationId === null} catalog={catalog} locations={locations}
               onConfirm={onConfirm ? submit : undefined} canConfirm={canConfirm} locked={locked}
             />}
             {operationId === null ? <p>Noch kein Einkauf gespeichert.</p> :

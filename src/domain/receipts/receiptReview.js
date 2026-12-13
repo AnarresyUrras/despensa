@@ -20,10 +20,15 @@ export function createReceiptReview(receipt, catalog) {
         unit: item.unit ?? '',
         productId: productId ?? '',
         destination: item.kind !== 'product' ? 'expense' : product ? 'existing' : '',
-        location: product?.defaultLocation ?? ''
+        location: product?.defaultLocation ?? '',
+        ...(item.quantityConflict ? { quantityConflict: { ...item.quantityConflict }, quantityConfirmed: false } : {})
       };
     })
   };
+}
+
+export function hasUnconfirmedQuantityConflicts(review) {
+  return review.items.some(item => item.quantityConflict && item.quantityConfirmed !== true);
 }
 
 export function reviewAmount(value) {
