@@ -1,0 +1,74 @@
+# RECEIPT-03 (#111): OCR performance and repeatability baseline
+
+## Scope and status
+
+This is the measurement-first delivery of RECEIPT-03. It introduces gallery
+import, local per-attempt diagnostics, reproducibility benchmarks and a fast
+default recognition strategy. It is not evidence that accuracy or latency
+acceptance criteria have been met on a real device.
+
+## Recognition workflow
+
+- Capture a photo or choose an existing JPEG/PNG. Gallery imports validate MIME
+  type, signature, encoded size (48 MiB) and decoded dimensions (24 MP).
+  The dimension limit is checked after decoding; it is not a bound on peak
+  decoder memory. The original File remains in the temporary scan session.
+- Prepare a bounded OCR image (4 MP and 4096 pixels per side when supported
+  by the browser). Preserve the original for review and later sharing.
+- Default fast strategy: PSM 6 with text and block output. Return a nonempty
+  result even if the parser cannot reconcile the receipt. An empty or failed
+  recognition can trigger one basic recovery pass on a fresh worker.
+- Advanced strategy: retain the previous conditional multi-pass OCR and
+  localized numeric retry for explicit benchmarking. It is not automatically
+  invoked after a readable fast result, and the benchmark does not replace
+  the review draft. Existing retailer parsers and confirmation safeguards
+  remain in use.
+- Workers are created and released per recognition attempt; worker reuse is
+  intentionally deferred until measurement justifies the lifecycle complexity.
+
+## Manual mobile benchmark
+
+Use a private JPEG or PNG of each NORMA, Lidl and REWE receipt. Keep the same
+original file for each comparison. Do not commit the files or raw receipt text.
+
+1. Open the receipt scanner, choose **Aus Galerie auswählen**, select the file
+   and accept it with **Foto übernehmen**.
+2. Record the initial draft and **OCR-Diagnose**. Check the original receipt
+   for correct retailer, date, total, product lines, amounts and false positives.
+3. Run **Wiederholbarkeit testen**. The initial result counts as run one; two
+   additional attempts use the identical File and the fast strategy.
+4. Run **Erweiterten OCR-Benchmark starten**. Three independent advanced
+   attempts use the identical File. The first successful attempt becomes the
+   reference; failed attempts still count towards the three runs.
+5. Save the two reports privately. Repeat with a fresh camera capture and
+   distinguish initial/cached asset conditions when recording measurements.
+   Never confirm a purchase merely to test OCR.
+
+Compare total duration, worker initialization, image preparation, recognition,
+pass count and cleanup. The `parse` stage measures processing inside the OCR
+service, not all subsequent UI parsing/rendering. A new worker per run does not
+imply a cold asset cache. Timing summaries include successful measured runs
+only; consider failures and their durations separately. Raw/draft match flags
+compare within each strategy, not against ground truth or the other strategy.
+The report contains aggregate receipt information (including retailer and
+amounts), but not raw OCR text or filenames; treat it as private. There is no
+external diagnostics telemetry. Existing OCR asset loading may use the network.
+
+A benchmark does not replace or select a different purchase draft. Advanced
+per-item accuracy and comparison with the fast draft still require additional
+review tooling or controlled private evaluation. Cancellation discards the
+unfinished report; existing completed reports remain available in the session.
+
+## Validation and release limitations
+
+Run the full Vitest suite, lint, lint contract tests, module boundary audit,
+production build and diff checks. Record actual results for the current PR head.
+The two earlier cloud integration setup timeouts must be investigated or
+retested successfully before merge. No database migration or new runtime
+package is introduced by this delivery.
+
+If the measurement-first delivery is merged for production mobile testing,
+record that explicit scope/validation exception in the PR and use `Refs #111`.
+Keep #111 open until measured performance and accuracy, advanced draft review,
+worker reuse decision, remaining acceptance criteria and deployment checks are
+resolved. Do not claim real-device validation before collecting actual results.

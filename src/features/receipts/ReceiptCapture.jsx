@@ -6,7 +6,14 @@ import {
 } from '../../services/receipts/cameraService.js';
 import { inspectReceiptPhoto } from '../../services/receipts/photoQuality.js';
 
-const MAX_BYTES = 48 * 1024 * 1024;
+import { MAX_RECEIPT_PHOTO_BYTES, validateReceiptGalleryPhoto } from '../../services/receipts/receiptGallery.js';
+
+const GALLERY_MESSAGES = {
+  FORMAT: 'Nur JPEG- und PNG-Dateien werden unterstützt.',
+  SIZE: 'Das Foto ist leer oder größer als 48 MB.',
+  DIMENSIONS: 'Das Foto ist zu groß. Maximal 24 Megapixel werden unterstützt.',
+  DECODE: 'Das Foto konnte nicht gelesen werden.'
+};
 
 function releaseSession(session) {
   if (!session || !session.active) return;
@@ -75,17 +82,26 @@ export function ReceiptCapture({ onComplete, onClose }) {
   const nextPhotoRef = useRef(1);
   const finishedRef = useRef(false);
   const closeRef = useRef(null);
+  const galleryRef = useRef(null);
+  const importRef = useRef(null);
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState('opening');
   const [photo, setPhoto] = useState(null);
   const [capturing, setCapturing] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [galleryError, setGalleryError] = useState('');
+  const [previewVersion, setPreviewVersion] = useState(0);
+  const busy = capturing || importing;
   const [retaking, setRetaking] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     const previousFocus = document.activeElement;
     closeRef.current?.focus();
-    return () => previousFocus?.focus?.();
+    return () => {
+      importRef.current = null;
+      previousFocus?.focus?.();
+    };
   }, []);
 
   useEffect(() => {
@@ -128,6 +144,7 @@ export function ReceiptCapture({ onComplete, onClose }) {
   }
 
   function retry() {
+    if (importRef.current) return;
     setError('');
     setStatus('opening');
     setAttempt(value => value + 1);
@@ -135,19 +152,21 @@ export function ReceiptCapture({ onComplete, onClose }) {
 
   async function takePhoto() {
     const session = sessionRef.current;
-    if (!session?.active || session.capturing || status !== 'ready' || (photo && !retaking)) return;
+    if (!session?.active || session.capturing || importRef.current || status !== 'ready' || (photo && !retaking)) return;
     session.capturing = true;
     setCapturing(true);
     setError('');
     try {
       const captured = await captureReceiptPhoto(session.video, `receipt-${nextPhotoRef.current}.jpg`);
       if (!session.active) return;
-      if (captured.size > MAX_BYTES) {
+      if (captured.size > MAX_RECEIPT_PHOTO_BYTES) {
         setError('Das Foto ist zu groß. Bitte verwende eine niedrigere Kameraauflösung.');
         return;
       }
       nextPhotoRef.current += 1;
       setPhoto(captured);
+      setPreviewVersion(value => value + 1);
+      setGalleryError('');
       setRetaking(false);
     } catch {
       if (session.active) setError('Foto konnte nicht aufgenommen werden. Bitte versuche es erneut.');
@@ -157,15 +176,44 @@ export function ReceiptCapture({ onComplete, onClose }) {
     }
   }
 
+  async function importPhoto(event) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    // Reset so choosing the exact same file again still raises change.
+    input.value = '';
+    if (!file || finishedRef.current || importRef.current || sessionRef.current?.capturing) return;
+    const request = {};
+    importRef.current = request;
+    setImporting(true);
+    setGalleryError('');
+    try {
+      const original = await validateReceiptGalleryPhoto(file);
+      if (importRef.current !== request || finishedRef.current) return;
+      setPhoto(original);
+      setPreviewVersion(value => value + 1);
+      setRetaking(false);
+    } catch (cause) {
+      if (importRef.current === request) {
+        setGalleryError(GALLERY_MESSAGES[cause?.code] ?? 'Foto konnte nicht importiert werden.');
+      }
+    } finally {
+      if (importRef.current === request) {
+        importRef.current = null;
+        setImporting(false);
+      }
+    }
+  }
+
   function close() {
     if (finishedRef.current) return;
     finishedRef.current = true;
+    importRef.current = null;
     releaseSession(sessionRef.current);
     onClose();
   }
 
   function complete() {
-    if (finishedRef.current || !photo || retaking || sessionRef.current?.capturing) return;
+    if (finishedRef.current || !photo || retaking || importRef.current || sessionRef.current?.capturing) return;
     finishedRef.current = true;
     releaseSession(sessionRef.current);
     onComplete(photo);
@@ -196,6 +244,13 @@ export function ReceiptCapture({ onComplete, onClose }) {
       <div className="card" style={{ maxWidth: 480, margin: '0 auto', padding: 16, background: '#fff' }}>
         <h2>Kassenbon scannen</h2>
         <button ref={closeRef} type="button" className="secondary" onClick={close}>Abbrechen</button>
+        <input ref={galleryRef} type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+          aria-label="Kassenbon aus Galerie auswählen" hidden onChange={event => void importPhoto(event)} />
+        <button type="button" className="secondary" disabled={busy} onClick={() => galleryRef.current?.click()}>
+          Aus Galerie auswählen
+        </button>
+        {importing && <p role="status">Foto wird geprüft…</p>}
+        {galleryError && <p role="alert" className="notice">{galleryError}</p>}
         <p>Halte den Kassenbon möglichst formatfüllend und gerade vor die Kamera. Alle Ränder müssen sichtbar sein. Vermeide Schatten und warte, bis die Schrift scharf ist.</p>
         <div style={{ position: 'relative' }}>
           <video
@@ -216,21 +271,21 @@ export function ReceiptCapture({ onComplete, onClose }) {
         </div>
         {status === 'opening' && <p role="status">Kamera wird geöffnet…</p>}
         {error && <p role="alert" className="notice">{error}</p>}
-        {status === 'error' && <button type="button" className="secondary" onClick={retry}>Kamera erneut öffnen</button>}
-        <button type="button" className="primary" disabled={status !== 'ready' || capturing || (photo && !retaking)} onClick={takePhoto}>
+        {status === 'error' && <button type="button" className="secondary" disabled={busy} onClick={retry}>Kamera erneut öffnen</button>}
+        <button type="button" className="primary" disabled={status !== 'ready' || busy || (photo && !retaking)} onClick={takePhoto}>
           {capturing ? 'Foto wird aufgenommen…' : retaking ? 'Ersatzfoto aufnehmen' : 'Foto aufnehmen'}
         </button>
-        {retaking && <button type="button" className="secondary" disabled={capturing} onClick={() => setRetaking(false)}>Wiederholung abbrechen</button>}
+        {retaking && <button type="button" className="secondary" disabled={busy} onClick={() => setRetaking(false)}>Wiederholung abbrechen</button>}
         {photo && (
           <ReceiptPreview
-            key={photo.name}
+            key={previewVersion}
             photo={photo}
-            disabled={capturing || retaking}
+            disabled={busy || retaking}
             onRetake={() => setRetaking(true)}
             onRemove={() => setPhoto(null)}
           />
         )}
-        <button type="button" className="primary" disabled={!photo || capturing || retaking} onClick={complete}>Foto übernehmen</button>
+        <button type="button" className="primary" disabled={!photo || busy || retaking} onClick={complete}>Foto übernehmen</button>
       </div>
     </div>
   );

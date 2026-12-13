@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { recognizeReceipt } from '../../services/receipts/ocrService.js';
+import { runReceiptBenchmark } from '../../services/receipts/receiptOcrBenchmark.js';
 import { parseReceiptOcr } from '../../domain/receipts/receiptOcrSelection.js';
 import { ReceiptReview } from './ReceiptReview.jsx';
 
@@ -20,6 +21,13 @@ export function ReceiptPreparation({
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(false);
+  const [diagnostics, setDiagnostics] = useState(null);
+  const benchmarkRef = useRef(null);
+  const [benchmarkRunning, setBenchmarkRunning] = useState(false);
+  const [benchmarkProgress, setBenchmarkProgress] = useState(0);
+  const [benchmarkReports, setBenchmarkReports] = useState({});
+  const [benchmarkStrategy, setBenchmarkStrategy] = useState('fast');
+  const [benchmarkMessage, setBenchmarkMessage] = useState('');
   const [operationId, setOperationId] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -31,10 +39,10 @@ export function ReceiptPreparation({
   const confirmed = saved || (operationId !== null && purchases.some(purchase =>
     purchase.id === 'receipt:' + operationId && typeof purchase.receiptFingerprint === 'string'
   ));
-  const locked = submitting || pending || busy;
+  const locked = submitting || pending || busy || benchmarkRunning;
 
   async function submit(payload) {
-    if (!onConfirm || !canConfirm || locked || confirmed || submissionRef.current) return;
+    if (!onConfirm || !canConfirm || locked || confirmed || submissionRef.current || benchmarkRef.current) return;
     const possibleDuplicate = purchases.some(purchase =>
       purchase.date === payload.date && purchase.shop?.trim().toLowerCase() === payload.retailer.toLowerCase() &&
       Math.round(Number(purchase.price) * Number(purchase.qty) * 100) === payload.totalCents &&
@@ -102,6 +110,7 @@ export function ReceiptPreparation({
   function close() {
     if (submitting || busy || submissionRef.current || shareRef.current) return;
     if (pending && !confirmed && !window.confirm('Der Einkauf ist noch nicht bestätigt und kann später synchronisiert werden. Foto trotzdem verwerfen?')) return;
+    benchmarkRef.current?.abort();
     onClose();
   }
 
@@ -111,7 +120,10 @@ export function ReceiptPreparation({
 
   useEffect(() => {
     const controller = new AbortController();
-    recognizeReceipt(photo, { signal: controller.signal }).then(value => {
+    recognizeReceipt(photo, {
+      signal: controller.signal, strategy: 'fast',
+      onDiagnostics: report => { if (!controller.signal.aborted) setDiagnostics(report); }
+    }).then(value => {
       if (!controller.signal.aborted) setResult(value);
     }).catch(cause => {
       if (!controller.signal.aborted) {
@@ -122,7 +134,51 @@ export function ReceiptPreparation({
     return () => controller.abort();
   }, [photo, attempt]);
 
+  useEffect(() => () => {
+    const controller = benchmarkRef.current;
+    benchmarkRef.current = null;
+    controller?.abort();
+  }, [photo]);
+
+  async function benchmark(strategy = 'fast') {
+    if (!result || locked || confirmed || operationId !== null || benchmarkRef.current || submissionRef.current) return;
+    const controller = new AbortController();
+    benchmarkRef.current = controller;
+    setBenchmarkRunning(true);
+    setBenchmarkStrategy(strategy);
+    setBenchmarkProgress(strategy === 'fast' ? 1 : 0);
+    setBenchmarkMessage('');
+    try {
+      // Fast repeats reuse the initial draft. Advanced comparisons measure
+      // three independent attempts, even if the first one fails.
+      const report = await runReceiptBenchmark(photo, {
+        baseline: strategy === 'fast' ? result : null,
+        baselineDiagnostics: strategy === 'fast' ? diagnostics : null,
+        strategy, recognize: recognizeReceipt,
+        signal: controller.signal,
+        onProgress: count => {
+          if (benchmarkRef.current === controller && !controller.signal.aborted) setBenchmarkProgress(count);
+        }
+      });
+      if (benchmarkRef.current === controller && !controller.signal.aborted) {
+        setBenchmarkReports(previous => ({ ...previous, [strategy]: report }));
+      }
+    } catch {
+      if (benchmarkRef.current === controller) {
+        setBenchmarkMessage(controller.signal.aborted ? 'Benchmark abgebrochen.' : 'Benchmark fehlgeschlagen.');
+      }
+    } finally {
+      if (benchmarkRef.current === controller) {
+        benchmarkRef.current = null;
+        setBenchmarkRunning(false);
+      }
+    }
+  }
+
   function retry() {
+    setDiagnostics(null);
+    setBenchmarkReports({});
+    setBenchmarkMessage('');
     setError(false);
     setAttempt(value => value + 1);
   }
@@ -158,6 +214,40 @@ export function ReceiptPreparation({
             <p role="alert">Kassenbon konnte nicht erkannt werden. Bitte erneut versuchen oder ein neues Foto aufnehmen. (Fehlercode: {error})</p>
             <button type="button" className="secondary" onClick={retry}>Erneut versuchen</button>
           </>
+        )}
+        {diagnostics && !confirmed && (
+          <details className="notice">
+            <summary>OCR-Diagnose</summary>
+            <p>{diagnostics.totalMs} ms · {diagnostics.passCount} OCR-Durchläufe</p>
+            <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(diagnostics, null, 2)}</pre>
+          </details>
+        )}
+        {result && !confirmed && operationId === null && (
+          <section className="notice" aria-label="OCR-Benchmark">
+            <h3>OCR-Benchmark</h3>
+            <p>Vergleicht drei Läufe mit demselben Originalfoto. Der schnelle Benchmark nutzt die erste Erkennung als Referenz. Der erweiterte Benchmark führt drei separate Erkennungen durch. Beide ändern den Einkaufsentwurf nicht.</p>
+            {benchmarkRunning ? (
+              <>
+                <p role="status">{benchmarkStrategy === 'fast' ? 'Schnell' : 'Erweitert'}: {benchmarkProgress}/3 Läufe abgeschlossen</p>
+                <button type="button" className="secondary" onClick={() => benchmarkRef.current?.abort()}>Benchmark abbrechen</button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="secondary" disabled={locked} onClick={() => void benchmark()}>Wiederholbarkeit testen</button>
+                <button type="button" className="secondary" disabled={locked} onClick={() => void benchmark('advanced')}>Erweiterten OCR-Benchmark starten</button>
+              </>
+            )}
+            {benchmarkMessage && <p role="status">{benchmarkMessage}</p>}
+            {Object.entries(benchmarkReports).map(([strategy, report]) => (
+              <div key={strategy}>
+                <h4>{strategy === 'fast' ? 'Schneller Benchmark' : 'Erweiterter Benchmark'}</h4>
+                <p>{report.successCount}/3 erfolgreiche Läufe</p>
+                <p>Median: {report.timing.medianMs ?? '–'} ms · Min: {report.timing.minMs ?? '–'} ms · Max: {report.timing.maxMs ?? '–'} ms</p>
+                <p>Gleiche Ergebnisse sind kein Nachweis für korrekte Erkennung. Bitte mit dem Original vergleichen.</p>
+                <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(report, null, 2)}</pre>
+              </div>
+            ))}
+          </section>
         )}
         {confirmed ? (
           <>
