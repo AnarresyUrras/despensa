@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
-import { click, goTab, renderApp, state } from '../helpers.jsx';
+import { click, goTab, renderApp, state, type } from '../helpers.jsx';
 
 vi.mock('../../src/services/receipts/ocrService.js', () => ({
   recognizeReceipt: vi.fn(() => new Promise(() => {}))
@@ -56,6 +56,20 @@ describe('RECEIPT-01: receipt capture entry points', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Kassenbon scannen' }));
     goTab('Ausgaben');
     expect(openCapture()).toBeTruthy();
+  });
+
+  test('shopping receipt cancellation preserves the search and unsaved add draft', () => {
+    renderApp({ shopping: [{ id: 'test-oats', name: 'Test oats', qty: 1, done: false }] }, 'Einkaufsliste');
+    const search = screen.getByRole('searchbox', { name: 'Liste durchsuchen' });
+    const add = screen.getByLabelText('Produkt hinzufügen');
+    type(search, 'oats');
+    type(add, 'Test tea');
+    const before = state();
+    click(within(openCapture()).getByRole('button', { name: 'Abbrechen' }));
+    expect(search.value).toBe('oats');
+    expect(add.value).toBe('Test tea');
+    expect(state()).toEqual(before);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Kassenbon scannen' }));
   });
 
   test('canceling camera capture does not mutate household data', () => {

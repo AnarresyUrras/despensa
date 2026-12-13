@@ -1,0 +1,73 @@
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { ShoppingView } from '../../src/features/shopping/ShoppingView.jsx';
+
+const item = { id: 'm1', name: 'Fictional oats', qty: 2, done: false };
+const linked = { id: 'a1', name: 'Fictional rice', qty: 3, auto: true, stockId: 's1', done: false };
+
+function renderShopping(overrides = {}) {
+  const props = {
+    items: [item, linked], doneCount: 0, shoppingName: '', setShoppingName: vi.fn(),
+    isEditing: () => false, mutationBusy: false, addShopping: vi.fn(), toggleShopping: vi.fn(),
+    changeQty: vi.fn(), registerShoppingPurchase: vi.fn(), onScanReceipt: vi.fn(),
+    deleteItem: vi.fn(), startEdit: vi.fn(), ...overrides
+  };
+  return { props, ...render(<ShoppingView {...props}/>) };
+}
+
+describe('UX-04 responsive shopping layout and guards', () => {
+  it('keeps progress and add before the list, with one receipt entry after it in document order', () => {
+    const { container } = renderShopping();
+    const progress = screen.getByRole('region', { name: 'Einkaufsübersicht' });
+    const add = screen.getByRole('textbox', { name: 'Produkt hinzufügen' }).closest('form');
+    const list = container.querySelector('.shopping-list-panel');
+    const receipt = screen.getByRole('region', { name: 'Einkauf erfassen' });
+    expect(within(progress).getByRole('progressbar')).toBeTruthy();
+    expect(within(add).getByRole('button', { name: 'Hinzufügen' })).toBeTruthy();
+    expect(within(list).getByRole('searchbox', { name: 'Liste durchsuchen' })).toBeTruthy();
+    expect(within(list).getAllByRole('button', { name: / abhaken$/ })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Kassenbon scannen' })).toHaveLength(1);
+    expect(within(receipt).getByRole('button', { name: 'Kassenbon scannen' })).toBeTruthy();
+    for (const [first, second] of [[progress, add], [add, list], [list, receipt]]) {
+      expect(Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    }
+  });
+
+  it('keeps the compact add and receipt actions accessible and connected to their callbacks', () => {
+    const { props } = renderShopping();
+    fireEvent.submit(screen.getByRole('textbox', { name: 'Produkt hinzufügen' }).closest('form'));
+    expect(props.addShopping).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Kassenbon scannen' }));
+    expect(props.onScanReceipt).toHaveBeenCalledTimes(1);
+  });
+
+  it('disables mutation controls while busy and never invokes their callbacks', () => {
+    const { props } = renderShopping({ mutationBusy: true });
+    const actions = [
+      ['Fictional oats abhaken', props.toggleShopping],
+      ['Fictional oats Menge erhöhen', props.changeQty],
+      ['Fictional oats Aktionen', props.startEdit],
+      ['Einkauf bestätigen', props.registerShoppingPurchase],
+      ['Kassenbon scannen', props.onScanReceipt],
+      ['Wird gespeichert…', props.addShopping]
+    ];
+    for (const [name, callback] of actions) {
+      const button = screen.getByRole('button', { name });
+      expect(button.disabled).toBe(true);
+      fireEvent.click(button);
+      expect(callback).not.toHaveBeenCalled();
+    }
+  });
+
+  it('does not open a receipt or confirm an unready purchase', () => {
+    const { props } = renderShopping({ receiptDisabled: true, items: [{ ...linked, purchaseReady: false }] });
+    const receipt = screen.getByRole('button', { name: 'Kassenbon scannen' });
+    const confirm = screen.getByRole('button', { name: 'Einkauf bestätigen' });
+    expect(receipt.disabled).toBe(true);
+    expect(confirm.disabled).toBe(true);
+    fireEvent.click(receipt);
+    fireEvent.click(confirm);
+    expect(props.onScanReceipt).not.toHaveBeenCalled();
+    expect(props.registerShoppingPurchase).not.toHaveBeenCalled();
+  });
+});

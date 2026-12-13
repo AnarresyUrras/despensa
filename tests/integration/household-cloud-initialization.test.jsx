@@ -1610,6 +1610,7 @@ describe('BUG-01: Derived cloud shopping requirements', () => {
       '2\u00d7 ' + stock.name
     ).closest('.item-row');
 
+    fireEvent.click(screen.getByRole('button', { name: stock.name + ' Aktionen' }));
     fireEvent.click(
       item.querySelector('[title="L\u00f6schen"]')
     );

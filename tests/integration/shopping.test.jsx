@@ -29,6 +29,7 @@ describe('Einkaufsliste', () => {
 
   test('bearbeiten (Name und Menge)', () => {
     open({ shopping: [{ id: 'x', name: 'Milch', done: false, qty: 1 }] });
+    click(screen.getByRole('button', { name: 'Milch Aktionen' }));
     click(screen.getByTitle('Bearbeiten'));
     type(field('Produkt'), 'Hafermilch');
     type(field('Menge'), '4');
