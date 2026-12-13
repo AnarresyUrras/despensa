@@ -1,20 +1,56 @@
-import { Clock, AlertTriangle } from 'lucide-react';
-import { fmtDate } from '../../utils/dates.js';
-import { expiryInfo } from '../../utils/expiry.js';
-import { badgeStyle } from '../../components/ui/presentation.js';
+import { useRef } from 'react';
+import { Archive, ArrowUpRight, AlertTriangle, ShoppingCart, Snowflake, Tags } from 'lucide-react';
 import { MealPlanView } from '../meal-planning/MealPlanView.jsx';
 import { CookingView } from '../meal-planning/CookingView.jsx';
+import { TodayMeal } from './TodayMeal.jsx';
+import { QuickActions } from './QuickActions.jsx';
+import { DashboardAlerts } from './DashboardAlerts.jsx';
+import { ShoppingPreview } from './ShoppingPreview.jsx';
+import { COOK_SLOTS } from '../../constants/mealPlanning.js';
+import './dashboard.css';
+
+function SummaryCard({ section, icon: Icon, label, value, children, disabled, onClick }) {
+  return (
+    <button
+      type="button"
+      className="stat dashboard-summary-card"
+      data-dashboard-section={section}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <span className="dashboard-summary-icons" aria-hidden="true">
+        <Icon size={24}/>
+        <ArrowUpRight size={18}/>
+      </span>
+      <span className="dashboard-summary-label">{label}</span>
+      <b>{value}</b>
+      <small>{children}</small>
+    </button>
+  );
+}
 
 export function DashboardView({
   onNavigate, navigationDisabled, editingDisabled,
+  quickActionsDisabled, receiptDisabled, onScanReceipt, onAddStock,
   stockCount, totalStockUnits, lowCount, totalPortions, availableMealCount,
   mealCount, catalogCount, shopping, expiring, days,
   planByDate, meals, fileUrls, fillPlan, setPickerDay,
   removePlan, cookBySlot, resolveIngredientStock, needs, editRecipeIngredients,
   cookDone, setCookPicker, removeCook
 }) {
+  const cookingHeadingRef = useRef(null);
+  const actionsDisabled = navigationDisabled || editingDisabled || quickActionsDisabled;
+  const freeCookSlot = Array.from({ length: COOK_SLOTS }, (_, index) => index + 1)
+    .find(slot => !cookBySlot[slot]);
+
+  function openCooking() {
+    if (actionsDisabled) return;
+    if (freeCookSlot !== undefined) setCookPicker(freeCookSlot);
+    else cookingHeadingRef.current?.focus();
+  }
+
   return (
-    <>
+    <div className="dashboard-page">
       <div className="page-title">
         <div>
           <p className="eyebrow">ÜBERSICHT</p>
@@ -26,100 +62,69 @@ export function DashboardView({
         </div>
       </div>
 
-      <div className="stats">
-        <button type="button" className="stat" disabled={navigationDisabled} onClick={() => onNavigate('stock')}>
-          <span>Erfasste Produkte</span>
-          <b>{stockCount}</b>
-          <small>
-            ca. {totalStockUnits} Einheiten
-            {lowCount > 0 ? ` · ${lowCount} unter Mindestbestand` : ''}
-          </small>
-        </button>
+      <TodayMeal
+        date={days[0]} entry={planByDate[days[0]]} meals={meals}
+        fileUrls={fileUrls} disabled={actionsDisabled}
+        onPlan={setPickerDay}
+      />
 
-        <button type="button" className="stat" disabled={navigationDisabled} onClick={() => onNavigate('freezer')}>
-          <span>Eingefrorene Portionen</span>
-          <b>{totalPortions}</b>
-          <small>{availableMealCount} vorrätig · {mealCount} Gerichte gesamt</small>
-        </button>
-
-        <button type="button" className="stat" disabled={navigationDisabled} onClick={() => onNavigate('offers')}>
-          <span>Produkte im Katalog</span>
-          <b>{catalogCount}</b>
-          <small>Mit Referenzpreisen</small>
-        </button>
-
-        <button type="button" className="stat" disabled={navigationDisabled} onClick={() => onNavigate('shopping')}>
-          <span>Einkaufsliste</span>
-          <b>{shopping.filter(x => !x.done).length}</b>
-          <small>Offen</small>
-        </button>
+      <div className="stats dashboard-summary">
+        <SummaryCard
+          section="pantry" icon={Archive} label="Erfasste Produkte" value={stockCount}
+          disabled={navigationDisabled} onClick={() => onNavigate('stock')}
+        >
+          ca. {totalStockUnits} Einheiten
+          {lowCount > 0 ? ` · ${lowCount} unter Mindestbestand` : ''}
+        </SummaryCard>
+        <SummaryCard
+          section="freezer" icon={Snowflake} label="Eingefrorene Portionen" value={totalPortions}
+          disabled={navigationDisabled} onClick={() => onNavigate('freezer')}
+        >
+          {availableMealCount} vorrätig · {mealCount} Gerichte gesamt
+        </SummaryCard>
+        <SummaryCard
+          section="offers" icon={Tags} label="Produkte im Katalog" value={catalogCount}
+          disabled={navigationDisabled} onClick={() => onNavigate('offers')}
+        >
+          Mit Referenzpreisen
+        </SummaryCard>
+        <SummaryCard
+          section="shopping" icon={ShoppingCart} label="Einkaufsliste"
+          value={shopping.filter(x => !x.done).length}
+          disabled={navigationDisabled} onClick={() => onNavigate('shopping')}
+        >
+          Offen
+        </SummaryCard>
       </div>
 
-      <fieldset className="dashboard-content" disabled={editingDisabled}>
-        <MealPlanView
-          days={days} planByDate={planByDate} meals={meals}
-          fileUrls={fileUrls} fillPlan={fillPlan} setPickerDay={setPickerDay}
-          removePlan={removePlan}
-        />
+      <QuickActions disabled={actionsDisabled} receiptDisabled={receiptDisabled}
+        onScanReceipt={onScanReceipt} onAddStock={onAddStock} onCook={openCooking}
+        cookingFull={freeCookSlot === undefined}/>
 
-        <CookingView
-          cookBySlot={cookBySlot} meals={meals} fileUrls={fileUrls}
-          resolveIngredientStock={resolveIngredientStock} needs={needs} editRecipeIngredients={editRecipeIngredients}
-          cookDone={cookDone} setCookPicker={setCookPicker} removeCook={removeCook}
-        />
+      <div className="dashboard-layout">
+        <DashboardAlerts expiring={expiring} lowCount={lowCount}
+          navigationDisabled={navigationDisabled} onNavigate={onNavigate}/>
 
-        <div className="two-col">
-          <section className="card">
-            <h2><Clock size={18}/> Läuft bald ab</h2>
+        <fieldset className="dashboard-content" disabled={editingDisabled} aria-label="Essens- und Kochplanung">
+          <MealPlanView
+            days={days} planByDate={planByDate} meals={meals}
+            fileUrls={fileUrls} fillPlan={fillPlan} setPickerDay={setPickerDay}
+            removePlan={removePlan}
+          />
 
-            {expiring.map(x => {
-              const info = expiryInfo(x.expiry);
-              return (
-                <div className="compact-row" key={x.id}>
-                  <span
-                    style={{
-                      width: 10, height: 10, borderRadius: '50%', flex: 'none',
-                      background: info?.kind === 'bad' ? '#c62828' : '#f9a825'
-                    }}
-                  />
-                  <div>
-                    <b>{x.name}</b>
-                    <small>
-                      MHD {fmtDate(x.expiry)} · {x.closed + x.opened} {x.unit}
-                      {info && <span style={badgeStyle(info.kind)}>{info.text}</span>}
-                    </small>
-                  </div>
-                </div>
-              );
-            })}
+          <CookingView
+            headingRef={cookingHeadingRef}
+            cookBySlot={cookBySlot} meals={meals} fileUrls={fileUrls}
+            resolveIngredientStock={resolveIngredientStock} needs={needs} editRecipeIngredients={editRecipeIngredients}
+            cookDone={cookDone} setCookPicker={setCookPicker} removeCook={removeCook}
+          />
+        </fieldset>
 
-            {!expiring.length && (
-              <p className="muted">In den nächsten 14 Tagen läuft nichts ab.</p>
-            )}
-          </section>
+        <ShoppingPreview shopping={shopping} navigationDisabled={navigationDisabled}
+          onNavigate={onNavigate}/>
 
-          <section className="card">
-            <h2>Offene Einkaufsliste</h2>
-
-            {shopping
-              .filter(x => !x.done)
-              .slice(0, 5)
-              .map(x => (
-                <div className="compact-row" key={x.id}>
-                  <span className="dot"/>
-                  <b>{x.qty > 1 ? `${x.qty}× ` : ''}{x.name}</b>
-                </div>
-              ))}
-
-            {!shopping.some(x => !x.done) && (
-              <p className="muted">Keine offenen Produkte.</p>
-            )}
-          </section>
-        </div>
-
-        <div className="card tip">
-          <AlertTriangle size={18}/>
-
+        <div className="card tip dashboard-saving-tip">
+          <AlertTriangle size={18} aria-hidden="true"/>
           <div>
             <b>Spartipp</b>
             <p>
@@ -128,7 +133,7 @@ export function DashboardView({
             </p>
           </div>
         </div>
-      </fieldset>
-    </>
+      </div>
+    </div>
   );
 }

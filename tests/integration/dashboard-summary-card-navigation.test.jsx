@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { renderApp } from '../helpers.jsx';
+import { DashboardView } from '../../src/features/dashboard/DashboardView.jsx';
 
 const destinations = [
   ['Erfasste Produkte', 'Vorrat', 'Vorrat'],
@@ -56,5 +57,50 @@ describe('Dashboard summary card navigation (#65)', () => {
     card.focus();
     fireEvent.click(card, { detail: 0 });
     expectDestination(menuLabel, heading);
+  });
+});
+
+
+describe('UX-03: colored dashboard summary cards', () => {
+  it.each([
+    ['Erfasste Produkte', 'pantry'],
+    ['Eingefrorene Portionen', 'freezer'],
+    ['Produkte im Katalog', 'offers'],
+    ['Einkaufsliste', 'shopping']
+  ])('associates %s with its section accent and decorative icons', (label, section) => {
+    renderApp({}, 'Übersicht');
+    const card = getSummaryCard(label);
+    expect(card.dataset.dashboardSection).toBe(section);
+    const icons = card.querySelector('.dashboard-summary-icons');
+    expect(icons.getAttribute('aria-hidden')).toBe('true');
+    expect(icons.querySelectorAll('svg')).toHaveLength(2);
+    expect(card.querySelector('button, a')).toBeNull();
+  });
+
+  it('keeps real counts visible and blocks navigation during a guarded operation', () => {
+    const onNavigate = vi.fn();
+    render(
+      <DashboardView
+        navigationDisabled editingDisabled onNavigate={onNavigate}
+        stockCount={7} totalStockUnits={11} lowCount={2}
+        totalPortions={9} availableMealCount={2} mealCount={3} catalogCount={5}
+        shopping={[{ id: 'open', name: 'Test item', qty: 1, done: false }, { id: 'done', done: true }]}
+        expiring={[]} days={[]} planByDate={{}} meals={[]} fileUrls={{}} cookBySlot={{}}
+      />
+    );
+    const expected = [
+      ['Erfasste Produkte', '7'],
+      ['Eingefrorene Portionen', '9'],
+      ['Produkte im Katalog', '5'],
+      ['Einkaufsliste', '1']
+    ];
+    for (const [label, value] of expected) {
+      const card = getSummaryCard(label);
+      expect(card.querySelector('b').textContent).toBe(value);
+      expect(card.disabled).toBe(true);
+      fireEvent.click(card);
+    }
+    expect(getSummaryCard('Erfasste Produkte').textContent).toContain('2 unter Mindestbestand');
+    expect(onNavigate).not.toHaveBeenCalled();
   });
 });
