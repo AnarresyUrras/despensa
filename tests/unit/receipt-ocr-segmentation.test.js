@@ -110,9 +110,10 @@ describe('receipt OCR segmentation', () => {
   });
 
   it('rejects empty results after the bounded retries', async () => {
-    queueResults(response('', 0), response('', 0), response('', 0));
+    queueResults(response('', 0), response('', 0), response('', 0), response('', 0));
     await expect(recognizeReceipt(original, { preprocess })).rejects.toThrow('No receipt text');
     expect(modes).toEqual(['6', '4', '3']);
-    expect(worker.terminate).toHaveBeenCalledOnce();
+    expect(worker.recognize).toHaveBeenCalledTimes(4);
+    expect(worker.terminate).toHaveBeenCalledTimes(2);
   });
 });

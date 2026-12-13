@@ -113,8 +113,11 @@ export function ReceiptPreparation({
     const controller = new AbortController();
     recognizeReceipt(photo, { signal: controller.signal }).then(value => {
       if (!controller.signal.aborted) setResult(value);
-    }).catch(() => {
-      if (!controller.signal.aborted) setError(true);
+    }).catch(cause => {
+      if (!controller.signal.aborted) {
+        const code = ['OCR_INIT', 'OCR_IMAGE', 'OCR_READ', 'OCR_EMPTY'].includes(cause?.code) ? cause.code : 'OCR_UNKNOWN';
+        setError(code);
+      }
     });
     return () => controller.abort();
   }, [photo, attempt]);
@@ -152,7 +155,7 @@ export function ReceiptPreparation({
         {!result && !error && <p role="status">Kassenbon wird erkannt…</p>}
         {error && (
           <>
-            <p role="alert">Kassenbon konnte nicht erkannt werden. Bitte erneut versuchen oder ein neues Foto aufnehmen.</p>
+            <p role="alert">Kassenbon konnte nicht erkannt werden. Bitte erneut versuchen oder ein neues Foto aufnehmen. (Fehlercode: {error})</p>
             <button type="button" className="secondary" onClick={retry}>Erneut versuchen</button>
           </>
         )}

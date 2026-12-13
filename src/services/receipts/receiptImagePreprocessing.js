@@ -11,6 +11,36 @@ export function receiptImageSize(width, height) {
   return { width: Math.max(1, Math.floor(width * scale)), height: Math.max(1, Math.floor(height * scale)) };
 }
 
+// Bound the full-frame input before the first OCR pass. Keep the original File
+// for sharing and for optional crop detection; never replace the captured photo.
+export async function prepareReceiptOcrInput(photo, { signal, api = globalThis } = {}) {
+  signal?.throwIfAborted();
+  if (typeof api.createImageBitmap !== 'function' || !api.document) return photo;
+  const bitmap = await api.createImageBitmap(photo);
+  let canvas;
+  try {
+    signal?.throwIfAborted();
+    const { width, height } = receiptImageSize(bitmap.width, bitmap.height);
+    if (width === bitmap.width && height === bitmap.height) return photo;
+    canvas = api.document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Canvas context unavailable');
+    context.drawImage(bitmap, 0, 0, width, height);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    signal?.throwIfAborted();
+    if (!blob?.size || blob.type !== 'image/png') throw new Error('OCR image encoding failed');
+    return blob;
+  } finally {
+    bitmap.close();
+    if (canvas) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  }
+}
+
 // Work on the temporary canvas only. Stretch robust grayscale percentiles
 // instead of applying an aggressive binary threshold to faint receipt text.
 export function enhanceReceiptPixels(pixels) {

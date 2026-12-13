@@ -25,15 +25,15 @@ describe('receipt OCR service', () => {
   });
 
   it('terminates the worker on recognition failure', async () => {
-    worker.recognize.mockRejectedValueOnce(new Error('OCR failed'));
-    await expect(recognizeReceipt(photo)).rejects.toThrow('OCR failed');
-    expect(worker.terminate).toHaveBeenCalledOnce();
+    worker.recognize.mockRejectedValueOnce(new Error('OCR failed')).mockRejectedValueOnce(new Error('OCR failed'));
+    await expect(recognizeReceipt(photo)).rejects.toMatchObject({ code: 'OCR_READ' });
+    expect(worker.terminate).toHaveBeenCalledTimes(2);
   });
 
   it('rejects empty OCR text', async () => {
     worker.recognize.mockResolvedValue({ data: { text: '  ', confidence: 0 } });
     await expect(recognizeReceipt(photo, { preprocess: async () => null })).rejects.toThrow('No receipt text');
-    expect(worker.terminate).toHaveBeenCalledOnce();
+    expect(worker.terminate).toHaveBeenCalledTimes(2);
   });
 
   it('does not start a worker when already canceled', async () => {
