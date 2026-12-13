@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabase } from './services/supabaseClient.js';
 import { useAuthSession } from './features/auth/useAuthSession.js';
 import { useLogout } from './features/auth/useLogout.js';
@@ -62,6 +62,7 @@ import { SpendingView } from './features/spending/SpendingView.jsx';
 import { CookPicker } from './features/meal-planning/CookPicker.jsx';
 import { PlanPicker } from './features/meal-planning/PlanPicker.jsx';
 import { BarcodeScanner } from './features/inventory/BarcodeScanner.jsx';
+import { ReceiptScanSession } from './features/receipts/ReceiptScanSession.jsx';
 import { createBarcodeActions } from './features/inventory/barcodeActions.js';
 import { createInventoryActions } from './features/inventory/inventoryActions.js';
 import { resolveStock } from './features/inventory/stockRules.js';
@@ -85,6 +86,15 @@ const CLIENT_ID = crypto.randomUUID(); // um eigene Realtime-Echos zu ignorieren
 function App() {
 
   const [message, setMessage] = useState('');
+  const [receiptOpen, setReceiptOpen] = useState(false);
+  const receiptTriggerRef = useRef(null);
+
+  useEffect(() => {
+    if (!receiptOpen) {
+      receiptTriggerRef.current?.focus();
+      receiptTriggerRef.current = null;
+    }
+  }, [receiptOpen]);
 
   const {
     data,
@@ -201,6 +211,8 @@ function App() {
     setCacheWarning(false);
     setFileUrls({});
     setMealBusy(false);
+    receiptTriggerRef.current = null;
+    setReceiptOpen(false);
     resetNavigationUi();
     resetInventoryUi();
     resetFreezerUi();
@@ -350,7 +362,7 @@ function App() {
             !pendingAdjustmentRef.current.accepted
           )
         )
-      ) || retryFormsRef.current.size || fileDraftsRef.current.size ||
+      ) || retryFormsRef.current.size || fileDraftsRef.current.size || receiptOpen ||
         stockForm.name.trim() || mealForm.name.trim() || catalogForm.name.trim() ||
         shoppingName.trim() || purchaseForm.amount.trim() || purchaseForm.note.trim() || editing || cookPicker || pickerDay
     ),
@@ -790,10 +802,18 @@ function App() {
     />
   );
 
-  const navigationDisabled = !!supabase && (outboxStarting || mutationBusy || planBusy || mealBusy || busy);
+  const navigationDisabled = receiptOpen || (!!supabase && (outboxStarting || mutationBusy || planBusy || mealBusy || busy));
   const editingDisabled = !!supabase && ((!cloudReady && !offlineReady) || outboxStarting || mutationBusy || (adjustmentPending && !allowQueuedEdits) || planBusy || mealBusy || busy);
 
+  function openReceipt(event) {
+    if (!editingDisabled && !adjustmentPending && (!supabase || household) && !scanTarget && !pickerDay && !cookPicker) {
+      receiptTriggerRef.current = event.currentTarget;
+      setReceiptOpen(true);
+    }
+  }
+
   function navigateTo(id) {
+    if (receiptOpen) return;
     setTab(id);
     setSearch('');
     setMessage('');
@@ -824,7 +844,7 @@ function App() {
         }
         cloudLoading={cloudLoading || outboxStarting}
         household={household} signedIn={!!session}
-        busy={busy} logout={logout}
+        busy={busy || receiptOpen} logout={logout}
       />
 
       {supabase && !household && session && (
@@ -842,7 +862,7 @@ function App() {
         onNavigate={navigateTo}
       />
 
-      <main>
+      <main inert={receiptOpen}>
         <AppNotices
           message={message} pickerDay={pickerDay} cookPicker={cookPicker}
           cacheWarning={cacheWarning} cloudEnabled={!!supabase} offlineReady={offlineReady}
@@ -943,6 +963,7 @@ function App() {
         {/* AUSGABEN */}
         {tab === 'spending' && (
           <SpendingView
+            onScanReceipt={openReceipt}
             spendMonth={spendMonth} setSpendMonth={setSpendMonth}
             spendTotal={spendTotal} saveTotal={saveTotal} monthPurchases={monthPurchases}
             last6={last6} maxMonth={maxMonth} legendShops={legendShops} spendByShop={spendByShop}
@@ -955,6 +976,7 @@ function App() {
         {/* EINKAUFSLISTE */}
         {tab === 'shopping' && (
           <ShoppingView
+            onScanReceipt={openReceipt}
             items={shoppingItems} shoppingName={shoppingName} setShoppingName={setShoppingName}
             mutationBusy={mutationBusy} addShopping={addShopping} doneCount={doneCount}
             clearDone={clearDone} isEditing={id => isEditing('shopping', id)}
@@ -973,8 +995,32 @@ function App() {
 
       <AppFooter
         cloudEnabled={!!supabase}
-        household={household} resetDemo={resetDemo}
+        household={household} resetDemo={resetDemo} disabled={receiptOpen}
       />
+
+      {receiptOpen && (!supabase || household) && (
+        <ReceiptScanSession
+          key={supabase ? session.user.id + ':' + household.id : 'local'}
+          catalog={data.catalog} locations={catNames} purchases={data.purchases}
+          onConfirm={supabase ? (payload, operationId, onSaved) =>
+            runInventoryWorkflow('register_receipt_purchase', payload, onSaved, [], operationId) : undefined}
+          canConfirm={Boolean(supabase && cloudReady && !editingDisabled && !adjustmentPending)}
+          pending={adjustmentPending} busy={mutationBusy || busy} message={message}
+          onRetry={outboxEnabled ? undefined : retryInventoryAdjustment}
+          syncControls={outboxEnabled && adjustmentPending ? onDiscarded => (
+            <OutboxReview
+              read={coordinator.readReviewRecords} retry={retryInventoryAdjustment}
+              discard={async reviewed => {
+                const discarded = await coordinator.discardConflict(reviewed);
+                if (discarded) onDiscarded();
+                return discarded;
+              }} version={outboxWakeVersion}
+              disabled={mutationBusy || planBusy || mealBusy || busy}
+            />
+          ) : null}
+          onClose={() => setReceiptOpen(false)}
+        />
+      )}
 
       {pickerDay && (
         <PlanPicker

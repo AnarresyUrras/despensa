@@ -1,4 +1,4 @@
-import { Plus, Wallet, Trash2 } from 'lucide-react';
+import { Plus, Wallet, Trash2, Camera } from 'lucide-react';
 import { PURCHASE_SHOPS } from '../../constants/shops.js';
 import { shiftMonth, monthLabel, monthShort, fmtDate } from '../../utils/dates.js';
 import { euro } from '../../utils/prices.js';
@@ -8,7 +8,7 @@ import { badgeStyle } from '../../components/ui/presentation.js';
 export function SpendingView({
   spendMonth, setSpendMonth, spendTotal, saveTotal, monthPurchases,
   last6, maxMonth, legendShops, spendByShop, purchaseForm, setPurchaseForm,
-  addPurchaseFree, deletePurchase
+  addPurchaseFree, deletePurchase, onScanReceipt
 }) {
   return (
     <>
@@ -22,6 +22,10 @@ export function SpendingView({
           </p>
         </div>
       </div>
+
+      <button type="button" className="secondary" onClick={onScanReceipt}>
+        <Camera size={17}/> Kassenbon scannen
+      </button>
 
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12 }}>
         <button type="button" className="secondary" onClick={() => setSpendMonth(shiftMonth(spendMonth, -1))}>‹</button>

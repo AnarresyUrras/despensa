@@ -192,8 +192,8 @@ export function createWriteCoordinator({
     return startInventoryOperation(hid => createInventoryAdjustment(hid, id, quantity, delta), onSuccess);
   }
 
-  function runInventoryWorkflow(action, payload, onSuccess) {
-    return startInventoryOperation(hid => createInventoryWorkflow(hid, action, payload), onSuccess);
+  function runInventoryWorkflow(action, payload, onSuccess, _attachments, operationId) {
+    return startInventoryOperation(hid => createInventoryWorkflow(hid, action, payload, operationId), onSuccess);
   }
 
   function startInventoryOperation(createOperation, onSuccess) {
@@ -255,7 +255,8 @@ export function createWriteCoordinator({
         clearPending();
       } catch (error) {
         if (current()) {
-          if (!operation.confirmed && isRejectedAdjustment(error)) {
+          if (!operation.confirmed && (isRejectedAdjustment(error) ||
+              (operation.workflow === 'register_receipt_purchase' && error?.code === 'PT409'))) {
             clearPending();
             setMessage('Bestandsänderung abgelehnt: ' + (error.message || error));
           } else {

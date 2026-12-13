@@ -196,6 +196,13 @@ function requireReceipt(value) {
   return receipt;
 }
 
+// A receipt may be retried explicitly with its original immutable request.
+// A previous uncertain attempt is never proof that the purchase rolled back.
+export function isRejectedReceiptOperation(record) {
+  return record?.payload?.rpc === 'register_receipt_purchase' &&
+    record.status === 'failed' && record.failure?.kind === 'permanent' && !record.receipt;
+}
+
 function submissionFailure(record, event, now, failure) {
   if (failure.kind === 'auth') {
     return {
@@ -321,12 +328,16 @@ export function transitionOperation(record, event) {
     case 'reject': {
       requireStatus(record, 'processing');
 
-      changes = submissionFailure(
-        record,
-        event,
-        now,
-        classifyOutboxError(event.error)
-      );
+      let failure = classifyOutboxError(event.error);
+      // Revision 1 is the first dispatch, not a reset retry counter.
+      // Only a structured, definite rejection permits discarding the receipt.
+      if (record.payload?.rpc === 'register_receipt_purchase' &&
+          record.revision === 1 && record.attempts === 1 &&
+          ((failure.kind === 'permanent' && permanentCodes.has(event.error?.code)) ||
+            event.error?.code === '22008')) {
+        failure = { kind: 'permanent', code: 'RECEIPT_REJECTED' };
+      }
+      changes = submissionFailure(record, event, now, failure);
 
       break;
     }
@@ -406,7 +417,7 @@ export function transitionOperation(record, event) {
     case 'retry': {
       requireStatus(record, 'retry_wait', 'failed');
 
-      if (!retryableKinds.has(record.failure?.kind)) {
+      if (!retryableKinds.has(record.failure?.kind) && !isRejectedReceiptOperation(record)) {
         throw new Error('Operation requires explicit resolution');
       }
 

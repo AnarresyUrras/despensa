@@ -1,4 +1,4 @@
-import { Plus, Trash2, Check, Minus, Pencil } from 'lucide-react';
+import { Plus, Trash2, Check, Minus, Pencil, Camera } from 'lucide-react';
 import { EditForm } from '../../components/ui/EditForm.jsx';
 import { badgeStyle } from '../../components/ui/presentation.js';
 import { isShoppingCompleted } from './shoppingRequirements.js';
@@ -6,7 +6,8 @@ import { isShoppingCompleted } from './shoppingRequirements.js';
 export function ShoppingView({
   items, shoppingName, setShoppingName, mutationBusy, addShopping, doneCount,
   clearDone, isEditing, fields, cancelEdit, saveShopping, toggleShopping,
-  changeQty, startEdit, deleteItem, dismissedItems = [], restoreItem, registerShoppingPurchase
+  changeQty, startEdit, deleteItem, dismissedItems = [], restoreItem, registerShoppingPurchase,
+  onScanReceipt
 }) {
   return (
     <>
@@ -20,6 +21,10 @@ export function ShoppingView({
           </p>
         </div>
       </div>
+
+      <button type="button" className="secondary" disabled={mutationBusy} onClick={onScanReceipt}>
+        <Camera size={17}/> Kassenbon scannen
+      </button>
 
       <form className="shopping-add" onSubmit={addShopping}>
         <input
