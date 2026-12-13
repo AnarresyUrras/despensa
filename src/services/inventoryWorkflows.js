@@ -1,13 +1,13 @@
 import { readPlanCompletion } from './mealPlanOperations.js';
 
-const actions = new Set(['complete_cooking', 'register_purchase', 'confirm_shopping_purchase', 'complete_outbox_meal_plan', 'set_shopping_done', 'recook_meal', 'create_cooked_meal', 'edit_inventory_item', 'delete_inventory_item', 'create_stock', 'add_catalog_stock', 'transfer_meal_portions']);
+const actions = new Set(['complete_cooking', 'register_purchase', 'register_receipt_purchase', 'confirm_shopping_purchase', 'complete_outbox_meal_plan', 'set_shopping_done', 'recook_meal', 'create_cooked_meal', 'edit_inventory_item', 'delete_inventory_item', 'create_stock', 'add_catalog_stock', 'transfer_meal_portions']);
 const kinds = new Set(['stock', 'meal', 'log', 'cook', 'purchase', 'shopping']);
 
-export function createInventoryWorkflow(householdId, action, payload) {
+export function createInventoryWorkflow(householdId, action, payload, operationId = crypto.randomUUID()) {
   if (!actions.has(action)) throw new Error('Unsupported inventory workflow');
   return {
     workflow: action,
-    request: { p_household_id: householdId, p_operation_id: crypto.randomUUID(), p_payload: structuredClone(payload) },
+    request: { p_household_id: householdId, p_operation_id: operationId, p_payload: structuredClone(payload) },
     confirmed: false
   };
 }
@@ -18,7 +18,7 @@ export async function confirmInventoryWorkflow(client, operation) {
   if (error) throw error;
   if (data?.action !== operation.workflow || typeof data.replayed !== 'boolean' ||
       !Array.isArray(data.records) || !data.records.length ||
-      data.records.some(r => !r || typeof r.id !== 'string' || !r.id || (!kinds.has(r.kind) && !(operation.workflow === 'complete_outbox_meal_plan' && r.kind === 'plan'))) ||
+      data.records.some(r => !r || typeof r.id !== 'string' || !r.id || (!kinds.has(r.kind) && !(operation.workflow === 'complete_outbox_meal_plan' && r.kind === 'plan') && !(operation.workflow === 'register_receipt_purchase' && r.kind === 'catalog'))) ||
       new Set(data.records.map(r => r.id)).size !== data.records.length ||
       !Array.isArray(data.used) || data.used.some(x => typeof x !== 'string') ||
       !Array.isArray(data.missing) || data.missing.some(x => !x || typeof x.name !== 'string' || !Number.isFinite(x.qty) || x.qty <= 0)) {
@@ -102,6 +102,17 @@ export async function confirmInventoryWorkflow(client, operation) {
       )
     ) {
       throw new Error('Invalid shopping purchase receipt.');
+    }
+  }
+
+  if (operation.workflow === 'register_receipt_purchase') {
+    const purchaseId = 'receipt:' + operation.request.p_operation_id;
+    if (!/^[a-f0-9]{32}$/.test(data.receiptFingerprint ?? '') ||
+        data.used.length || data.missing.length ||
+        data.records.filter(record => record.kind === 'purchase').length !== 1 ||
+        !data.records.some(record => record.id === purchaseId && record.kind === 'purchase') ||
+        data.records.some(record => !['stock', 'catalog', 'purchase', 'log'].includes(record.kind))) {
+      throw new Error('Invalid receipt purchase confirmation');
     }
   }
 

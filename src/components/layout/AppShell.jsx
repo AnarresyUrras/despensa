@@ -94,9 +94,9 @@ export function AppNotices({ message, pickerDay, cookPicker, cacheWarning, cloud
   );
 }
 
-export function AppFooter({ cloudEnabled, household, resetDemo }) {
+export function AppFooter({ cloudEnabled, household, resetDemo, disabled = false }) {
   return (
-    <footer>
+    <footer inert={disabled}>
       <span>
         {cloudEnabled
           ? household
@@ -107,7 +107,7 @@ export function AppFooter({ cloudEnabled, household, resetDemo }) {
 
       <div>
         {!cloudEnabled && (
-          <button className="link" onClick={resetDemo}>
+          <button className="link" disabled={disabled} onClick={resetDemo}>
             Ausgangsdaten wiederherstellen
           </button>
         )}

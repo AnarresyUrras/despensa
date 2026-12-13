@@ -140,6 +140,10 @@ export function OutboxReview({
         </p>
       )}
 
+      {head.status === 'failed' && canDiscardRejectedQueue(records) && (
+        <p>Der Kassenbon wurde abgelehnt. Bitte den lokalen Vorgang verwerfen und die Angaben korrigieren.</p>
+      )}
+
       {canDiscardRejectedQueue(records) && (
         <button
           type="button"
@@ -147,7 +151,7 @@ export function OutboxReview({
           disabled={disabled}
           onClick={discardReviewed}
         >
-          Konflikt und ausstehende Eingaben verwerfen
+          {head.status === 'conflict' ? 'Konflikt und ausstehende Eingaben verwerfen' : 'Abgelehnten Vorgang verwerfen'}
         </button>
       )}
     </section>

@@ -9,6 +9,7 @@ export const OPERATION_TYPES = Object.freeze({
 const workflowActions = new Set([
   'complete_cooking',
   'register_purchase',
+  'register_receipt_purchase',
   'confirm_shopping_purchase', 'complete_outbox_meal_plan',
   'set_shopping_done',
   'recook_meal',

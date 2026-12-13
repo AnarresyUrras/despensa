@@ -1,3 +1,5 @@
+import { isRejectedReceiptOperation } from './operationLifecycle.js';
+
 export function unfinishedOperations(records) {
   return records
     .filter(record => record.status !== 'completed')
@@ -15,9 +17,9 @@ export function canDiscardRejectedQueue(records) {
   const [head, ...tail] = unfinishedOperations(records);
 
   return Boolean(
-    head?.status === 'conflict' &&
-    head.failure?.kind === 'conflict' &&
-    !head.receipt &&
+    ((head?.status === 'conflict' && head.failure?.kind === 'conflict' && !head.receipt) ||
+      (isRejectedReceiptOperation(head) && head.failure.code === 'RECEIPT_REJECTED' &&
+        head.revision === 2 && head.attempts === 1)) &&
     tail.every(record =>
       record.status === 'pending' &&
       record.attempts === 0 &&
@@ -45,8 +47,9 @@ export function manualRetryEvent(record) {
   }
 
   if (
-    ['retry_wait', 'failed'].includes(record.status) &&
-    ['transient', 'unknown'].includes(record.failure?.kind)
+    (['retry_wait', 'failed'].includes(record.status) &&
+      ['transient', 'unknown'].includes(record.failure?.kind)) ||
+    isRejectedReceiptOperation(record)
   ) {
     return 'retry';
   }

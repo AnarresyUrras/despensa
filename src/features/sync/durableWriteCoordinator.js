@@ -733,7 +733,8 @@ export function createDurableWriteCoordinator({
     action,
     payload,
     onSuccess,
-    attachments = []
+    attachments = [],
+    operationId
   ) {
     return start(
       (runtime, scope) => attachFilesToDraft(
@@ -741,7 +742,8 @@ export function createDurableWriteCoordinator({
           createInventoryWorkflow(
             scope.hid,
             action,
-            payload
+            payload,
+            operationId
           )
         ),
         attachments
