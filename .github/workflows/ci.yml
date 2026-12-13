@@ -33,5 +33,8 @@ jobs:
       - name: Tests
         run: npm test
 
+      - name: OCR asset contract tests
+        run: npm run test:ocr-assets
+
       - name: Build
         run: npm run build

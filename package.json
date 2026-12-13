@@ -7,17 +7,21 @@
     "node": "24.x"
   },
   "scripts": {
+    "predev": "node scripts/prepare-receipt-ocr-assets.mjs",
     "dev": "vite --host 0.0.0.0",
+    "prebuild": "node scripts/prepare-receipt-ocr-assets.mjs",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "lint": "eslint . --max-warnings 0",
+    "test:ocr-assets": "node --test scripts/receipt-ocr-assets.test.mjs",
     "test:lint": "node --test scripts/eslint/lint-contract.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",
+    "@tesseract.js-data/deu": "1.0.0",
     "@zxing/browser": "^0.2.1",
     "@zxing/library": "^0.23.0",
     "lucide-react": "^1.89.0",

@@ -6,7 +6,7 @@ import reactCompat from './scripts/eslint/react-compat.mjs';
 
 export default [
   {
-    ignores: ['dist', 'coverage', 'node_modules']
+    ignores: ['dist', 'coverage', 'node_modules', 'public/ocr']
   },
   js.configs.recommended,
   {

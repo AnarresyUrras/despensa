@@ -35,7 +35,7 @@ function parseSpatialReceipt({ text, spatialText }, options) {
 // A numeric retry is independent evidence, not an accepted correction.
 export function parseReceiptOcr(input, options) {
   const original = parseSpatialReceipt(input, options);
-  if (original.totalCents !== null || !input.numericTotalText || original.taxTotalSuggestionCents != null || original.paymentTotalSuggestionCents != null) return original;
+  if (original.totalEvidenceConflict || original.totalCents !== null || !input.numericTotalText || original.taxTotalSuggestionCents != null || original.paymentTotalSuggestionCents != null) return original;
   const candidate = parseReceipt(input.numericTotalText, options);
   if (!Number.isSafeInteger(candidate.totalCents) || candidate.totalCents <= 0 ||
       candidate.taxTotalSuggestionCents != null || candidate.paymentTotalSuggestionCents != null || candidate.retailer !== original.retailer ||
@@ -52,7 +52,7 @@ const evidenceFields = ['retailer', 'date', 'totalCents'];
 // A reliable-looking OCR confidence is not evidence that a receipt balances.
 // A located damaged total has its own bounded numeric retry in the service.
 export function needsReceiptOcrRetry(receipt, hasNumericRegion) {
-  return (known(receipt.totalCents) && !receipt.reconciled) ||
+  return receipt.items.length === 0 || (known(receipt.totalCents) && !receipt.reconciled) ||
     (!known(receipt.totalCents) && known(receipt.retailer) && known(receipt.date) &&
       !hasNumericRegion && !known(receipt.taxTotalSuggestionCents));
 }
@@ -67,6 +67,8 @@ export function shouldPreferReceiptOcr(original, enhanced) {
   const after = enhanced.receipt;
   if (evidenceFields.some(key => known(before[key]) && before[key] !== after[key])) return false;
   if (before.reconciled && !after.reconciled) return false;
+  if (before.items.length > 0 && after.items.length === 0) return false;
+  if (!before.totalEvidenceConflict && after.totalEvidenceConflict) return false;
   if (known(before.taxTotalSuggestionCents) &&
       before.taxTotalSuggestionCents !== after.taxTotalSuggestionCents &&
       !(after.reconciled && after.totalCents === before.taxTotalSuggestionCents)) return false;
@@ -88,6 +90,9 @@ export function shouldPreferReceiptOcr(original, enhanced) {
       (retains && evidenceFields.some(key => !known(before[key]) && known(after[key])))) {
     return true;
   }
+  // A product-bearing draft is more useful than header-only OCR. Keep all
+  // evidence checks above; the user must still verify every proposed item.
+  if (before.items.length === 0 && after.items.length > 0) return true;
   // More unverified lines alone are not evidence of an improved receipt.
   return enhanced.result.confidence >= original.result.confidence + MIN_CONFIDENCE_GAIN &&
     enhanced.result.text.length >= original.result.text.length * MIN_TEXT_RETENTION;

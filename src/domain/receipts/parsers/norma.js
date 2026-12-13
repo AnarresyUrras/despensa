@@ -2,6 +2,8 @@
 // repeated products, and an Einkaufswert before the final Summe.
 // Keep OCR tolerance restricted to recognizable header and footer contexts.
 const domain = /^www[.,]\s*norma\s*(?:-\s*online|an\)\s*1ne)\s*[.,]\s*de$/i;
+// Accept a narrowly bounded OCR split of the known domain in the header.
+const splitDomain = /^www[.,]\s*nor\s*ma\s*-\s*onl\s*i?\s*ne\s*[.,]\s*de(?:\s+[a-z]{1,2})?$/i;
 const footer = /^(?:ARTIKEL(?:\s+\d+)?$|GEGEBEN|MASTERCARD|KARTENZAHLUNG|VISA|GIROCARD|EC-KARTE|KUNDENBELEG|TERMINAL-ID)\b|\bMWST\s+(?:ÜBERSICHT|ANTEIL)\b|^[A-Z]\s+\d{1,2}[,.]\d{2}\s*%/i;
 
 // A VAT table can be partial after OCR. Its recognized rows are evidence for
@@ -43,11 +45,39 @@ function readTaxTotal(lines, parseAmount) {
   return codes.size > 0 && total > 0n && total <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(total) : null;
 }
 
+// Require two printed card amounts in separate, recognizable receipt sections.
+// A single payment, mixed tenders or an unrelated EUR line cannot supply a total.
+const cardHeading = /^-?K-?U-?N-?D-?E-?N-?B-?E-?L-?E-?G-?$/i;
+const cardPayment = /^(MASTERCARD|VISA|GIROCARD|EC-KARTE)\s+(\d+(?:\.\d{3})*,\d{2})\s*(?:€|EUR)$/i;
+const tender = /^(?:MASTERCARD|VISA|GIROCARD|EC-KARTE|BAR(?:ZAHLUNG)?|GUTSCHEIN|KARTENZAHLUNG|RÜCKGELD|WECHSELGELD|ZAHLART)\b/i;
+const slipAmount = /^EUR\s+(\d+(?:\.\d{3})*,\d{2})$/i;
+
+function readCorroboratedPayment(lines, parseAmount) {
+  const given = lines.flatMap((line, index) => /^GEGEBEN$/i.test(line) ? [index] : []);
+  const slips = lines.flatMap((line, index) => cardHeading.test(line) ? [index] : []);
+  if (given.length !== 1 || slips.length !== 1 || slips[0] <= given[0]) return null;
+  const section = lines.slice(given[0] + 1, slips[0]);
+  const payments = section.filter(line => tender.test(line));
+  if (payments.length !== 1) return null;
+  const paid = payments[0].match(cardPayment);
+  if (!paid) return null;
+  const slip = lines.slice(slips[0] + 1, slips[0] + 13);
+  const amounts = slip.flatMap((line, index) => slipAmount.test(line) ? [index] : []);
+  if (amounts.length !== 1) return null;
+  const beforeAmount = slip.slice(0, amounts[0]);
+  if (!beforeAmount.some(line => /^KARTENZAHLUNG$/i.test(line)) ||
+      !beforeAmount.some(line => line.replace(/^(?:DEBIT|CREDIT)\s+/i, '').toUpperCase() === paid[1].toUpperCase())) return null;
+  const summary = parseAmount(paid[2]);
+  const terminal = parseAmount(slip[amounts[0]].match(slipAmount)[1]);
+  return summary !== null && summary > 0 && summary === terminal ? summary : null;
+}
+
 export const normaParser = {
   retailer: 'NORMA',
   readTaxTotal,
+  readCorroboratedPayment,
   matches(header) {
-    return header.some(line => /^NORMA$/i.test(line) || domain.test(line));
+    return header.some(line => /^NORMA(?:\s+[I1|])?$/i.test(line) || domain.test(line) || splitDomain.test(line));
   },
   subtotalLabel: /^EINKAUFSWERT(?=\s|:|$)/i,
   normalizeTotalLine(line) {

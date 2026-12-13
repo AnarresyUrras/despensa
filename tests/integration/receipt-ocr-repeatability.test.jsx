@@ -95,3 +95,16 @@ it('continues the advanced benchmark after its first recognition fails', async (
   expect(screen.getByText('Review: 149')).toBeTruthy();
   expect(screen.queryByText('Review: 159')).toBeNull();
 });
+
+it('uses one image preparation session for the initial scan and both benchmark strategies', async () => {
+  recognizeReceipt.mockImplementation(complete());
+  mount();
+  await screen.findByText('Review: 149');
+  start();
+  await screen.findByText('3/3 erfolgreiche Läufe');
+  fireEvent.click(screen.getByRole('button', { name: 'Erweiterten OCR-Benchmark starten' }));
+  await screen.findByText('Erweiterter Benchmark');
+  const prepare = recognizeReceipt.mock.calls[0][1].prepare;
+  expect(typeof prepare).toBe('function');
+  expect(recognizeReceipt.mock.calls.every(([, options]) => options.prepare === prepare)).toBe(true);
+});
