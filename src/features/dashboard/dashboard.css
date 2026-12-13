@@ -1,0 +1,446 @@
+/* UX-03: feature-owned dashboard styles using the shared semantic tokens. */
+.stats.dashboard-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-block: var(--space-5);
+}
+
+
+.dashboard-summary-card[data-dashboard-section="pantry"] {
+  --summary-ink: var(--color-pantry);
+  --summary-surface: var(--color-pantry-surface);
+}
+.dashboard-summary-card[data-dashboard-section="freezer"] {
+  --summary-ink: var(--color-freezer);
+  --summary-surface: var(--color-freezer-surface);
+}
+.dashboard-summary-card[data-dashboard-section="offers"] {
+  --summary-ink: var(--color-offers);
+  --summary-surface: var(--color-offers-surface);
+}
+.dashboard-summary-card[data-dashboard-section="shopping"] {
+  --summary-ink: var(--color-shopping);
+  --summary-surface: var(--color-shopping-surface);
+}
+
+.stats .dashboard-summary-card[data-dashboard-section] {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  min-height: var(--touch-target);
+  padding: var(--space-4);
+  border: 1px solid var(--color-control-border);
+  border-color: color-mix(in srgb, var(--summary-ink) 78%, var(--summary-surface));
+  border-radius: var(--radius-card);
+  background: var(--summary-surface);
+  color: var(--summary-ink);
+  text-align: left;
+  overflow-wrap: anywhere;
+  transition: box-shadow var(--motion-fast), border-color var(--motion-fast);
+}
+
+.stats .dashboard-summary-card .dashboard-summary-icons {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  align-self: stretch;
+  gap: var(--space-2);
+  color: var(--summary-ink);
+}
+.stats .dashboard-summary-card .dashboard-summary-label,
+.stats .dashboard-summary-card small {
+  color: var(--summary-ink);
+  font-size: var(--text-supporting);
+  line-height: 1.4;
+}
+.stats .dashboard-summary-card .dashboard-summary-label {
+  font-weight: 600;
+}
+.stats .dashboard-summary-card b {
+  color: var(--summary-ink);
+  font-family: var(--font-heading);
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
+  font-weight: 800;
+  line-height: var(--line-heading);
+  font-variant-numeric: tabular-nums;
+  margin: 0;
+}
+.stats .dashboard-summary-card small {
+  margin-top: auto;
+}
+.stats .dashboard-summary-card[data-dashboard-section]:enabled:hover {
+  background: var(--summary-surface);
+  border-color: var(--summary-ink);
+  box-shadow: var(--shadow-card), inset 0 0 0 1px var(--summary-ink);
+}
+.stats .dashboard-summary-card[data-dashboard-section]:enabled:active {
+  background: var(--summary-surface);
+  box-shadow: inset 0 0 0 2px var(--summary-ink);
+}
+.stats .dashboard-summary-card[data-dashboard-section]:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+.stats .dashboard-summary-card:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+/* Shared row tracks keep icons, labels, counts and details aligned even when labels wrap. */
+@supports (grid-template-rows: subgrid) {
+  .stats .dashboard-summary-card[data-dashboard-section] {
+    display: grid;
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+    align-items: start;
+    gap: var(--space-2);
+  }
+  .stats .dashboard-summary-card .dashboard-summary-icons { justify-self: stretch; }
+  .stats .dashboard-summary-card small { margin-top: 0; }
+}
+@media (max-width: 430px) {
+  .stats .dashboard-summary-card[data-dashboard-section] {
+    padding: var(--space-3);
+  }
+}
+
+/* The today panel is a view of the existing plan, not a second plan editor. */
+.dashboard-today {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-hero);
+  background: var(--color-selected);
+  color: var(--color-text);
+  box-shadow: var(--shadow-card);
+  min-width: 0;
+}
+.dashboard-today--with-photo {
+  grid-template-columns: minmax(0, 1fr) minmax(120px, 30%);
+}
+.dashboard-today-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dashboard-today-copy p { margin: 0; line-height: var(--line-body); }
+.dashboard-today-copy .dashboard-today-date {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-primary);
+  font-size: var(--text-supporting);
+  font-weight: 600;
+  width: 100%;
+}
+.dashboard-today-date svg { flex: none; }
+.dashboard-today-date .dashboard-today-icon {
+  margin-inline-start: auto;
+  color: var(--color-cooking);
+}
+.dashboard-today-copy h2,
+.dashboard-today-copy h3 {
+  margin: 0;
+  font-family: var(--font-heading);
+  line-height: var(--line-heading);
+}
+.dashboard-today-copy h2 { font-size: var(--text-body); color: var(--color-primary); }
+.dashboard-today-copy h3 { font-size: clamp(1.25rem, 3vw, 2rem); }
+.dashboard-today-copy .dashboard-today-warning { color: var(--color-danger); }
+.dashboard-today-copy .ui-button { margin-top: var(--space-2); max-width: 100%; white-space: normal; }
+.dashboard-today-visual {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 120px;
+  border-radius: var(--radius-card);
+  background: var(--color-cooking-surface);
+  color: var(--color-cooking);
+  overflow: hidden;
+  position: relative;
+}
+.dashboard-today-visual img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+@media (max-width: 600px) {
+  .dashboard-today { padding: var(--space-4); }
+  .dashboard-today--with-photo { grid-template-columns: minmax(0, 1fr); }
+  .dashboard-today-visual { min-height: 0; aspect-ratio: 16 / 7; }
+}
+
+/* Quick actions open the existing workflows, without writing household data. */
+.dashboard-quick-actions { margin-block: var(--space-5); min-width: 0; }
+.dashboard-quick-actions h2 {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text);
+  font-family: var(--font-heading);
+  font-size: 1.125rem;
+}
+.dashboard-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.dashboard-quick-action[data-action="receipt"] {
+  --action-ink: var(--color-shopping);
+  --action-surface: var(--color-shopping-surface);
+}
+.dashboard-quick-action[data-action="pantry"] {
+  --action-ink: var(--color-pantry);
+  --action-surface: var(--color-pantry-surface);
+}
+.dashboard-quick-action[data-action="cooking"] {
+  --action-ink: var(--color-cooking);
+  --action-surface: var(--color-cooking-surface);
+}
+.dashboard-quick-grid .dashboard-quick-action {
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  min-height: 64px;
+  padding: var(--space-3);
+  gap: var(--space-3);
+  border-color: var(--color-control-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-align: left;
+  white-space: normal;
+  box-shadow: var(--shadow-card);
+}
+.dashboard-quick-grid .dashboard-quick-action:enabled:hover { background: var(--action-surface); }
+.dashboard-quick-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--radius-control);
+  background: var(--action-surface);
+  color: var(--action-ink);
+}
+.dashboard-quick-copy { display: grid; gap: var(--space-1); flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.dashboard-quick-label { font-weight: 700; }
+.dashboard-quick-copy small { color: var(--color-muted); font-weight: 400; line-height: 1.4; }
+.dashboard-quick-arrow { flex: none; color: var(--action-ink); }
+.cooking-section-heading { scroll-margin-block: var(--space-4); }
+.cooking-section-heading:focus { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+
+
+/* Alert severity is communicated with text and icons, never color alone. */
+.dashboard-alerts {
+  margin-block: var(--space-5);
+  min-width: 0;
+  padding: var(--space-4);
+}
+.dashboard-alerts-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.dashboard-alerts-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text);
+}
+.dashboard-alerts-heading .ui-button { max-width: 100%; white-space: normal; }
+.dashboard-expiry-list {
+  display: grid;
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.dashboard-expiry-item, .dashboard-low-stock {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  flex-wrap: wrap;
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  color: var(--color-warning);
+  background: var(--color-warning-surface);
+  overflow-wrap: anywhere;
+}
+.dashboard-expiry-item[data-severity="danger"] {
+  color: var(--color-danger);
+  background: var(--color-danger-surface);
+}
+.dashboard-expiry-item > svg, .dashboard-low-stock > svg { flex: none; }
+.dashboard-expiry-copy, .dashboard-low-stock > div {
+  flex: 1 1 120px;
+  min-width: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+.dashboard-expiry-copy small, .dashboard-low-stock small {
+  color: inherit;
+  line-height: 1.4;
+}
+.dashboard-expiry-status {
+  font-size: var(--text-supporting);
+  font-weight: 700;
+  max-width: 100%;
+}
+.dashboard-low-stock { margin-top: var(--space-3); }
+.dashboard-alert-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-success);
+  margin: 0;
+}
+.dashboard-alert-empty svg { flex: none; }
+
+/* Read-only preview; completion and purchase actions stay in the shopping view. */
+.dashboard-shopping-preview {
+  min-width: 0;
+  padding: var(--space-4);
+  margin-block: var(--space-4);
+}
+.dashboard-shopping-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+.dashboard-shopping-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+.dashboard-shopping-heading h2 svg { flex: none; color: var(--color-shopping); }
+.dashboard-shopping-count {
+  background: var(--color-shopping-surface);
+  color: var(--color-shopping);
+  border-radius: var(--radius-pill);
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--text-supporting);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.dashboard-shopping-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dashboard-shopping-items li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  min-width: 0;
+  border-bottom: 1px solid var(--color-divider);
+}
+.dashboard-shopping-items li b { min-width: 0; overflow-wrap: anywhere; }
+.dashboard-shopping-marker {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--color-shopping);
+  flex: none;
+}
+.dashboard-shopping-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-success);
+}
+.dashboard-shopping-empty svg { flex: none; }
+.dashboard-shopping-remaining {
+  margin: var(--space-3) 0 0;
+  color: var(--color-muted);
+  font-size: var(--text-supporting);
+}
+.dashboard-shopping-preview .dashboard-shopping-link {
+  width: 100%;
+  margin-top: var(--space-4);
+  min-height: var(--touch-target);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  background: var(--color-shopping-surface);
+  color: var(--color-shopping);
+  border-color: var(--color-control-border);
+}
+.dashboard-shopping-preview .dashboard-shopping-link:enabled:hover {
+  background: var(--color-surface);
+  border-color: var(--color-shopping);
+}
+
+/* Responsive composition follows the space left by the shared sidebar. */
+.dashboard-page {
+  container: dashboard-page / inline-size;
+  width: 100%;
+  max-width: 1440px;
+  min-width: 0;
+  margin-inline: auto;
+}
+.dashboard-page .stats.dashboard-summary { margin-block: var(--space-4); }
+.dashboard-page .dashboard-quick-actions { margin-block: var(--space-4); }
+.dashboard-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+  min-width: 0;
+}
+.dashboard-layout > * { min-width: 0; margin: 0; }
+.dashboard-layout > .dashboard-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+.dashboard-content > .dashboard-meal-plan,
+.dashboard-content > .dashboard-cooking { margin: 0; }
+.dashboard-saving-tip { overflow-wrap: anywhere; }
+.dashboard-saving-tip > svg { flex: none; }
+.dashboard-saving-tip > div { min-width: 0; }
+.dashboard-saving-tip p { margin-bottom: 0; }
+@container dashboard-page (max-width: 719px) {
+  .dashboard-quick-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@container dashboard-page (min-width: 880px) {
+  .stats.dashboard-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .dashboard-layout {
+    grid-template-columns: minmax(0, 1.85fr) minmax(280px, 1fr);
+    grid-template-areas:
+      "planning alerts"
+      "planning shopping"
+      "planning tip";
+    grid-template-rows: auto auto 1fr;
+  }
+  .dashboard-layout > .dashboard-content { grid-area: planning; }
+  .dashboard-layout > .dashboard-alerts { grid-area: alerts; }
+  .dashboard-layout > .dashboard-shopping-preview { grid-area: shopping; }
+  .dashboard-layout > .dashboard-saving-tip { grid-area: tip; }
+}

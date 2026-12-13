@@ -1,0 +1,78 @@
+/* Weekly cooking presentation; ingredient and inventory rules remain unchanged. */
+.dashboard-cooking {
+  min-width: 0;
+  margin-bottom: var(--space-4);
+  container: weekly-cooking / inline-size;
+}
+.dashboard-cooking .cooking-section-heading {
+  margin: 0 0 var(--space-1);
+  color: var(--color-cooking);
+}
+.dashboard-cooking .cooking-section-heading:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+}
+.dashboard-cooking .cook-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.dashboard-cooking .cook-card {
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-3);
+  gap: var(--space-3);
+  border-color: var(--color-divider);
+  border-radius: var(--radius-card);
+  overflow-wrap: anywhere;
+}
+.dashboard-cook-slot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-cooking-surface);
+  color: var(--color-cooking);
+  border-radius: var(--radius-control);
+}
+.dashboard-cook-slot h3 { margin: 0; font-size: 1rem; }
+.dashboard-cook-slot span { font-size: var(--text-supporting); font-weight: 600; }
+.dashboard-cook-recipe { display: flex; align-items: flex-start; gap: var(--space-3); min-width: 0; }
+.dashboard-cook-photo {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  flex: none;
+  border-radius: var(--radius-control);
+  overflow: hidden;
+  background: var(--color-cooking-surface);
+  color: var(--color-cooking);
+}
+.dashboard-cook-photo img { width: 100%; height: 100%; object-fit: cover; }
+.dashboard-cook-details { display: grid; gap: var(--space-1); min-width: 0; flex: 1; }
+.dashboard-cook-details b { font-size: 1rem; }
+.dashboard-cook-details small, .dashboard-cook-empty { color: var(--color-muted); }
+.dashboard-cook-link { display: flex; align-items: center; gap: var(--space-1); min-height: var(--touch-target); color: var(--color-primary); }
+.dashboard-cook-link svg { flex: none; }
+.dashboard-cooking .cook-ings { display: grid; gap: var(--space-1); padding: 0; list-style: none; }
+.dashboard-cook-ingredient { padding: var(--space-2); border-radius: var(--radius-control); }
+.dashboard-cook-ingredient[data-availability='available'] { color: var(--color-success); background: var(--color-success-surface); }
+.dashboard-cook-ingredient[data-availability='short'] { color: var(--color-danger); background: var(--color-danger-surface); }
+.dashboard-cook-ingredient[data-availability='missing'], .dashboard-cook-no-ingredients { color: var(--color-warning); background: var(--color-warning-surface); }
+.dashboard-cook-ingredient-status { display: block; font-weight: 600; }
+.dashboard-cook-no-ingredients { display: grid; gap: var(--space-2); padding: var(--space-2); border-radius: var(--radius-control); }
+.dashboard-cook-no-ingredients .ui-button { justify-self: start; max-width: 100%; }
+.dashboard-cook-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: auto; }
+.dashboard-cook-actions > :not(.ui-icon-button) { flex: 1 1 auto; }
+.dashboard-cook-actions .dashboard-cook-remove { color: var(--color-danger); background: var(--color-surface); border-color: var(--color-control-border); }
+.dashboard-cook-actions .dashboard-cook-remove:enabled:hover { background: var(--color-danger-surface); }
+.dashboard-cook-empty { margin: 0; }
+.dashboard-cooking .plan-add { min-height: var(--touch-target); flex: none; margin-top: auto; padding: var(--space-2); border: 1px dashed var(--color-control-border); color: var(--color-cooking); background: var(--color-surface); }
+.dashboard-cooking .plan-add:enabled:hover { background: var(--color-cooking-surface); }
+.dashboard-cooking .ui-button { white-space: normal; }
+.dashboard-cooking .ui-button svg { flex: none; }
+@container weekly-cooking (min-width: 640px) {
+  .dashboard-cooking .cook-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -23,12 +23,22 @@ function openCapture() {
 }
 
 describe('RECEIPT-01: receipt capture entry points', () => {
-  test.each(['Einkaufsliste', 'Ausgaben'])('opens camera from %s', tab => {
+  test.each(['Übersicht', 'Einkaufsliste', 'Ausgaben'])('opens camera from %s', tab => {
     renderApp({}, tab);
     const dialog = openCapture();
     click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('button', { name: 'Kassenbon scannen' }).disabled).toBe(false);
+  });
+
+  test('dashboard receipt shortcut restores focus and does not write on cancel', () => {
+    renderApp({}, 'Übersicht');
+    const before = state();
+    const trigger = screen.getByRole('button', { name: 'Kassenbon scannen' });
+    click(within(openCapture()).getByRole('button', { name: 'Abbrechen' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(state()).toEqual(before);
   });
 
   test('accepts one photo without modifying household data', () => {

@@ -807,11 +807,22 @@ function App() {
   const navigationDisabled = receiptOpen || (!!supabase && (outboxStarting || mutationBusy || planBusy || mealBusy || busy));
   const editingDisabled = !!supabase && ((!cloudReady && !offlineReady) || outboxStarting || mutationBusy || (adjustmentPending && !allowQueuedEdits) || planBusy || mealBusy || busy);
 
+  const dashboardActionsDisabled = navigationDisabled || editingDisabled || Boolean(scanTarget || pickerDay || cookPicker);
+  const canOpenReceipt = !receiptOpen && !editingDisabled && !adjustmentPending &&
+    (!supabase || household) && !scanTarget && !pickerDay && !cookPicker;
+
   function openReceipt(event) {
-    if (!editingDisabled && !adjustmentPending && (!supabase || household) && !scanTarget && !pickerDay && !cookPicker) {
+    if (canOpenReceipt) {
       receiptTriggerRef.current = event.currentTarget;
       setReceiptOpen(true);
     }
+  }
+
+  function openDashboardInventory() {
+    if (dashboardActionsDisabled) return;
+    navigateTo('stock');
+    setStockView('stock');
+    setShowStockForm(true);
   }
 
   function navigateTo(id) {
@@ -897,6 +908,8 @@ function App() {
           <DashboardView
             onNavigate={navigateTo} navigationDisabled={navigationDisabled}
             editingDisabled={editingDisabled}
+            quickActionsDisabled={dashboardActionsDisabled} receiptDisabled={!canOpenReceipt}
+            onScanReceipt={openReceipt} onAddStock={openDashboardInventory}
             stockCount={data.stock.length} totalStockUnits={totalStockUnits} lowCount={lowCount}
             totalPortions={totalPortions} availableMealCount={data.freezerMeals.filter(m => m.portions > 0).length} mealCount={data.freezerMeals.length}
             catalogCount={data.catalog.length} shopping={shoppingItems.map(x => ({ ...x, done: isShoppingCompleted(x) }))} expiring={expiring}

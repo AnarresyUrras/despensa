@@ -1,13 +1,17 @@
-import { Snowflake, FileText, ExternalLink, Check, Pencil, X, Plus } from 'lucide-react';
+import { ChefHat, FileText, ExternalLink, Check, Pencil, X, Plus } from 'lucide-react';
 import { COOK_SLOTS } from '../../constants/mealPlanning.js';
+import { Button } from '../../components/ui/Button.jsx';
+import './cooking.css';
 
 export function CookingView({
   cookBySlot, meals, fileUrls, resolveIngredientStock, needs,
-  editRecipeIngredients, cookDone, setCookPicker, removeCook
+  editRecipeIngredients, cookDone, setCookPicker, removeCook, headingRef
 }) {
   return (
-    <section className="card" style={{ marginBottom: 16 }}>
-      <h2 style={{ margin: 0 }}>Kochen diese Woche</h2>
+    <section className="card dashboard-cooking" aria-labelledby="cooking-section-heading">
+      <h2 id="cooking-section-heading" ref={headingRef} tabIndex={headingRef ? -1 : undefined} className="cooking-section-heading">
+        <ChefHat size={20} aria-hidden="true"/> Kochen diese Woche
+      </h2>
       <small className="muted">
         Wählt die {COOK_SLOTS} Rezepte der Woche. Fehlende Zutaten
         kommen automatisch auf die Einkaufsliste.
@@ -17,50 +21,40 @@ export function CookingView({
         {Array.from({ length: COOK_SLOTS }, (_, i) => i + 1).map(slot => {
           const c = cookBySlot[slot];
           const meal = c && meals.find(m => m.id === c.mealId);
-          const url = meal && fileUrls[meal.photoPath];
-          const pdf = meal && fileUrls[meal.pdfPath];
+          const url = meal?.photoPath ? fileUrls[meal.photoPath] : undefined;
+          const pdf = meal?.pdfPath ? fileUrls[meal.pdfPath] : undefined;
 
           return (
-            <div key={slot} className="cook-card">
-              <div className="plan-head"><b>Kochen {slot}</b></div>
+            <article key={slot} className="cook-card" aria-labelledby={`cooking-slot-${slot}`}>
+              <div className="dashboard-cook-slot">
+                <h3 id={`cooking-slot-${slot}`}>Kochen {slot}</h3>
+                <span>{meal ? 'Geplant' : 'Offen'}</span>
+              </div>
 
               {meal ? (
                 <>
-                  <div style={{ display: 'flex', gap: 10 }}>
-                    {url ? (
-                      <img
-                        src={url}
-                        alt={'Rezept: ' + meal.name}
-                        style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 10, flex: 'none' }}
-                      />
-                    ) : (
-                      <div className="plan-photo" style={{ width: 64, height: 64, flex: 'none' }}>
-                        <Snowflake size={24}/>
-                      </div>
-                    )}
-
-                    <div>
+                  <div className="dashboard-cook-recipe">
+                    <div className="dashboard-cook-photo" aria-hidden="true">
+                      {url ? <img src={url} alt=""/> : <ChefHat size={28}/>}
+                    </div>
+                    <div className="dashboard-cook-details">
                       <b>{meal.name}</b>
-                      {meal.category && <small style={{ display: 'block' }}>{meal.category}</small>}
+                      {meal.category && <small>{meal.category}</small>}
                       {pdf && (
-                        <small style={{ display: 'block' }}>
-                          <a href={pdf} target="_blank" rel="noreferrer">
-                            <FileText size={12}/> Rezept (PDF)
-                          </a>
-                        </small>
+                        <a href={pdf} target="_blank" rel="noreferrer" className="dashboard-cook-link">
+                          <FileText size={16} aria-hidden="true"/> Rezept (PDF)
+                        </a>
                       )}
                       {meal.recipeUrl && (
-                        <small style={{ display: 'block' }}>
-                          <a href={meal.recipeUrl} target="_blank" rel="noreferrer">
-                            <ExternalLink size={12}/> Rezept-Link
-                          </a>
-                        </small>
+                        <a href={meal.recipeUrl} target="_blank" rel="noreferrer" className="dashboard-cook-link">
+                          <ExternalLink size={16} aria-hidden="true"/> Rezept-Link
+                        </a>
                       )}
                     </div>
                   </div>
 
                   {meal.ingredients?.length > 0 ? (
-                    <ul className="cook-ings">
+                    <ul className="cook-ings" aria-label="Zutaten und Vorrat">
                       {meal.ingredients.map((ing, k) => {
                         const st = resolveIngredientStock(ing);
                         const have = st ? st.closed + st.opened : 0;
@@ -69,53 +63,46 @@ export function CookingView({
                           : 0;
                         const ok = st && have >= need;
                         return (
-                          <li
-                            key={k}
-                            style={{ color: st ? (ok ? '#2e7d32' : '#b42318') : '#8a5a00' }}
-                          >
+                          <li key={k} className="dashboard-cook-ingredient" data-availability={st ? (ok ? 'available' : 'short') : 'missing'}>
                             {ok ? '✓' : st ? '✗' : '•'} {ing.name || st?.name} ×{ing.qty}
                             {st && !ok ? ` (Vorrat: ${have})` : ''}
                             {!st ? ' (nicht im Vorrat)' : ''}
+                            <small className="dashboard-cook-ingredient-status">{ok ? 'Ausreichend' : st ? 'Nicht ausreichend' : 'Fehlt'}</small>
                           </li>
                         );
                       })}
                     </ul>
                   ) : (
-                    <small style={{ color: '#8a5a00' }}>
-                      Keine Zutaten hinterlegt.{' '}
-                      <button
-                        type="button"
-                        className="link"
-                        onClick={() => editRecipeIngredients(meal.id)}
-                      >
+                    <div className="dashboard-cook-no-ingredients">
+                      <small>Keine Zutaten hinterlegt.</small>
+                      <Button variant="outline" onClick={() => editRecipeIngredients(meal.id)}>
                         Zutaten ergänzen
-                      </button>
-                    </small>
+                      </Button>
+                    </div>
                   )}
 
-                  <div style={{ display: 'flex', gap: 6, marginTop: 'auto', flexWrap: 'wrap' }}>
-                    <button type="button" className="primary" onClick={() => cookDone(slot)}>
-                      <Check size={15}/> Gekocht
-                    </button>
-                    <button type="button" className="secondary" onClick={() => setCookPicker(slot)}>
-                      <Pencil size={14}/> Ändern
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-btn"
-                      title="Entfernen"
-                      onClick={() => removeCook(slot)}
-                    >
-                      <X size={15}/>
-                    </button>
+                  <div className="dashboard-cook-actions">
+                    <Button onClick={() => cookDone(slot)}>
+                      <Check size={16} aria-hidden="true"/> Gekocht
+                    </Button>
+                    <Button variant="secondary" aria-label={`Ändern – Kochen ${slot}`} onClick={() => setCookPicker(slot)}>
+                      <Pencil size={16} aria-hidden="true"/> Ändern
+                    </Button>
+                    <Button variant="ghost" className="ui-icon-button dashboard-cook-remove"
+                      title="Entfernen" aria-label={`Entfernen – Kochen ${slot}`} onClick={() => removeCook(slot)}>
+                      <X size={16} aria-hidden="true"/>
+                    </Button>
                   </div>
                 </>
               ) : (
-                <button type="button" className="plan-add" onClick={() => setCookPicker(slot)}>
-                  <Plus size={16}/> Rezept wählen
-                </button>
+                <>
+                  <p className="dashboard-cook-empty">{c ? 'Das geplante Rezept ist nicht verfügbar.' : 'Noch kein Rezept geplant.'}</p>
+                  <Button variant="outline" className="plan-add" aria-label={`Rezept wählen – Kochen ${slot}`} onClick={() => setCookPicker(slot)}>
+                    <Plus size={16} aria-hidden="true"/> Rezept wählen
+                  </Button>
+                </>
               )}
-            </div>
+            </article>
           );
         })}
       </div>
