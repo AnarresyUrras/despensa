@@ -183,9 +183,14 @@ function expectedReceiptRecords(record, operation, receipt) {
   if (
     [...actual.values()].some(
       kind => !inventoryKinds.has(kind) && !(operation.workflow === 'complete_outbox_meal_plan' && kind === 'plan')
+        && !(operation.workflow === 'save_kitchen_layout' && kind === 'kitchen_layout')
     )
   ) {
     throw new Error('Invalid inventory receipt kind');
+  }
+
+  if (operation.workflow === 'save_kitchen_layout') {
+    requireExactRecords(actual, new Map([['kitchen-layout:household', 'kitchen_layout']]));
   }
 
   if (operation.workflow === 'confirm_shopping_purchase') {

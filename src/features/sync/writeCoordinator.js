@@ -256,7 +256,7 @@ export function createWriteCoordinator({
       } catch (error) {
         if (current()) {
           if (!operation.confirmed && (isRejectedAdjustment(error) ||
-              (operation.workflow === 'register_receipt_purchase' && error?.code === 'PT409'))) {
+              (['register_receipt_purchase', 'save_kitchen_layout'].includes(operation.workflow) && error?.code === 'PT409'))) {
             clearPending();
             setMessage('Bestandsänderung abgelehnt: ' + (error.message || error));
           } else {

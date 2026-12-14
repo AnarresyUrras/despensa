@@ -18,7 +18,8 @@ const workflowActions = new Set([
   'delete_inventory_item',
   'create_stock',
   'add_catalog_stock',
-  'transfer_meal_portions'
+  'transfer_meal_portions',
+  'save_kitchen_layout'
 ]);
 
 const quantities = new Set([

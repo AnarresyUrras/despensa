@@ -751,7 +751,7 @@ export function registerHouseholdCloudInitialization() {
       const before = savedData();
       fireEvent.click(screen.getByText('Vorrat', { selector: 'nav span' }));
       // Open the existing manual-entry form without invoking the camera.
-      fireEvent.click(screen.getByText('Barcode scannen', { selector: 'button' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Barcode scannen', exact: true }));
       const scanner = screen.getByText('Barcode scannen', { selector: 'b' }).closest('.card');
       fireEvent.click(scanner.querySelector('button'));
       fireEvent.change(screen.getByPlaceholderText('z. B. Basmatireis'), { target: { value: 'Pending pantry item' } });
@@ -919,6 +919,79 @@ export function registerHouseholdCloudInitialization() {
       expect(removeFiles).not.toHaveBeenCalled();
     });
 
+  });
+
+  describe('UX-05B: Shared kitchen persistence', () => {
+    const layoutId = 'kitchen-layout:household';
+    const kitchenLayout = { id: layoutId, walls: [{ id: 'wall:fictional', name: 'Fictional cloud wall', width: 10, height: 10, furniture: [] }] };
+    function prepareKitchenHousehold(extra = []) {
+      membership = { household_id: household.id, households: household };
+      rows = [...categories.map(category => row('cat', category)), row('stock', stock), ...extra];
+    }
+    const kitchenButton = name => screen.getByRole('button', { name, exact: true });
+    async function openKitchen() {
+      await mountWithSettledStartup();
+      await screen.findByText('Synchronisiert', { selector: 'header span' });
+      fireEvent.click(screen.getByText('Vorrat', { selector: 'nav span' }));
+      fireEvent.click(kitchenButton('Meine Küche'));
+    }
+    function addKitchenWallDraft() {
+      fireEvent.click(kitchenButton('Küchenlayout bearbeiten'));
+      fireEvent.click(kitchenButton('Wand hinzufügen'));
+      fireEvent.change(screen.getByLabelText('Name', { exact: true }), { target: { value: 'Shared fictional wall' } });
+      fireEvent.click(kitchenButton('Wand übernehmen'));
+    }
+
+    test('saves a kitchen through one RPC, reconciles the confirmed layout and keeps inventory untouched', async () => {
+      prepareKitchenHousehold();
+      client.rpc.mockImplementationOnce(async (_action, request) => {
+        rows.push(row('kitchen_layout', request.p_payload.next));
+        return { data: { action: 'save_kitchen_layout', replayed: false, records: [{ id: layoutId, kind: 'kitchen_layout' }], used: [], missing: [] }, error: null };
+      });
+      await openKitchen();
+      const before = savedData();
+      addKitchenWallDraft();
+      fireEvent.click(kitchenButton('Küchenlayout speichern'));
+      await waitFor(() => expect(savedData().kitchenLayouts[0]?.walls[0].name).toBe('Shared fictional wall'));
+      await screen.findByRole('button', { name: 'Küchenlayout bearbeiten' });
+      expect(client.rpc).toHaveBeenCalledTimes(1);
+      expect(client.rpc).toHaveBeenCalledWith('save_kitchen_layout', expect.objectContaining({ p_household_id: household.id,
+        p_payload: { expected: null, next: expect.objectContaining({ id: layoutId, walls: expect.any(Array) }) } }));
+      expect({ ...savedData(), kitchenLayouts: before.kitchenLayouts }).toEqual(before);
+      expect(itemUpsert).not.toHaveBeenCalled();
+      expect(itemDelete).not.toHaveBeenCalled();
+    });
+
+    test('retains the editor draft and previous cache after a definitive conflict', async () => {
+      prepareKitchenHousehold([row('kitchen_layout', kitchenLayout)]);
+      client.rpc.mockResolvedValueOnce({ error: { code: 'PT409', message: 'Kitchen layout changed' } });
+      await openKitchen();
+      const before = savedData();
+      addKitchenWallDraft();
+      fireEvent.click(kitchenButton('Küchenlayout speichern'));
+      await screen.findByText(/Dein Entwurf bleibt erhalten/);
+      expect(kitchenButton('Shared fictional wall')).toBeTruthy();
+      expect(savedData()).toEqual(before);
+      expect(client.rpc.mock.calls[0][1].p_payload.expected).toEqual(kitchenLayout);
+      expect(itemUpsert).not.toHaveBeenCalled();
+      fireEvent.click(kitchenButton('Abbrechen'));
+      expect(kitchenButton('Fictional cloud wall')).toBeTruthy();
+    });
+
+    test('loads a confirmed layout from cloud and follows a household-scoped realtime update', async () => {
+      prepareKitchenHousehold([row('kitchen_layout', kitchenLayout)]);
+      await openKitchen();
+      expect(kitchenButton('Fictional cloud wall')).toBeTruthy();
+      const before = savedData();
+      const next = { ...kitchenLayout, walls: [{ ...kitchenLayout.walls[0], name: 'Remote fictional wall' }] };
+      const callback = channel.on.mock.calls.find(([, filter]) => filter.event === '*')[2];
+      await act(async () => callback({ eventType: 'UPDATE', new: { ...row('kitchen_layout', next), household_id: household.id, client: null } }));
+      expect(await screen.findByRole('button', { name: 'Remote fictional wall' })).toBeTruthy();
+      expect(savedData().kitchenLayouts).toEqual([next]);
+      expect({ ...savedData(), kitchenLayouts: before.kitchenLayouts }).toEqual(before);
+      expect(client.rpc).not.toHaveBeenCalled();
+      expect(itemUpsert).not.toHaveBeenCalled();
+    });
   });
 }
 

@@ -1,0 +1,32 @@
+import { describe, expect, test } from 'vitest';
+import { screen, within } from '@testing-library/react';
+import { click, renderApp, state } from '../helpers.jsx';
+
+describe('UX-05: pantry responsive structure and accessible locations', () => {
+  test('labels location regions and associates the disclosure with its product content', () => {
+    renderApp({}, 'Vorrat');
+    const region = screen.getByRole('region', { name: 'Schrank 1' });
+    const toggle = within(region).getByRole('button', { name: 'Lagerort Schrank 1', exact: true });
+    const content = document.getElementById(toggle.getAttribute('aria-controls'));
+    expect(region.contains(content)).toBe(true);
+    expect(content.hidden).toBe(false);
+    const before = state();
+    click(toggle);
+    expect(content.hidden).toBe(true);
+    click(toggle);
+    expect(content.hidden).toBe(false);
+    expect(state()).toEqual(before);
+  });
+
+  test('keeps one shared toolbar and one set of quantity controls in either layout', () => {
+    renderApp({}, 'Vorrat');
+    const toolbar = screen.getByRole('group', { name: 'Produktansicht' });
+    expect(toolbar.closest('.inventory-list-toolbar')).toBeTruthy();
+    expect(screen.getAllByPlaceholderText('Produkt suchen…')).toHaveLength(1);
+    click(within(toolbar).getByRole('button', { name: 'Karten' }));
+    expect(screen.getAllByRole('button', { name: 'Geschlossene Packung verbrauchen: Reis' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Geöffnete Packung verbrauchen: Reis' })).toHaveLength(1);
+    click(within(toolbar).getByRole('button', { name: 'Liste' }));
+    expect(screen.getAllByRole('button', { name: 'Geschlossene Packung verbrauchen: Reis' })).toHaveLength(1);
+  });
+});

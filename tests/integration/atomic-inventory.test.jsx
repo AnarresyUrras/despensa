@@ -606,6 +606,7 @@ describe('DB-03: remaining inventory entry points', () => {
   test('manual edits send the opening quantity and reject concurrent changes without overwriting them', async () => {
     rpc.mockResolvedValueOnce({ data: null, error: { code: '22023', message: 'Stock changed; reopen the edit form' } });
     await openTab('Vorrat');
+    fireEvent.click(screen.getByRole('button', { name: 'Fictional product Aktionen' }));
     fireEvent.click(screen.getByTitle('Bearbeiten'));
     fireEvent.change(screen.getByLabelText('Geschlossene Packungen'), { target: { value: '5' } });
     const changed = row('stock', { ...stock, closed: 1 });

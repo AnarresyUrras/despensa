@@ -1,0 +1,22 @@
+# Interactive kitchen layout (UX-05B / #96)
+
+The kitchen view is a front elevation of one or more walls. It uses existing category IDs to project pantry stock without creating or changing inventory records. The same product list and actions remain available below the plan, including unmapped locations. Search matches are marked by a dashed outline and per-wall counts independently of the selected cabinet. The example is illustrative, never automatically saved or mapped.
+
+## Editing
+
+- Start from a private draft; add walls, then add furniture in a free grid position. Drag the furniture body to move it; drag its diagonal corner grip to resize. No mode switch is needed. Invalid geometry is rejected, not silently clamped.
+- The UX-05C (#122) catalog inserts any of the eleven presets into free space in the current draft. Storage and reference elements share one drawing component with the editor and read-only view.
+- Edit names, types and category mappings using accessible native controls; select colors from the named app palette. Existing custom colors remain available until explicitly changed. Numeric position and dimensions are available in a collapsed precision section as a keyboard alternative. Removing furniture changes only the plan.
+- Use Save or Cancel for the entire draft. See [persistence and deployment prerequisites](KITCHEN_LAYOUT_PERSISTENCE.md) for conflict, authorization and recovery behavior.
+
+## Responsive and accessible presentation
+
+The plan preserves the wall aspect ratio; very tall walls are constrained by available viewport height. Wall selection scrolls horizontally within its own strip on narrow screens. Editor and wall actions use named icon buttons on mobile; text labels remain on desktop. The list alternative provides full-size named controls for small mapped furniture. Numeric editing remains available when a small resize grip is impractical. User-defined furniture colors use the higher-contrast black or white label. Focus moves to the editor heading on entry.
+
+The editor groups the canvas and catalog together, with a separate properties pane beside them when the available editor width is at least 820 CSS pixels. A valid pointer release selects the corresponding furniture row without opening a blocking form; the edit button remains the keyboard alternative. On narrow screens the properties pane follows the catalog.
+
+## Manual validation before release
+
+Use fictional local data or a dedicated test household. Check 320, 390, 768 and desktop widths with wide/tall walls, long names and several walls; verify no page overflow, focus visibility, scroll and touch interaction, matching overlay coordinates and color readability. Test moving and resizing with mouse and touch, invalid collisions, cancellation, keyboard numeric editing, search across walls, empty/unmapped locations, draft preservation after failed saves, and inventory invariants. Test two-device save/reload and conflicts according to the persistence document. These checks and SQL execution must be recorded before merging; static tests alone do not establish deployment readiness.
+
+For UX-05C, also verify all eleven catalog entries, automatic insertion, wall-full feedback, the shared furniture silhouettes and app swatches, preservation of old custom colors, selection after inserting or moving furniture, and the properties pane at both narrow and wide editor widths. This presentation-only change does not require a migration.
