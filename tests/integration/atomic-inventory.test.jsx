@@ -1,8 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 const { createClient } = vi.hoisted(() => ({ createClient: vi.fn() }));
 vi.mock('@supabase/supabase-js', () => ({ createClient }));
+
+const navigationButton = name => within(
+  screen.getByRole('navigation', { name: 'Hauptnavigation' })
+).getByRole('button', { name, exact: true });
 
 const household = { id: 'test-household', name: 'Fictional household', join_code: 'TEST' };
 const categories = [
@@ -101,8 +105,8 @@ async function openTab(name) {
     render(<App />);
   });
 
-  await screen.findByText('Synchronisiert');
-  fireEvent.click(screen.getByRole('button', { name, exact: true }));
+  await screen.findByText('Synchronisiert', { selector: 'header span' });
+  fireEvent.click(navigationButton(name));
 }
 
 const retryButton = () => screen.findByRole('button', { name: 'Bestandsänderung erneut versuchen' });
@@ -114,10 +118,7 @@ describe('DB-03: atomic inventory UI', () => {
     await waitFor(() => expect(cache().stock[0].closed).toBe(1));
     expect(cache().shopping).toEqual([]);
 
-    fireEvent.click(screen.getByRole("button", {
-      name: "Einkaufsliste",
-      exact: true
-    }));
+    fireEvent.click(navigationButton('Einkaufsliste'));
 
     expect(await screen.findByText(stock.name, {
       selector: ".item-row b"
@@ -206,7 +207,7 @@ describe('DB-03: atomic meal planning', () => {
     const plan = pastPlan();
     rows.push(row('plan', plan));
     rpc.mockImplementation(async () => ({ data: completeServerPlan(plan), error: null }));
-    render(<App />);
+    await act(async () => { render(<App />); });
     await waitFor(() => expect(cache()?.plan[0]?.done).toBe(true));
     expect(rpc).toHaveBeenCalledTimes(1);
     expect(rpc).toHaveBeenCalledWith('complete_meal_plan', {
@@ -221,11 +222,15 @@ describe('DB-03: atomic meal planning', () => {
     const plan = pastPlan(12);
     rows.push(row('plan', plan));
     rpc.mockImplementation(async () => ({ data: completeServerPlan(plan, 0, 3), error: null }));
-    render(<App />);
+    await act(async () => { render(<App />); });
     await screen.findByText(/3 Portion\(en\) fehlten/);
     expect(cache().plan[0].done).toBe(true);
     expect(cache().freezerMeals[0].portions).toBe(0);
+    expect(cache().freezerLog).toHaveLength(1);
     expect(cache().freezerLog[0].qty).toBe(9);
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('complete_meal_plan', {
+      p_household_id: household.id, p_plan_id: plan.id
+    });
     expect(itemUpsert).not.toHaveBeenCalled();
   });
 
@@ -238,14 +243,14 @@ describe('DB-03: atomic meal planning', () => {
       return { data: null, error: { message: 'Simulated lost response' } };
     });
     rpc.mockImplementationOnce(async () => ({ data: { ...receipt, status: 'already_completed' }, error: null }));
-    render(<App />);
+    await act(async () => { render(<App />); });
     await screen.findByText(/Essensplan konnte nicht abgeglichen werden/);
     expect(cache().plan[0].done).toBe(false);
     // Another device subsequently consumes a portion.
     rows = rows.map(r => r.id === meal.id ? row('meal', { ...r.data, portions: 6 }) : r);
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
     try {
-      fireEvent(document, new Event('visibilitychange'));
+      await act(async () => { fireEvent(document, new Event('visibilitychange')); });
       await waitFor(() => expect(cache().plan[0].done).toBe(true));
     } finally {
       visibility.mockRestore();
@@ -259,8 +264,8 @@ describe('DB-03: atomic meal planning', () => {
 
   test('does not send a completion request for today or a future plan', async () => {
     rows.push(row('plan', pastPlan(2, 0)), row('plan', pastPlan(2, -1)));
-    render(<App />);
-    await screen.findByText('Synchronisiert');
+    await act(async () => { render(<App />); });
+    await screen.findByText('Synchronisiert', { selector: 'header span' });
     expect(rpc).not.toHaveBeenCalled();
     expect(cache().plan.every(p => !p.done)).toBe(true);
   });
