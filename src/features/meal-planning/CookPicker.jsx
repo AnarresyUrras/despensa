@@ -1,16 +1,47 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Check, Plus, Snowflake, X } from 'lucide-react';
 import { badgeStyle } from '../../components/ui/presentation.js';
 import { IngredientsEditor } from '../recipes/IngredientsEditor.jsx';
+import { StructuredRecipeEditor } from '../recipes/StructuredRecipeEditor.jsx';
+import { createRecipeDetailsDraft } from '../recipes/recipeDetails.js';
+import { useRecipePdfImport } from '../recipes/import/useRecipePdfImport.js';
+import { RecipePdfReview } from '../recipes/import/RecipePdfReview.jsx';
 
-export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCreate, onClose, message, saving }) {
+export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCreate, onClose, message, saving, structuredRecipeEditing = false }) {
   const [mode, setMode] = useState('pick'); // 'pick' | 'new'
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [form, setForm] = useState({ name: '', recipeUrl: '' });
   const [photo, setPhoto] = useState(null);
   const [pdf, setPdf] = useState(null);
   const [ings, setIngs] = useState([]);
+  const pdfImport = useRecipePdfImport();
+  const importedTitle = useRef(null);
+
+  function selectPdf(file) {
+    if (file === pdf) return;
+    setPdf(file);
+    const previousTitle = importedTitle.current;
+    importedTitle.current = null;
+    setForm(previous => {
+      if (!previous.recipeText) return previous;
+      const next = { ...previous };
+      delete next.recipeText;
+      delete next.recipeDetails;
+      if (previousTitle !== null && next.name === previousTitle) next.name = '';
+      return next;
+    });
+    if (structuredRecipeEditing) pdfImport.select(file);
+  }
+
+  function acceptPdf() {
+    const result = pdfImport.accept();
+    if (!result) return;
+    importedTitle.current = form.name.trim() ? null : result.titleCandidate;
+    setForm(previous => ({ ...previous, name: previous.name.trim() ? previous.name : result.titleCandidate,
+      recipeDetails: result.draft, recipeText: result.sourceText }));
+  }
 
   const list = [...meals]
     .filter(m => m.name.toLowerCase().includes(q.toLowerCase()))
@@ -18,15 +49,24 @@ export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCr
 
   const submit = async e => {
     e.preventDefault();
-    if (!form.name.trim() || busy || saving) return;
+    if (!form.name.trim() || busy || saving || (structuredRecipeEditing && pdfImport.blocked)) return;
+    setSaveError('');
     setBusy(true);
-    const id = await onCreate({ ...form, photo, pdf, ingredients: ings });
-    setBusy(false);
+    let id;
+    try {
+      id = await onCreate({ ...form, photo, pdf, ingredients: ings });
+    } catch {
+      // Preserve the approved draft and selected files if the request rejects.
+      setSaveError('Rezept konnte nicht gespeichert werden. Bitte erneut versuchen.');
+      return;
+    } finally {
+      setBusy(false);
+    }
     if (id) {
       setMode('pick');
       setForm({ name: '', recipeUrl: '' });
       setPhoto(null);
-      setPdf(null);
+      selectPdf(null);
       setIngs([]);
       onPick(id);
     }
@@ -54,6 +94,7 @@ export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCr
         </div>
 
         {message && <p className="notice" role="status">{message}</p>}
+        {saveError && <p className="notice" role="alert">{saveError}</p>}
         <div style={{ display: 'flex', gap: 8, margin: '10px 0' }}>
           <button
             type="button"
@@ -127,7 +168,10 @@ export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCr
                 <input
                   required
                   value={form.name}
-                  onChange={e => setForm({ ...form, name: e.target.value })}
+                  onChange={e => {
+                    importedTitle.current = null;
+                    setForm(previous => ({ ...previous, name: e.target.value }));
+                  }}
                   placeholder="z. B. Linseneintopf"
                 />
               </label>
@@ -136,7 +180,7 @@ export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCr
                 Rezept-Link (optional)
                 <input
                   value={form.recipeUrl}
-                  onChange={e => setForm({ ...form, recipeUrl: e.target.value })}
+                  onChange={e => setForm(previous => ({ ...previous, recipeUrl: e.target.value }))}
                   placeholder="z. B. chefkoch.de/…"
                 />
               </label>
@@ -155,14 +199,19 @@ export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCr
                 <input
                   type="file"
                   accept="application/pdf"
-                  onChange={e => setPdf(e.target.files?.[0] || null)}
+                  onChange={e => selectPdf(e.target.files?.[0] || null)}
                 />
               </label>
             </div>
 
+            {structuredRecipeEditing && <RecipePdfReview state={pdfImport.state}
+              onAccept={acceptPdf} onSkip={pdfImport.skip}/>}
+            {structuredRecipeEditing && <StructuredRecipeEditor
+              value={form.recipeDetails ?? createRecipeDetailsDraft()}
+              onChange={recipeDetails => setForm(previous => ({ ...previous, recipeDetails }))}/>}
             <IngredientsEditor stock={stock} value={ings} onChange={setIngs}/>
 
-            <button className="primary" disabled={busy}>
+            <button className="primary" disabled={busy || (structuredRecipeEditing && pdfImport.blocked)}>
               <Check size={16}/> {busy ? 'Speichern…' : 'Rezept speichern und wählen'}
             </button>
             </fieldset>
