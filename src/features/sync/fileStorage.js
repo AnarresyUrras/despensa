@@ -101,13 +101,14 @@ export function createFileStorage({
         originalPdf
       });
     }
+    // Validate the entire selection before performing any storage write.
+    if (draft.photo && draft.photoPath === undefined) assertUpload(draft.photo, 'image');
+    if (draft.pdf && draft.pdfPath === undefined) assertUpload(draft.pdf, 'pdf');
     if (draft.photo && draft.photoPath === undefined) {
-      assertUpload(draft.photo, 'image');
       draft.photoPath = await uploadFile(draft.photo, draft.id, action);
     }
     if (!currentFileAction(action)) return null;
     if (draft.pdf && draft.pdfPath === undefined) {
-      assertUpload(draft.pdf, 'pdf');
       draft.pdfPath = await uploadFile(draft.pdf, draft.id, action);
     }
     if (!currentFileAction(action)) return null;

@@ -1,0 +1,21 @@
+.structured-recipe-editor {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  border: 1px solid #dfe2d8;
+  border-radius: 12px;
+  padding: 14px;
+}
+.structured-recipe-editor h3,
+.structured-recipe-editor h4,
+.structured-recipe-editor p { margin: 0; }
+.structured-recipe-row { display: grid; gap: 8px; min-width: 0; }
+.structured-recipe-quantity { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.structured-recipe-step-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.structured-recipe-editor button { min-height: 44px; }
+.structured-recipe-editor input,
+.structured-recipe-editor textarea { width: 100%; min-width: 0; }
+@media (max-width: 420px) {
+  .structured-recipe-quantity { grid-template-columns: 1fr; }
+}

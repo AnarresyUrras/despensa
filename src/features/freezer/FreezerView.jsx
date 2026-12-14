@@ -8,6 +8,8 @@ import { AGE_COLOR, badgeStyle } from '../../components/ui/presentation.js';
 import { EditForm } from '../../components/ui/EditForm.jsx';
 import { IngredientsEditor } from '../recipes/IngredientsEditor.jsx';
 import { RecipeEditor } from '../recipes/RecipeEditor.jsx';
+import { StructuredRecipeEditor } from '../recipes/StructuredRecipeEditor.jsx';
+import { createRecipeDetailsDraft } from '../recipes/recipeDetails.js';
 import { ActivityView } from '../activity/ActivityView.jsx';
 import { FreezerLayoutView } from './FreezerLayoutView.jsx';
 import { FreezerLocationPicker } from './FreezerLocationPicker.jsx';
@@ -42,7 +44,7 @@ export function FreezerView({
   setEditPhotoFile, editPhotoRemove, setEditPhotoRemove, editPdfFile, setEditPdfFile,
   editPdfRemove, setEditPdfRemove, editIngredients, setEditIngredients, fileUrls,
   openRecipes, setOpenRecipes, plannedByMeal, recookMeal, takeMeal,
-  addMealPortion, startEdit, deleteMeal, freezerLog
+  addMealPortion, startEdit, deleteMeal, freezerLog, structuredRecipeEditing = false
 }) {
   const [locationFilter, setLocationFilter] = useState('all');
   const selectedLocation = resolveFreezerInventoryLocation(layouts, locationFilter);
@@ -186,6 +188,10 @@ export function FreezerView({
               </label>
             </div>
 
+            {structuredRecipeEditing && <StructuredRecipeEditor
+              value={mealForm.recipeDetails ?? createRecipeDetailsDraft()}
+              onChange={recipeDetails => setMealForm(previous => ({ ...previous, recipeDetails }))}/>}
+
             <IngredientsEditor
               stock={stock}
               value={mealIngredients}
@@ -235,14 +241,18 @@ export function FreezerView({
                 <div key={x.id} className="freezer-meal-editor">
                 <EditForm
                   key={x.id}
-                  fields={MEAL_FIELDS}
-                  renderField={(field, values, setValues) => field === 'location'
+                  fields={structuredRecipeEditing ? [...MEAL_FIELDS, ['recipeDetails']] : MEAL_FIELDS}
+                  renderField={(field, values, setValues) => field === 'recipeDetails'
+                    ? <StructuredRecipeEditor key="recipeDetails" value={values.recipeDetails}
+                      onChange={recipeDetails => setValues(previous => ({ ...previous, recipeDetails }))}/>
+                    : field === 'location'
                     ? x.portionLocations !== undefined
                       ? <p key="location" className="muted">{freezerLocationLabel(layouts, x)}. Änderungen der Lagerorte unter Lagerorte. Neue Portionen werden am ersten Lagerort ergänzt.</p>
                       : <FreezerLocationPicker key="location" layouts={layouts} location={values.location} box={values.box}
                         onChange={assignment => setValues(previous => ({ ...previous, ...assignment }))}/>
                     : field === 'box' ? null : undefined}
-                  initial={{ ...x, portionsM: x.portions - (x.small || 0), portionsS: x.small || 0 }}
+                  initial={{ ...x, portionsM: x.portions - (x.small || 0), portionsS: x.small || 0,
+                    recipeDetails: createRecipeDetailsDraft(x) }}
                   busy={mealBusy}
                   onCancel={cancelEdit}
                   onSave={f => saveMeal(x.id, f)}

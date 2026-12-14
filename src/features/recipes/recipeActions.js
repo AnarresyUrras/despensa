@@ -2,6 +2,7 @@ import { LOC_FREEZER_BIG } from '../../constants/locations.js';
 import { today } from '../../utils/dates.js';
 import { num } from '../../utils/numbers.js';
 import { cleanIngs, consumeIngredients } from './ingredientRules.js';
+import { recipeDetailsForSave } from './recipeDetails.js';
 import { inventoryEditPayload } from '../../services/inventoryWorkflows.js';
 import { findFreezerCompartment } from '../freezer/freezerLayoutRules.js';
 import { applyMealLocations, mealLocationKey, resizeMealLocations } from '../freezer/mealLocationRules.js';
@@ -58,6 +59,7 @@ export function createRecipeActions({
     const action = beginFileAction();
     if (!action) return;
     try {
+      const details = recipeDetailsForSave(mealForm.recipeDetails);
       const draft = getFileDraft('add-meal', [mealForm, mealIngredients], mealPhotoFile, mealPdfFile);
       const id = draft.id;
       const files = mealPhotoFile || mealPdfFile ? await prepareFiles(draft, action) : { photoPath: '', pdfPath: '' };
@@ -79,14 +81,16 @@ export function createRecipeActions({
         pdfPath,
         ingredients: cleanIngs(mealIngredients),
         recipeUrl: normUrl(mealForm.recipeUrl),
-        recipeText: mealForm.recipeText
+        recipeText: mealForm.recipeText,
+        ...details
       };
 
       const onSaved = result => {
         fileDraftsRef.current.delete('add-meal');
         setMealForm({
           ...mealForm,
-          name: '', portions: '1', portionsS: '0', box: '', recipeUrl: '', recipeText: ''
+          name: '', portions: '1', portionsS: '0', box: '', recipeUrl: '', recipeText: '',
+          recipeDetails: undefined
         });
         setMealPhotoFile(null);
         setMealPdfFile(null);
@@ -127,6 +131,7 @@ export function createRecipeActions({
     if (!action) return;
     const kind = 'edit-meal-' + id;
     try {
+      const details = recipeDetailsForSave(f.recipeDetails, supabase ? editing?.original ?? cur : cur);
       const draft = getFileDraft(kind, [f, editIngredients, editPhotoRemove, editPdfRemove], editPhotoFile, editPdfFile, id);
       const originalPhoto = editPhotoRemove ? '' : cur.photoPath || '';
       const originalPdf = editPdfRemove ? '' : cur.pdfPath || '';
@@ -144,7 +149,8 @@ export function createRecipeActions({
           recipeUrl: normUrl(f.recipeUrl), recipeText: f.recipeText,
           photoPath: editPhotoFile || editPhotoRemove ? photoPath : original.photoPath || '',
           pdfPath: editPdfFile || editPdfRemove ? pdfPath : original.pdfPath || '',
-          ingredients: cleanIngs(editIngredients)
+          ingredients: cleanIngs(editIngredients),
+          ...details
         });
         finishFileAction(action);
         return await runInventoryWorkflow('edit_inventory_item', payload, () => {
@@ -175,6 +181,7 @@ export function createRecipeActions({
         m.photoPath = photoPath;
         m.pdfPath = pdfPath;
         m.ingredients = cleanIngs(editIngredients);
+        Object.assign(m, details);
 
         const diff = m.portions - before;
         if (diff !== 0) {
@@ -193,11 +200,12 @@ export function createRecipeActions({
   };
 
   // Neues Rezept = Gericht ohne Portionen (Vorlage im Gefrierschrank-Bereich)
-  const createRecipe = async ({ name, recipeUrl, photo, pdf, ingredients }) => {
+  const createRecipe = async ({ name, recipeUrl, photo, pdf, ingredients, recipeDetails, recipeText = '' }) => {
     const action = beginFileAction();
     if (!action) return null;
     try {
-      const draft = getFileDraft('create-recipe', [name, recipeUrl, ingredients], photo, pdf);
+      const details = recipeDetailsForSave(recipeDetails);
+      const draft = getFileDraft('create-recipe', [name, recipeUrl, ingredients, details, recipeText], photo, pdf);
       const id = draft.id;
       const files = photo || pdf ? await prepareFiles(draft, action) : { photoPath: '', pdfPath: '' };
       if (!files || !currentFileAction(action)) return null;
@@ -215,13 +223,14 @@ export function createRecipeActions({
         pdfPath,
         ingredients: cleanIngs(ingredients),
         recipeUrl: normUrl(recipeUrl),
-        recipeText: ''
+        recipeText,
+        ...details
       };
       const result = update(
         d => d.freezerMeals.push(meal),
         () => fileDraftsRef.current.delete('create-recipe'),
         formRetry('create-recipe', [
-          name, recipeUrl, ingredients, id, photoPath, pdfPath
+          name, recipeUrl, ingredients, id, photoPath, pdfPath, details, recipeText
         ]),
         false,
         files.attachments

@@ -52,6 +52,7 @@ import { createDurablePlanProcessor } from './features/meal-planning/durablePlan
 import { createCookingActions } from './features/meal-planning/cookingActions.js';
 import { createFreezerActions } from './features/freezer/freezerActions.js';
 import { createRecipeActions } from './features/recipes/recipeActions.js';
+import { isStructuredRecipeEditingEnabled } from './features/recipes/recipeDetails.js';
 import { usePlanScheduler } from './features/meal-planning/usePlanScheduler.js';
 
 import { ShoppingView } from './features/shopping/ShoppingView.jsx';
@@ -992,6 +993,7 @@ function App() {
             plannedByMeal={plannedByMeal} recookMeal={recookMeal} takeMeal={takeMeal}
             addMealPortion={addMealPortion} startEdit={id => startEdit('meal', id)} deleteMeal={deleteMeal}
             freezerLog={freezerLog}
+            structuredRecipeEditing={isStructuredRecipeEditingEnabled(Boolean(supabase), import.meta.env.VITE_STRUCTURED_RECIPE_EDITING)}
           />
         )}
 
@@ -1103,6 +1105,7 @@ function App() {
           fileUrls={fileUrls}
           onPick={id => setCook(cookPicker, id, () => setCookPicker(null))}
           onCreate={createRecipe}
+          structuredRecipeEditing={isStructuredRecipeEditingEnabled(Boolean(supabase), import.meta.env.VITE_STRUCTURED_RECIPE_EDITING)}
           onClose={() => setCookPicker(null)}
         />
       )}
