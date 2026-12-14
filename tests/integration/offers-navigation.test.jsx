@@ -5,14 +5,15 @@ import { renderApp, state, click, type, goTab, fixture } from '../helpers.jsx';
 describe('Offers navigation characterization (ARCH-04)', () => {
   test('preserves unsaved price input and expanded history while resetting search on navigation', () => {
     renderApp({}, 'Angebote');
-    type(screen.getAllByPlaceholderText('0,89')[0], '1,45');
+    click(screen.getByRole('button', { name: 'Preis erfassen: Rewe' }));
+    type(screen.getByLabelText('Neuer Preis (€)'), '1,45');
     click(screen.getByText(/Preisverlauf \(0\)/));
     expect(screen.getByText(/Noch keine Preise gespeichert/)).toBeTruthy();
     type(screen.getByPlaceholderText('Produkt suchen…'), 'Reis');
     goTab('Ausgaben');
     goTab('Angebote');
     expect(screen.getByPlaceholderText('Produkt suchen…').value).toBe('');
-    expect(screen.getAllByPlaceholderText('0,89')[0].value).toBe('1,45');
+    expect(screen.getByLabelText('Neuer Preis (€)').value).toBe('1,45');
     expect(screen.getByText(/Noch keine Preise gespeichert/)).toBeTruthy();
     expect(state().catalog[0].priceHistory).toEqual([]);
   });
@@ -20,7 +21,8 @@ describe('Offers navigation characterization (ARCH-04)', () => {
   test('cancelling catalog deletion preserves the item and confirming removes only the selected product', () => {
     const product = fixture().catalog[0];
     renderApp({ catalog: [product, { ...product, id: 'c2', name: 'Nudeln' }] }, 'Angebote');
-    const deleteButton = () => screen.getByText('Reis', { selector: 'b' }).closest('.offer').querySelector('[title="Löschen"]');
+    click(screen.getByRole('button', { name: /^Reis/ }));
+    const deleteButton = () => screen.getByRole('region', { name: 'Details: Reis' }).querySelector('[title="Löschen"]');
     const confirmDeletion = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
     vi.stubGlobal('confirm', confirmDeletion);
     click(deleteButton());

@@ -29,8 +29,9 @@ describe('Feature navigation contracts (ARCH-04)', () => {
 
   test('preserves the spending month and purchase draft across navigation', () => {
     renderApp({}, 'Ausgaben');
-    click(screen.getByText('‹'));
+    click(screen.getByRole('button', { name: 'Vorheriger Monat' }));
     const heading = screen.getByRole('heading', { name: /^Einkäufe im / }).textContent;
+    click(screen.getByRole('button', { name: 'Einkauf erfassen' }));
     type(screen.getByPlaceholderText('z. B. 54,30'), '12,34');
     type(screen.getByPlaceholderText('z. B. Wocheneinkauf'), 'Fictional purchase');
     goTab('Einkaufsliste');
