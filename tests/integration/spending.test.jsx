@@ -22,7 +22,7 @@ describe('Ausgaben', () => {
   test('Legende: Farbfeld neben jedem Supermarkt in „Nach Supermarkt“', () => {
     renderApp({ purchases: [buy('Rewe', 10), buy('Norma', 5)] }, 'Ausgaben');
     const box = screen.getByText('Nach Supermarkt').parentElement;
-    const swatches = [...box.querySelectorAll('span[style*="width: 12px"]')];
+    const swatches = [...box.querySelectorAll('.ux07-shop-dot')];
     expect(swatches).toHaveLength(2);
     // größter Betrag zuerst
     expect(box.textContent.indexOf('Rewe')).toBeLessThan(box.textContent.indexOf('Norma'));
@@ -40,6 +40,7 @@ describe('Ausgaben', () => {
 
   test('freien Einkauf erfassen', () => {
     renderApp({}, 'Ausgaben');
+    click(screen.getByRole('button', { name: 'Einkauf erfassen' }));
     type(screen.getByPlaceholderText('z. B. 54,30'), '54,30');
     type(screen.getByPlaceholderText('z. B. Wocheneinkauf'), 'Wocheneinkauf');
     click(screen.getByText('Einkauf speichern'));
@@ -48,6 +49,7 @@ describe('Ausgaben', () => {
 
   test('ohne Betrag wird nichts gespeichert', () => {
     renderApp({}, 'Ausgaben');
+    click(screen.getByRole('button', { name: 'Einkauf erfassen' }));
     click(screen.getByText('Einkauf speichern'));
     expect(state().purchases).toHaveLength(0);
   });
@@ -55,7 +57,7 @@ describe('Ausgaben', () => {
   test('Monat wechseln blendet andere Monate aus', () => {
     renderApp({ purchases: [buy('Rewe', 10)] }, 'Ausgaben');
     expect(screen.getAllByText('Rewe').length).toBeGreaterThan(0);
-    click(screen.getByText('‹'));
+    click(screen.getByRole('button', { name: 'Vorheriger Monat' }));
     expect(screen.getByText('In diesem Monat wurde noch nichts erfasst.')).toBeTruthy();
   });
 

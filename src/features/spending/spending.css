@@ -1,0 +1,81 @@
+.ux07-spending .eyebrow { color: var(--color-expenses) !important; }
+.ux07-spending-title { flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
+.ux07-spending-title h1 { font-size: clamp(1.75rem, 3vw, 2.45rem); }
+.ux07-spending-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.ux07-month { display: flex; align-items: center; justify-content: space-between; max-width: 280px; gap: var(--space-2); border: 1px solid var(--color-divider); border-radius: var(--radius-control); background: var(--color-surface); }
+.ux07-spending .ux07-spending-stats { grid-template-columns: repeat(4, minmax(0,1fr)); margin: var(--space-3) 0; gap: var(--space-3); }
+.ux07-spending-stats .ux07-metric { display: flex; gap: var(--space-2); align-items: flex-start; min-width: 0; overflow-wrap: anywhere; padding: var(--space-3); }
+.ux07-metric[data-highlighted='true'] { background: var(--color-expenses-surface); }
+.ux07-metric .ux07-metric-icon { flex: none; display: grid; place-items: center; height: 40px; width: 40px; color: var(--color-expenses); border-radius: var(--radius-control); background: var(--color-expenses-surface); }
+.ux07-metric[data-highlighted='true'] .ux07-metric-icon { background: var(--color-surface); }
+.ux07-metric > div { min-width: 0; }
+.ux07-metric b { font-size: clamp(1.1rem, 2.1vw, 1.65rem); margin: 4px 0; font-variant-numeric: tabular-nums; }
+.ux07-month-comparison { color: var(--color-expenses) !important; font-weight: 600; }
+.ux07-savings { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: 8px 14px; border-radius: var(--radius-control); background: var(--color-success-surface); color: var(--color-success); font-size: .85rem; }
+.ux07-spending-grid { display: grid; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); gap: var(--space-3); align-items: stretch; }
+.ux07-spending-grid > * { min-width: 0; }
+.ux07-chart-heading { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
+.ux07-chart-heading h2 { margin: 0; }
+.ux07-chart-heading .ui-button { padding: 4px 8px; color: var(--color-expenses); }
+.ux07-chart-heading .ui-button[aria-pressed='true'] { background: var(--color-expenses-surface); }
+.ux07-chart-layout { display: grid; grid-template-columns: max-content minmax(0,1fr); gap: var(--space-2); margin-top: var(--space-3); }
+.ux07-chart-axis { display: flex; flex-direction: column; justify-content: space-between; height: 152px; margin-top: 21px; color: var(--color-muted); font-size: .68rem; text-align: right; }
+.ux07-chart { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 0; }
+.ux07-chart-column { min-width: 0; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.ux07-chart-column small { font-size: .73rem; overflow-wrap: anywhere; }
+.ux07-chart-value { height: 24px; font-variant-numeric: tabular-nums; }
+.ux07-chart-track { height: 152px; width: 100%; display: flex; align-items: end; justify-content: center; background: repeating-linear-gradient(to top, var(--color-divider) 0, var(--color-divider) 1px, transparent 1px, transparent 25%); border-bottom: 1px solid var(--color-divider); }
+.ux07-chart-bar { width: 62%; display: flex; flex-direction: column-reverse; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--color-expenses) 36%, var(--color-expenses-surface)); overflow: hidden; }
+.ux07-chart-bar[data-current='true'] { background: var(--color-expenses); }
+.ux07-chart-bar[data-retailers='true'][data-current='true'] { outline: 2px solid var(--color-expenses); outline-offset: 2px; }
+.ux07-chart-column > small:last-child { padding-top: var(--space-1); }
+.ux07-chart-legend { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-3); }
+.ux07-chart-legend small { display: flex; align-items: center; gap: var(--space-2); }
+.ux07-chart-legend small span, .ux07-shop-dot { width: 11px; height: 11px; flex: none; border-radius: 50%; }
+.ux07-shop-summary h2 { margin-bottom: var(--space-1); }
+.ux07-shop-caption { margin: 0 0 var(--space-3); }
+.ux07-distribution { display: grid; grid-template-columns: minmax(100px,.8fr) minmax(0,1.2fr); gap: var(--space-4); align-items: center; }
+.ux07-donut { aspect-ratio: 1; width: 100%; max-width: 176px; margin: auto; border-radius: 50%; display: grid; place-items: center; }
+.ux07-donut > div { width: 73%; aspect-ratio: 1; background: var(--color-surface); border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 2px; }
+.ux07-donut small { font-size: .7rem; color: var(--color-muted); }
+.ux07-donut strong { font-family: var(--font-heading); font-size: clamp(.85rem, 1.5vw, 1.25rem); overflow-wrap: anywhere; }
+.ux07-shop-line { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 4px 8px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--color-divider); font-size: .83rem; overflow-wrap: anywhere; }
+.ux07-shop-line b { text-align: right; font-variant-numeric: tabular-nums; }
+.ux07-shop-line small { grid-column: 2 / -1; color: var(--color-muted); }
+.ux07-purchases { margin-top: var(--space-3); }
+.ux07-history-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-2); }
+.ux07-history-header h2 { margin: 0; }
+.ux07-history-filter { flex-direction: row; align-items: center; }
+.ux07-history-filter select { min-height: var(--touch-target); }
+.ux07-purchase-table { width: 100%; border-collapse: collapse; font-size: .86rem; }
+.ux07-purchase-table th, .ux07-purchase-table td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--color-divider); vertical-align: middle; overflow-wrap: anywhere; }
+.ux07-purchase-table thead th { font-size: .76rem; color: var(--color-muted); }
+.ux07-purchase-table tbody tr:last-child > * { border-bottom: 0; }
+.ux07-purchase-table th:nth-child(4), .ux07-purchase-table td:nth-child(4) { text-align: right; font-variant-numeric: tabular-nums; }
+.ux07-purchase-table th:last-child, .ux07-purchase-table td:last-child { width: 1%; text-align: right; }
+.ux07-purchase-name, .ux07-retailer-tag { display: flex; gap: 8px; align-items: center; }
+.ux07-purchase-name svg { color: var(--color-expenses); flex: none; }
+.ux07-retailer-tag > span { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+@media (min-width: 768px) { .app:has(.ux07-spending) > .app-navigation button.active { background: var(--color-expenses-surface); color: var(--color-expenses); } }
+@media (max-width: 1150px) { .ux07-spending-grid { grid-template-columns: minmax(0,1fr); } .ux07-spending .ux07-spending-stats { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 650px) {
+  .ux07-metric .ux07-metric-icon { width: 32px; height: 32px; }
+  .ux07-metric .ux07-metric-icon svg { width: 19px; height: 19px; }
+  .ux07-spending-stats .ux07-metric { flex-wrap: wrap; padding: var(--space-2); }
+  .ux07-chart-layout { gap: 4px; }
+  .ux07-chart-value { font-size: .6rem !important; height: 30px; }
+  .ux07-chart-axis { font-size: .58rem; margin-top: 27px; }
+  .ux07-chart-column small { font-size: .65rem; }
+  .ux07-distribution { grid-template-columns: minmax(0,1fr); gap: var(--space-2); }
+  .ux07-donut { max-width: 145px; }
+  .ux07-purchase-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ux07-purchase-table, .ux07-purchase-table tbody { display: block; }
+  .ux07-purchase-table tbody tr { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; border-bottom: 1px solid var(--color-divider); padding: 8px 0; }
+  .ux07-purchase-table tbody tr:last-child { border-bottom: 0; }
+  .ux07-purchase-table tbody th, .ux07-purchase-table tbody td { border: 0; padding: 4px; }
+  .ux07-purchase-table tbody th { grid-column: 1 / 3; grid-row: 1; }
+  .ux07-purchase-table tbody td:first-child { grid-column: 1; grid-row: 2; }
+  .ux07-purchase-table tbody td:nth-child(3) { grid-column: 2; grid-row: 2; }
+  .ux07-purchase-table tbody td:nth-child(4) { grid-column: 3; grid-row: 2; }
+  .ux07-purchase-table tbody td:last-child { grid-column: 3; grid-row: 1; width: auto; }
+}

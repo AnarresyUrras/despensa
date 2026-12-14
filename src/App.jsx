@@ -1017,9 +1017,9 @@ function App() {
         {/* AUSGABEN */}
         {tab === 'spending' && (
           <SpendingView
-            onScanReceipt={openReceipt}
+            onScanReceipt={openReceipt} receiptDisabled={!canOpenReceipt}
             spendMonth={spendMonth} setSpendMonth={setSpendMonth}
-            spendTotal={spendTotal} saveTotal={saveTotal} monthPurchases={monthPurchases}
+            spendTotal={spendTotal} saveTotal={saveTotal} monthPurchases={monthPurchases} purchases={data.purchases}
             last6={last6} maxMonth={maxMonth} legendShops={legendShops} spendByShop={spendByShop}
             purchaseForm={purchaseForm} setPurchaseForm={setPurchaseForm}
             addPurchaseFree={addPurchaseFree}
