@@ -3,9 +3,9 @@ import { screen, fireEvent } from '@testing-library/react';
 import { renderApp, state, click, type, answerPrompts } from '../helpers.jsx';
 
 const openOffers = extra => renderApp(extra, 'Angebote');
-const priceInputs = () => screen.getAllByPlaceholderText('0,89'); // je Supermarkt eine Zeile
 const savePrice = (i, value) => {
-  const input = priceInputs()[i];
+  click(screen.getByRole('button', { name: `Preis erfassen: ${SHOPS[i]}` }));
+  const input = screen.getByLabelText('Neuer Preis (€)');
   type(input, value);
   fireEvent.keyDown(input, { key: 'Enter' });
 };
@@ -68,7 +68,7 @@ describe('Angebote: Suche und Sortierung', () => {
     { id: 'c2', name: 'Apfelmus', ...base },
     { id: 'c3', name: 'Mehl', ...base }
   ];
-  const names = () => [...document.querySelectorAll('.catalog .offer-grid > div:first-child > b')].map(e => e.textContent);
+  const names = () => [...document.querySelectorAll('.ux07-product b')].map(e => e.textContent);
 
   test('alphabetisch sortiert', () => {
     openOffers({ catalog });
