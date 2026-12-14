@@ -841,6 +841,7 @@ export function registerHouseholdCloudInitialization() {
       await screen.findByText('Synchronisiert', { selector: 'header span' });
       const before = savedData();
       fireEvent.click(screen.getByText('Gefrierschrank', { selector: 'nav span' }));
+      fireEvent.click(screen.getByRole('button', { name: `Details: ${meal.name}` }));
       fireEvent.click(screen.getByTitle('Bearbeiten'));
       fireEvent.click(screen.getByLabelText('Aktuelles Foto entfernen'));
       fireEvent.click(screen.getByLabelText('Aktuelles PDF entfernen'));

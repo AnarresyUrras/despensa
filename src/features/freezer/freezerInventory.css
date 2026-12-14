@@ -1,0 +1,623 @@
+/* Compact freezer location header. Geometry and inventory actions stay unchanged. */
+.freezer-location-card {
+  min-width: 0;
+  container: freezer-location / inline-size;
+}
+
+.freezer-location-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.freezer-location-summary {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.freezer-location-summary h2 {
+  margin: 0 0 var(--space-1);
+}
+
+.freezer-location-summary p {
+  color: var(--color-freezer);
+  font-size: var(--text-supporting);
+  margin: 0;
+}
+
+.freezer-location-summary small {
+  display: block;
+  margin-bottom: var(--space-1);
+}
+
+.freezer-location-header .freezer-location-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+  padding: var(--space-2) var(--space-3);
+}
+
+.freezer-location-action svg {
+  flex-shrink: 0;
+}
+
+.freezer-location-header .freezer-location-delete {
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+}
+
+.freezer-location-header .freezer-location-delete:hover:not(:disabled) {
+  background: var(--color-danger-surface);
+}
+
+.freezer-location-feedback {
+  grid-column: 1 / -1;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The usable card width matters more than the screen width beside a sidebar. */
+@container freezer-location (max-width: 600px) {
+  .freezer-location-action-label {
+    display: none;
+  }
+
+  .freezer-location-header .freezer-location-action {
+    width: var(--touch-target);
+    padding: var(--space-2);
+  }
+}
+
+@container freezer-location (max-width: 190px) {
+  .freezer-location-header {
+    grid-template-columns: auto auto;
+    justify-content: start;
+  }
+
+  .freezer-location-summary {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Approved Bestand composition: stable main and secondary lanes. */
+.meal-grid.freezer-inventory-board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+  min-width: 0;
+  container: freezer-board / inline-size;
+}
+.freezer-inventory-board > :not(.freezer-inventory-primary, .freezer-inventory-secondary) {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.freezer-inventory-primary,
+.freezer-inventory-secondary {
+  display: grid;
+  gap: var(--space-3);
+  align-content: start;
+  min-width: 0;
+}
+/* Use the page width rather than the viewport, allowing for the sidebar. */
+@container freezer-page (min-width: 860px) {
+  .meal-grid.freezer-inventory-board[data-has-both="true"] {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+.freezer-inventory-section {
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--space-3);
+  margin: 0;
+  container: freezer-inventory-section / inline-size;
+  overflow-wrap: anywhere;
+}
+.freezer-inventory-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-target);
+  color: var(--color-freezer);
+  cursor: pointer;
+  list-style: none;
+}
+.freezer-inventory-heading::-webkit-details-marker,
+.freezer-inventory-level-heading::-webkit-details-marker { display: none; }
+.freezer-inventory-heading > svg { flex-shrink: 0; }
+.freezer-inventory-heading > div {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-2);
+}
+.freezer-inventory-heading h2 { margin: 0; color: var(--color-text); font-size: 1.0625rem; }
+.freezer-inventory-heading p, .freezer-inventory-count {
+  margin: 0;
+  font-size: var(--text-supporting);
+  color: var(--color-freezer);
+}
+.freezer-inventory-heading small { flex-basis: 100%; font-size: 0.75rem; }
+.freezer-inventory-loose .freezer-inventory-heading p { flex-basis: 100%; }
+.freezer-inventory-section > details[open] > summary { margin-bottom: var(--space-2); }
+.freezer-inventory-section > details[open] > summary .freezer-section-chevron,
+.freezer-inventory-column > details[open] > summary > svg { transform: rotate(180deg); }
+.freezer-empty-recipe-count {
+  color: var(--color-freezer);
+  background: var(--color-freezer-surface);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: var(--text-supporting);
+}
+/* Desktop shows compact horizontal level bands; mobile preserves side-by-side
+   physical positions, with local scrolling only when the configured count needs it. */
+.freezer-inventory-columns { display: grid; gap: var(--space-2); min-width: 0; }
+.freezer-inventory-column {
+  min-width: 0;
+  padding: var(--space-2);
+  background: var(--color-freezer-surface);
+  border-radius: var(--radius-control);
+}
+.freezer-inventory-level-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 28px;
+  list-style: none;
+  cursor: pointer;
+}
+.freezer-inventory-column h3 { margin: 0; color: var(--color-freezer); font-size: 0.875rem; line-height: 1.3; }
+.freezer-inventory-level-heading .freezer-inventory-count { margin-left: auto; }
+.freezer-inventory-level-heading > svg { flex: none; color: var(--color-freezer); }
+.freezer-inventory-column[data-empty="true"] .freezer-inventory-level-heading { min-height: var(--touch-target); }
+.freezer-inventory-column[data-empty="true"] { padding-block: 0; }
+.freezer-inventory-column[data-empty="true"] .freezer-inventory-count { margin-left: 0; flex: 1; }
+.freezer-level-empty-label { color: var(--color-muted); }
+.freezer-level-empty-label::before { content: "· "; }
+.freezer-empty-count { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.freezer-level-meals { display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); margin-top: var(--space-1); }
+.freezer-level-placeholder {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--space-1);
+  min-height: 60px;
+  padding: var(--space-1);
+  margin: var(--space-1) 0;
+  border: 1px dashed var(--color-control-border);
+  border-radius: var(--radius-control);
+  background: var(--color-canvas);
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  text-align: center;
+}
+.freezer-inventory-loose-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  align-items: start;
+}
+.freezer-inventory-loose[data-kind="empty"] .freezer-inventory-loose-grid { grid-template-columns: minmax(0, 1fr); }
+.freezer-inventory-board :is(summary, .freezer-inventory-columns):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+@media (max-width: 767px) {
+  .freezer-inventory-columns {
+    grid-template-columns: repeat(var(--freezer-column-count, 1), minmax(92px, 1fr));
+    align-items: stretch;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+  .freezer-inventory-column { padding: var(--space-1); }
+  .freezer-inventory-column[data-empty="true"] { padding: var(--space-1); }
+  .freezer-inventory-level-heading { align-content: start; min-height: var(--touch-target); gap: 2px; }
+  .freezer-inventory-level-heading h3 { flex: 1; }
+  .freezer-inventory-level-heading .freezer-inventory-count,
+  .freezer-inventory-column[data-empty="true"] .freezer-inventory-count { flex: 0 0 100%; margin: 0; font-size: 0.75rem; }
+  .freezer-inventory-level-heading > svg { display: none; }
+  .freezer-level-empty-label::before { content: none; }
+  .freezer-level-meals { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+  .freezer-inventory-heading > div { gap: 2px var(--space-2); }
+  .freezer-inventory-heading p { flex-basis: 100%; }
+}
+
+.freezer-inventory-board .freezer-compact-meal {
+  min-height: 0;
+  min-width: 0;
+  padding: 6px;
+  gap: 0;
+  border: 1px solid var(--color-divider);
+  background: var(--color-surface);
+  border-radius: var(--radius-control);
+  overflow-wrap: anywhere;
+}
+
+.freezer-compact-name, .freezer-compact-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.freezer-compact-name .plan-name { flex: 1; min-width: 0; font-size: 0.8125rem; }
+.freezer-compact-placeholder { color: var(--color-freezer); flex-shrink: 0; }
+.freezer-compact-photo { display: block; flex: 0 0 28px; height: 28px; border-radius: 6px; overflow: hidden; }
+.freezer-compact-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.freezer-compact-portions { flex: 1; min-width: 0; color: var(--color-freezer); }
+.freezer-compact-sizes { display: block; font-size: 0.75rem; }
+.freezer-compact-summary .freezer-compact-disclosure {
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+  width: var(--touch-target);
+  padding: 0;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  background: transparent;
+  color: var(--color-freezer);
+}
+.freezer-compact-summary .freezer-compact-disclosure[aria-expanded="true"] {
+  background: var(--color-freezer-surface);
+}
+.freezer-compact-details { display: grid; gap: var(--space-1); }
+.freezer-compact-details .plan-head { justify-content: flex-start; gap: var(--space-1); }
+.freezer-age-indicator { display: inline-block; flex: 0 0 8px; height: 8px; border-radius: 50%; }
+.freezer-compact-links { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.freezer-empty-label { align-self: flex-start; }
+.freezer-whole-meal-note { font-size: 0.75rem; }
+.freezer-inventory-board .meal-actions > button {
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Keep inactive action controls out of the layout and keyboard order. */
+.freezer-compact-expanded {
+  display: grid;
+  gap: var(--space-2);
+  border-top: 1px solid var(--color-divider);
+  padding-top: var(--space-2);
+  min-width: 0;
+}
+.freezer-compact-expanded[hidden] { display: none; }
+.freezer-compact-recipe-details { font-size: var(--text-supporting); }
+.freezer-inventory-board .freezer-compact-expanded .meal-actions { margin-top: 0; }
+.freezer-inventory-board .freezer-compact-expanded .meal-actions > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  flex: 1 1 auto;
+}
+
+/* One compact horizontal card throughout the stable lanes. Physical mobile
+   columns use a stacked card because their width is intentionally smaller. */
+.freezer-inventory-board .freezer-compact-meal {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) var(--touch-target);
+  grid-template-areas: "photo name disclosure" "photo portions disclosure" "badge badge badge" "expanded expanded expanded";
+  align-items: center;
+  column-gap: var(--space-1);
+}
+.freezer-compact-name, .freezer-compact-summary { display: contents; }
+.freezer-compact-name .plan-name { grid-area: name; }
+.freezer-compact-photo, .freezer-compact-placeholder { grid-area: photo; justify-self: center; }
+.freezer-compact-photo { width: 32px; height: 32px; }
+.freezer-compact-portions { grid-area: portions; }
+.freezer-portion-short { display: none; }
+.freezer-compact-disclosure { grid-area: disclosure; }
+.freezer-empty-label { grid-area: badge; justify-self: start; }
+.freezer-compact-expanded { grid-area: expanded; }
+@media (max-width: 767px) {
+  .freezer-inventory-column .freezer-compact-meal {
+    grid-template-columns: minmax(0, 1fr) var(--touch-target);
+    grid-template-areas: "name name" "portions disclosure" "badge badge" "expanded expanded";
+    padding: var(--space-1);
+  }
+  .freezer-inventory-column .freezer-compact-name {
+    grid-area: name;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-1);
+  }
+  .freezer-inventory-column .freezer-compact-name .plan-name { flex: 1 1 100%; }
+  .freezer-inventory-column .freezer-compact-photo { flex: 0 0 28px; width: 28px; height: 28px; }
+  .freezer-inventory-column .freezer-compact-portions small { font-size: 0.75rem; }
+  .freezer-inventory-column .freezer-portion-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .freezer-inventory-column .freezer-portion-short { display: inline; }
+  .freezer-inventory-column .freezer-compact-summary { display: contents; }
+  .freezer-inventory-loose-grid { gap: var(--space-1); }
+  .freezer-inventory-loose .freezer-compact-meal {
+    grid-template-columns: 28px minmax(0, 1fr) var(--touch-target);
+    padding: var(--space-1);
+  }
+  .freezer-inventory-loose .freezer-compact-photo { width: 28px; height: 28px; }
+}
+@container freezer-inventory-section (max-width: 280px) {
+  .freezer-inventory-loose[data-kind="unassigned"] .freezer-compact-meal {
+    grid-template-columns: minmax(0, 1fr) var(--touch-target);
+    grid-template-areas: "name name" "portions disclosure" "badge badge" "expanded expanded";
+  }
+  .freezer-inventory-loose[data-kind="unassigned"] .freezer-compact-name { grid-area: name; display: flex; gap: var(--space-1); flex-wrap: wrap; }
+  .freezer-inventory-loose[data-kind="unassigned"] .freezer-compact-name .plan-name { flex: 1 1 56px; }
+}
+
+/* Compact heading and toolbar: the add action no longer consumes a row. */
+.freezer-page {
+  min-width: 0;
+  container: freezer-page / inline-size;
+}
+.freezer-page .freezer-page-title {
+  margin: var(--space-4) 0 var(--space-3);
+  gap: var(--space-2);
+  align-items: center;
+}
+.freezer-page-title > div { min-width: 0; }
+.freezer-page-title h1 { margin: 2px 0; }
+.freezer-page-title p { margin: 2px 0; }
+.freezer-page-title .freezer-add-meal {
+  flex: none;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+}
+.freezer-view-navigation > div {
+  margin-bottom: var(--space-2) !important;
+}
+.freezer-view-navigation button { min-width: 0; max-width: 100%; }
+
+/* Search, status and advanced filters share one compact toolbar on desktop. */
+.freezer-inventory-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  min-width: 0;
+}
+.freezer-inventory-filters .freezer-filter-search {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  min-width: 0;
+}
+.freezer-filter-search h2 { margin: 0; font-size: 1rem; }
+.freezer-filter-search > * { min-width: 0; max-width: 100%; }
+.freezer-filter-search .search { flex: 1 1 140px; width: auto; max-width: 300px; }
+.freezer-status-filter { display: flex; flex-wrap: wrap; gap: var(--space-1); min-width: 0; }
+.freezer-status-filter button {
+  flex: 0 1 auto;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-muted);
+}
+.freezer-status-filter button[aria-pressed="true"] {
+  color: var(--color-freezer);
+  background: var(--color-freezer-surface);
+  border-color: var(--color-freezer);
+  font-weight: 600;
+}
+.freezer-filter-options { min-width: 0; }
+.freezer-filter-options[open] { grid-column: 1 / -1; }
+.freezer-filter-options summary {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--color-freezer);
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+  padding: var(--space-2);
+  font-size: var(--text-supporting);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  overflow-wrap: anywhere;
+  list-style: none;
+}
+.freezer-filter-options summary::-webkit-details-marker { display: none; }
+.freezer-filter-options[open] summary { justify-content: flex-start; margin-bottom: var(--space-2); }
+.freezer-filter-options summary svg { flex: none; }
+.freezer-filter-count { display: none; }
+@container freezer-page (min-width: 780px) {
+  .freezer-inventory-filters { grid-template-columns: minmax(0, 420px) auto auto; justify-content: start; }
+  .freezer-inventory-filters .freezer-filter-search { grid-column: 1; justify-content: flex-start; }
+}
+@container freezer-page (max-width: 520px) {
+  .freezer-page .freezer-page-title { margin: var(--space-3) 0 var(--space-2); }
+  .freezer-page-title h1 { font-size: clamp(1.25rem, 5.3vw, 1.6rem); }
+  .freezer-page-title p:not(.eyebrow) { font-size: var(--text-supporting); }
+  .freezer-page-title .freezer-add-meal { width: var(--touch-target); padding: 0; }
+  .freezer-add-label { display: none; }
+  .freezer-status-filter button { padding: var(--space-2); font-size: 0.8125rem; }
+  .freezer-filter-options:not([open]) .freezer-filter-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .freezer-filter-options:not([open]) .freezer-filter-count { display: inline; font-weight: 600; }
+  .freezer-view-navigation > div { gap: var(--space-1) !important; }
+  .freezer-view-navigation button { padding-inline: var(--space-2); font-size: 0.8125rem; }
+}
+.freezer-filter-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: var(--space-2);
+}
+.freezer-filter-fields label { min-width: 0; }
+.freezer-filter-fields select { width: 100%; min-width: 0; min-height: var(--touch-target); }
+.freezer-reset-filters { margin-top: var(--space-2); min-height: var(--touch-target); max-width: 100%; white-space: normal; }
+.freezer-age-legend { margin: var(--space-2) 0 0; font-size: var(--text-supporting); }
+.freezer-inventory-filters :is(button, select, summary):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* The geometry view uses the same semantic freezer palette as Bestand. */
+.freezer-plan,
+.freezer-plan-editor,
+.freezer-plan-transfer,
+.freezer-plan-unassigned {
+  min-width: 0;
+  max-width: 100%;
+}
+.freezer-plan .freezer-level-selector button {
+  min-height: var(--touch-target);
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.freezer-plan .freezer-level-selector button[aria-pressed="true"] {
+  color: var(--color-freezer);
+  background: var(--color-freezer-surface);
+  border: 1px solid var(--color-freezer);
+}
+.freezer-plan-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  margin: var(--space-3) 0;
+  padding: var(--space-1);
+  background: var(--color-canvas);
+  border-radius: var(--radius-control);
+}
+.freezer-plan-grid {
+  display: grid;
+  gap: var(--space-2);
+}
+.freezer-plan-edge {
+  margin: var(--space-1) 0;
+  font-size: var(--text-supporting);
+  color: var(--color-muted);
+}
+.freezer-plan-box,
+.freezer-plan-gap,
+.freezer-plan-editor-cell {
+  min-width: 0;
+  min-height: 76px;
+  border-radius: var(--radius-control);
+}
+.freezer-plan-gap,
+.freezer-plan-editor-cell[data-enabled="false"] {
+  border: 1px dashed var(--color-control-border);
+  background: transparent;
+}
+.freezer-plan-box,
+.freezer-plan-editor-cell[data-enabled="true"] {
+  border: 1px solid var(--color-control-border);
+  background: var(--color-freezer-surface);
+}
+.freezer-plan-box {
+  padding: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.freezer-plan-box[data-match="true"] {
+  border-color: var(--color-focus);
+  box-shadow: inset 0 0 0 1px var(--color-focus);
+  background: var(--color-selected);
+}
+.freezer-plan-box[data-drop-active="true"] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 0;
+}
+.freezer-plan-box-heading {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--color-freezer);
+  font-size: var(--text-supporting);
+}
+.freezer-plan-empty { margin: var(--space-2) 0 0; }
+.freezer-plan-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+  align-items: flex-start;
+}
+.freezer-plan .freezer-plan-meal {
+  display: flex;
+  flex: 1 1 116px;
+  min-width: 0;
+  min-height: var(--touch-target);
+  max-width: 100%;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-control-border);
+  text-align: left;
+  white-space: normal;
+  user-select: none;
+}
+.freezer-plan-unassigned .freezer-plan-meal {
+  flex: 0 1 168px;
+}
+.freezer-plan .freezer-plan-meal[data-match="true"] {
+  border-color: var(--color-focus);
+  box-shadow: inset 0 0 0 1px var(--color-focus);
+}
+.freezer-plan-tile-photo {
+  display: block;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+.freezer-plan-tile-icon {
+  flex-shrink: 0;
+  color: var(--color-freezer);
+}
+.freezer-plan-tile-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--text-supporting);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.freezer-plan-tile-count { color: var(--color-freezer); }
+.freezer-plan-editor-cell {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.freezer-plan-editor-cell input { min-width: 0; width: 100%; }
+.freezer-plan-editor-cell button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.freezer-plan :is(button, input):focus-visible,
+.freezer-plan-scroll:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.freezer-plan :is(.freezer-plan-editor, .freezer-plan-transfer) button {
+  min-height: var(--touch-target);
+}

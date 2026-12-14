@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Snowflake } from 'lucide-react';
+import { CookingPot, Pencil, Trash2 } from 'lucide-react';
 import { FreezerLocationPicker } from './FreezerLocationPicker.jsx';
 import { beginFreezerPointerDrag } from './freezerPointerDrag.js';
+import './freezerInventory.css';
 import {
   createFreezerLayout,
   updateFreezerLayout,
@@ -18,7 +19,7 @@ import {
 import { FreezerLevelButtons } from './FreezerLevelButtons.jsx';
 import { mealLocationKey, readMealLocations } from './mealLocationRules.js';
 const gridStyle = columns => ({
-  display: 'grid', gridTemplateColumns: `repeat(${columns}, minmax(112px, 1fr))`, gap: 8
+  gridTemplateColumns: `repeat(${columns}, minmax(112px, 1fr))`
 });
 const sameLayout = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -63,12 +64,12 @@ function LayoutEditor({ original, meals, onSave, onCancel }) {
     }
   }
   return (
-    <form className="card form-card" onSubmit={submit}>
+    <form className="card form-card freezer-plan-editor" onSubmit={submit}>
       <h2>{original ? 'Gefrierschrank bearbeiten' : 'Gefrierschrank hinzufügen'}</h2>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: '8px 12px' }}>
         <label style={{ flex: '1 1 180px', minWidth: 0 }}>Name des Gefrierschranks
           <input required value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })}
-            style={{ height: 36, boxSizing: 'border-box', minWidth: 0, width: '100%' }}/>
+            style={{ minHeight: 44, boxSizing: 'border-box', minWidth: 0, width: '100%' }}/>
         </label>
         {Object.entries({ levels: 'Ebenen', rows: 'Reihen', columns: 'Spalten' }).map(([field, label]) => (
           <div key={field} role="group" aria-label={label}
@@ -76,11 +77,11 @@ function LayoutEditor({ original, meals, onSave, onCancel }) {
             <span style={{ fontSize: 12, fontWeight: 600, textAlign: 'center' }}>{label}</span>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
               <button type="button" className="secondary" aria-label={`${label} verringern`}
-                style={{ width: 36, minWidth: 36, height: 36, minHeight: 36, padding: 0, justifyContent: 'center' }}
+                style={{ width: 44, minWidth: 44, height: 44, minHeight: 44, padding: 0, justifyContent: 'center' }}
                 disabled={draft[field] <= 1} onClick={() => resize(field, draft[field] - 1)}>−</button>
               <output aria-label={`${label} Anzahl`} style={{ minWidth: 20, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}>{draft[field]}</output>
               <button type="button" className="secondary" aria-label={`${label} erhöhen`}
-                style={{ width: 36, minWidth: 36, height: 36, minHeight: 36, padding: 0, justifyContent: 'center' }}
+                style={{ width: 44, minWidth: 44, height: 44, minHeight: 44, padding: 0, justifyContent: 'center' }}
                 disabled={draft[field] >= 10 || draft.levels * draft.rows * draft.columns / draft[field] * (draft[field] + 1) > 100}
                 onClick={() => resize(field, draft[field] + 1)}>+</button>
             </div>
@@ -97,7 +98,7 @@ function LayoutEditor({ original, meals, onSave, onCancel }) {
           <button type="button" className="secondary" aria-label="Was bedeutet bevorzugter Gefrierschrank?"
             aria-expanded={showPreferenceHelp} aria-controls={preferenceHelpId}
             onClick={() => setShowPreferenceHelp(value => !value)}
-            style={{ borderRadius: '50%', width: 28, height: 28, padding: 0 }}>?</button>
+            style={{ borderRadius: '50%', width: 44, height: 44, padding: 0 }}>?</button>
           {showPreferenceHelp && <div id={preferenceHelpId} className="card" role="region"
             aria-label="Bevorzugter Gefrierschrank – Erklärung"
             style={{ position: 'absolute', top: '100%', left: 0, zIndex: 5, width: 'min(320px, 100%)', marginTop: 6, boxShadow: '0 4px 16px #0002' }}>
@@ -108,12 +109,12 @@ function LayoutEditor({ original, meals, onSave, onCancel }) {
       </div>
       <p>{draft.compartments.length} Boxen insgesamt</p>
       <FreezerLevelButtons count={draft.levels} level={level} onChange={setLevel} label="Vorschau – Ebene"/>
-      <div style={{ overflowX: 'auto', margin: '12px 0' }}>
-        <p className="muted">Rückseite</p>
-        <div style={gridStyle(draft.columns)}>
+      <div className="freezer-plan-scroll" role="region" aria-label="Konfigurationsraster" tabIndex={0}>
+        <p className="freezer-plan-edge">Rückseite</p>
+        <div className="freezer-plan-grid" style={gridStyle(draft.columns)}>
           {freezerLevelCells(draft, level).map(({ position, compartment: box }) => {
             const coordinate = `${position.row + 1}.${position.column + 1}`;
-            return <div key={`${position.level}:${coordinate}`} style={{ border: `1px ${box ? 'solid' : 'dashed'} #c9ccc2`, borderRadius: 8, padding: 8, display: 'grid', gap: 6 }}>
+            return <div key={`${position.level}:${coordinate}`} className="freezer-plan-editor-cell" data-enabled={Boolean(box)}>
               {box ? <>
                 <label>Box {coordinate}
                   <input aria-label={`Box ${coordinate} – Name`} required value={box.name}
@@ -131,7 +132,7 @@ function LayoutEditor({ original, meals, onSave, onCancel }) {
             </div>;
           })}
         </div>
-        <p className="muted">Vorderseite</p>
+        <p className="freezer-plan-edge">Vorderseite</p>
       </div>
       {error && <p role="alert" className="notice">{error}</p>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -164,24 +165,22 @@ function MealTile({ meal, url, disabled, onClick, onPointerDrop, onPointerTarget
       }
     });
   }
-  return <button type="button" className="secondary" disabled={disabled}
+  return <button type="button" className="secondary freezer-plan-meal" data-match={matches} disabled={disabled}
     draggable={false} onPointerDown={startPointer} onDragStart={event => event.preventDefault()}
     aria-label={`${meal.name} zuordnen / verschieben, ${meal.portions} Portionen (${meal.portions - small} M, ${small} S)`}
     title={`${description}${meal.location ? ` · ${meal.location}` : ''}`} onClick={event => {
       if (suppressClick.current && event.detail !== 0) return;
       onClick();
     }}
-    style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 4,
-      flex: '0 1 76px', minWidth: 52, maxWidth: '100%', padding: 4, whiteSpace: 'normal',
-      cursor: onPointerDrop && !disabled ? 'grab' : undefined,
-      touchAction: onPointerDrop ? 'none' : undefined, userSelect: 'none',
-      border: `2px solid ${matches ? '#2f6f4f' : '#c9ccc2'}` }}>
-    <span style={{ display: 'grid', placeItems: 'center', width: '100%', aspectRatio: '1 / 1',
-      background: '#e6f0ea', borderRadius: 6, overflow: 'hidden' }}>
-      {url && failedUrl !== url ? <img src={url} alt="" draggable={false} onError={() => setFailedUrl(url)}
-        style={{ width: '100%', height: '100%', objectFit: 'cover' }}/> : <Snowflake size={24} aria-hidden="true"/>}
+    style={{ cursor: onPointerDrop && !disabled ? 'grab' : undefined,
+      touchAction: onPointerDrop ? 'none' : undefined }}>
+    {url && failedUrl !== url
+      ? <img className="freezer-plan-tile-photo" src={url} alt="" draggable={false} onError={() => setFailedUrl(url)}/>
+      : <CookingPot className="freezer-plan-tile-icon" size={14} aria-hidden="true"/>}
+    <span className="freezer-plan-tile-text">
+      <span className="freezer-plan-tile-name">{meal.name}</span>
+      <strong className="freezer-plan-tile-count">{meal.portions} P.</strong>
     </span>
-    <strong style={{ textAlign: 'center', fontSize: 13 }}>{meal.portions} P.</strong>
   </button>;
 }
 
@@ -194,41 +193,48 @@ function FreezerGrid({ layout, search, editing, onEdit, onRemove, onEditMeal, dr
   const query = search.trim().toLowerCase();
   const matches = meal => Boolean(query) && meal.name.toLowerCase().includes(query);
   return (
-    <section className="card" aria-label={layout.name}>
-      <h2>{layout.name}</h2>
-      {layout.preferred === true && <small className="muted">Bevorzugter Gefrierschrank</small>}
-      <p>{layout.compartments.length} Boxen · {layout.compartments.reduce((sum, box) => sum + box.medium + box.small, 0)} Portionen</p>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-        <button type="button" className="secondary" disabled={editing} onClick={() => {
-          setDeleteFeedback('');
-          onEdit();
-        }}>Konfiguration bearbeiten</button>
-        <div style={{ minWidth: 0, maxWidth: '100%' }}>
-          <button type="button" className="secondary" disabled={editing}
-            onClick={() => setDeleteFeedback(onRemove() || '')}>Gefrierschrank löschen</button>
-          {occupied && deleteFeedback && <p className="notice" role="alert" style={{ margin: '6px 0 0' }}>{deleteFeedback}</p>}
+    <section className="card freezer-location-card" aria-label={layout.name}>
+      <div className="freezer-location-header">
+        <div className="freezer-location-summary">
+          <h2>{layout.name}</h2>
+          {layout.preferred === true && <small className="muted">Bevorzugter Gefrierschrank</small>}
+          <p>{layout.compartments.length} Boxen · {layout.compartments.reduce((sum, box) => sum + box.medium + box.small, 0)} Portionen</p>
         </div>
+        <button type="button" className="secondary freezer-location-action" disabled={editing}
+          aria-label="Konfiguration bearbeiten" title="Konfiguration bearbeiten" onClick={() => {
+            setDeleteFeedback('');
+            onEdit();
+          }}>
+          <Pencil size={18} aria-hidden="true"/>
+          <span className="freezer-location-action-label">Konfiguration bearbeiten</span>
+        </button>
+        <button type="button" className="secondary freezer-location-action freezer-location-delete" disabled={editing}
+          aria-label="Gefrierschrank löschen" title="Gefrierschrank löschen"
+          onClick={() => setDeleteFeedback(onRemove() || '')}>
+          <Trash2 size={18} aria-hidden="true"/>
+          <span className="freezer-location-action-label">Gefrierschrank löschen</span>
+        </button>
+        {occupied && deleteFeedback && <p className="notice freezer-location-feedback" role="alert">{deleteFeedback}</p>}
       </div>
       <FreezerLevelButtons count={layout.levels} level={level} onChange={setActiveLevel}
         label={`Ebene – ${layout.name}`} suffix={i => query
           ? ` (${layout.compartments.filter(box => box.level === i && box.matches).length} Treffer)` : ''}/>
-      <div style={{ overflowX: 'auto', marginTop: 12 }}>
-        <p className="muted">Rückseite</p>
+      <div className="freezer-plan-scroll" role="region" aria-label={`Raster – ${layout.name}`} tabIndex={0}>
+        <p className="freezer-plan-edge">Rückseite</p>
         {!cells.some(cell => cell.compartment) && <p className="muted">Keine Boxen auf dieser Ebene.</p>}
-        <div style={gridStyle(layout.columns)}>
+        <div className="freezer-plan-grid" style={gridStyle(layout.columns)}>
           {cells.map(({ position, compartment: box }) => !box ? (
-            <div key={`gap:${position.row}:${position.column}`} aria-hidden="true"
-              style={{ minHeight: 76, borderRadius: 8, border: '1px dashed #c9ccc2' }}/>
+            <div key={`gap:${position.row}:${position.column}`} className="freezer-plan-gap" aria-hidden="true"/>
           ) : (
             <section key={box.id} aria-label={`${box.name}, ${box.medium + box.small} Portionen${box.matches ? ', Treffer' : ''}`}
-              data-freezer-drop-box={box.id}
-              style={{ minHeight: 76, padding: 8, borderRadius: 8,
-                outline: dragTarget === box.id ? '3px solid #176c50' : undefined,
-                outlineOffset: 2, border: `2px solid ${box.matches ? '#2f6f4f' : '#c9ccc2'}`, color: '#24352b',
-                background: box.matches ? '#e6f0ea' : '#fff' }}>
-              <b>{box.name}</b>
-              {box.meals.length === 0 ? <p className="muted">Leer</p> :
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+              className="freezer-plan-box" data-freezer-drop-box={box.id}
+              data-match={Boolean(box.matches)} data-drop-active={dragTarget === box.id}>
+              <div className="freezer-plan-box-heading">
+                <b>{box.name}</b>
+                <small>{box.medium + box.small} Portionen</small>
+              </div>
+              {box.meals.length === 0 ? <p className="muted freezer-plan-empty">Leer</p> :
+                <div className="freezer-plan-tiles">
                   {box.meals.map(meal => <MealTile key={meal.id} meal={meal} url={fileUrls[meal.photoPath]}
                     matches={matches(meal)} disabled={editing} onClick={() => {
                       setDeleteFeedback('');
@@ -238,7 +244,7 @@ function FreezerGrid({ layout, search, editing, onEdit, onRemove, onEditMeal, dr
             </section>
           ))}
         </div>
-        <p className="muted">Vorderseite</p>
+        <p className="freezer-plan-edge">Vorderseite</p>
       </div>
     </section>
   );
@@ -270,7 +276,7 @@ function MoveMealForm({ original, source, initialDestination, layouts, onMove, o
   // split quantities. Other environments retain the whole-meal operation.
   const unavailable = requiresTransfer && !onTransferPortions;
   const canSave = changed && amount > 0 && !unavailable;
-  return <form className="form-card card" aria-label="Gericht verschieben" onSubmit={event => {
+  return <form className="form-card card freezer-plan-transfer" aria-label="Gericht verschieben" onSubmit={event => {
     event.preventDefault();
     if (!canSave) return;
     if (onTransferPortions) onTransferPortions(original, source, assignment, { medium, small }, onCancel);
@@ -370,7 +376,7 @@ export function FreezerLayoutView({ layouts, meals, update, setMessage, onMoveMe
     startMove(currentTile, { location: layout.name, box: boxId });
   }
 
-  return <div>
+  return <div className="freezer-plan">
     <h2>Lagerorte</h2>
     {moving && <MoveMealForm key={moving.original.id} original={moving.original} source={moving.source} layouts={layouts}
       initialDestination={moving.initialDestination}
@@ -386,12 +392,12 @@ export function FreezerLayoutView({ layouts, meals, update, setMessage, onMoveMe
       onEdit={() => setEditing({ original: layouts.find(item => item.id === layout.id) })}
       dragTarget={dragTarget}
       onRemove={() => remove(layouts.find(item => item.id === layout.id))} onEditMeal={startMove}/>)}
-    <section className="card" aria-label="Nicht zugeordnet">
+    <section className="card freezer-plan-unassigned" aria-label="Nicht zugeordnet">
       <h2>Nicht zugeordnet ({unassigned.length})</h2>
       {unassigned.length > 0 && layouts.some(layout => layout.compartments.length > 0) &&
         <p className="muted">Gerichte auf eine Box ziehen oder antippen, um Portionen zuzuordnen.</p>}
       {unassigned.length === 0 ? <p>Keine Gerichte ohne Box.</p> :
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        <div className="freezer-plan-tiles">
           {(search.trim() ? unassignedMatches : unassigned).map(meal => <MealTile key={`${meal.id}:${mealLocationKey(meal)}`} meal={meal}
             url={fileUrls[meal.photoPath]} disabled={busy} matches={Boolean(search.trim())}
             onPointerTarget={setDragTarget} onPointerDrop={boxId => dropOnBox(meal, boxId)}

@@ -44,6 +44,7 @@ describe('Gefrierschrank: Kartenansicht und Formular', () => {
 describe('Gefrierschrank: Portionen', () => {
   test('„1 entnehmen“ und „Hinzufügen“ ändern die Portionen und werden protokolliert', () => {
     openFreezer({ freezerMeals: [{ id: 'm1', name: 'Linsen', date: isoDay(-5), portions: 3, location: 'Großer Gefrierschrank' }] });
+    click(buttonIn(mealCard('Linsen'), 'Details'));
     click(buttonIn(mealCard('Linsen'), '1 entnehmen'));
     expect(state().freezerMeals[0].portions).toBe(2);
     click(buttonIn(mealCard('Linsen'), '1 M-Portion hinzufügen'));
@@ -53,6 +54,7 @@ describe('Gefrierschrank: Portionen', () => {
 
   test('die letzte Portion wird als „Letzte Portion“ protokolliert und das Gericht bleibt erhalten', () => {
     openFreezer({ freezerMeals: [{ id: 'm1', name: 'Linsen', date: isoDay(-5), portions: 1, location: 'Großer Gefrierschrank' }] });
+    click(buttonIn(mealCard('Linsen'), 'Details'));
     click(buttonIn(mealCard('Linsen'), '1 entnehmen'));
     expect(state().freezerMeals).toHaveLength(1);
     expect(state().freezerMeals[0].portions).toBe(0);
@@ -79,6 +81,7 @@ describe('Gefrierschrank: Portionen', () => {
   test('„Neu gekocht“: Portionen eintragen, Datum = heute, Gericht bleibt erhalten', () => {
     openFreezer({ freezerMeals: [{ id: 'm1', name: 'Linsen', date: '2026-01-01', portions: 0, location: 'Großer Gefrierschrank' }] });
     answerPrompts('6', '0');
+    click(buttonIn(mealCard('Linsen'), 'Details'));
     click(screen.getByText('Neu gekocht'));
     const m = state().freezerMeals[0];
     expect([m.portions, m.small, m.date]).toEqual([6, 0, isoDay(0)]);
@@ -88,6 +91,7 @@ describe('Gefrierschrank: Portionen', () => {
   test('„Neu gekocht“ abbrechen ändert nichts', () => {
     openFreezer({ freezerMeals: [{ id: 'm1', name: 'Linsen', date: '2026-01-01', portions: 0, location: 'Großer Gefrierschrank' }] });
     answerPrompts(null);
+    click(buttonIn(mealCard('Linsen'), 'Details'));
     click(screen.getByText('Neu gekocht'));
     expect(state().freezerMeals[0].portions).toBe(0);
   });
@@ -95,6 +99,7 @@ describe('Gefrierschrank: Portionen', () => {
   test('Löschen entfernt das Gericht erst nach Bestätigung', () => {
     openFreezer();
     globalThis.confirm.mockReturnValueOnce(false);
+    click(buttonIn(mealCard('Linsen'), 'Details'));
     click(mealCard('Linsen').querySelector('[title="Gericht löschen"]'));
     expect(state().freezerMeals).toHaveLength(2);
     click(mealCard('Linsen').querySelector('[title="Gericht löschen"]'));
@@ -105,6 +110,7 @@ describe('Gefrierschrank: Portionen', () => {
 describe('Gefrierschrank: Bewegungen (gruppiert)', () => {
   test('mehrfaches Entnehmen am selben Tag ergibt EINEN Eintrag mit Summe', () => {
     openFreezer();
+    click(buttonIn(mealCard('Linsen'), 'Details'));
     const take = () => click(buttonIn(mealCard('Linsen'), '1 entnehmen'));
     take(); take(); take();
 
@@ -133,7 +139,9 @@ describe('Gefrierschrank: Bewegungen (gruppiert)', () => {
 
   test('Suche filtert Bewegungen', () => {
     openFreezer();
+    click(buttonIn(mealCard('Linsen'), 'Details'));
     click(buttonIn(mealCard('Linsen'), '1 entnehmen'));
+    click(buttonIn(mealCard('Gulasch'), 'Details'));
     click(buttonIn(mealCard('Gulasch'), '1 entnehmen'));
     click(screen.getByText(/Bewegungen \(/));
     type(screen.getByPlaceholderText('Gericht suchen…'), 'gulasch');
@@ -170,6 +178,7 @@ describe('Gefrierschrank: Portionsgrößen M / S', () => {
   test('bei gemischten Größen: getrennte Entnehmen-Buttons; Größe steht im Protokoll', async () => {
     openFreezer();
     await addChili(3, 1);
+    click(buttonIn(mealCard('Chili'), 'Details'));
     click(screen.getByText('1 S entnehmen').closest('button'));
     const m = state().freezerMeals.find(x => x.name === 'Chili');
     expect([m.portions, m.small]).toEqual([3, 0]);
@@ -179,6 +188,7 @@ describe('Gefrierschrank: Portionsgrößen M / S', () => {
 
   test('„+ S“ fügt eine kleine Portion hinzu', () => {
     openFreezer();
+    click(buttonIn(mealCard('Linsen'), 'Details'));
     click(buttonIn(mealCard('Linsen'), '1 S-Portion hinzufügen'));
     const m = state().freezerMeals.find(x => x.name === 'Linsen');
     expect([m.portions, m.small]).toEqual([4, 1]);
@@ -192,6 +202,7 @@ describe('Gefrierschrank: Portionsgrößen M / S', () => {
 
   test('Bearbeiten teilt „Portionen“ in M und S und speichert die Summe', () => {
     openFreezer({ freezerMeals: [{ id: 'm1', name: 'Linsen', date: '2026-01-01', portions: 3, small: 1, location: 'Großer Gefrierschrank' }] });
+    click(buttonIn(mealCard('Linsen'), 'Details'));
     click(screen.getByTitle('Bearbeiten'));
     expect(field('Portionen M (normal)').value).toBe('2');
     expect(field('Portionen S (klein)').value).toBe('1');
@@ -205,6 +216,7 @@ describe('Gefrierschrank: Portionsgrößen M / S', () => {
   test('„Neu gekocht“ fragt erst M, dann S', () => {
     openFreezer({ freezerMeals: [{ id: 'm1', name: 'Linsen', date: '2026-01-01', portions: 0, location: 'Großer Gefrierschrank' }] });
     answerPrompts('3', '2');
+    click(buttonIn(mealCard('Linsen'), 'Details'));
     click(screen.getByText('Neu gekocht'));
     const m = state().freezerMeals[0];
     expect([m.portions, m.small]).toEqual([5, 2]);
