@@ -31,7 +31,16 @@ jobs:
         run: node scripts/check-module-boundaries.mjs
 
       - name: Tests
-        run: npm test
+        shell: bash
+        run: |
+          node -e 'const os = require("node:os"); console.log(JSON.stringify({ node: process.version, platform: process.platform, arch: process.arch, cpu: os.cpus()[0]?.model, logicalCpus: os.cpus().length, availableParallelism: os.availableParallelism(), totalMemoryBytes: os.totalmem(), maxWorkers: Math.min(8, os.availableParallelism()) }))'
+          npm --version
+          ./node_modules/.bin/vitest --version
+          if [ -x /usr/bin/time ]; then
+            /usr/bin/time -v npm test
+          else
+            time npm test
+          fi
 
       - name: OCR asset contract tests
         run: npm run test:ocr-assets

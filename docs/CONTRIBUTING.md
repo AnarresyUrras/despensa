@@ -274,6 +274,10 @@ Run the relevant checks before creating a pull request.
 npm test
 ```
 
+See [Test performance and development workflows](TEST_PERFORMANCE.md) for
+environment classification, targeted commands, worker overrides and DEV-06
+benchmark results. Targeted runs do not replace the full regression suite.
+
 ### Watch mode
 
 ```bash
