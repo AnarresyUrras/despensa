@@ -143,6 +143,7 @@ describe('DB-03: atomic inventory UI', () => {
     });
     rpc.mockImplementationOnce(async () => ({ data: { ...receipt, replayed: true }, error: null }));
     await openTab('Gefrierschrank');
+    fireEvent.click(screen.getByRole('button', { name: 'Details: Fictional stew' }));
     fireEvent.click(screen.getByRole('button', { name: '1 entnehmen', exact: true }));
     const retry = await retryButton();
     expect(cache().freezerMeals[0].portions).toBe(9);
@@ -159,6 +160,7 @@ describe('DB-03: atomic inventory UI', () => {
   test('after a confirmed write and failed read, retries reconciliation without sending a second adjustment', async () => {
     readError = { message: 'Simulated read failure' };
     await openTab('Gefrierschrank');
+    fireEvent.click(screen.getByRole('button', { name: 'Details: Fictional stew' }));
     fireEvent.click(screen.getByTitle('1 S-Portion hinzufügen'));
     const retry = await retryButton();
     expect(cache().freezerMeals[0].portions).toBe(9);
@@ -173,6 +175,7 @@ describe('DB-03: atomic inventory UI', () => {
   test('a definite server rejection does not persist or fall back to an absolute quantity write', async () => {
     rpc.mockResolvedValueOnce({ data: null, error: { code: '22023', message: 'Insufficient quantity' } });
     await openTab('Gefrierschrank');
+    fireEvent.click(screen.getByRole('button', { name: 'Details: Fictional stew' }));
     fireEvent.click(screen.getByRole('button', { name: '1 entnehmen', exact: true }));
     await screen.findByText(/Bestandsänderung abgelehnt/);
     expect(cache().freezerMeals[0].portions).toBe(9);
@@ -594,6 +597,7 @@ describe('DB-03: remaining inventory entry points', () => {
     const prompt = vi.spyOn(window, 'prompt').mockReturnValueOnce('3').mockReturnValueOnce('1');
     try {
       await openTab('Gefrierschrank');
+      fireEvent.click(screen.getByRole('button', { name: 'Details: Fictional stew' }));
       fireEvent.click(screen.getByRole('button', { name: 'Neu gekocht' }));
       await waitFor(() => expect(cache().freezerMeals[0].portions).toBe(4));
       expect(cache().freezerMeals[0].small).toBe(1);

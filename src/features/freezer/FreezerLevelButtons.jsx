@@ -3,7 +3,7 @@ const levelName = (index, count) => count === 2
   : `Ebene ${index + 1}`;
 
 export function FreezerLevelButtons({ count, level, onChange, label, suffix = () => '' }) {
-  return <div role="group" aria-label={label} style={{ margin: '8px 0' }}>
+  return <div className="freezer-level-selector" role="group" aria-label={label} style={{ margin: '8px 0' }}>
     <span>{label}</span>
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
       {Array.from({ length: count }, (_, index) => <button key={index} type="button"

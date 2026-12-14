@@ -1,4 +1,4 @@
-import { describe, test, expect } from 'vitest';
+import { describe, test, expect, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import { renderApp, click, type, state } from '../helpers.jsx';
 import { createFreezerLayout } from '../../src/features/freezer/freezerLayoutRules.js';
@@ -43,7 +43,10 @@ describe('FREEZER-01: layout editor and visual inventory', () => {
     click(screen.getByRole('button', { name: 'Untere Ebene (1 Treffer)' }));
     const box = screen.getByRole('region', { name: 'Box 4, 3 Portionen, Treffer' });
     const tile = within(box).getByRole('button', { name: 'Test Suppe zuordnen / verschieben, 3 Portionen (2 M, 1 S)' });
-    expect(tile.textContent).toBe('3 P.');
+    expect(within(tile).getByText('Test Suppe')).toBeTruthy();
+    expect(within(tile).getByText('3 P.')).toBeTruthy();
+    expect(box.getAttribute('data-match')).toBe('true');
+    expect(box.getAttribute('data-freezer-drop-box')).toBe(layout.compartments[3].id);
     expect(within(screen.getByRole('region', { name: 'Box 5, 0 Portionen' })).getByText('Leer')).toBeTruthy();
   });
 
@@ -121,6 +124,43 @@ describe('FREEZER-01: layout editor and visual inventory', () => {
     expect(state().freezerMeals).toEqual(before.freezerMeals);
   });
 
+
+  test('groups accessible freezer actions with the summary and disables them while editing', () => {
+    const layout = fixtureLayout();
+    renderApp({ freezerLayouts: [layout], freezerMeals: [] }, 'Gefrierschrank');
+    openLayout();
+    const freezer = screen.getByRole('region', { name: layout.name });
+    const edit = within(freezer).getByRole('button', { name: 'Konfiguration bearbeiten' });
+    const remove = within(freezer).getByRole('button', { name: 'Gefrierschrank löschen' });
+    const header = edit.closest('.freezer-location-header');
+    expect(header).not.toBeNull();
+    expect(header.contains(within(freezer).getByRole('heading', { name: layout.name }))).toBe(true);
+    expect(header.contains(remove)).toBe(true);
+    expect(edit.querySelector('svg').getAttribute('aria-hidden')).toBe('true');
+    expect(remove.querySelector('svg').getAttribute('aria-hidden')).toBe('true');
+    expect(remove.classList.contains('freezer-location-delete')).toBe(true);
+    click(edit);
+    expect(edit.disabled).toBe(true);
+    expect(remove.disabled).toBe(true);
+    click(screen.getByRole('button', { name: 'Abbrechen' }));
+    expect(state().freezerLayouts).toEqual([layout]);
+  });
+
+  test('retains the confirmation and preserves an empty freezer when deletion is cancelled', () => {
+    const layout = fixtureLayout();
+    renderApp({ freezerLayouts: [layout], freezerMeals: [] }, 'Gefrierschrank');
+    openLayout();
+    const before = state();
+    const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    try {
+      click(within(screen.getByRole('region', { name: layout.name })).getByRole('button', { name: 'Gefrierschrank löschen' }));
+      expect(confirmation).toHaveBeenCalledWith(`„${layout.name}“ löschen?`);
+      expect(state().freezerLayouts).toEqual(before.freezerLayouts);
+      expect(state().freezerMeals).toEqual(before.freezerMeals);
+    } finally {
+      confirmation.mockRestore();
+    }
+  });
   test('allows deleting a freezer containing only an empty recipe', () => {
     const layout = fixtureLayout();
     const meal = { ...fixtureMeal(layout.compartments[0].id), portions: 0, small: 0 };

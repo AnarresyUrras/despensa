@@ -164,6 +164,7 @@ describe('Zutaten beim erneuten Kochen im Gefrierschrank', () => {
   test('„Neu gekocht“ bucht Zutaten ab', () => {
     renderApp(withIngredients([{ stockId: 's1', name: 'Reis', qty: 2 }]), 'Gefrierschrank');
     answerPrompts('4', '0');
+    click(screen.getByRole('button', { name: 'Details: Linsen' }));
     click(screen.getByText('Neu gekocht'));
     expect(state().stock[0]).toMatchObject({ closed: 1, opened: 0 });
     expect(screen.getByText(/Aus dem Vorrat abgebucht: Reis ×2/)).toBeTruthy();
@@ -173,6 +174,7 @@ describe('Zutaten beim erneuten Kochen im Gefrierschrank', () => {
     renderApp(withIngredients([{ stockId: 's1', name: 'Reis', qty: 5 }]), 'Gefrierschrank');
     answerPrompts('4', '0');
     globalThis.confirm.mockReturnValueOnce(false);
+    click(screen.getByRole('button', { name: 'Details: Linsen' }));
     click(screen.getByText('Neu gekocht'));
     expect(state().shopping.some(x => x.name === 'Reis')).toBe(false);
     expect(screen.getByText(/Es fehlten: Reis ×2/)).toBeTruthy();

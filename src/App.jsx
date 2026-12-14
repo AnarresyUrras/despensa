@@ -981,7 +981,7 @@ function App() {
             setMealPhotoFile={setMealPhotoFile} setMealPdfFile={setMealPdfFile} stock={data.stock}
             mealIngredients={mealIngredients} setMealIngredients={setMealIngredients} mealPhotoPreview={mealPhotoPreview}
             setMealFileKey={setMealFileKey} mealBusy={mealBusy} meals={data.freezerMeals}
-            searchBox={searchBox} mealStatus={mealStatus} setMealStatus={setMealStatus}
+            searchBox={searchBox} searchQuery={search} mealStatus={mealStatus} setMealStatus={setMealStatus}
             mealCat={mealCat} setMealCat={setMealCat} mealSort={mealSort}
             setMealSort={setMealSort} mealsView={mealsView} isEditing={id => isEditing('meal', id)}
             cancelEdit={cancelEdit} saveMeal={saveMeal} editPhotoFile={editPhotoFile}

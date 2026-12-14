@@ -11,6 +11,7 @@ describe('FREEZER-01: local assignment integrity', () => {
     renderApp({ freezerMeals: [emptyRecipe('freezer-box:removed')], freezerLayouts: [] }, 'Gefrierschrank');
     const before = state();
     answerPrompts('3', '1');
+    click(buttonIn(mealCard('Test Suppe'), 'Details'));
     click(buttonIn(mealCard('Test Suppe'), 'Neu gekocht'));
     expect(state()).toEqual(before);
     expect(screen.getByText('Die ausgewählte Box existiert nicht mehr. Bitte erneut zuordnen oder die Zuordnung aufheben.')).toBeTruthy();
@@ -21,6 +22,7 @@ describe('FREEZER-01: local assignment integrity', () => {
     const box = layout.compartments[0].id;
     renderApp({ freezerMeals: [emptyRecipe(box)], freezerLayouts: [layout] }, 'Gefrierschrank');
     answerPrompts('3', '1');
+    click(buttonIn(mealCard('Test Suppe'), 'Details'));
     click(buttonIn(mealCard('Test Suppe'), 'Neu gekocht'));
     expect(state().freezerMeals[0]).toMatchObject({ portions: 4, small: 1, box, recipeText: 'Test recipe' });
   });
@@ -28,6 +30,7 @@ describe('FREEZER-01: local assignment integrity', () => {
   test('preserves the existing legacy free-text refill workflow', () => {
     renderApp({ freezerMeals: [emptyRecipe('Alte Box')], freezerLayouts: [] }, 'Gefrierschrank');
     answerPrompts('2', '1');
+    click(buttonIn(mealCard('Test Suppe'), 'Details'));
     click(buttonIn(mealCard('Test Suppe'), 'Neu gekocht'));
     expect(state().freezerMeals[0]).toMatchObject({ portions: 3, small: 1, box: 'Alte Box' });
   });

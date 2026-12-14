@@ -13,6 +13,7 @@ describe('Dashboard navigation (ARCH-04)', () => {
     goTab('Vorrat');
     click(screen.getByTitle('Geschlossene Packung verbrauchen'));
     goTab('Gefrierschrank');
+    click(buttonIn(mealCard('Linsen'), 'Details'));
     click(buttonIn(mealCard('Linsen'), '1 entnehmen'));
     goTab('Übersicht');
     expect(stat('Erfasste Produkte').textContent).toContain('ca. 2 Einheiten');

@@ -1,4 +1,5 @@
-import { X, Plus, Snowflake, FileText, ExternalLink, Minus, Pencil, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { X, Plus, CookingPot, Ellipsis, FileText, ExternalLink, Minus, Pencil, Trash2 } from 'lucide-react';
 import { MEAL_LOCATIONS } from '../../constants/locations.js';
 import { MEAL_CATS } from '../../constants/mealPlanning.js';
 import { daysSince, fmtDate } from '../../utils/dates.js';
@@ -11,6 +12,10 @@ import { ActivityView } from '../activity/ActivityView.jsx';
 import { FreezerLayoutView } from './FreezerLayoutView.jsx';
 import { FreezerLocationPicker } from './FreezerLocationPicker.jsx';
 import { freezerLocationLabel } from './freezerLayoutRules.js';
+import { FreezerInventoryBoard } from './FreezerInventoryBoard.jsx';
+import { FreezerInventoryFilters } from './FreezerInventoryFilters.jsx';
+import { resolveFreezerInventoryLocation } from './freezerInventoryProjection.js';
+import './freezerInventory.css';
 
 const MEAL_FIELDS = [
   ['name', 'Name des Gerichts', 'text'],
@@ -26,22 +31,12 @@ const MEAL_FIELDS = [
 
 const AGE_LABEL = { old: '> 6 Monate', mid: '> 3 Monate', new: '' };
 
-const chipStyle = on => ({
-  padding: '4px 12px',
-  borderRadius: 999,
-  border: '1px solid #c9ccc2',
-  background: on ? '#2f6f4f' : '#fff',
-  color: on ? '#fff' : 'inherit',
-  cursor: 'pointer',
-  fontSize: 13
-});
-
 export function FreezerView({
   totalPortions, freezerView, viewControl, showMealForm, setShowMealForm,
   layouts = [], updateLayouts, setMessage, onMoveLayoutMeal, onTransferPortions,
   addMeal, mealForm, setMealForm, mealFileKey, setMealPhotoFile,
   setMealPdfFile, stock, mealIngredients, setMealIngredients, mealPhotoPreview,
-  setMealFileKey, mealBusy, meals, searchBox, mealStatus,
+  setMealFileKey, mealBusy, meals, searchBox, searchQuery = '', mealStatus,
   setMealStatus, mealCat, setMealCat, mealSort, setMealSort,
   mealsView, isEditing, cancelEdit, saveMeal, editPhotoFile,
   setEditPhotoFile, editPhotoRemove, setEditPhotoRemove, editPdfFile, setEditPdfFile,
@@ -49,20 +44,29 @@ export function FreezerView({
   openRecipes, setOpenRecipes, plannedByMeal, recookMeal, takeMeal,
   addMealPortion, startEdit, deleteMeal, freezerLog
 }) {
+  const [locationFilter, setLocationFilter] = useState('all');
+  const selectedLocation = resolveFreezerInventoryLocation(layouts, locationFilter);
+  const activeSearch = searchQuery.trim();
+  const filterKey = JSON.stringify([selectedLocation, mealStatus, mealCat, activeSearch]);
   return (
-    <>
-      <div className="page-title">
+    <div className="freezer-page">
+      <div className="page-title freezer-page-title">
         <div>
           <p className="eyebrow">GEFRIERSCHRANK</p>
           <h1>Zubereitete Gerichte</h1>
-          <p>
-            {totalPortions} Portionen verfügbar ·
-            Gefrierschränke und Boxen.
-          </p>
+          <p>{totalPortions} Portionen verfügbar</p>
         </div>
+        {freezerView === 'stock' && <button type="button"
+          className={`${showMealForm ? 'secondary' : 'primary'} freezer-add-meal`}
+          aria-label={showMealForm ? 'Schließen' : 'Zubereitung erfassen'}
+          aria-expanded={showMealForm} title={showMealForm ? 'Schließen' : 'Zubereitung erfassen'}
+          onClick={() => setShowMealForm(value => !value)}>
+          {showMealForm ? <X size={20} aria-hidden="true"/> : <Plus size={20} aria-hidden="true"/>}
+          <span className="freezer-add-label">{showMealForm ? 'Schließen' : 'Zubereitung erfassen'}</span>
+        </button>}
       </div>
 
-      {viewControl}
+      <div className="freezer-view-navigation">{viewControl}</div>
 
       {freezerView === 'layout' && (
         <FreezerLayoutView layouts={layouts} meals={meals} update={updateLayouts} setMessage={setMessage}
@@ -71,18 +75,6 @@ export function FreezerView({
 
       {freezerView === 'stock' && (
         <>
-          <div style={{ marginBottom: 12 }}>
-            <button
-              type="button"
-              className={showMealForm ? 'secondary' : 'primary'}
-              onClick={() => setShowMealForm(v => !v)}
-            >
-              {showMealForm
-                ? <><X size={16}/> Schließen</>
-                : <><Plus size={16}/> Zubereitung erfassen</>}
-            </button>
-          </div>
-
           {showMealForm && (
           <form className="form-card card" onSubmit={addMeal}>
             <h2><Plus size={18}/> Zubereitung erfassen</h2>
@@ -229,76 +221,18 @@ export function FreezerView({
           </form>
           )}
 
-          <div className="list-head">
-            <h2>Bestand ({meals.length})</h2>
-            {searchBox('Gericht suchen…')}
-          </div>
+          <FreezerInventoryFilters meals={meals} layouts={layouts} searchControl={searchBox('Gericht suchen…')}
+            mealStatus={mealStatus} setMealStatus={setMealStatus} mealCat={mealCat} setMealCat={setMealCat}
+            mealSort={mealSort} setMealSort={setMealSort} location={selectedLocation} setLocation={setLocationFilter}/>
 
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-            {[
-              ['all', 'Alle'],
-              ['in', 'Vorrätig'],
-              ['empty', `Leer (${meals.filter(m => m.portions <= 0).length})`]
-            ].map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                style={chipStyle(mealStatus === k)}
-                onClick={() => setMealStatus(k)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <div
-            style={{
-              display: 'flex', gap: 8, flexWrap: 'wrap',
-              alignItems: 'center', marginBottom: 12
-            }}
-          >
-            <button
-              type="button"
-              style={chipStyle(!mealCat)}
-              onClick={() => setMealCat('')}
-            >
-              Alle
-            </button>
-            {MEAL_CATS.filter(c =>
-              meals.some(m => m.category === c)
-            ).map(c => (
-              <button
-                key={c}
-                type="button"
-                style={chipStyle(mealCat === c)}
-                onClick={() => setMealCat(mealCat === c ? '' : c)}
-              >
-                {c}
-              </button>
-            ))}
-
-            <select
-              value={mealSort}
-              onChange={e => setMealSort(e.target.value)}
-              style={{ marginLeft: 'auto', width: 'auto' }}
-            >
-              <option value="age">Älteste zuerst</option>
-              <option value="name">Name A–Z</option>
-              <option value="cat">Nach Kategorie</option>
-            </select>
-          </div>
-
-          <p className="muted" style={{ fontSize: 13, margin: '0 0 12px' }}>
-            <span style={{ color: AGE_COLOR.new }}>●</span> unter 3 Monate ·{' '}
-            <span style={{ color: AGE_COLOR.mid }}>●</span> über 3 Monate ·{' '}
-            <span style={{ color: AGE_COLOR.old }}>●</span> über 6 Monate
-          </p>
-
-          <div className="meal-grid">
-          {mealsView.map(x => {
+          <FreezerInventoryBoard layouts={layouts} meals={mealsView} isEditing={isEditing}
+            location={selectedLocation} filterKey={filterKey}
+            revealEmpty={mealStatus === 'empty' || Boolean(mealCat) || Boolean(activeSearch)}
+            renderMeal={(entry, columnId) => {
+            const x = entry.meal;
             if (isEditing(x.id)) {
               return (
-                <div key={x.id} style={{ gridColumn: '1 / -1' }}>
+                <div key={x.id} className="freezer-meal-editor">
                 <EditForm
                   key={x.id}
                   fields={MEAL_FIELDS}
@@ -329,161 +263,142 @@ export function FreezerView({
             const empty = x.portions <= 0;
             const url = fileUrls[x.photoPath];
             const pdf = fileUrls[x.pdfPath];
-            const open = openRecipes[x.id];
+            const detailKey = JSON.stringify([columnId, x.id]);
+            const open = Boolean(openRecipes[detailKey]);
+            const panelId = `freezer-details-${encodeURIComponent(detailKey)}`;
+            // Visible quantities belong to this column. Existing action handlers
+            // retain the whole recipe and the established deduction priority.
             const small = Math.min(x.small || 0, x.portions);
             const medium = x.portions - small;
+            const allocatedMedium = entry.portions - entry.small;
 
             return (
               <div
-                className="meal-card"
+                className="meal-card freezer-compact-meal"
+                data-freezer-meal-id={x.id}
                 key={x.id}
                 style={{ opacity: empty ? 0.75 : 1 }}
               >
-                <div className="plan-head">
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span
-                      title={empty ? 'leer' : AGE_LABEL[age] || 'frisch'}
-                      style={{
-                        display: 'inline-block', width: 10, height: 10,
-                        borderRadius: '50%',
-                        background: empty ? '#bdbdbd' : AGE_COLOR[age]
-                      }}
-                    />
-                    <small title={fmtDate(x.date)}>
-                      {empty ? 'zuletzt ' + fmtDate(x.date) : daysSince(x.date) + ' Tage'}
-                    </small>
-                  </span>
-                  {empty && <span style={badgeStyle('warn')}>Leer</span>}
-                </div>
-
-                <div className="plan-photo">
+                <div className="freezer-compact-name">
                   {url ? (
-                    <a href={url} target="_blank" rel="noreferrer" title="Rezeptfoto öffnen" style={{ width: '100%', height: '100%' }}>
+                    <a className="freezer-compact-photo" href={url} target="_blank" rel="noreferrer" title="Rezeptfoto öffnen">
                       <img src={url} alt={'Rezept: ' + x.name}/>
                     </a>
-                  ) : (
-                    <Snowflake size={26}/>
-                  )}
+                  ) : <CookingPot size={16} className="freezer-compact-placeholder" aria-hidden="true"/>}
+                  <b className="plan-name">{x.name}</b>
                 </div>
-
-                <b className="plan-name">{x.name}</b>
-
-                {x.category && (
-                  <span style={{ ...badgeStyle('info'), marginLeft: 0, alignSelf: 'flex-start' }}>
-                    {x.category}
-                  </span>
-                )}
-
-                <div>
-                  <b style={{ fontSize: 20 }}>{x.portions}</b>{' '}
-                  <small>Portionen</small>
-                  {small > 0 && (
-                    <small style={{ display: 'block', fontWeight: 600 }}>
-                      {medium > 0 ? `${medium}× M · ${small}× S` : 'alle S (klein)'}
-                    </small>
-                  )}
-                  {plannedByMeal[x.id] > 0 && (
-                    <small style={{ display: 'block' }}>{plannedByMeal[x.id]} geplant</small>
-                  )}
-                </div>
-
-                <small style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                  {x.pdfPath && (
-                    pdf
-                      ? (
-                        <a href={pdf} target="_blank" rel="noreferrer">
-                          <FileText size={12}/> PDF
-                        </a>
-                      )
-                      : <span className="muted">PDF lädt…</span>
-                  )}
-                  {x.recipeUrl && (
-                    <a href={x.recipeUrl} target="_blank" rel="noreferrer">
-                      <ExternalLink size={12}/> Link
-                    </a>
-                  )}
-                  <button
-                    type="button"
-                    className="link"
-                    onClick={() =>
-                      setOpenRecipes(o => ({ ...o, [x.id]: !o[x.id] }))
-                    }
-                  >
-                    {open ? 'Weniger' : 'Details'}
-                  </button>
-                </small>
-
-                {open && (
-                  <div style={{ fontSize: 13 }}>
-                    <small style={{ display: 'block' }}>
-                      {fmtDate(x.date)} · {freezerLocationLabel(layouts, x)}
-                    </small>
-                    {x.ingredients?.length > 0 && (
-                      <small style={{ display: 'block' }}>
-                        Zutaten: {x.ingredients
-                          .map(i => i.name + (i.qty > 1 ? ' ×' + i.qty : ''))
-                          .join(' · ')}
-                      </small>
-                    )}
-                    {x.recipeText && (
-                      <p style={{ whiteSpace: 'pre-wrap', margin: '6px 0 0' }}>
-                        {x.recipeText}
-                      </p>
-                    )}
+                <div className="freezer-compact-summary">
+                  <div className="freezer-compact-portions">
+                    <b>{entry.portions}</b>{' '}<small className="freezer-portion-label">Portionen</small><small className="freezer-portion-short" aria-hidden="true">P.</small>
+                    {entry.small > 0 && <small className="freezer-compact-sizes">
+                      {allocatedMedium > 0 ? `${allocatedMedium}× M · ${entry.small}× S` : 'alle S (klein)'}
+                    </small>}
+                    {plannedByMeal[x.id] > 0 && <small className="freezer-compact-sizes">
+                      {plannedByMeal[x.id]} geplant{x.portionLocations !== undefined ? ' (gesamt)' : ''}
+                    </small>}
                   </div>
-                )}
+                  <button type="button" className="secondary freezer-compact-disclosure" title="Details"
+                    aria-label={`Details: ${x.name}`} aria-expanded={open} aria-controls={panelId}
+                    onClick={() => setOpenRecipes(o => ({ ...o, [detailKey]: !o[detailKey] }))}>
+                    <Ellipsis size={20} aria-hidden="true"/>
+                  </button>
+                </div>
+                {empty && <span className="freezer-empty-label" style={badgeStyle('warn')}>Leer</span>}
+                <div id={panelId} className="freezer-compact-expanded" hidden={!open}>
+                  {open && <>
+                    <div className="freezer-compact-details">
+                      <div className="plan-head">
+                        <span title={empty ? 'leer' : AGE_LABEL[age] || 'frisch'}
+                          className="freezer-age-indicator" style={{ background: empty ? 'var(--color-muted)' : AGE_COLOR[age] }}/>
+                        <small title={fmtDate(x.date)}>{empty ? 'zuletzt ' + fmtDate(x.date) : daysSince(x.date) + ' Tage'}</small>
+                      </div>
+                      {x.category && <small>{x.category}</small>}
+                      <small className="freezer-compact-links">
+                        {x.pdfPath && (pdf
+                          ? <a href={pdf} target="_blank" rel="noreferrer"><FileText size={12}/> PDF</a>
+                          : <span className="muted">PDF lädt…</span>)}
+                        {x.recipeUrl && <a href={x.recipeUrl} target="_blank" rel="noreferrer"><ExternalLink size={12}/> Link</a>}
+                      </small>
+                    </div>
+                    <div className="freezer-compact-recipe-details">
+                      <small style={{ display: 'block' }}>
+                        {fmtDate(x.date)} · {entry.locations.length > 0
+                          ? entry.locations.map(location => {
+                              const label = freezerLocationLabel(layouts, location) || 'Nicht zugeordnet';
+                              return x.portionLocations !== undefined
+                                ? `${label} (${location.medium + location.small} P.)` : label;
+                            }).join(' / ')
+                          : freezerLocationLabel(layouts, x)}
+                      </small>
+                      {x.ingredients?.length > 0 && (
+                        <small style={{ display: 'block' }}>
+                          Zutaten: {x.ingredients
+                            .map(i => i.name + (i.qty > 1 ? ' ×' + i.qty : ''))
+                            .join(' · ')}
+                        </small>
+                      )}
+                      {x.recipeText && (
+                        <p style={{ whiteSpace: 'pre-wrap', margin: '6px 0 0' }}>
+                          {x.recipeText}
+                        </p>
+                      )}
+                    </div>
 
-                <div className="meal-actions">
-                  {empty ? (
-                    <button
-                      className="primary"
-                      title="Gericht erneut zubereitet: Portionen eintragen, Datum = heute"
-                      onClick={() => recookMeal(x)}
-                    >
-                      <Plus size={16}/> Neu gekocht
-                    </button>
-                  ) : (
-                    <>
-                      {small > 0 && medium > 0 ? (
+                    {x.portionLocations !== undefined && <small className="muted freezer-whole-meal-note">
+                      Aktionen: gesamtes Gericht ({x.portions} Portionen). Entnahme nach Lagerort-Priorität.
+                    </small>}
+                    <div className="meal-actions">
+                      {empty ? (
+                        <button
+                          type="button" className="primary"
+                          title="Gericht erneut zubereitet: Portionen eintragen, Datum = heute"
+                          onClick={() => recookMeal(x)}
+                        >
+                          <Plus size={16}/> Neu gekocht
+                        </button>
+                      ) : (
                         <>
-                          <button title="1 M-Portion entnehmen" onClick={() => takeMeal(x.id, 'M')}>
-                            <Minus size={16}/> 1 M entnehmen
+                          {small > 0 && medium > 0 ? (
+                            <>
+                              <button type="button" title="1 M-Portion entnehmen" onClick={() => takeMeal(x.id, 'M')}>
+                                <Minus size={16}/> 1 M entnehmen
+                              </button>
+                              <button type="button" title="1 S-Portion entnehmen" onClick={() => takeMeal(x.id, 'S')}>
+                                <Minus size={16}/> 1 S entnehmen
+                              </button>
+                            </>
+                          ) : (
+                            <button type="button" onClick={() => takeMeal(x.id)}>
+                              <Minus size={16}/> 1 entnehmen
+                            </button>
+                          )}
+
+                          <button type="button" title="1 M-Portion hinzufügen" onClick={() => addMealPortion(x.id, 'M')}>
+                            <Plus size={16}/> M
                           </button>
-                          <button title="1 S-Portion entnehmen" onClick={() => takeMeal(x.id, 'S')}>
-                            <Minus size={16}/> 1 S entnehmen
+                          <button type="button" title="1 S-Portion hinzufügen" onClick={() => addMealPortion(x.id, 'S')}>
+                            <Plus size={16}/> S
                           </button>
                         </>
-                      ) : (
-                        <button onClick={() => takeMeal(x.id)}>
-                          <Minus size={16}/> 1 entnehmen
-                        </button>
                       )}
 
-                      <button title="1 M-Portion hinzufügen" onClick={() => addMealPortion(x.id, 'M')}>
-                        <Plus size={16}/> M
+                      <button type="button" title="Bearbeiten" onClick={() => startEdit(x.id)}>
+                        <Pencil size={16} aria-hidden="true"/> Bearbeiten
                       </button>
-                      <button title="1 S-Portion hinzufügen" onClick={() => addMealPortion(x.id, 'S')}>
-                        <Plus size={16}/> S
+
+                      <button
+                        type="button" className="danger-icon"
+                        title="Gericht löschen"
+                        onClick={() => deleteMeal(x)}
+                      >
+                        <Trash2 size={16} aria-hidden="true"/> Löschen
                       </button>
-                    </>
-                  )}
-
-                  <button title="Bearbeiten" onClick={() => startEdit(x.id)}>
-                    <Pencil size={16}/>
-                  </button>
-
-                  <button
-                    className="danger-icon"
-                    title="Gericht löschen"
-                    onClick={() => deleteMeal(x)}
-                  >
-                    <Trash2 size={16}/>
-                  </button>
+                    </div>
+                  </>}
                 </div>
               </div>
             );
-          })}
-          </div>
+          }}/>
         </>
       )}
 
@@ -494,6 +409,6 @@ export function FreezerView({
           empty="Noch keine Bewegungen. Jedes Hinzufügen oder Entnehmen von Portionen wird hier automatisch protokolliert."
         />
       )}
-    </>
+    </div>
   );
 }

@@ -43,7 +43,9 @@ describe('FREEZER-01: visual meal assignment', () => {
     expect(state().freezerMeals[0]).toEqual({ ...before, location: layout.name, box: layout.compartments[1].id });
     expect(state().freezerLog).toEqual([]);
     const target = screen.getByRole('region', { name: 'Box 2, 3 Portionen' });
-    expect(within(target).getByRole('button', { name: /Test Suppe zuordnen/ }).textContent).toBe('3 P.');
+    const tile = within(target).getByRole('button', { name: /Test Suppe zuordnen/ });
+    expect(within(tile).getByText('Test Suppe')).toBeTruthy();
+    expect(within(tile).getByText('3 P.')).toBeTruthy();
   });
 
   test('renamed compartments display their current name and cancelled moves do not persist', () => {
