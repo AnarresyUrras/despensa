@@ -178,7 +178,12 @@ export function inventoryEditPayload(kind, original, values = {}) {
   const expected = Object.fromEntries(quantityKeys.map(key => [key, original[key] ?? 0]));
   const changes = {};
   for (const [key, value] of Object.entries(values)) {
-    const before = kind === 'meal' && key === 'recipeServings'
+    const stockPackageField = kind === 'stock' &&
+      ['packSize', 'packUnit', 'openedRemaining', 'remainingEstimated'].includes(key);
+
+    const before = stockPackageField
+      ? original[key] ?? (key === 'remainingEstimated' ? false : null)
+      : kind === 'meal' && key === 'recipeServings'
       ? original[key] ?? null
       : original[key] ?? (Array.isArray(value) ? [] : typeof value === 'number' ? 0 : '');
     if (JSON.stringify(before) !== JSON.stringify(value)) {

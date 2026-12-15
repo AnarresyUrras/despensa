@@ -1,4 +1,5 @@
 import { assertFormUnchanged } from '../../services/outbox/outboxReview.js';
+import { addPlannedShortages } from './recipeShortageShopping.js';
 import { num } from '../../utils/numbers.js';
 import {
   dismissShoppingRequirement,
@@ -279,6 +280,10 @@ export function createShoppingActions({
       ? 'Aus dem Vorrat abgebucht: ' + res.used.join(', ') + '.'
       : '';
 
+    if (res.review?.length) {
+      msg += ' Nicht abgebucht (bitte prüfen): ' + res.review.join(', ') + '.';
+    }
+
     if (res.missing.length) {
       const txt = res.missing.map(m => `${m.name} ×${m.qty}`).join(', ');
       if (confirm(`Im Vorrat fehlen: ${txt}.\\nAuf die Einkaufsliste setzen?`)) {
@@ -311,7 +316,11 @@ export function createShoppingActions({
     restoreShoppingRequirement(d, id);
   });
 
+  const addMissingRecipeIngredients = selectedKeys => update(d => addPlannedShortages(d, selectedKeys),
+    () => setMessage('Fehlende Zutaten wurden übernommen.'));
+
   return {
+    addMissingRecipeIngredients,
     addShopping,
     toggleShopping,
     registerShoppingPurchase,

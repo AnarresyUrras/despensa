@@ -1,7 +1,14 @@
 import { assertFormUnchanged } from '../../services/outbox/outboxReview.js';
 import { num } from '../../utils/numbers.js';
 import { parsePrice } from '../../utils/prices.js';
-import { defaultStock } from '../inventory/stockRules.js';
+import { addCatalogProductToStock, catalogPackageMetadata } from '../inventory/catalogStockRules.js';
+
+function catalogPackageFields(size, unit) {
+  const metadata = catalogPackageMetadata({ packSize: size, unit });
+  return metadata.packSize === null
+    ? { packSize: 1, unit: 'Stk', packSizeKnown: false }
+    : { packSize: metadata.packSize, unit: metadata.packUnit, packSizeKnown: true };
+}
 import { recordPrice, removePrice } from './priceRules.js';
 
 export function createCatalogActions({
@@ -26,8 +33,7 @@ export function createCatalogActions({
     update(d => d.catalog.push({
       id: crypto.randomUUID(),
       name: catalogForm.name.trim(),
-      packSize: +catalogForm.size || 1,
-      unit: catalogForm.unit,
+      ...catalogPackageFields(catalogForm.size, catalogForm.unit),
       usualPrice: +catalogForm.usual,
       bestPrice: +catalogForm.usual,
       targetPrice: +catalogForm.target || +catalogForm.usual * 0.8,
@@ -53,8 +59,7 @@ export function createCatalogActions({
 
       if (!c) return;
       c.name = f.name.trim() || c.name;
-      c.packSize = num(f.packSize) || 1;
-      c.unit = f.unit;
+      Object.assign(c, catalogPackageFields(f.packSize, f.unit));
       c.usualPrice = num(f.usualPrice);
       c.bestPrice = num(f.bestPrice);
       c.targetPrice = num(f.targetPrice);
@@ -65,17 +70,7 @@ export function createCatalogActions({
   const addToStock = product => {
     if (supabase) return runInventoryWorkflow('add_catalog_stock', { productId: product.id });
     update(d => {
-      let s = d.stock.find(
-        x => x.name === product.name && x.location === product.defaultLocation
-      );
-
-      if (!s) {
-        s = defaultStock(product.name, product.defaultLocation);
-        s.ean = product.ean || '';
-        d.stock.push(s);
-      }
-
-      s.closed += 1;
+      const s = addCatalogProductToStock(d, product, 1);
       logMove(d, s, 'in', 1, 'Aus Angebote', 'stock');
     });
   };

@@ -82,6 +82,8 @@ function setup(over = {}) {
 describe('ARCH-08: External product lookup', () => {
   test('prefers the German product name and preserves the existing unit mapping', async () => {
     fetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
       json: async () => ({
         status: 1,
         product: {
@@ -107,6 +109,8 @@ describe('ARCH-08: External product lookup', () => {
     );
 
     fetch.mockResolvedValueOnce({
+      ok: false,
+      status: 404,
       json: async () => ({ status: 0 })
     });
 
@@ -137,7 +141,9 @@ describe('ARCH-08: Barcode actions', () => {
     expect(dependencies.setScanned).toHaveBeenCalledWith({
       ean: '1234567890123',
       name: 'Fictional rice',
-      knownId: 'stock-1'
+      knownId: 'stock-1',
+      packSize: null,
+      packUnit: null
     });
 
     expect(dependencies.setScanQty)
@@ -165,6 +171,8 @@ describe('ARCH-08: Barcode actions', () => {
     dependencies.isCurrentScope.mockReturnValue(false);
 
     resolve({
+      ok: true,
+      status: 200,
       json: async () => ({
         status: 1,
         product: {

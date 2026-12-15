@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { StockPackageFields } from './StockPackageFields.jsx';
 import { Plus, X } from 'lucide-react';
 import { badgeStyle } from '../../components/ui/presentation.js';
 import { today } from '../../utils/dates.js';
@@ -41,6 +42,9 @@ export function ScannedStockReview({ scanned, effCat, setStockCat, catNames, sca
         </label>
       )}
 
+      {!scanned.knownId && <div className="form-grid">
+        <StockPackageFields values={scanned} onChange={setScanned} showRemaining={false}/>
+      </div>}
       {!scanned.knownId && connection && <ConsumptionRuleFields unit="Packungen" startDate={today()} draft={draft}
         available={connection.available && globalThis.navigator?.onLine !== false} onChange={next => { setScanned(previous => ({ ...previous, consumptionDraft: next })); setError(''); }}/>}
       {error && <p role="alert" className="inventory-consumption-error">{error}</p>}

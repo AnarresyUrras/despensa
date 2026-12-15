@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { StockPackageFields } from './StockPackageFields.jsx';
+import { stockPackageFormValues } from './stockPackageForm.js';
 import { EditForm } from '../../components/ui/EditForm.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { ConsumptionRuleFields } from './ConsumptionRuleEditor.jsx';
@@ -39,7 +41,12 @@ export function ProductEditForm({ product, fields, onCancel, onSave, connection 
     onSave(values, change);
   }
 
-  return <EditForm fields={fields} initial={product} onCancel={onCancel} onSave={submit}
+  return <EditForm fields={fields} initial={{ ...product, ...stockPackageFormValues(product) }}
+    renderField={(key, values, setValues) => {
+      if (key === 'packSize') return <StockPackageFields key="package-fields" values={values} onChange={setValues}/>;
+      if (key === 'packUnit' || key === 'remainingPercent') return null;
+      return undefined;
+    }} onCancel={onCancel} onSave={submit}
     renderExtra={values => <>
       {connection && !ready && <div className="inventory-consumption-form">
         <p className="muted" role="status">{!available ? 'Verbrauchsregeln können nur bei aktiver Cloud-Verbindung bearbeitet werden.' : lookupError ? 'Verbrauchsregel konnte nicht geladen werden. Die Produktdaten können ohne Regeländerung gespeichert werden.' : 'Verbrauchsregel wird geladen…'}</p>

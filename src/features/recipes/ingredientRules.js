@@ -1,5 +1,6 @@
 import { num } from '../../utils/numbers.js';
 import { resolveStock } from '../inventory/stockRules.js';
+import { planWholePackageConsumption } from './wholePackageConsumption.js';
 
 export const cleanIngs = list =>
   (list || [])
@@ -15,12 +16,28 @@ export const cleanIngs = list =>
 export function consumeIngredients(d, meal, label, logMove) {
   const used = [];
   const missing = [];
+  if (Array.isArray(meal.recipeIngredients) && meal.recipeIngredients.length > 0) {
+    const proposal = planWholePackageConsumption(meal, d.stock, d.freezerMeals || []);
+    for (const ingredient of proposal.ingredients) {
+      const stock = d.stock.find(item => item.id === ingredient.stockId);
+      // The proposal was calculated from this same mutable snapshot.
+      // Never use name fallback or consume open packages for structured recipes.
+      stock.closed = Number(stock.closed) - ingredient.qty;
+      logMove(d, stock, 'out', ingredient.qty, label, 'stock');
+      used.push(`${stock.name} ×${ingredient.qty}`);
+    }
+    return { used, missing, review: proposal.unresolved };
+  }
   for (const ing of meal.ingredients || []) {
     const st = resolveStock(d.stock, ing);
     if (!st) continue;
     let need = Number(ing.qty) || 1;
     const a = Math.min(st.opened, need);
     st.opened -= a;
+    if (a > 0 && (Object.hasOwn(st, 'openedRemaining') || Object.hasOwn(st, 'remainingEstimated'))) {
+      st.openedRemaining = null;
+      st.remainingEstimated = false;
+    }
     need -= a;
     const b = Math.min(st.closed, need);
     st.closed -= b;

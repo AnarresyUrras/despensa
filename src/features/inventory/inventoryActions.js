@@ -2,6 +2,11 @@ import { num } from '../../utils/numbers.js';
 import { normName } from '../../utils/names.js';
 import { inventoryEditPayload } from '../../services/inventoryWorkflows.js';
 import { defaultStock } from './stockRules.js';
+import { consumeStockPackage } from './stockPackageRules.js';
+import {
+  stockPackageFromForm,
+  stockPackageFormValues
+} from './stockPackageForm.js';
 
 export function createInventoryActions({
   supabase,
@@ -29,13 +34,23 @@ export function createInventoryActions({
       return false;
     }
 
+    let packageMetadata;
+
+    try {
+      packageMetadata = stockPackageFromForm(stockForm);
+    } catch (error) {
+      setMessage(error.message);
+      return false;
+    }
+
     const stock = {
       ...defaultStock(stockForm.name.trim(), stockForm.location),
+      ...packageMetadata,
       closed: Math.max(0, +stockForm.closed || 0), opened: Math.max(0, +stockForm.opened || 0),
       unit: stockForm.unit, expiry: stockForm.expiry, min: Math.max(0, +stockForm.min || 0), ean: stockForm.ean
     };
     const onSaved = () => {
-      setStockForm({ ...stockForm, name: '', closed: '1', opened: '0', expiry: '', min: '0', ean: '', ...(stockForm.consumptionDraft !== undefined ? { consumptionDraft: null } : {}) });
+      setStockForm({ ...stockForm, name: '', closed: '1', opened: '0', expiry: '', min: '0', ean: '', packSize: '', packUnit: '', remainingPercent: '', ...(stockForm.consumptionDraft !== undefined ? { consumptionDraft: null } : {}) });
       setShowStockForm(false);
       setScanned(null);
       setMessage('Produkt erfolgreich gespeichert.');
@@ -74,13 +89,36 @@ export function createInventoryActions({
       setMessage('Automatischer Verbrauch benötigt einen verbundenen Cloud-Haushalt.');
       return false;
     }
+    const previous = supabase
+      ? editing?.original
+      : dataRef.current.stock.find(item => item.id === id);
+
+    if (!previous || previous.id !== id) return false;
+
+    let packageMetadata;
+
+    try {
+      const packageForm = {
+        ...stockPackageFormValues(previous),
+        ...f
+      };
+
+      packageMetadata = stockPackageFromForm(
+        packageForm,
+        previous
+      );
+    } catch (error) {
+      setMessage(error.message);
+      return false;
+    }
     if (supabase) {
       const original = editing?.original;
       if (!original || original.id !== id) return false;
       const payload = inventoryEditPayload('stock', original, {
         name: f.name.trim() || original.name, location: f.location,
         closed: Math.round(num(f.closed)), opened: Math.round(num(f.opened)), unit: f.unit,
-        expiry: f.expiry, min: Math.round(num(f.min)), notes: f.notes
+        expiry: f.expiry, min: Math.round(num(f.min)), notes: f.notes,
+        ...packageMetadata
       });
       if (consumptionRuleChange) payload.consumptionRuleChange = consumptionRuleChange;
       return runInventoryWorkflow('edit_inventory_item', payload, () => setEditing(null));
@@ -99,6 +137,8 @@ export function createInventoryActions({
       s.min = Math.round(num(f.min));
       s.notes = f.notes;
 
+      Object.assign(s, packageMetadata);
+
       const diff = s.closed + s.opened - before;
       if (diff !== 0) {
         logMove(d, s, diff > 0 ? 'in' : 'out', Math.abs(diff), 'Korrektur', 'stock');
@@ -109,8 +149,12 @@ export function createInventoryActions({
   const consumeStock = (id, which) =>
     supabase ? adjustInventory(id, which, -1) : update(d => {
       const a = d.stock.find(s => s.id === id);
-      if (a && a[which] > 0) {
-        a[which]--;
+      if (a) {
+        const next = consumeStockPackage(a, which);
+
+        if (next === a) return;
+
+        Object.assign(a, next);
         logMove(
           d, a, 'out', 1,
           which === 'opened' ? 'geöffnete Packung' : 'geschlossene Packung',

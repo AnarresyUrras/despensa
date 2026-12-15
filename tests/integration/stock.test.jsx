@@ -9,7 +9,11 @@ const scannerModal = () => screen.getByText('Barcode scannen', { selector: 'b' }
 /** Open-Food-Facts-Antwort simulieren */
 const mockOff = product =>
   vi.stubGlobal('fetch', vi.fn(() =>
-    Promise.resolve({ json: () => Promise.resolve(product ? { status: 1, product } : { status: 0 }) })
+    Promise.resolve({
+      ok: Boolean(product),
+      status: product ? 200 : 404,
+      json: () => Promise.resolve(product ? { status: 1, product } : { status: 0 })
+    })
   ));
 
 describe('Vorrat: Kategorien und kleine Karten', () => {

@@ -188,7 +188,7 @@ export function FreezerView({
               </label>
             </div>
 
-            {structuredRecipeEditing && <StructuredRecipeEditor
+            {structuredRecipeEditing && <StructuredRecipeEditor stock={stock} meals={meals}
               value={mealForm.recipeDetails ?? createRecipeDetailsDraft()}
               onChange={recipeDetails => setMealForm(previous => ({ ...previous, recipeDetails }))}/>}
 
@@ -243,7 +243,7 @@ export function FreezerView({
                   key={x.id}
                   fields={structuredRecipeEditing ? [...MEAL_FIELDS, ['recipeDetails']] : MEAL_FIELDS}
                   renderField={(field, values, setValues) => field === 'recipeDetails'
-                    ? <StructuredRecipeEditor key="recipeDetails" value={values.recipeDetails}
+                    ? <StructuredRecipeEditor stock={stock} meals={meals} key="recipeDetails" value={values.recipeDetails}
                       onChange={recipeDetails => setValues(previous => ({ ...previous, recipeDetails }))}/>
                     : field === 'location'
                     ? x.portionLocations !== undefined

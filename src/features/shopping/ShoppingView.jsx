@@ -11,7 +11,7 @@ export function ShoppingView({
   items, shoppingName, setShoppingName, mutationBusy, addShopping, doneCount,
   clearDone, isEditing, fields, cancelEdit, saveShopping, toggleShopping,
   changeQty, startEdit, deleteItem, dismissedItems = [], restoreItem, registerShoppingPurchase,
-  onScanReceipt, receiptDisabled
+  onScanReceipt, receiptDisabled, physicalShortages = []
 }) {
   const [query, setQuery] = useState('');
   const searchRef = useRef(null);
@@ -149,6 +149,20 @@ export function ShoppingView({
       <div className="shopping-page">
         <div className="shopping-layout">
           <ShoppingProgress totalCount={items.length} doneCount={doneCount}/>
+          {physicalShortages.length > 0 && (
+            <section className="card" aria-label="Fehlende Rezeptzutaten">
+              <h2 className="shopping-group-heading">Fehlende Rezeptzutaten</h2>
+              <p className="muted">Berechneter Bedarf. Noch nicht mit den Einkaufsaktionen verbunden.</p>
+              <ul>
+                {physicalShortages.map(item => (
+                  <li key={JSON.stringify([item.name, item.unit])}>
+                    <b>{item.name}</b> <span>{item.qty} {item.unit}</span>
+                    <small className="shopping-reason">Rezept: {item.recipes.join(', ')}</small>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <form className="shopping-add shopping-add-panel" onSubmit={addShopping}>
             <label className="shopping-input-label">

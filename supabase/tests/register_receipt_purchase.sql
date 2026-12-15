@@ -85,6 +85,14 @@ BEGIN
     OR result_data->>'receiptFingerprint' IS NULL THEN RAISE EXCEPTION 'Invalid receipt result'; END IF;
   SELECT data INTO current_data FROM public.household_items WHERE household_id=hid AND id='milk-stock';
   IF current_data->'closed' IS DISTINCT FROM '4'::jsonb THEN RAISE EXCEPTION 'Incorrect stock after purchase'; END IF;
+  IF NOT current_data @> '{
+    "packSize":1000,
+    "packUnit":"ml",
+    "openedRemaining":null,
+    "remainingEstimated":false
+  }'::jsonb THEN
+    RAISE EXCEPTION 'Receipt did not enrich existing milk stock';
+  END IF;
   SELECT data INTO current_data FROM public.household_items WHERE household_id=hid AND id='milk';
   IF jsonb_array_length(current_data->'priceHistory')<>2
     OR current_data#>'{priceHistory,0,size}' IS DISTINCT FROM '2000'::jsonb
@@ -157,11 +165,55 @@ BEGIN
   IF current_data->'packSize' IS DISTINCT FROM '450'::jsonb OR current_data->>'unit' IS DISTINCT FROM 'g' THEN RAISE EXCEPTION 'Incorrect weighted catalog entry'; END IF;
   SELECT data INTO STRICT current_data FROM public.household_items WHERE household_id=hid AND kind='stock' AND data->>'name'='Fictional pepper';
   IF current_data->'closed' IS DISTINCT FROM '1'::jsonb THEN RAISE EXCEPTION 'Incorrect new weighted stock'; END IF;
+  IF NOT current_data @> '{
+    "packSize":450,
+    "packUnit":"g",
+    "openedRemaining":null,
+    "remainingEstimated":false
+  }'::jsonb THEN
+    RAISE EXCEPTION 'Measured receipt package metadata missing';
+  END IF;
   -- Two lines for the same new product must share its catalog ID and stock.
   new_request := '{"retailer":"REWE","date":"2026-12-12","totalCents":350,"items":[
     {"description":"Fictional beans","sourceDescription":"BOHNEN","kind":"product","amountCents":100,"destination":"new","quantity":1,"unit":"Dosen","location":"Kühlschrank"},
     {"description":"fictional  beans","sourceDescription":"BOHNEN","kind":"product","amountCents":250,"destination":"new","quantity":2,"unit":"Dosen","location":"Kühlschrank"}]}';
   PERFORM public.register_receipt_purchase(hid,repeated_new_op,new_request);
+
+  SELECT data INTO STRICT current_data
+  FROM public.household_items
+  WHERE household_id=hid
+    AND kind='stock'
+    AND data->>'name'='Fictional beans';
+
+  IF NOT current_data @> '{
+    "closed":3,
+    "packSize":null,
+    "packUnit":null,
+    "openedRemaining":null,
+    "remainingEstimated":false
+  }'::jsonb THEN
+    RAISE EXCEPTION
+      'Unmeasured receipt product has incorrect metadata';
+  END IF;
+
+  SELECT data INTO STRICT current_data
+  FROM public.household_items
+  WHERE household_id=hid
+    AND kind='catalog'
+    AND data->>'name'='Fictional beans';
+
+  IF current_data->'packSizeKnown'
+     IS DISTINCT FROM 'false'::jsonb THEN
+    RAISE EXCEPTION
+      'Synthetic catalog package size was not marked';
+  END IF;
+
+  IF public._normalize_catalog_package(current_data)
+     IS DISTINCT FROM
+       '{"packSize":null,"packUnit":null}'::jsonb THEN
+    RAISE EXCEPTION
+      'Synthetic package size was treated as physical content';
+  END IF;
   SELECT count(*) INTO n FROM public.household_items WHERE household_id=hid AND kind='catalog'
     AND lower(regexp_replace(data->>'name','[[:space:]]+',' ','g'))='fictional beans';
   IF n<>1 THEN RAISE EXCEPTION 'Repeated new receipt product created duplicate catalog records'; END IF;
@@ -172,6 +224,7 @@ BEGIN
   SELECT data INTO STRICT current_data FROM public.household_items WHERE household_id=hid AND kind='stock' AND data->>'name'='Fictional beans';
   IF current_data->'closed' IS DISTINCT FROM '3'::jsonb THEN RAISE EXCEPTION 'Repeated new stock was not consolidated'; END IF;
   PERFORM public.register_receipt_purchase(hid,repeated_new_op,new_request);
+
   SELECT data INTO STRICT current_data FROM public.household_items WHERE household_id=hid AND kind='stock' AND data->>'name'='Fictional beans';
   IF current_data->'closed' IS DISTINCT FROM '3'::jsonb THEN RAISE EXCEPTION 'Repeated new product replay changed stock'; END IF;
 
@@ -183,3 +236,4 @@ $$;
 -- Force deferred shopping checks to execute before rollback.
 SET CONSTRAINTS ALL IMMEDIATE;
 ROLLBACK;
+SELECT 'PASS: RECEIPT-01 atomic receipt and RECIPE-03 package checks' AS result;

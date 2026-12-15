@@ -19,3 +19,6 @@
 @media (max-width: 420px) {
   .structured-recipe-quantity { grid-template-columns: 1fr; }
 }
+
+.structured-recipe-reuse { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.structured-recipe-editor .structured-recipe-reuse input { width: auto; }

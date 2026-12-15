@@ -1,6 +1,8 @@
 import { LOC_PANTRY } from '../../constants/locations.js';
 import { num } from '../../utils/numbers.js';
 import { defaultStock } from './stockRules.js';
+import { normalizePackageMetadata } from './stockPackageRules.js';
+import { stockPackageFromForm } from './stockPackageForm.js';
 import { lookupEan } from '../../services/openFoodFacts.js';
 
 export function createBarcodeActions({
@@ -42,7 +44,19 @@ export function createBarcodeActions({
       const name = known?.name || info?.name || '';
 
       if (name) {
-        setScanned({ ean, name, knownId: known?.id || null });
+        const packageMetadata = normalizePackageMetadata(
+          known || {
+            packSize: info?.size,
+            packUnit: info?.unit
+          }
+        );
+
+        setScanned({
+          ean,
+          name,
+          knownId: known?.id || null,
+          ...packageMetadata
+        });
         setScanQty('1');
         setShowStockForm(false);
         setMessage(
@@ -53,7 +67,18 @@ export function createBarcodeActions({
       } else {
         // Lesen/Erkennen fehlgeschlagen -> Formular zum manuellen Eintragen öffnen
         setScanned(null);
-        setStockForm(f => ({ ...f, name: '', ean, location: catName, ...(f.consumptionDraft !== undefined ? { consumptionDraft: null } : {}) }));
+        setStockForm(f => ({
+          ...f,
+          name: '',
+          ean,
+          location: catName,
+          packSize: null,
+          packUnit: null,
+          remainingPercent: '',
+          openedRemaining: null,
+          remainingEstimated: false,
+          ...(f.consumptionDraft !== undefined ? { consumptionDraft: null } : {})
+        }));
         setShowStockForm(true);
         setMessage(`Barcode ${ean} nicht gefunden. Bitte die Angaben manuell eintragen.`);
       }
@@ -65,8 +90,8 @@ export function createBarcodeActions({
     setCatalogForm(f => ({
       ...f,
       name: info?.name || f.name,
-      size: info?.size ? String(info.size) : f.size,
-      unit: info?.unit || f.unit,
+      size: info?.size ? String(info.size) : '',
+      unit: info?.unit || 'g',
       ean
     }));
     setMessage(
@@ -83,6 +108,22 @@ export function createBarcodeActions({
       setMessage('Verbrauchsregel kann hier nicht gespeichert werden.');
       return false;
     }
+
+    let packageMetadata;
+
+    if (!scanned.knownId) {
+      try {
+        packageMetadata = stockPackageFromForm({
+          packSize: scanned.packSize,
+          packUnit: scanned.packUnit,
+          opened: 0,
+          remainingPercent: ''
+        });
+      } catch (error) {
+        setMessage(error.message);
+        return false;
+      }
+    }
     const n = Math.max(1, Math.round(num(scanQty)) || 1);
     const loc = stockCat || dataRef.current.categories[0]?.name || LOC_PANTRY;
     if (supabase && scanned.knownId) {
@@ -93,7 +134,12 @@ export function createBarcodeActions({
     }
 
     if (supabase) {
-      const stock = { ...defaultStock(scanned.name, loc), closed: n, ean: scanned.ean };
+      const stock = {
+        ...defaultStock(scanned.name, loc),
+        ...packageMetadata,
+        closed: n,
+        ean: scanned.ean
+      };
       return runInventoryWorkflow('create_stock', { stock, ...(consumptionRuleChange ? { consumptionRuleChange } : {}) }, () => {
         setMessage(`„${scanned.name}“ wurde im Vorrat gespeichert.`);
         setScanned(null);
@@ -107,7 +153,12 @@ export function createBarcodeActions({
           logMove(d, st, 'in', n, 'Gescannt', 'stock');
         }
       } else {
-        const st = { ...defaultStock(scanned.name, loc), closed: n, ean: scanned.ean };
+        const st = {
+        ...defaultStock(scanned.name, loc),
+        ...packageMetadata,
+        closed: n,
+        ean: scanned.ean
+      };
         d.stock.push(st);
         logMove(d, st, 'in', n, 'Neues Produkt (Barcode)', 'stock');
       }

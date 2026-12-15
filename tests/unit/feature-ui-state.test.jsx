@@ -89,7 +89,10 @@ describe('ARCH-08: Feature UI state ownership', () => {
 
     act(() => {
       result.current.setStockForm({
-        name: 'Fictional stock'
+        name: 'Fictional stock',
+        packSize: '500',
+        packUnit: 'g',
+        remainingPercent: '33'
       });
 
       result.current.setScanned({
@@ -115,7 +118,10 @@ describe('ARCH-08: Feature UI state ownership', () => {
       unit: 'Packungen',
       expiry: '',
       min: '0',
-      ean: ''
+      ean: '',
+      packSize: '',
+      packUnit: '',
+      remainingPercent: ''
     });
 
     expect(result.current.scanned).toBeNull();
