@@ -15,7 +15,11 @@ export function createInventoryWorkflow(householdId, action, payload, operationI
 
 export async function confirmInventoryWorkflow(client, operation, isCurrent) {
   if (operation.confirmed) return;
-  const { data, error } = await rpcWithConsumptionReconciliation(client, operation.workflow, operation.request, isCurrent);
+  // A new RPC name fails closed on a pre-migration DB instead of silently ignoring the yield.
+  const scaledCooking = ['complete_cooking', 'recook_meal'].includes(operation.workflow) &&
+    Object.hasOwn(operation.request.p_payload, 'cookedServings');
+  const rpc = scaledCooking ? operation.workflow + '_with_yield' : operation.workflow;
+  const { data, error } = await rpcWithConsumptionReconciliation(client, rpc, operation.request, isCurrent);
   if (error) throw error;
   if (data?.action !== operation.workflow || typeof data.replayed !== 'boolean' ||
       !Array.isArray(data.records) || !data.records.length ||
@@ -24,6 +28,9 @@ export async function confirmInventoryWorkflow(client, operation, isCurrent) {
       !Array.isArray(data.used) || data.used.some(x => typeof x !== 'string') ||
       !Array.isArray(data.missing) || data.missing.some(x => !x || typeof x.name !== 'string' || !Number.isFinite(x.qty) || x.qty <= 0)) {
     throw new Error('Ungültige Bestätigung der Bestandsänderung.');
+  }
+  if (scaledCooking && data.cookedServings !== operation.request.p_payload.cookedServings) {
+    throw new Error('Gekochte Portionen wurden nicht bestätigt.');
   }
   validateProductConsumptionReceipt(operation, data);
   validateRestockShoppingReceipt(operation, data);

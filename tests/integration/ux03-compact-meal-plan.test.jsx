@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within, fireEvent } from '@testing-library/react';
 import { MealPlanView } from '../../src/features/meal-planning/MealPlanView.jsx';
+import { selectPlanDays } from '../../src/domain/householdSelectors.js';
 import { dayLabel } from '../../src/utils/dates.js';
 import { renderApp, state, isoDay } from '../helpers.jsx';
 
@@ -8,25 +9,27 @@ const days = Array.from({ length: 10 }, (_, index) => `2026-12-${13 + index}`);
 const plan = (date, overrides = {}) => ({
   id: `plan:${date}`, date, mealId: 'm1', mealName: 'Test recipe', portions: 2, done: false, ...overrides
 });
-const planner = () => within(screen.getByRole('region', { name: /Essensplan · nächste/ }));
+const planner = () => within(screen.getByRole('region', { name: 'Essensplan' }));
 
 function renderPlanner(overrides = {}, disabled = false) {
   const callbacks = { fillPlan: vi.fn(), setPickerDay: vi.fn(), removePlan: vi.fn() };
-  render(<fieldset disabled={disabled}><MealPlanView days={days} planByDate={{}} meals={[]}
+  const planByDate = overrides.planByDate || {};
+  render(<fieldset disabled={disabled}><MealPlanView days={selectPlanDays(days[0], planByDate)} todayDate={days[0]} planByDate={planByDate} meals={[]}
     fileUrls={{}} {...callbacks} {...overrides}/></fieldset>);
   return callbacks;
 }
 
-describe('UX-03 compact ten-day meal plan', () => {
-  it('exposes every date in order and identifies only today', () => {
-    const { setPickerDay } = renderPlanner();
+describe('UX-03 compact dynamic meal plan', () => {
+  it('shows planned dates in chronological order followed by exactly one free date', () => {
+    const farDate = '2027-01-30';
+    const { setPickerDay } = renderPlanner({ planByDate: { [farDate]: plan(farDate), [days[0]]: plan(days[0]) } });
     const list = planner().getByRole('list', { name: 'Essensplan nach Tagen' });
     const items = within(list).getAllByRole('listitem');
-    expect(items.map(item => item.querySelector('time').dateTime)).toEqual(days);
+    expect(items.map(item => item.querySelector('time').dateTime)).toEqual([days[0], farDate, days[1]]);
     expect(list.querySelectorAll('[aria-current="date"]')).toHaveLength(1);
     expect(items[0].querySelector('[aria-current="date"]')).toBeTruthy();
-    fireEvent.click(planner().getByRole('button', { name: `Essen planen – ${dayLabel(days[9])}` }));
-    expect(setPickerDay).toHaveBeenCalledWith(days[9]);
+    fireEvent.click(planner().getByRole('button', { name: `Essen planen – ${dayLabel(days[1])}` }));
+    expect(setPickerDay).toHaveBeenCalledWith(days[1]);
   });
 
   it('shows current recipe names, actual portions and only provided photos', () => {
@@ -56,11 +59,12 @@ describe('UX-03 compact ten-day meal plan', () => {
     for (const button of planner().getAllByRole('button')) expect(button.matches(':disabled')).toBe(true);
   });
 
-  it('plans and removes the tenth day using the existing application workflow', () => {
+  it('plans and removes a date beyond the former ten-day limit', () => {
     renderApp({}, 'Übersicht');
-    const date = isoDay(9);
+    const date = isoDay(30);
     const before = state();
-    fireEvent.click(planner().getByRole('button', { name: `Essen planen – ${dayLabel(date)}` }));
+    fireEvent.click(planner().getByRole('button', { name: `Essen planen – ${dayLabel(isoDay(0))}` }));
+    fireEvent.change(screen.getByLabelText('Datum'), { target: { value: date } });
     expect(state()).toEqual(before);
     fireEvent.click(screen.getByText('Linsen', { selector: 'b' }).closest('button'));
     fireEvent.click(screen.getByText('Speichern'));

@@ -7,7 +7,7 @@ import { shopColor, shopKeys } from '../../src/utils/shops.js';
 import { LOC_PANTRY, LOC_FRIDGE, MEAL_LOCATIONS } from '../../src/constants/locations.js';
 import { STOCK_UNITS, CATALOG_UNITS } from '../../src/constants/units.js';
 import { SHOPS, PURCHASE_SHOPS } from '../../src/constants/shops.js';
-import { COOK_SLOTS, PLAN_DAYS, DEFAULT_PORTIONS } from '../../src/constants/mealPlanning.js';
+import { COOK_SLOTS, DEFAULT_PORTIONS } from '../../src/constants/mealPlanning.js';
 
 const flat = value => value.replace(/\s/g, ' ');
 
@@ -117,6 +117,6 @@ describe('Extracted module contracts', () => {
     expect(CATALOG_UNITS).toEqual(['g', 'ml', 'Stk']);
     expect(SHOPS).toEqual(['Rewe', 'Kaufland', 'Lidl', 'Norma']);
     expect(PURCHASE_SHOPS).toEqual([...SHOPS, 'Aldi', 'Andere']);
-    expect([COOK_SLOTS, PLAN_DAYS, DEFAULT_PORTIONS]).toEqual([2, 10, 2]);
+    expect([COOK_SLOTS, DEFAULT_PORTIONS]).toEqual([2, 2]);
   });
 });

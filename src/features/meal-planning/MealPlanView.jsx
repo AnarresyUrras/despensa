@@ -1,18 +1,17 @@
 import { Plus, Snowflake, Pencil, X } from 'lucide-react';
-import { PLAN_DAYS } from '../../constants/mealPlanning.js';
 import { dayLabel } from '../../utils/dates.js';
 import { Button } from '../../components/ui/Button.jsx';
 import './meal-plan.css';
 
 export function MealPlanView({
-  days, planByDate, meals, fileUrls, fillPlan,
+  days, todayDate = days[0], planByDate, meals, fileUrls, fillPlan,
   setPickerDay, removePlan
 }) {
   return (
     <section className="card dashboard-meal-plan" aria-labelledby="meal-plan-heading">
       <div className="dashboard-plan-header">
         <div>
-          <h2 id="meal-plan-heading">Essensplan · nächste {PLAN_DAYS} Tage</h2>
+          <h2 id="meal-plan-heading">Essensplan</h2>
           <small className="muted">
             Die Portionen werden am Ende des Tages (00:00 Uhr) automatisch
             aus dem Gefrierschrank abgebucht.
@@ -20,22 +19,22 @@ export function MealPlanView({
         </div>
 
         <Button variant="secondary" onClick={fillPlan}>
-          <Plus size={16} aria-hidden="true"/> Vorschläge für leere Tage
+          <Plus size={16} aria-hidden="true"/> Vorschlag für nächsten freien Tag
         </Button>
       </div>
 
       <ul className="plan-grid dashboard-plan-grid" aria-label="Essensplan nach Tagen">
-        {days.map((dt, i) => {
+        {days.map(dt => {
           const e = planByDate[dt];
           const meal = e && meals.find(m => m.id === e.mealId);
           const url = meal?.photoPath ? fileUrls[meal.photoPath] : undefined;
           const label = dayLabel(dt);
 
           return (
-            <li key={dt} className={'plan-card' + (i === 0 ? ' today' : '')} data-date={dt}>
-              <div className="plan-head" aria-current={i === 0 ? 'date' : undefined}>
+            <li key={dt} className={'plan-card' + (dt === todayDate ? ' today' : '')} data-date={dt}>
+              <div className="plan-head" aria-current={dt === todayDate ? 'date' : undefined}>
                 <b><time dateTime={dt}>{label}</time></b>
-                {i === 0 && <span className="dashboard-plan-today">Heute</span>}
+                {dt === todayDate && <span className="dashboard-plan-today">Heute</span>}
               </div>
 
               {e ? (

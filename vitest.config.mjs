@@ -8,6 +8,7 @@ const nodeTests = [
   'cloudPagination',
   'commerce-actions',
   'commerce-rules',
+  'cooking-session',
   'freezer-layout-cloud-recipe-edit',
   'freezer-layout-local-inventory',
   'freezer-layout-move',

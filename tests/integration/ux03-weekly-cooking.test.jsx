@@ -18,9 +18,16 @@ describe('UX-03 weekly cooking presentation', () => {
   it('keeps both empty slots available and opens the correct selector', () => {
     const { setCookPicker } = renderCooking();
     expect(section().getAllByRole('article')).toHaveLength(2);
-    expect(slot(1).getByText('Noch kein Rezept geplant.')).toBeTruthy();
+    expect(slot(1).queryByText('Noch kein Rezept geplant.')).toBeNull();
     fireEvent.click(slot(2).getByRole('button', { name: 'Rezept wählen – Kochen 2' }));
     expect(setCookPicker).toHaveBeenCalledWith(2);
+  });
+
+  it('prioritizes an occupied second slot over an empty first slot without changing the slot identity', () => {
+    renderCooking({ cookBySlot: { 2: { slot: 2, mealId: 'm1' } }, meals: [recipe], onStartCooking: vi.fn() });
+    expect(section().getAllByRole('article')[0]).toBe(section().getByRole('article', { name: 'Kochen 2' }));
+    expect(slot(2).getByRole('button', { name: 'Kochmodus starten' })).toBeTruthy();
+    expect(slot(1).getByRole('button', { name: 'Rezept wählen – Kochen 1' })).toBeTruthy();
   });
 
   it('uses only supplied recipe media and retains existing recipe links and actions', () => {
@@ -29,6 +36,9 @@ describe('UX-03 weekly cooking presentation', () => {
       fileUrls: { [recipe.photoPath]: 'https://example.invalid/photo.png', [recipe.pdfPath]: 'https://example.invalid/recipe.pdf' }
     });
     expect(screen.getByText(recipe.name)).toBeTruthy();
+    expect(slot(1).queryByText('Kochen 1')).toBeNull();
+    expect(slot(1).queryByText('Geplant')).toBeNull();
+    expect(slot(1).queryByText('Ändern')).toBeNull();
     expect(document.querySelector('.dashboard-cook-photo img').getAttribute('src')).toBe('https://example.invalid/photo.png');
     expect(slot(1).getByRole('link', { name: 'Rezept (PDF)' }).getAttribute('href')).toBe('https://example.invalid/recipe.pdf');
     expect(slot(1).getByRole('link', { name: 'Rezept-Link' }).getAttribute('href')).toBe(recipe.recipeUrl);
@@ -47,11 +57,52 @@ describe('UX-03 weekly cooking presentation', () => {
     renderCooking({ cookBySlot: { 1: cook }, meals: [{ ...recipe, ingredients }],
       resolveIngredientStock: ing => ing.stockId ? { id: ing.stockId, closed: 1, opened: 1 } : undefined,
       needs: { byStock: new Map([['s1', { need: 2 }], ['s2', { need: 3 }]]) } });
+    expect(slot(1).getByText('2 Zutaten fehlen')).toBeTruthy();
+    const toggle = slot(1).getByRole('button', { name: 'Zutaten und Vorrat' });
+    const details = document.getElementById(toggle.getAttribute('aria-controls'));
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(details.hidden).toBe(true);
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(details.hidden).toBe(false);
     expect(slot(1).getByText('Ausreichend')).toBeTruthy();
     expect(slot(1).getByText('Nicht ausreichend')).toBeTruthy();
     expect(slot(1).getByText('Fehlt')).toBeTruthy();
     expect(slot(1).getByText(/✗ Linsen ×1 \(Vorrat: 2\)/)).toBeTruthy();
     expect(document.querySelector('.dashboard-cook-photo img')).toBeNull();
+  });
+
+  it('expands each recipe independently and collapses it again', () => {
+    const meal = { ...recipe, ingredients: [{ name: 'Reis', qty: 1 }] };
+    renderCooking({ cookBySlot: { 1: cook, 2: { slot: 2, mealId: 'm1' } }, meals: [meal] });
+    const first = slot(1).getByRole('button', { name: 'Zutaten und Vorrat' });
+    const second = slot(2).getByRole('button', { name: 'Zutaten und Vorrat' });
+    const panel = button => document.getElementById(button.getAttribute('aria-controls'));
+    expect(panel(first).hidden).toBe(true);
+    expect(panel(second).hidden).toBe(true);
+    fireEvent.click(first);
+    expect(panel(first).hidden).toBe(false);
+    expect(panel(second).hidden).toBe(true);
+    fireEvent.click(second);
+    expect(panel(second).hidden).toBe(false);
+    fireEvent.click(first);
+    expect(panel(first).hidden).toBe(true);
+    expect(panel(second).hidden).toBe(false);
+  });
+
+  it('offers the cooking mode before the collapsed ingredient details', () => {
+    const onStartCooking = vi.fn();
+    renderCooking({ cookBySlot: { 1: cook }, meals: [{ ...recipe, ingredients: [{ name: 'Reis', qty: 1 }] }], onStartCooking });
+    const toggle = slot(1).getByRole('button', { name: 'Zutaten und Vorrat' });
+    const details = document.getElementById(toggle.getAttribute('aria-controls'));
+    const start = slot(1).getByRole('button', { name: 'Kochmodus starten' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(details.hidden).toBe(true);
+    expect(start.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(start);
+    expect(onStartCooking).toHaveBeenCalledWith('m1', 'cooking-slot-start-1');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(details.hidden).toBe(true);
   });
 
   it('allows the existing selector to recover an unavailable recipe without pretending it exists', () => {

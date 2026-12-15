@@ -1,15 +1,15 @@
 import { describe, test, expect } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
 import { renderApp, state, click, goTab, isoDay } from '../helpers.jsx';
 
 const planBtns = () => screen.getAllByText('Essen planen');
 const pick = name => click(screen.getByText(name, { selector: 'b' }).closest('button'));
 
-describe('Essensplan (10 Tage)', () => {
-  test('zeigt 10 Tageskarten, die heutige ist hervorgehoben', () => {
+describe('Dynamic meal plan', () => {
+  test('shows one empty card when no meals are planned', () => {
     renderApp();
-    expect(planBtns()).toHaveLength(10);
-    expect(document.querySelectorAll('.plan-card')).toHaveLength(10);
+    expect(planBtns()).toHaveLength(1);
+    expect(document.querySelectorAll('.plan-card')).toHaveLength(1);
     expect(document.querySelectorAll('.plan-card.today')).toHaveLength(1);
   });
 
@@ -21,7 +21,8 @@ describe('Essensplan (10 Tage)', () => {
     click(screen.getByText('Speichern'));
 
     expect(screen.getByText('2 Portionen')).toBeTruthy();
-    expect(planBtns()).toHaveLength(9);
+    expect(planBtns()).toHaveLength(1);
+    expect(document.querySelectorAll('.plan-card')).toHaveLength(2);
     expect(state().plan[0]).toMatchObject({
       id: 'plan:' + isoDay(0), mealId: 'm1', mealName: 'Linsen', portions: 2, done: false
     });
@@ -41,6 +42,20 @@ describe('Essensplan (10 Tage)', () => {
 
     click(screen.getByTitle('Entfernen'));
     expect(state().plan).toHaveLength(0);
+  });
+
+  test('can select a date beyond the former ten-day limit and never overwrites an occupied date', () => {
+    renderApp({ plan: [{ id: 'plan:' + isoDay(1), date: isoDay(1), mealId: 'm2', mealName: 'Gulasch', portions: 1, done: false }] });
+    click(planBtns()[0]);
+    pick('Linsen');
+    fireEvent.change(screen.getByLabelText('Datum'), { target: { value: isoDay(1) } });
+    expect(screen.getByRole('button', { name: 'Speichern' }).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Datum'), { target: { value: isoDay(30) } });
+    click(screen.getByRole('button', { name: 'Speichern' }));
+    expect(state().plan).toHaveLength(2);
+    expect(state().plan.find(entry => entry.date === isoDay(1)).mealId).toBe('m2');
+    expect(state().plan.find(entry => entry.date === isoDay(30)).mealId).toBe('m1');
+    expect(document.querySelectorAll('.plan-card')).toHaveLength(3);
   });
 
   test('Portionen sind begrenzt auf das, was noch frei ist (Reservierungen zählen)', () => {
@@ -63,21 +78,21 @@ describe('Essensplan (10 Tage)', () => {
     expect(screen.getByText('2 geplant')).toBeTruthy();
   });
 
-  test('„Vorschläge für leere Tage“ füllt reihum mit den ältesten Gerichten', () => {
+  test('suggests one meal for the next unplanned day using the oldest available dish', () => {
     renderApp(); // Linsen 3, Gulasch 4
-    click(screen.getByText('Vorschläge für leere Tage'));
+    click(screen.getByText('Vorschlag für nächsten freien Tag'));
     const plan = state().plan;
-    expect(plan).toHaveLength(4); // 2+2 (Linsen 1 übrig -> 1), 2+2
-    expect(plan.reduce((a, p) => a + p.portions, 0)).toBe(7); // alle Portionen verplant
+    expect(plan).toHaveLength(1);
+    expect(plan[0].portions).toBe(2);
     expect(plan[0].mealName).toBe('Linsen'); // ältestes zuerst
-    expect(new Set(plan.map(p => p.date)).size).toBe(4);
+    expect(new Set(plan.map(p => p.date)).size).toBe(1);
   });
 
   test('„Vorschläge“ überschreiben bereits geplante Tage nicht', () => {
     renderApp({
       plan: [{ id: 'plan:' + isoDay(0), date: isoDay(0), mealId: 'm2', mealName: 'Gulasch', portions: 1, done: false }]
     });
-    click(screen.getByText('Vorschläge für leere Tage'));
+    click(screen.getByText('Vorschlag für nächsten freien Tag'));
     expect(state().plan.find(p => p.date === isoDay(0)).mealId).toBe('m2');
   });
 });

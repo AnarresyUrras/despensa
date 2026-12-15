@@ -177,6 +177,16 @@ describe('ARCH-08: Planning actions', () => {
     expect(data.plan).toEqual([]);
   });
 
+  test('does not replace an occupied date when creating a new plan', () => {
+    const { planning, data, meal, planEntry, dependencies } = setup();
+    const before = structuredClone(data.plan);
+    const onSuccess = vi.fn();
+    expect(planning.savePlan(planEntry.date, meal.id, 1, onSuccess, true)).toBe(false);
+    expect(data.plan).toEqual(before);
+    expect(dependencies.update).not.toHaveBeenCalled();
+    expect(onSuccess).not.toHaveBeenCalled();
+  });
+
   test('fills empty dates using only unreserved portions', () => {
     const {
       planning,

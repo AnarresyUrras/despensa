@@ -12,7 +12,7 @@ describe('Lokaler Modus (Sicherheitsnetz für alle Tests)', () => {
   test('Smoke test with fictional demo data', () => {
     render(<App />);
     expect(screen.getByText('Was haben wir zu Hause?')).toBeTruthy();
-    expect(screen.getAllByText('Essen planen')).toHaveLength(10);
+    expect(screen.getAllByText('Essen planen')).toHaveLength(1);
   });
 
   test('speichert Änderungen im Browser (localStorage)', () => {

@@ -176,66 +176,11 @@
   object-fit: cover;
 }
 @media (max-width: 600px) {
-  .dashboard-today { padding: var(--space-4); }
-  .dashboard-today--with-photo { grid-template-columns: minmax(0, 1fr); }
-  .dashboard-today-visual { min-height: 0; aspect-ratio: 16 / 7; }
+  .dashboard-today { padding: var(--space-3); gap: var(--space-2); }
+  .dashboard-today--with-photo { grid-template-columns: minmax(0, 1fr) minmax(64px, 24%); }
+  .dashboard-today-visual { min-height: 0; aspect-ratio: 1; align-self: start; }
 }
 
-/* Quick actions open the existing workflows, without writing household data. */
-.dashboard-quick-actions { margin-block: var(--space-5); min-width: 0; }
-.dashboard-quick-actions h2 {
-  margin: 0 0 var(--space-3);
-  color: var(--color-text);
-  font-family: var(--font-heading);
-  font-size: 1.125rem;
-}
-.dashboard-quick-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-3);
-}
-.dashboard-quick-action[data-action="receipt"] {
-  --action-ink: var(--color-shopping);
-  --action-surface: var(--color-shopping-surface);
-}
-.dashboard-quick-action[data-action="pantry"] {
-  --action-ink: var(--color-pantry);
-  --action-surface: var(--color-pantry-surface);
-}
-.dashboard-quick-action[data-action="cooking"] {
-  --action-ink: var(--color-cooking);
-  --action-surface: var(--color-cooking-surface);
-}
-.dashboard-quick-grid .dashboard-quick-action {
-  justify-content: flex-start;
-  width: 100%;
-  min-width: 0;
-  min-height: 64px;
-  padding: var(--space-3);
-  gap: var(--space-3);
-  border-color: var(--color-control-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  color: var(--color-text);
-  text-align: left;
-  white-space: normal;
-  box-shadow: var(--shadow-card);
-}
-.dashboard-quick-grid .dashboard-quick-action:enabled:hover { background: var(--action-surface); }
-.dashboard-quick-icon {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  flex: none;
-  border-radius: var(--radius-control);
-  background: var(--action-surface);
-  color: var(--action-ink);
-}
-.dashboard-quick-copy { display: grid; gap: var(--space-1); flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.dashboard-quick-label { font-weight: 700; }
-.dashboard-quick-copy small { color: var(--color-muted); font-weight: 400; line-height: 1.4; }
-.dashboard-quick-arrow { flex: none; color: var(--action-ink); }
 .cooking-section-heading { scroll-margin-block: var(--space-4); }
 .cooking-section-heading:focus { outline: 2px solid var(--color-focus); outline-offset: 3px; }
 
@@ -402,7 +347,6 @@
   margin-inline: auto;
 }
 .dashboard-page .stats.dashboard-summary { margin-block: var(--space-4); }
-.dashboard-page .dashboard-quick-actions { margin-block: var(--space-4); }
 .dashboard-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -411,6 +355,10 @@
   min-width: 0;
 }
 .dashboard-layout > * { min-width: 0; margin: 0; }
+.dashboard-layout > .stats.dashboard-summary { margin: 0; }
+.dashboard-sidebar { display: grid; gap: var(--space-4); align-content: start; min-width: 0; }
+.dashboard-sidebar > * { min-width: 0; margin: 0; }
+.dashboard-page > .dashboard-today { margin-bottom: var(--space-4); }
 .dashboard-layout > .dashboard-content {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -426,21 +374,16 @@
 .dashboard-saving-tip > svg { flex: none; }
 .dashboard-saving-tip > div { min-width: 0; }
 .dashboard-saving-tip p { margin-bottom: 0; }
-@container dashboard-page (max-width: 719px) {
-  .dashboard-quick-grid { grid-template-columns: minmax(0, 1fr); }
-}
 @container dashboard-page (min-width: 880px) {
   .stats.dashboard-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .dashboard-layout {
     grid-template-columns: minmax(0, 1.85fr) minmax(280px, 1fr);
     grid-template-areas:
-      "planning alerts"
-      "planning shopping"
-      "planning tip";
-    grid-template-rows: auto auto 1fr;
+      "planning sidebar"
+      "summary sidebar";
+    grid-template-rows: auto 1fr;
   }
   .dashboard-layout > .dashboard-content { grid-area: planning; }
-  .dashboard-layout > .dashboard-alerts { grid-area: alerts; }
-  .dashboard-layout > .dashboard-shopping-preview { grid-area: shopping; }
-  .dashboard-layout > .dashboard-saving-tip { grid-area: tip; }
+  .dashboard-layout > .dashboard-summary { grid-area: summary; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dashboard-layout > .dashboard-sidebar { grid-area: sidebar; }
 }

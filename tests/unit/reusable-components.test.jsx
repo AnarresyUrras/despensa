@@ -148,7 +148,7 @@ describe('PlanPicker', () => {
     fireEvent.click(screen.getByRole('button', { name: /Linsen/ }));
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '99' } });
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
-    expect(props.onSave).toHaveBeenCalledWith('m1', 3);
+    expect(props.onSave).toHaveBeenCalledWith('m1', 3, props.day, true);
   });
   test('supports removing an existing plan and closing', () => {
     const props = planProps({ current: { mealId: 'm2', portions: 1 } });

@@ -61,6 +61,8 @@ import { OffersView } from './features/catalog/OffersView.jsx';
 import { InventoryView } from './features/inventory/InventoryView.jsx';
 import { replaceKitchenLayout } from './features/inventory/kitchenLayoutPersistence.js';
 import { FreezerView } from './features/freezer/FreezerView.jsx';
+import { CookingModeView } from './features/cooking-mode/CookingModeView.jsx';
+import { cookingYieldKey, hasCookingYield } from './features/recipes/cookingYield.js';
 import { DashboardView } from './features/dashboard/DashboardView.jsx';
 import { SpendingView } from './features/spending/SpendingView.jsx';
 import { CookPicker } from './features/meal-planning/CookPicker.jsx';
@@ -93,6 +95,18 @@ function App() {
   const [message, setMessage] = useState('');
   const [receiptOpen, setReceiptOpen] = useState(false);
   const receiptTriggerRef = useRef(null);
+  const [cookingSelection, setCookingSelection] = useState(null);
+  const cookingReturnFocus = useRef(null);
+  const cookingYields = useRef(new Map());
+  const suggestedCookingYield = meal => cookingYields.current.get(cookingYieldKey(meal));
+  const clearCookingYield = meal => cookingYields.current.delete(cookingYieldKey(meal));
+
+  useEffect(() => {
+    if (!cookingSelection && cookingReturnFocus.current) {
+      document.getElementById(cookingReturnFocus.current)?.focus();
+      cookingReturnFocus.current = null;
+    }
+  }, [cookingSelection]);
 
   useEffect(() => {
     if (!receiptOpen) {
@@ -218,6 +232,9 @@ function App() {
     setMealBusy(false);
     receiptTriggerRef.current = null;
     setReceiptOpen(false);
+    cookingReturnFocus.current = null;
+    cookingYields.current.clear();
+    setCookingSelection(null);
     resetNavigationUi();
     resetInventoryUi();
     resetFreezerUi();
@@ -653,6 +670,7 @@ function App() {
     logMove,
     runInventoryWorkflow,
     offerMissing,
+    suggestedCookingYield, clearCookingYield,
     setMessage
   });
 
@@ -740,7 +758,8 @@ function App() {
     formRetry,
     runInventoryWorkflow,
     logMove,
-    offerMissing
+    offerMissing,
+    suggestedCookingYield, clearCookingYield, setMessage
   });
 
   /* ----- Ausgaben ----- */
@@ -844,11 +863,22 @@ function App() {
     }
   }
 
-  function openDashboardInventory() {
-    if (dashboardActionsDisabled) return;
-    navigateTo('stock');
-    setStockView('stock');
-    setShowStockForm(true);
+  const cookingScope = !supabase ? 'local' : session?.user?.id && household?.id && (cloudReady || offlineReady)
+    ? JSON.stringify([session.user.id, household.id, sessionVersion]) : null;
+  const activeCookingMeal = cookingScope && cookingSelection?.scope === cookingScope
+    ? data.freezerMeals.find(meal => meal.id === cookingSelection.mealId) : null;
+
+  function openCookingMode(mealId, triggerId) {
+    if (dashboardActionsDisabled || !cookingScope || !data.freezerMeals.some(meal => meal.id === mealId)) return;
+    setCookingSelection({ scope: cookingScope, mealId, triggerId });
+  }
+
+  function closeCookingMode(servings) {
+    if (hasCookingYield(activeCookingMeal) && Number.isSafeInteger(servings) && servings > 0) {
+      cookingYields.current.set(cookingYieldKey(activeCookingMeal), servings);
+    }
+    cookingReturnFocus.current = cookingSelection?.triggerId ?? null;
+    setCookingSelection(null);
   }
 
   function navigateTo(id) {
@@ -868,6 +898,11 @@ function App() {
         busy={busy} auth={auth} message={message}
       />
     );
+  }
+
+  if (activeCookingMeal) {
+    return <CookingModeView key={JSON.stringify([cookingScope, activeCookingMeal.id])}
+      meal={activeCookingMeal} fileUrls={fileUrls} onClose={closeCookingMode}/>;
   }
 
   return (
@@ -934,17 +969,17 @@ function App() {
           <DashboardView
             onNavigate={navigateTo} navigationDisabled={navigationDisabled}
             editingDisabled={editingDisabled}
-            quickActionsDisabled={dashboardActionsDisabled} receiptDisabled={!canOpenReceipt}
-            onScanReceipt={openReceipt} onAddStock={openDashboardInventory}
+            quickActionsDisabled={dashboardActionsDisabled}
             stockCount={data.stock.length} totalStockUnits={totalStockUnits} lowCount={lowCount}
             totalPortions={totalPortions} availableMealCount={data.freezerMeals.filter(m => m.portions > 0).length} mealCount={data.freezerMeals.length}
             catalogCount={data.catalog.length} shopping={shoppingItems.map(x => ({ ...x, done: isShoppingCompleted(x) }))} expiring={expiring}
-            days={days} planByDate={planByDate} meals={data.freezerMeals}
+            days={days} todayDate={todayStr} planByDate={planByDate} meals={data.freezerMeals}
             fileUrls={fileUrls} fillPlan={fillPlan} setPickerDay={setPickerDay}
             removePlan={removePlan} stock={data.stock} cookBySlot={cookBySlot} resolveIngredientStock={ing => resolveStock(data.stock, ing)}
             needs={needs} editRecipeIngredients={editRecipeIngredients} cookDone={cookDone}
             setCookPicker={setCookPicker} removeCook={removeCook}
             addMissingRecipeIngredients={addMissingRecipeIngredients}
+            onStartCooking={openCookingMode} cookingModeDisabled={dashboardActionsDisabled || !cookingScope}
           />
         )}
 
@@ -1007,6 +1042,7 @@ function App() {
             plannedByMeal={plannedByMeal} recookMeal={recookMeal} takeMeal={takeMeal}
             addMealPortion={addMealPortion} startEdit={id => startEdit('meal', id)} deleteMeal={deleteMeal}
             freezerLog={freezerLog}
+            onStartCooking={openCookingMode} cookingModeDisabled={dashboardActionsDisabled || !cookingScope}
             structuredRecipeEditing={isStructuredRecipeEditingEnabled(Boolean(supabase), import.meta.env.VITE_STRUCTURED_RECIPE_EDITING)}
           />
         )}
@@ -1096,13 +1132,15 @@ function App() {
           key={pickerDay}
           day={pickerDay}
           current={planByDate[pickerDay]}
+          todayDate={todayStr}
+          occupiedDates={Object.keys(planByDate)}
           saving={mutationBusy || planBusy}
           message={message}
           meals={data.freezerMeals}
           availableOf={m => m.portions - reservedFor(m.id, pickerDay)}
           fileUrls={fileUrls}
           expiring={expiring}
-          onSave={(mealId, p) => savePlan(pickerDay, mealId, p, () => setPickerDay(null))}
+          onSave={(mealId, p, date, isNew) => savePlan(date, mealId, p, () => setPickerDay(null), isNew)}
           onRemove={() => removePlan(pickerDay, () => setPickerDay(null))}
           onClose={() => setPickerDay(null)}
         />
