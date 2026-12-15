@@ -45,6 +45,12 @@ const kitchen = () => screen.getByRole('region', { name: 'Meine Küche – Wanda
 const plan = name => within(kitchen()).getByRole('button', { name: new RegExp(`^${name}:.*Plan`) });
 const product = name => screen.queryByText(name, { selector: 'b.sc-name' });
 const showAll = () => fireEvent.click(within(kitchen()).getByRole('button', { name: 'Alle Lagerorte anzeigen' }));
+const locationToggle = name => screen.getByRole('button', { name: `Lagerort ${name}`, exact: true });
+function openLocation(name) {
+  const toggle = locationToggle(name);
+  if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+}
 
 describe('UX-05B: kitchen storage selection', () => {
   test('selects a mapped location in the existing inventory view without duplicating or writing products', () => {
@@ -63,6 +69,10 @@ describe('UX-05B: kitchen storage selection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Geschlossene Packung verbrauchen: Fictional rice' }));
     expect(consumeStock).toHaveBeenCalledExactlyOnceWith('stock:a', 'closed');
     showAll();
+    expect(locationToggle('Sonstige').getAttribute('aria-expanded')).toBe('false');
+    expect(locationToggle('Schrank B').getAttribute('aria-expanded')).toBe('false');
+    openLocation('Sonstige');
+    openLocation('Schrank B');
     expect(product('Fictional oats')).toBeTruthy();
     expect(product('Fictional pasta')).toBeTruthy();
     expect(plan('Reisschrank').getAttribute('aria-pressed')).toBe('false');
@@ -78,6 +88,8 @@ describe('UX-05B: kitchen storage selection', () => {
     expect(screen.getByText('Noch keine Produkte.')).toBeTruthy();
     expect(product('Fictional rice')).toBeNull();
     showAll();
+    expect(locationToggle('Schrank A').getAttribute('aria-expanded')).toBe('false');
+    openLocation('Schrank A');
     expect(product('Fictional rice')).toBeTruthy();
   });
 
@@ -89,6 +101,9 @@ describe('UX-05B: kitchen storage selection', () => {
       fireEvent.click(plan(name));
       expect(plan(name).getAttribute('aria-pressed')).toBe('true');
       expect(within(kitchen()).getByText(/Es werden keine Produkte verschoben/)).toBeTruthy();
+      for (const name of ['Schrank A', 'Schrank B', 'Schrank C', 'Sonstige']) {
+        openLocation(name);
+      }
       expect(product('Fictional rice')).toBeTruthy();
       expect(product('Fictional pasta')).toBeTruthy();
       expect(product('Fictional oats')).toBeTruthy();
@@ -146,6 +161,10 @@ describe('UX-05B: kitchen search highlighting', () => {
     expect(within(kitchen()).getByText('0 Treffer', { selector: 'b' })).toBeTruthy();
     search('');
     expect(within(kitchen()).queryByText(/ohne Möbelzuordnung/)).toBeNull();
+    expect(locationToggle('Schrank A').getAttribute('aria-expanded')).toBe('false');
+    expect(locationToggle('Sonstige').getAttribute('aria-expanded')).toBe('false');
+    openLocation('Schrank A');
+    openLocation('Sonstige');
     expect(product('Fictional rice')).toBeTruthy();
     expect(product('Fictional oats')).toBeTruthy();
   });

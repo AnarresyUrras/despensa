@@ -55,6 +55,8 @@ export function removeShoppingCheck(d, id) {
 export function getShoppingUnit(d, item) {
   if (!item) return null;
 
+  if (item.id.startsWith('restock:')) return item.unit || null;
+
   if (item.stockId && !item.done) {
     const stock = d.stock.find(
       entry => entry.id === item.stockId
@@ -408,4 +410,13 @@ export function hasExpiredShoppingDismissal(d, now) {
     isShoppingDismissal(item) &&
     Number(item.dismissedUntil) <= now
   );
+}
+
+// A checked linked entry is still pending until its purchase is confirmed.
+export function hasRestockShoppingItem(items, product) {
+  return items.some(item => !item.done && (
+    item.stockId === product.id || (!item.stockId &&
+      normName(item.name) === normName(product.name) &&
+      (!item.unit || item.unit === product.unit))
+  ));
 }

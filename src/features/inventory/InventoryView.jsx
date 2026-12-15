@@ -1,14 +1,20 @@
 import { useId, useRef, useState } from 'react';
 import { ScanLine, Plus, X, Minus, Archive, ChevronDown, ChevronUp, ChevronRight, List, LayoutGrid, FolderPlus, SlidersHorizontal, Package, PackageOpen, House } from 'lucide-react';
 import { STOCK_UNITS } from '../../constants/units.js';
-import { EditForm } from '../../components/ui/EditForm.jsx';
-import { badgeStyle } from '../../components/ui/presentation.js';
+import { normName } from '../../utils/names.js';
 import { ActivityView } from '../activity/ActivityView.jsx';
 import { InventoryLocationActions } from './InventoryLocationActions.jsx';
 import { InventoryProductActions } from './InventoryProductActions.jsx';
 import { InventoryProductStatus } from './InventoryProductStatus.jsx';
 import { filterInventoryGroups } from './inventoryPresentation.js';
 import { KitchenLayoutView } from './KitchenLayoutView.jsx';
+import { ConnectedConsumptionRule } from './ConnectedConsumptionRule.jsx';
+import { useHouseholdConsumptionRules } from './useHouseholdConsumptionRules.js';
+import { ConsumptionRuleFields } from './ConsumptionRuleEditor.jsx';
+import { ProductEditForm } from './ProductEditForm.jsx';
+import { ScannedStockReview } from './ScannedStockReview.jsx';
+import { buildProductConsumptionChange } from '../../domain/inventory/productConsumptionChange.js';
+import { today } from '../../utils/dates.js';
 import './inventory.css';
 
 export function InventoryView({
@@ -16,14 +22,19 @@ export function InventoryView({
   effCat, setStockCat, catNames, scanned, saveScanned, scanQty, setScanQty, setScanned,
   stockForm, setStockForm, addStock, stockCount, search = '', searchBox, addCategory,
   stockGroups, deleteCategory, isEditing, fields, cancelEdit, saveStock,
-  consumeStock, startEdit, deleteStock, stockLog, kitchenLayout, onSaveKitchenLayout
+  consumeStock, startEdit, deleteStock, stockLog, kitchenLayout, onSaveKitchenLayout, consumptionConnection: rawConsumptionConnection, isRestockListed, onAddRestock
 }) {
-  const [collapsedLocations, setCollapsedLocations] = useState([]);
+  const [expandedLocations, setExpandedLocations] = useState([]);
   const [productView, setProductView] = useState('list');
   const [kitchenDraft, setKitchenDraft] = useState(null);
   const [locationFilter, setLocationFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [consumptionError, setConsumptionError] = useState('');
+  const snapshot = useHouseholdConsumptionRules({ ...rawConsumptionConnection, enabled: stockView === 'stock' && stockCount > 0 });
+  const consumptionConnection = rawConsumptionConnection ? {
+    ...rawConsumptionConnection, available: rawConsumptionConnection.available && snapshot.online, snapshot
+  } : undefined;
   const filterPanelId = useId();
   const filterTriggerRef = useRef(null);
   const selectedLocation = stockGroups.some(group => `location:${group.cat.id}` === locationFilter)
@@ -34,8 +45,21 @@ export function InventoryView({
     search, location: selectedLocation, status: statusFilter, isEditing
   });
 
+  function submitStock(event) {
+    event.preventDefault();
+    let change;
+    try {
+      change = buildProductConsumptionChange({ draft: stockForm.consumptionDraft, unit: stockForm.unit, available: Boolean(consumptionConnection?.available && globalThis.navigator?.onLine !== false) });
+    } catch (error) {
+      setConsumptionError(error.message);
+      return;
+    }
+    setConsumptionError('');
+    addStock(event, change);
+  }
+
   function toggleLocation(id) {
-    setCollapsedLocations(previous => previous.includes(id)
+    setExpandedLocations(previous => previous.includes(id)
       ? previous.filter(locationId => locationId !== id)
       : [...previous, id]);
   }
@@ -73,61 +97,13 @@ export function InventoryView({
 
             </div>
 
-            {scanned && (
-              <div className="inventory-scan-review" role="group" aria-label="Gescanntes Produkt">
-                <div className="inventory-scan-product">
-                  <b>{scanned.name}</b>{' '}
-                  <small className="muted">EAN {scanned.ean}</small>
-                  {scanned.knownId && (
-                    <span style={badgeStyle('info')}>bereits im Vorrat</span>
-                  )}
-                </div>
-
-                {scanned.knownId ? (
-                  <small className="muted">Wird am bisherigen Lagerort ergänzt.</small>
-                ) : (
-                  <label className="inventory-scan-category">
-                    Lagerort
-                    <select value={effCat} onChange={e => setStockCat(e.target.value)}>
-                      {catNames.map(n => <option key={n}>{n}</option>)}
-                    </select>
-                  </label>
-                )}
-
-                <div className="inventory-scan-controls">
-                  <label className="inventory-scan-quantity">
-                    Anzahl
-                    <input
-                      type="number"
-                      min="1"
-                      value={scanQty}
-                      onChange={e => setScanQty(e.target.value)}
-                    />
-                  </label>
-
-                  <button
-                    type="button"
-                    className="primary inventory-scan-save"
-                    onClick={saveScanned}
-                  >
-                    <Plus size={16} aria-hidden="true"/> Im Bestand speichern
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary inventory-scan-discard"
-                    title="Verwerfen"
-                    aria-label="Gescanntes Produkt verwerfen"
-                    onClick={() => setScanned(null)}
-                  >
-                    <X size={18} aria-hidden="true"/>
-                  </button>
-                </div>
-              </div>
-            )}
+            {scanned && <ScannedStockReview key={scanned.ean} scanned={scanned} effCat={effCat} setStockCat={setStockCat}
+              catNames={catNames} scanQty={scanQty} setScanQty={setScanQty} setScanned={setScanned}
+              saveScanned={saveScanned} connection={consumptionConnection}/>}
           </section>
 
           {showStockForm && (
-            <form className="form-card card inventory-manual-form" onSubmit={addStock}>
+            <form className="form-card card inventory-manual-form" onSubmit={submitStock}>
               <h2><Plus size={18}/> Produkt manuell hinzufügen</h2>
 
               <div className="form-grid">
@@ -219,6 +195,10 @@ export function InventoryView({
                 <small className="muted">Barcode: {stockForm.ean}</small>
               )}
 
+              {consumptionConnection && <ConsumptionRuleFields unit={stockForm.unit} startDate={today()}
+                draft={stockForm.consumptionDraft ?? null} available={consumptionConnection.available && globalThis.navigator?.onLine !== false}
+                onChange={draft => { setStockForm(previous => ({ ...previous, consumptionDraft: draft })); setConsumptionError(''); }}/>}
+              {consumptionError && <p role="alert" className="inventory-consumption-error">{consumptionError}</p>}
               <div className="inventory-manual-actions">
                 <button className="primary">
                   <Plus size={16}/> Im Bestand speichern
@@ -243,6 +223,11 @@ export function InventoryView({
                 <span className="inventory-desktop-label">Kategorie hinzufügen</span>
               </button>
             </div>
+            {!catNames.some(name => normName(name) === normName('Haustiere')) && (
+              <button type="button" className="secondary" onClick={() => addCategory('Haustiere')}>
+                <Plus size={16} aria-hidden="true"/> Haustiere hinzufügen
+              </button>
+            )}
             <div className="inventory-search-filters">
               {searchBox('Produkt suchen…')}
               <button ref={filterTriggerRef} type="button" className="secondary inventory-filter-toggle"
@@ -304,6 +289,12 @@ export function InventoryView({
             </div>
           </div>
 
+          {consumptionConnection?.available && snapshot.error && (
+            <div className="inventory-consumption-error" role="status">
+              Verbrauchsregeln nicht aktuell. <button type="button" className="secondary" onClick={snapshot.retry}>Neu laden</button>
+            </div>
+          )}
+
           {productView === 'kitchen' && (
             <KitchenLayoutView layout={kitchenDraft ?? kitchenLayout} isPreview={!kitchenDraft && !kitchenLayout}
               onApplyLayout={onSaveKitchenLayout ?? (next => { setKitchenDraft(next); return true; })}
@@ -322,7 +313,7 @@ export function InventoryView({
 
           {visibleGroups.map(({ cat, items, virtual }) => {
             const editing = items.some(item => isEditing(item.id));
-            const expanded = filtering || editing || !collapsedLocations.includes(cat.id);
+            const expanded = filtering || editing || expandedLocations.includes(cat.id);
             const contentId = `inventory-location-${encodeURIComponent(cat.id)}`;
 
             return (
@@ -365,12 +356,8 @@ export function InventoryView({
                             if (isEditing(x.id)) {
                               return (
                                 <div key={x.id} style={{ gridColumn: '1 / -1' }}>
-                                  <EditForm
-                                    fields={fields}
-                                    initial={x}
-                                    onCancel={cancelEdit}
-                                    onSave={f => saveStock(x.id, f)}
-                                  />
+                                  <ProductEditForm fields={fields} product={x} connection={consumptionConnection}
+                                    onCancel={cancelEdit} onSave={(f, change) => saveStock(x.id, f, change)}/>
                                 </div>
                               );
                             }
@@ -418,6 +405,8 @@ export function InventoryView({
                                   onEdit={() => startEdit(x.id)}
                                   onDelete={() => deleteStock(x)}
                                 />
+                                {consumptionConnection && <ConnectedConsumptionRule key={`${x.id}:${x.unit}`}
+                                  {...consumptionConnection} product={x} restockListed={isRestockListed?.(x)} onAddRestock={onAddRestock}/>}
                               </div>
                             );
                           })}

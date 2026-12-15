@@ -806,6 +806,7 @@ export function registerHouseholdCloudInitialization() {
         expect(itemUpsert).not.toHaveBeenCalled();
         expect(legacyUpsert).not.toHaveBeenCalled();
         fireEvent.click(screen.getByText('Vorrat', { selector: 'nav span' }));
+        fireEvent.click(screen.getByRole('button', { name: `Lagerort ${stock.location}`, exact: true }));
         expect(screen.getByText(stock.name)).toBeTruthy();
       } finally {
         spy.mockRestore();
@@ -841,6 +842,8 @@ export function registerHouseholdCloudInitialization() {
       await screen.findByText('Synchronisiert', { selector: 'header span' });
       const before = savedData();
       fireEvent.click(screen.getByText('Gefrierschrank', { selector: 'nav span' }));
+      for (const summary of document.querySelectorAll('.freezer-inventory-section > details:not([open]) > summary')) fireEvent.click(summary);
+      for (const summary of document.querySelectorAll('.freezer-inventory-column[data-empty="false"] > details:not([open]) > summary')) fireEvent.click(summary);
       fireEvent.click(screen.getByRole('button', { name: `Details: ${meal.name}` }));
       fireEvent.click(screen.getByTitle('Bearbeiten'));
       fireEvent.click(screen.getByLabelText('Aktuelles Foto entfernen'));

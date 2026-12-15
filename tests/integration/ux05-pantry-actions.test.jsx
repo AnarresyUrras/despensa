@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
-import { renderApp, state, click } from '../helpers.jsx';
+import { renderExpandedInventoryApp as renderApp, state, click } from '../helpers.jsx';
 
 const actions = name => screen.getByRole('button', { name: `${name} Aktionen` });
 

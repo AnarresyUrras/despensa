@@ -269,3 +269,268 @@ deploy the compatible frontend and refresh active clients.
 
 Do not restore the full-grid restriction while sparse layouts exist.
 Production deployment verification must be recorded separately.
+
+## PET-01 (#32): Daily consumption and restock processing
+
+Apply `migrations/20261214_zzzzzzzz_pet_consumption_daily_job.sql` after the
+preceding PET-01 migrations. This installs a private database function and an
+administrator-only run history; it does not activate a schedule. Run
+`tests/pet_consumption_daily_job.sql` on an isolated test project with a
+fictional Auth user and no preexisting consumption rules. The regression
+script refuses a populated rule table and rolls back all fixtures.
+
+The job uses the Berlin calendar date, processes every household with rules
+and current members, and reuses the atomic consumption/restock primitive.
+Paused rules advance without consuming stock. A failed household rolls back
+as a unit; another invocation catches up missed occurrences. A transaction
+advisory lock prevents overlapping scheduler runs. Household locks are taken
+in stable order with a short lock timeout; successful locks remain held until
+the job commits. This is an MVP for a small number of households, not a
+large-scale batch worker. If run duration grows, partition work into bounded
+transactions before increasing timeouts.
+
+After validation and explicit authorization, enable Supabase Cron in the
+Dashboard and execute `operations/enable_pet_consumption_cron.sql` as the
+migration owner (normally `postgres`). It installs one named job at 00:15
+UTC daily (01:15 CET / 02:15 CEST under the default Cron timezone). Verify
+`current_setting('cron.timezone',true)` and adjust the schedule if needed.
+No external HTTP endpoint, service key, email or paid provider is involved.
+The scheduled query has an eight-minute statement timeout; a timeout aborts
+the whole invocation and the next run catches up.
+
+Inspect both scheduler history and the private application audit:
+
+```sql
+SELECT jobid,jobname,schedule,active,username FROM cron.job
+WHERE jobname='pet-consumption-daily';
+SELECT status,start_time,end_time,return_message FROM cron.job_run_details
+WHERE jobid=(SELECT jobid FROM cron.job WHERE jobname='pet-consumption-daily')
+ORDER BY start_time DESC LIMIT 10;
+SELECT * FROM public.inventory_consumption_daily_runs
+ORDER BY started_at DESC LIMIT 10;
+```
+
+A successful pg_cron SQL status alone does not mean all households succeeded:
+inspect `failed_households`, `deferred_households` and `error_states`. Audit
+records contain counts and SQLSTATEs, not household identifiers or product
+content, and expire after 90 days on successful invocations. Investigate
+errors before retrying. In the isolated test project, a manual invocation
+`SELECT public.run_daily_inventory_consumption();` or a temporary schedule
+can prove execution with all clients closed. Repeat the invocation and verify
+that no extra consumption movements or alert episodes appear. For an overlap
+check, hold `SELECT pg_advisory_xact_lock(732014,32);` in an open transaction
+in one test session and invoke the function in a second session; it must
+return `already_running`. Roll back the first session. Restore the daily
+schedule after smoke testing. No actual concurrency run is implied by the
+transactional regression script.
+
+To stop future executions, run `SELECT cron.unschedule('pet-consumption-daily');`
+under the same administrator, and verify the job is absent. This does not undo
+committed consumption. Never run manual global processing or activate the
+schedule in production without explicit deployment authorization. Verify the
+live schedule and audit separately after deployment. Email delivery remains
+separate work.
+
+### Catch-up before replenishment
+
+The existing stock guard rejects a replenishment when the consumption cursor
+is behind the server date. The legacy coordinator and durable inventory
+outbox recognize only the explicit PET-01 `40001` guard messages. They call
+`reconcile_inventory_consumption` for the same household, then retry the
+original immutable RPC request once with its original operation UUID. The
+catch-up is a separate, idempotent transaction and may settle other rules in
+the same household. No historical consumption is charged against newly
+purchased stock. Normal requests, unrelated serialization failures and
+ambiguous transport outcomes do not trigger this extra RPC. A scope change
+stops follow-up calls. The original compare-and-set checks remain in force;
+if catch-up changes an expected quantity, review the refreshed inventory and
+create a new request rather than rewriting the old one. Catch-up may remain
+committed even if the purchase is subsequently rejected. The normal Realtime
+and reconnect paths synchronize those separate stock and movement changes.
+
+Run `tests/pet_consumption_replenishment.sql` on an isolated test project to
+verify the existing database guard and idempotent catch-up. The client
+regression tests are in `tests/unit/consumption-reconciliation.test.js`.
+Before release, exercise a linked shopping purchase and barcode refill with
+due consumption, an ambiguous network failure, and a conflicting absolute
+edit; verify the stock, movement history and outbox state on both devices.
+
+## PET-01 (#32): Restock email consent and delivery reservations
+
+Apply `migrations/20261214_zzzzzzzzz_pet_restock_email.sql` after the daily
+consumption migration. It installs per-member, per-household email consent
+(default off) and a private delivery ledger. Users can change their own
+preference in Einstellungen. The RPC derives the member from `auth.uid()`;
+only a confirmed Auth email can opt in. No address is returned to the browser.
+Removing a membership removes its consent. No external provider is contacted
+by this migration, and existing Cron remains unchanged.
+
+Only the server-side service role can list candidate member/household IDs,
+reserve a digest and acknowledge its outcome. Reservation checks today's
+active episode, current stock, rule, membership, verified address and opt-in
+again, under database locks. Each episode/member pair can be reserved only
+once, even if a member leaves and rejoins. Each digest includes a bounded
+list of products and remaining calendar days (null if outside the supported
+date range). The address is obtained from Auth, never accepted as input.
+Do not log the reservation response or email address.
+
+The future sender must commit the reservation before making an external
+request, recheck consent and eligibility immediately before delivery, and
+never send a reservation twice. Opt-outs after a send has already begun cannot
+recall a message. `finish_restock_email` records `sent`, `rejected` or
+`uncertain`; a crashed worker may leave `reserved` rows. All of these suppress
+automatic resends for the same episode. Provider quota, rejection, ambiguous
+responses and orphaned reservations require explicit recovery procedures;
+no automatic reservation reset is implemented. No provider secret, mail
+endpoint or sender schedule is installed in this phase.
+
+Run `tests/pet_restock_email.sql` only in an isolated Supabase test project
+with the prior PET-01 migrations. It creates fictional Auth users and stock
+inside a rolled-back transaction. It does not send emails. Also run the
+`restock-email-preferences` and `restock-email-settings` Vitest suites. The
+sender adapter, secure relay configuration, quota handling and controlled
+mail smoke test remain required before production acceptance.
+
+## PET-01 (#32): Email worker and Gmail relay
+
+The daily database job remains unchanged. A dedicated Gmail account runs a
+standalone Apps Script time-driven trigger once per day. It pulls a single
+reserved digest at a time from the `restock-email` Edge Function and sends via
+`MailApp`, up to ten digests per run. It checks the remaining recipient quota
+before each reservation. No Apps Script web app, paid domain, `pg_net` or
+Supabase service-role key in Google is required. The database continues to
+resolve all recipients from verified Auth accounts and current household
+consent; the worker accepts no arbitrary recipient, subject or message.
+
+### Isolated test deployment (no production activation)
+
+1. Apply the prior PET-01 migrations, including email preferences. Run
+   `tests/pet_restock_email.sql` with fictional rolled-back fixtures. Verify the
+   daily consumption job and its administrative audit. Run
+   `npx vitest run tests/unit/restock-email-worker.test.js`.
+2. In the **test** project's Edge Function secrets, set `RESTOCK_WORKER_TOKEN`
+   to a unique cryptographically random 32-byte value encoded as 64 lowercase
+   hex digits, and `RESTOCK_APP_URL` to the trusted HTTPS application URL.
+   Never put these credentials in source, shell history, screenshots, browser
+   variables or chat. The hosted function receives `SUPABASE_URL` and
+   `SUPABASE_SERVICE_ROLE_KEY` from its environment. Do not copy the latter
+   into Google. The dedicated token authorizes this entire delivery worker;
+   treat it as a secret and rotate it if compromised.
+3. With the Supabase CLI authenticated and the **test** project reference
+   explicitly selected, deploy only the worker:
+
+   ```sh
+   supabase functions deploy restock-email --project-ref <TEST_PROJECT_REF> --no-verify-jwt
+   ```
+
+   The platform JWT check is disabled intentionally for this service-to-service
+   endpoint; the handler rejects every request without its dedicated token.
+   Do not deploy other functions with this option. An unauthenticated POST
+   must return 401 and make no database calls. A valid health request does not
+   reserve anything or contact MailApp; it proves endpoint authentication and
+   configuration, not successful delivery.
+4. Open https://script.google.com/ using a dedicated Gmail account, create a
+   standalone project, and copy `operations/restock-email-relay/Code.gs` into
+   its script editor. In Project Settings enable the manifest display and copy
+   `operations/restock-email-relay/appsscript.json` into the manifest. The
+   project needs only external-request and send-mail scopes. Do not deploy it
+   as a web app or share editing access. Add Script Properties:
+   `RESTOCK_WORKER_URL` =
+   `https://<TEST_PROJECT_REF>.supabase.co/functions/v1/restock-email`, and
+   `RESTOCK_WORKER_TOKEN` = the same dedicated token. Save the project. Execute
+   `checkRestockEmailConnection` and authorize the two scopes. Expect
+   `Restock email connection ready`. No mail is sent by this check.
+5. For a controlled real-mail smoke test use an isolated test household with
+   a verified account you control, opt in in Einstellungen, and create a
+   genuine test restock episode using the normal processing workflow. Make
+   sure no other real recipients are opted in to this project. Execute
+   `deliverRestockEmails` manually once. Verify the inbox, German content,
+   quantities, link and delivery ledger. Execute it again; the same episode
+   must not produce another email. Repeat with opt-out and a replenished
+   episode. Automated tests must never send mail or use real recipients.
+6. Only after the smoke test, add **one** time-driven daily trigger for
+   `deliverRestockEmails` through the Apps Script Triggers interface, between
+   07:00 and 08:00 Europe/Berlin, after the daily consumption job. Replace
+   any existing hourly trigger rather than running both. New episodes after
+   the daily email may wait until the following successful evaluation. Verify a
+   scheduled execution and inspect the ledger. Trigger times are approximate;
+   this is not immediate mail delivery. The worker considers episodes evaluated
+   on the current Berlin calendar date, so the existing daily consumption
+   process must succeed. Do not activate production until explicitly authorized.
+   Use separate Apps Script projects and tokens for test and production.
+
+### Branded HTML email
+
+The worker renders a German HTML digest with a card per product and retains
+its plain-text body. `template.mjs` mirrors the light-theme design tokens
+from `src/styles/design-tokens.css`. Manrope and DM Sans are preferred when
+available locally in the mail client, with system/Arial fallbacks. There are
+no externally loaded fonts or scripts. The existing public `icon-192.png`
+app icon is referenced at the origin of `RESTOCK_APP_URL`; Vite copies this
+asset from `public/` during the normal web deployment. Confirm that the URL
+returns the PNG without authentication. The relay fetches the fixed public
+brand asset at `https://despensa-teal.vercel.app/icon-192.png` once per run
+when needed, validates the PNG, and replaces the template image with a CID
+reference using MailApp `inlineImages`. No worker credentials are sent to
+Vercel. If the logo is unavailable, the relay sends the HTML without it.
+The header remains readable when images are disabled. Keep this public
+brand asset stable; no additional logo upload is needed.
+
+The relay passes `htmlBody` to MailApp when present. Oversized HTML digests
+(over 80,000 UTF-8 bytes) use the complete plain-text digest instead. No
+reservation, recipient, consent, quota or retry semantics change. The new
+relay also works with a previous worker that provides only `body`.
+
+When upgrading the test environment, temporarily disable the time-driven
+trigger, deploy the updated `restock-email` function, copy the updated
+`Code.gs` into the existing Apps Script project and save it. The manifest,
+script properties and scopes remain unchanged. Run the health check and
+use a new fictional restock episode for the smoke test. Never clear existing
+reservations just to resend an email. Check rendering on mobile and desktop,
+including images disabled and a second execution without duplicate mail.
+Restore one daily trigger after successful verification.
+
+### Quotas, failure semantics and operations
+
+MailApp's consumer-account recipient quota is limited and can change. Check
+Google's current quota documentation and `getRemainingDailyQuota()` at runtime;
+no paid service is assumed. The daily trigger also uses Apps Script URL Fetch
+and runtime quotas. A quota of zero before claim leaves episodes unreserved.
+If quota is lost after reservation, the worker records `rejected` and stops.
+A MailApp exception is treated as `uncertain`, not proof of non-delivery. A
+failed acknowledgement or lost claim response can leave a `reserved` record.
+No automatic resends or reclaims are allowed: accepting at most one send
+attempt per episode/member trades possible missed messages for deduplication.
+A `sent` outcome means MailApp returned normally, not guaranteed inbox delivery.
+Consent and eligibility are rechecked transactionally at reservation immediately
+before the send; an opt-out or membership change between that commit and provider
+acceptance cannot recall an in-flight message. No address or message is written
+into the delivery ledger or application logs. The mail provider necessarily
+receives the destination and digest, and its own retention rules apply.
+
+Inspect counts as an administrator without exposing recipients:
+
+```sql
+SELECT outcome, count(*) FROM public.inventory_restock_email_deliveries
+GROUP BY outcome ORDER BY outcome;
+SELECT count(*) AS unresolved_reservations
+FROM public.inventory_restock_email_deliveries
+WHERE outcome='reserved' AND reserved_at < now() - interval '1 hour';
+```
+
+Inspect Apps Script execution status and the database daily-run audit separately.
+Do not delete or reset delivery rows to fix a failed send: doing so can duplicate
+mail. Investigate provider quota, secrets, connectivity and stale reservations;
+replenishment and a new shortage naturally create a new episode. Disable the
+Apps Script trigger before changing credentials; rotate the token in both
+systems and repeat the health check. Removing the trigger stops new sends but
+cannot recall a message already in flight. If a candidate repeatedly fails
+reservation, inspect its rule and episode; the worker examines at most 50
+candidates per claim, and repeated failures can delay other candidates.
+
+Official references:
+- https://supabase.com/docs/guides/functions/auth
+- https://supabase.com/docs/guides/functions/secrets
+- https://developers.google.com/apps-script/reference/mail/mail-app
+- https://developers.google.com/apps-script/guides/services/quotas
+- https://developers.google.com/apps-script/guides/triggers/installable

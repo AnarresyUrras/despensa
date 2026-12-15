@@ -233,7 +233,7 @@ export function FreezerView({
 
           <FreezerInventoryBoard layouts={layouts} meals={mealsView} isEditing={isEditing}
             location={selectedLocation} filterKey={filterKey}
-            revealEmpty={mealStatus === 'empty' || Boolean(mealCat) || Boolean(activeSearch)}
+            revealMatches={selectedLocation !== 'all' || mealStatus !== 'all' || Boolean(mealCat) || Boolean(activeSearch)}
             renderMeal={(entry, columnId) => {
             const x = entry.meal;
             if (isEditing(x.id)) {

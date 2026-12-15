@@ -20,10 +20,14 @@ export function createInventoryActions({
   formRetry
 }) {
 
-  const addStock = e => {
+  const addStock = (e, consumptionRuleChange) => {
     e.preventDefault();
 
     if (!stockForm.name.trim()) return;
+    if (consumptionRuleChange && !supabase) {
+      setMessage('Automatischer Verbrauch benötigt einen verbundenen Cloud-Haushalt.');
+      return false;
+    }
 
     const stock = {
       ...defaultStock(stockForm.name.trim(), stockForm.location),
@@ -31,20 +35,21 @@ export function createInventoryActions({
       unit: stockForm.unit, expiry: stockForm.expiry, min: Math.max(0, +stockForm.min || 0), ean: stockForm.ean
     };
     const onSaved = () => {
-      setStockForm({ ...stockForm, name: '', closed: '1', opened: '0', expiry: '', min: '0', ean: '' });
+      setStockForm({ ...stockForm, name: '', closed: '1', opened: '0', expiry: '', min: '0', ean: '', ...(stockForm.consumptionDraft !== undefined ? { consumptionDraft: null } : {}) });
       setShowStockForm(false);
       setScanned(null);
       setMessage('Produkt erfolgreich gespeichert.');
     };
-    if (supabase) return runInventoryWorkflow('create_stock', { stock }, onSaved);
+    if (supabase) return runInventoryWorkflow('create_stock', { stock, ...(consumptionRuleChange ? { consumptionRuleChange } : {}) }, onSaved);
     update(d => {
       d.stock.push(stock);
       logMove(d, stock, 'in', stock.closed + stock.opened, 'Neues Produkt', 'stock');
     }, onSaved, formRetry('add-stock', stockForm));
   };
 
-  const addCategory = () => {
-    const name = (prompt('Name der neuen Kategorie (z. B. Schrank 3, Keller):') || '').trim();
+  const addCategory = requestedName => {
+    const name = (typeof requestedName === 'string'
+      ? requestedName : (prompt('Name der neuen Kategorie (z. B. Schrank 3, Keller):') || '')).trim();
     if (!name) return;
     if (dataRef.current.categories.some(c => normName(c.name) === normName(name))) {
       setMessage('Diese Kategorie gibt es schon.');
@@ -64,15 +69,21 @@ export function createInventoryActions({
     });
   };
 
-  const saveStock = (id, f) => {
+  const saveStock = (id, f, consumptionRuleChange) => {
+    if (consumptionRuleChange && !supabase) {
+      setMessage('Automatischer Verbrauch benötigt einen verbundenen Cloud-Haushalt.');
+      return false;
+    }
     if (supabase) {
       const original = editing?.original;
       if (!original || original.id !== id) return false;
-      return runInventoryWorkflow('edit_inventory_item', inventoryEditPayload('stock', original, {
+      const payload = inventoryEditPayload('stock', original, {
         name: f.name.trim() || original.name, location: f.location,
         closed: Math.round(num(f.closed)), opened: Math.round(num(f.opened)), unit: f.unit,
         expiry: f.expiry, min: Math.round(num(f.min)), notes: f.notes
-      }), () => setEditing(null));
+      });
+      if (consumptionRuleChange) payload.consumptionRuleChange = consumptionRuleChange;
+      return runInventoryWorkflow('edit_inventory_item', payload, () => setEditing(null));
     }
     update(d => {
       const s = d.stock.find(x => x.id === id);

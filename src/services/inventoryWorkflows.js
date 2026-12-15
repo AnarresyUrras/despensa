@@ -1,6 +1,7 @@
 import { readPlanCompletion } from './mealPlanOperations.js';
+import { rpcWithConsumptionReconciliation } from './consumptionReconciliation.js';
 
-const actions = new Set(['complete_cooking', 'register_purchase', 'register_receipt_purchase', 'confirm_shopping_purchase', 'complete_outbox_meal_plan', 'set_shopping_done', 'recook_meal', 'create_cooked_meal', 'edit_inventory_item', 'delete_inventory_item', 'create_stock', 'add_catalog_stock', 'transfer_meal_portions', 'save_kitchen_layout']);
+const actions = new Set(['complete_cooking', 'register_purchase', 'register_receipt_purchase', 'confirm_shopping_purchase', 'complete_outbox_meal_plan', 'set_shopping_done', 'recook_meal', 'create_cooked_meal', 'edit_inventory_item', 'delete_inventory_item', 'create_stock', 'add_catalog_stock', 'transfer_meal_portions', 'save_kitchen_layout', 'add_restock_shopping_item']);
 const kinds = new Set(['stock', 'meal', 'log', 'cook', 'purchase', 'shopping']);
 
 export function createInventoryWorkflow(householdId, action, payload, operationId = crypto.randomUUID()) {
@@ -12,9 +13,9 @@ export function createInventoryWorkflow(householdId, action, payload, operationI
   };
 }
 
-export async function confirmInventoryWorkflow(client, operation) {
+export async function confirmInventoryWorkflow(client, operation, isCurrent) {
   if (operation.confirmed) return;
-  const { data, error } = await client.rpc(operation.workflow, operation.request);
+  const { data, error } = await rpcWithConsumptionReconciliation(client, operation.workflow, operation.request, isCurrent);
   if (error) throw error;
   if (data?.action !== operation.workflow || typeof data.replayed !== 'boolean' ||
       !Array.isArray(data.records) || !data.records.length ||
@@ -24,6 +25,8 @@ export async function confirmInventoryWorkflow(client, operation) {
       !Array.isArray(data.missing) || data.missing.some(x => !x || typeof x.name !== 'string' || !Number.isFinite(x.qty) || x.qty <= 0)) {
     throw new Error('Ungültige Bestätigung der Bestandsänderung.');
   }
+  validateProductConsumptionReceipt(operation, data);
+  validateRestockShoppingReceipt(operation, data);
   if (operation.workflow === 'complete_outbox_meal_plan') {
     const { planId, expected } = operation.request.p_payload;
 
@@ -133,6 +136,32 @@ export async function confirmInventoryWorkflow(client, operation) {
 
   operation.receipt = data;
   operation.confirmed = true;
+}
+
+// A stock-only receipt from an older server must not acknowledge a combined write.
+export function validateProductConsumptionReceipt(operation, receipt) {
+  const payload = operation.request.p_payload;
+  if (!payload || !Object.hasOwn(payload, 'consumptionRuleChange')) return;
+  const stockId = operation.workflow === 'create_stock' ? payload.stock?.id : payload.id;
+  if (receipt.consumptionRuleApplied !== true || !stockId ||
+      !receipt.records.some(record => record.kind === 'stock' && record.id === stockId)) {
+    throw new Error('Verbrauchsregel wurde nicht bestätigt.');
+  }
+}
+
+export function validateRestockShoppingReceipt(operation, receipt) {
+  if (operation.workflow !== 'add_restock_shopping_item') return;
+  const { p_payload: { stockId }, p_operation_id: operationId } = operation.request;
+  const records = receipt.records;
+  const shopping = records.filter(record => record.kind === 'shopping');
+  if (!['added', 'existing', 'restored'].includes(receipt.status) ||
+      records.length !== 1 + shopping.length || shopping.length > 1 ||
+      !records.some(record => record.id === stockId && record.kind === 'stock') ||
+      receipt.used?.length !== 0 || receipt.missing?.length !== 0 ||
+      (receipt.status === 'added' && shopping[0]?.id !== 'restock:' + operationId) ||
+      (receipt.status === 'restored' && shopping[0]?.id !== 'dismiss:auto:' + stockId)) {
+    throw new Error('Invalid restock shopping receipt');
+  }
 }
 
 export function workflowRecords(operation) {

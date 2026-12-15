@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { screen, within } from '@testing-library/react';
-import { click, field, fixture, isoDay, renderApp, state, type } from '../helpers.jsx';
+import { click, field, fixture, isoDay, renderExpandedInventoryApp as renderApp, state, type } from '../helpers.jsx';
 
 const products = () => [
   { ...fixture().stock[0], min: 4, expiry: isoDay(3) },

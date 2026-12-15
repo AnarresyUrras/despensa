@@ -4,6 +4,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 // Only reviewed files enter the Node project. New or unclassified tests
 // retain the original jsdom environment until explicitly reviewed.
 const nodeTests = [
+  'restock-email-worker',
   'cloudPagination',
   'commerce-actions',
   'commerce-rules',

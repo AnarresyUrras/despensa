@@ -224,8 +224,8 @@ export function createWriteCoordinator({
     const run = async () => {
       try {
         if (!current()) return false;
-        if (operation.workflow) await confirmInventoryWorkflow(supabase, operation);
-        else await confirmInventoryAdjustment(supabase, operation);
+        if (operation.workflow) await confirmInventoryWorkflow(supabase, operation, current);
+        else await confirmInventoryAdjustment(supabase, operation, current);
         if (!current()) return false;
 
         // The receipt can be historical after a retry. Always read current records.

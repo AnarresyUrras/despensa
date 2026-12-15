@@ -13,11 +13,11 @@ function subscribeMobileInventory(notify) {
 }
 const desktopSnapshot = () => false;
 
-function InventoryColumn({ column, isEditing, renderMeal, mobile }) {
+function InventoryColumn({ column, isEditing, renderMeal, revealMatches }) {
   const entries = column.entries.filter(entry => !isEditing(entry.meal.id));
   const empty = column.entries.length === 0;
   return <section className="freezer-inventory-column" data-empty={empty} aria-label={column.name}>
-    <details open={mobile || !empty}>
+    <details open={revealMatches && !empty}>
       <summary className="freezer-inventory-level-heading">
         <h3>{column.name}</h3>
         <p className="freezer-inventory-count">{empty && <span className="freezer-level-empty-label">leer</span>}
@@ -32,11 +32,11 @@ function InventoryColumn({ column, isEditing, renderMeal, mobile }) {
   </section>;
 }
 
-function FreezerSection({ freezer, mobile, isEditing, renderMeal, revealKey }) {
+function FreezerSection({ freezer, mobile, isEditing, renderMeal, revealKey, revealMatches }) {
   const occupiedCount = freezer.columns.filter(column => column.entries.length > 0).length;
   return <section className="card freezer-inventory-section" data-empty={occupiedCount === 0}
     style={{ '--freezer-column-count': freezer.columns.length }} aria-label={freezer.name}>
-    <details key={revealKey} open>
+    <details key={revealKey} open={revealMatches}>
       <summary className="freezer-inventory-heading">
         <Snowflake size={20} aria-hidden="true"/>
         <div>
@@ -49,16 +49,16 @@ function FreezerSection({ freezer, mobile, isEditing, renderMeal, revealKey }) {
       <div className="freezer-inventory-columns" data-single-occupied={occupiedCount === 1}
         role="group" aria-label={`Bestand – ${freezer.name}`} tabIndex={mobile ? 0 : undefined}>
         {freezer.columns.map(column => <InventoryColumn key={column.id} column={column}
-          isEditing={isEditing} renderMeal={renderMeal} mobile={mobile}/>)}
+          isEditing={isEditing} renderMeal={renderMeal} revealMatches={revealMatches}/>)}
       </div>
     </details>
   </section>;
 }
 
-function LooseSection({ column, mobile, revealEmpty, isEditing, renderMeal, revealKey }) {
+function LooseSection({ column, revealMatches, isEditing, renderMeal, revealKey }) {
   const empty = column.id === 'empty';
   return <section className="card freezer-inventory-section freezer-inventory-loose" data-kind={column.id} aria-label={column.name}>
-    <details key={revealKey} open={!empty || !mobile || revealEmpty}>
+    <details key={revealKey} open={revealMatches}>
       <summary className="freezer-inventory-heading">
         {empty ? <CookingPot size={20} aria-hidden="true"/> : <Package size={20} aria-hidden="true"/>}
         <div>
@@ -78,7 +78,7 @@ function LooseSection({ column, mobile, revealEmpty, isEditing, renderMeal, reve
 
 // A recipe may appear in several physical columns; an edit form must not.
 // Keep the editor outside the projection and always pass the original record.
-export function FreezerInventoryBoard({ layouts, meals, isEditing, renderMeal, location = 'all', revealEmpty = false, filterKey = 'all' }) {
+export function FreezerInventoryBoard({ layouts, meals, isEditing, renderMeal, location = 'all', revealMatches = false, filterKey = 'all' }) {
   const mobile = useSyncExternalStore(subscribeMobileInventory, isMobileInventory, desktopSnapshot);
   const { freezers, loose } = filterFreezerInventory(projectFreezerInventory(layouts, meals), location);
   // Reopen groups when the actual filter changes, even when every meal still
@@ -91,10 +91,10 @@ export function FreezerInventoryBoard({ layouts, meals, isEditing, renderMeal, l
     </Fragment>)}
     {freezers.length > 0 && <div className="freezer-inventory-primary">
       {freezers.map(freezer => <FreezerSection key={freezer.id} freezer={freezer} mobile={mobile} revealKey={revealKey}
-        isEditing={isEditing} renderMeal={renderMeal}/>)}
+        isEditing={isEditing} renderMeal={renderMeal} revealMatches={revealMatches}/>)}
     </div>}
     {loose.length > 0 && <div className="freezer-inventory-secondary">
-      {loose.map(column => <LooseSection key={column.id} column={column} mobile={mobile} revealKey={revealKey} revealEmpty={revealEmpty || location === 'empty'}
+      {loose.map(column => <LooseSection key={column.id} column={column} revealKey={revealKey} revealMatches={revealMatches}
         isEditing={isEditing} renderMeal={renderMeal}/>)}
     </div>}
     {!hasEntries && <p className="muted freezer-no-matches">Keine passenden Gerichte.</p>}

@@ -1,4 +1,5 @@
 import { readExpectedRows } from './cloudPagination.js';
+import { rpcWithConsumptionReconciliation } from './consumptionReconciliation.js';
 
 // Keep the request UUID in memory until its outcome is known.
 export function createInventoryAdjustment(householdId, itemId, quantity, delta) {
@@ -19,9 +20,9 @@ export function isRejectedAdjustment(error) {
   return ['22023', '42501', 'P0002', 'PGRST202'].includes(error?.code);
 }
 
-export async function confirmInventoryAdjustment(client, operation) {
+export async function confirmInventoryAdjustment(client, operation, isCurrent) {
   if (operation.confirmed) return;
-  const { data, error } = await client.rpc('adjust_inventory_quantity', operation.request);
+  const { data, error } = await rpcWithConsumptionReconciliation(client, 'adjust_inventory_quantity', operation.request, isCurrent);
   if (error) throw error;
   const expectedKind = ['closed', 'opened'].includes(operation.request.p_quantity) ? 'stock' : 'meal';
   if (data?.kind !== expectedKind || data?.item?.id !== operation.request.p_item_id ||

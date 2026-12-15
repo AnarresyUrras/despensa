@@ -1,6 +1,6 @@
 import { describe, test, expect, vi } from 'vitest';
 import { screen } from '@testing-library/react';
-import { renderApp, state, click, type, field, answerPrompts, isoDay } from '../helpers.jsx';
+import { renderExpandedInventoryApp as renderApp, state, click, type, field, answerPrompts, isoDay } from '../helpers.jsx';
 
 const openStock = extra => renderApp(extra, 'Vorrat');
 const h3 = text => screen.getByText(text, { selector: 'h3' });

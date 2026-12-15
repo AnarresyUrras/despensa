@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
-import { renderApp, state, click, type, field, answerPrompts, mealCard, buttonIn, isoDay } from '../helpers.jsx';
+import { renderExpandedInventoryApp as renderApp, state, click, type, field, answerPrompts, mealCard, buttonIn, isoDay } from '../helpers.jsx';
 
 const openFreezer = extra => renderApp(extra, 'Gefrierschrank');
 const cards = () => document.querySelectorAll('.meal-grid .meal-card');

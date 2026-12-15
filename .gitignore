@@ -17,3 +17,5 @@ public/ocr/
 
 # Test coverage
 coverage/
+
+supabase/.temp/

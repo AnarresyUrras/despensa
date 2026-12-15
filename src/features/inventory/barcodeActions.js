@@ -53,7 +53,7 @@ export function createBarcodeActions({
       } else {
         // Lesen/Erkennen fehlgeschlagen -> Formular zum manuellen Eintragen öffnen
         setScanned(null);
-        setStockForm(f => ({ ...f, name: '', ean, location: catName }));
+        setStockForm(f => ({ ...f, name: '', ean, location: catName, ...(f.consumptionDraft !== undefined ? { consumptionDraft: null } : {}) }));
         setShowStockForm(true);
         setMessage(`Barcode ${ean} nicht gefunden. Bitte die Angaben manuell eintragen.`);
       }
@@ -77,8 +77,12 @@ export function createBarcodeActions({
   }
 
   // Gescanntes Produkt speichern (neu oder zu vorhandenem Produkt addieren)
-  const saveScanned = () => {
+  const saveScanned = consumptionRuleChange => {
     if (!scanned) return;
+    if (consumptionRuleChange && (!supabase || scanned.knownId)) {
+      setMessage('Verbrauchsregel kann hier nicht gespeichert werden.');
+      return false;
+    }
     const n = Math.max(1, Math.round(num(scanQty)) || 1);
     const loc = stockCat || dataRef.current.categories[0]?.name || LOC_PANTRY;
     if (supabase && scanned.knownId) {
@@ -90,7 +94,7 @@ export function createBarcodeActions({
 
     if (supabase) {
       const stock = { ...defaultStock(scanned.name, loc), closed: n, ean: scanned.ean };
-      return runInventoryWorkflow('create_stock', { stock }, () => {
+      return runInventoryWorkflow('create_stock', { stock, ...(consumptionRuleChange ? { consumptionRuleChange } : {}) }, () => {
         setMessage(`„${scanned.name}“ wurde im Vorrat gespeichert.`);
         setScanned(null);
       });

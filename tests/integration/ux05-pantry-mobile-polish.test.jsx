@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
-import { click, renderApp, state, type } from '../helpers.jsx';
+import { click, renderExpandedInventoryApp as renderApp, state, type } from '../helpers.jsx';
 
 // The CSS breakpoint and actual touch sizes also require a browser smoke test.
 describe('UX-05: compact pantry disclosures', () => {

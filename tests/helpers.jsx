@@ -73,6 +73,30 @@ export function renderApp(extra, tab) {
   return utils;
 }
 
+/** Explicitly reveal inventory groups for workflows that operate on products or meals. */
+export function expandInventoryGroups() {
+  for (const toggle of document.querySelectorAll('.inventory-location-toggle[aria-expanded="false"]:not(:disabled)')) {
+    fireEvent.click(toggle);
+  }
+  for (const summary of document.querySelectorAll('.freezer-inventory-section > details:not([open]) > summary')) {
+    fireEvent.click(summary);
+  }
+  for (const summary of document.querySelectorAll('.freezer-inventory-column[data-empty="false"] > details:not([open]) > summary')) {
+    fireEvent.click(summary);
+  }
+}
+
+export function renderExpandedInventoryApp(extra, tab) {
+  const result = renderApp(extra, tab);
+  expandInventoryGroups();
+  return result;
+}
+
+export function goExpandedInventoryTab(name) {
+  goTab(name);
+  expandInventoryGroups();
+}
+
 export const click = el => fireEvent.click(el);
 
 export const type = (el, value) =>

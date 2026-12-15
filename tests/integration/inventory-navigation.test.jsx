@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'vitest';
 import { screen } from '@testing-library/react';
-import { renderApp, click, type, isoDay } from '../helpers.jsx';
+import { renderExpandedInventoryApp as renderApp, click, type, isoDay } from '../helpers.jsx';
 
 const movement = (id, name, scope) => ({
   id, name, scope, type: 'in', qty: 1, unit: 'Packungen',

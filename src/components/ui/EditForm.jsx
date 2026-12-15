@@ -3,7 +3,7 @@ import { Check, Pencil, X } from 'lucide-react';
 import { Button } from './Button.jsx';
 import { FormField } from './FormField.jsx';
 
-export function EditForm({ fields, initial, onSave, onCancel, extra, busy, renderField }) {
+export function EditForm({ fields, initial, onSave, onCancel, extra, busy, renderField, renderExtra }) {
   const [f, setF] = useState(() =>
     Object.fromEntries(fields.map(([k]) => [k, initial[k] ?? '']))
   );
@@ -46,6 +46,7 @@ export function EditForm({ fields, initial, onSave, onCancel, extra, busy, rende
       </div>
 
       {extra}
+      {renderExtra?.(f)}
 
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
         <Button type="submit" pending={busy}>

@@ -14,7 +14,9 @@ import {
 } from '../inventoryOperations.js';
 
 import {
-  confirmInventoryWorkflow
+  confirmInventoryWorkflow,
+  validateProductConsumptionReceipt,
+  validateRestockShoppingReceipt
 } from '../inventoryWorkflows.js';
 
 import {
@@ -157,6 +159,8 @@ function expectedReceiptRecords(record, operation, receipt) {
   }
 
   const actual = validateRecords(receipt);
+  validateProductConsumptionReceipt(operation, receipt);
+  validateRestockShoppingReceipt(operation, receipt);
 
   if (record.type === OPERATION_TYPES.INVENTORY_ADJUSTMENT) {
     requireExactRecords(
@@ -234,7 +238,7 @@ export async function submitOutboxOperation(context, record) {
 
   switch (record.type) {
     case OPERATION_TYPES.INVENTORY_ADJUSTMENT:
-      await confirmInventoryAdjustment(client, operation);
+      await confirmInventoryAdjustment(client, operation, () => context.isCurrent());
 
       // The existing adjustment service validates the RPC receipt.
       // Only record identities are needed for later reconciliation.
@@ -248,7 +252,7 @@ export async function submitOutboxOperation(context, record) {
       break;
 
     case OPERATION_TYPES.INVENTORY_WORKFLOW:
-      await confirmInventoryWorkflow(client, operation);
+      await confirmInventoryWorkflow(client, operation, () => context.isCurrent());
       receipt = operation.receipt;
       break;
 
