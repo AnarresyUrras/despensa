@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { screen, within } from '@testing-library/react';
-import { click, renderApp, state } from '../helpers.jsx';
+import { click, renderExpandedInventoryApp as renderApp, state } from '../helpers.jsx';
 
 describe('UX-05: pantry responsive structure and accessible locations', () => {
   test('labels location regions and associates the disclosure with its product content', () => {

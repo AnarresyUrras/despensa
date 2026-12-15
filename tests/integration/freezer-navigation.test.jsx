@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'vitest';
 import { screen } from '@testing-library/react';
-import { renderApp, click, type, field, goTab, mealCard, buttonIn, state } from '../helpers.jsx';
+import { renderExpandedInventoryApp as renderApp, click, type, field, goExpandedInventoryTab as goTab, mealCard, buttonIn, state } from '../helpers.jsx';
 
 describe('Freezer and recipe navigation (ARCH-04)', () => {
   test('preserves unsaved preparation and ingredient values across inventory and history views', () => {

@@ -76,7 +76,8 @@ import {
   isShoppingCompleted,
   projectShoppingState,
   matchesShoppingPurchase,
-  hasExpiredShoppingDismissal
+  hasExpiredShoppingDismissal,
+  hasRestockShoppingItem
 } from './features/shopping/shoppingRequirements.js';
 
 const OUTBOX_ENABLED = import.meta.env.VITE_OUTBOX_ENABLED === 'true';
@@ -474,20 +475,20 @@ function App() {
         return commit(next);
       }
       if (!cloudReady || navigator.onLine === false || adjustmentPending || mutationBusy || outboxStarting) {
-        setMessage('Küchenlayout kann erst bei aktiver Cloud-Verbindung gespeichert werden.');
+        setMessage('KÃ¼chenlayout kann erst bei aktiver Cloud-Verbindung gespeichert werden.');
         return false;
       }
       return runInventoryWorkflow('save_kitchen_layout', {
         expected: expectedLayout ?? null, next: next.kitchenLayouts[0]
       }, onSaved);
     } catch {
-      setMessage('Küchenlayout wurde nicht gespeichert. Bitte den aktuellen Entwurf prüfen.');
+      setMessage('KÃ¼chenlayout wurde nicht gespeichert. Bitte den aktuellen Entwurf prÃ¼fen.');
       return false;
     }
   }
 
   function resetDemo() {
-  if (confirm('Ausgangsdaten wiederherstellen? Lokale Änderungen gehen verloren.')) {
+  if (confirm('Ausgangsdaten wiederherstellen? Lokale Ã„nderungen gehen verloren.')) {
     commit(demoData());
   }
 }
@@ -676,7 +677,7 @@ function App() {
     formRetry
   });
 
-  // Bewertung eines Preises (über den Grundpreis, damit Packungsgrößen egal sind)
+  // Bewertung eines Preises (Ã¼ber den Grundpreis, damit PackungsgrÃ¶ÃŸen egal sind)
   const getOfferStock = p => offerStock(data.stock, p);
 
   const {
@@ -786,9 +787,10 @@ function App() {
   const shoppingItems = selectShoppingItems(shoppingProjection)
     .map(item => ({
       ...item,
-      purchaseReady: !supabase ||
-        (item.auto && !!item.stockId && item.id === 'auto:' + item.stockId) ||
+      purchaseReady: (!item.id.startsWith('restock:') || data.stock.some(stock => stock.id === item.stockId && stock.unit === item.unit)) && (
+        !supabase || (item.auto && !!item.stockId && item.id === 'auto:' + item.stockId) ||
         matchesShoppingPurchase(storedShopping.get(item.id), item)
+      )
     }));
   const doneCount = shoppingItems.filter(isShoppingCompleted).length;
 
@@ -925,7 +927,7 @@ function App() {
           />
         )}
 
-        {/* ÜBERSICHT */}
+        {/* ÃœBERSICHT */}
         {tab === 'home' && (
           <DashboardView
             onNavigate={navigateTo} navigationDisabled={navigationDisabled}
@@ -947,7 +949,7 @@ function App() {
           <HouseholdSettings
             key={`${session?.user?.id ?? 'local'}:${household?.id ?? 'none'}`}
             cloudEnabled={!!supabase} signedIn={!!session}
-            household={household} disabled={navigationDisabled}
+            household={household} disabled={navigationDisabled} client={supabase}
           />
         )}
 
@@ -968,6 +970,15 @@ function App() {
             cancelEdit={cancelEdit} saveStock={saveStock} consumeStock={consumeStock}
             startEdit={id => startEdit('stock', id)} deleteStock={deleteStock} stockLog={stockLog}
             kitchenLayout={data.kitchenLayouts?.[0]} onSaveKitchenLayout={saveKitchenLayout}
+            isRestockListed={product => hasRestockShoppingItem(shoppingItems, product)}
+            onAddRestock={(product, rule) => runInventoryWorkflow(
+              'add_restock_shopping_item', { stockId: product.id, revision: rule.revision },
+              () => setMessage('Produkt steht auf der Einkaufsliste.')
+            )}
+            consumptionConnection={supabase && household?.id ? {
+              client: supabase, householdId: household.id, inventoryVersion: data.stock,
+              available: cloudReady && !adjustmentPending && !mutationBusy && !editingDisabled
+            } : undefined}
           />
         )}
 

@@ -17,6 +17,9 @@ describe('UX-05B: kitchen elevation', () => {
     click(within(walls).getByRole('button', { name: 'Küchenwand 2' }));
     expect(within(walls).getByRole('button', { name: 'Küchenwand 2' }).getAttribute('aria-pressed')).toBe('true');
     expect(within(kitchen()).getByText('Möbel dieser Wand (6)')).toBeTruthy();
+    const location = screen.getByRole('button', { name: 'Lagerort Schrank 1', exact: true });
+    expect(location.getAttribute('aria-expanded')).toBe('false');
+    click(location);
     expect(screen.getAllByRole('button', { name: 'Geschlossene Packung verbrauchen: Reis' })).toHaveLength(1);
     expect(state()).toEqual(before);
     click(view('Liste'));
@@ -26,6 +29,7 @@ describe('UX-05B: kitchen elevation', () => {
 
   test('keeps an active product editor mounted across all three display modes', () => {
     renderApp({}, 'Vorrat');
+    click(screen.getByRole('button', { name: 'Lagerort Schrank 1', exact: true }));
     click(screen.getByRole('button', { name: 'Reis Aktionen' }));
     click(screen.getByTitle('Bearbeiten'));
     type(field('Produkt'), 'Fictional unsaved name');

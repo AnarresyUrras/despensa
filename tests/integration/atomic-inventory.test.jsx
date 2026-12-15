@@ -107,6 +107,9 @@ async function openTab(name) {
 
   await screen.findByText('Synchronisiert', { selector: 'header span' });
   fireEvent.click(navigationButton(name));
+  for (const toggle of document.querySelectorAll('.inventory-location-toggle[aria-expanded="false"]:not(:disabled)')) fireEvent.click(toggle);
+  for (const summary of document.querySelectorAll('.freezer-inventory-section > details:not([open]) > summary')) fireEvent.click(summary);
+  for (const summary of document.querySelectorAll('.freezer-inventory-column[data-empty="false"] > details:not([open]) > summary')) fireEvent.click(summary);
 }
 
 const retryButton = () => screen.findByRole('button', { name: 'Bestandsänderung erneut versuchen' });

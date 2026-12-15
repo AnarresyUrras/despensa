@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { InventoryProductStatus } from '../../src/features/inventory/InventoryProductStatus.jsx';
 import { fmtDate } from '../../src/utils/dates.js';
-import { click, fixture, isoDay, renderApp, state } from '../helpers.jsx';
+import { click, fixture, isoDay, renderExpandedInventoryApp as renderApp, state } from '../helpers.jsx';
 
 const product = { closed: 2, opened: 1, min: 0 };
 

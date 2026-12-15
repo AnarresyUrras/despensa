@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'vitest';
 import { screen, within } from '@testing-library/react';
-import { renderApp, state, click, type, field } from '../helpers.jsx';
+import { renderExpandedInventoryApp as renderApp, state, click, type, field } from '../helpers.jsx';
 
 const view = name => within(screen.getByRole('group', { name: 'Produktansicht' })).getByRole('button', { name });
 const product = () => screen.getByText('Reis', { selector: 'b.sc-name' }).closest('.stock-card');

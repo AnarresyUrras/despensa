@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
-import { renderApp, state, click, type, goTab, answerPrompts } from '../helpers.jsx';
+import { renderExpandedInventoryApp as renderApp, state, click, type, goExpandedInventoryTab as goTab, answerPrompts } from '../helpers.jsx';
 
 const withIngredients = (ingredients, mealPortions = 0) => ({
   freezerMeals: [{

@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
-import { renderApp, click, state, type, isoDay } from '../helpers.jsx';
+import { renderApp as renderCollapsedApp, renderExpandedInventoryApp as renderApp, click, state, type, isoDay } from '../helpers.jsx';
 import { createFreezerLayout } from '../../src/features/freezer/freezerLayoutRules.js';
 
 const layout = createFreezerLayout({ name: 'Fictional freezer', levels: 2, rows: 1, columns: 1 });
@@ -155,15 +155,18 @@ test('keeps configured freezers in the main lane and loose recipes in a separate
   expect(emptyRecipes.querySelector('details').open).toBe(true);
 });
 
-test('keeps mobile physical groups open and reveals empty recipes when explicitly filtered', () => {
+test('keeps mobile physical groups folded and reveals empty recipes when explicitly filtered', () => {
   const originalMatchMedia = globalThis.matchMedia;
   globalThis.matchMedia = () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() });
   try {
     const chest = createFreezerLayout({ name: 'Mobile chest', levels: 3, rows: 1, columns: 1 });
     const empty = { id: 'm3', name: 'Empty soup', date: '2026-01-01', portions: 0, small: 0, location: '', box: '' };
-    renderApp({ freezerLayouts: [chest], freezerMeals: [empty] }, 'Gefrierschrank');
+    renderCollapsedApp({ freezerLayouts: [chest], freezerMeals: [empty] }, 'Gefrierschrank');
+    const freezer = screen.getByRole('region', { name: chest.name });
+    expect(freezer.querySelector('details').open).toBe(false);
+    click(freezer.querySelector('summary'));
     const groups = screen.getByRole('group', { name: `Bestand – ${chest.name}` });
-    expect(within(groups).getAllByRole('region').map(region => region.querySelector('details').open)).toEqual([true, true, true]);
+    expect(within(groups).getAllByRole('region').map(region => region.querySelector('details').open)).toEqual([false, false, false]);
     const recipes = screen.getByRole('region', { name: 'Leere Gerichte' });
     expect(recipes.querySelector('details').open).toBe(false);
     click(screen.getByRole('button', { name: 'Leer (1)' }));

@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'vitest';
 import { screen, within } from '@testing-library/react';
-import { renderApp, click, goTab, mealCard, buttonIn } from '../helpers.jsx';
+import { renderApp, click, goExpandedInventoryTab as goTab, mealCard, buttonIn } from '../helpers.jsx';
 
 const stat = name => screen.getByText(name, { selector: '.stat span' }).closest('.stat');
 const preview = () => within(screen.getByText('Offene Einkaufsliste', { selector: 'h2' }).closest('section'));

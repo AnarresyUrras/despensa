@@ -29,6 +29,7 @@ describe('ARCH-06: Persistence continuity', () => {
       name: 'Vorrat',
       exact: true
     }));
+    fireEvent.click(screen.getByRole('button', { name: `Lagerort ${stock.location}`, exact: true }));
 
     const before = localStorage.getItem(DEMO_KEY);
     expect(screen.getAllByText(stock.name).length).toBeGreaterThan(0);

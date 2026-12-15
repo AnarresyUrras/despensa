@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
-import { renderApp, state, mealCard } from '../helpers.jsx';
+import { renderExpandedInventoryApp as renderApp, state, mealCard } from '../helpers.jsx';
 
 const meal = {
   id: 'm1', name: 'Fictional soup', date: '2026-01-01', portions: 4, small: 1,
