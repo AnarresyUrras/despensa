@@ -2,7 +2,7 @@
   normalizePackageMetadata
 } from '../inventory/stockPackageRules.js';
 
-function parseQuantity(value) {
+export function parseQuantity(value) {
   if (typeof value === 'number') {
     return Number.isFinite(value) && value > 0
       ? value
@@ -49,7 +49,9 @@ function reviewRequired() {
 
 export function convertIngredientQuantity(
   ingredient,
-  packageSize
+  packageSize,
+  targetServings = 1,
+  baseServings = 1
 ) {
   const quantity = parseQuantity(ingredient?.qty);
 
@@ -73,7 +75,8 @@ export function convertIngredientQuantity(
     return reviewRequired();
   }
 
-  const result = required.packSize / available.packSize;
+  // Multiply before dividing so a fractional base package requirement can become a whole package.
+  const result = (required.packSize * targetServings) / (available.packSize * baseServings);
 
   if (
     !Number.isFinite(result) ||

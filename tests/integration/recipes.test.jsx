@@ -36,6 +36,7 @@ describe('Kochen diese Woche', () => {
     ]));
     click(slots()[0]);
     choose('Linsen');
+    click(screen.getByRole('button', { name: 'Zutaten und Vorrat' }));
     expect(screen.getByText(/✗ Reis ×5 \(Vorrat: 3\)/)).toBeTruthy();
     expect(screen.getByText(/• Zwiebeln ×2 \(nicht im Vorrat\)/)).toBeTruthy();
   });
@@ -44,6 +45,7 @@ describe('Kochen diese Woche', () => {
     renderApp(withIngredients([{ stockId: 's1', name: 'Reis', qty: 1 }]));
     click(slots()[0]);
     choose('Linsen');
+    click(screen.getByRole('button', { name: 'Zutaten und Vorrat' }));
     expect(screen.getByText(/✓ Reis ×1/)).toBeTruthy();
     expect(state().shopping).toEqual([]);
   });

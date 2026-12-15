@@ -13,11 +13,11 @@ export const cleanIngs = list =>
 
 // Zutaten aus dem Vorrat abbuchen (zuerst geöffnete, dann geschlossene Packungen).
 // Zutaten, die nicht im Vorrat geführt werden, werden übersprungen.
-export function consumeIngredients(d, meal, label, logMove) {
+export function consumeIngredients(d, meal, label, logMove, cookedServings = null) {
   const used = [];
   const missing = [];
   if (Array.isArray(meal.recipeIngredients) && meal.recipeIngredients.length > 0) {
-    const proposal = planWholePackageConsumption(meal, d.stock, d.freezerMeals || []);
+    const proposal = planWholePackageConsumption(meal, d.stock, d.freezerMeals || [], cookedServings);
     for (const ingredient of proposal.ingredients) {
       const stock = d.stock.find(item => item.id === ingredient.stockId);
       // The proposal was calculated from this same mutable snapshot.

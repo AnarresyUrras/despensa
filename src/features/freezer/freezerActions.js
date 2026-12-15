@@ -1,6 +1,7 @@
 import { num } from '../../utils/numbers.js';
 import { today } from '../../utils/dates.js';
 import { takeLocalPortion, addLocalPortion } from './portionRules.js';
+import { askCookingYield } from '../recipes/cookingYield.js';
 import { consumeIngredients } from '../recipes/ingredientRules.js';
 import { inventoryEditPayload } from '../../services/inventoryWorkflows.js';
 import { findFreezerCompartment } from './freezerLayoutRules.js';
@@ -23,6 +24,8 @@ export function createFreezerActions({
   logMove,
   runInventoryWorkflow,
   offerMissing,
+  suggestedCookingYield = () => undefined,
+  clearCookingYield = () => {},
   setMessage
 }) {
 
@@ -41,12 +44,19 @@ export function createFreezerActions({
     supabase ? adjustInventory(id, size, 1) : update(d => addLocalPortion(d, id, size, logMove));
 
   const recookMeal = x => {
+    const meal = dataRef.current.freezerMeals.find(meal => meal.id === x.id) ?? x;
+    const yieldPayload = askCookingYield(meal, suggestedCookingYield(meal), setMessage);
+    if (yieldPayload === null) return;
+    const onComplete = yieldPayload.cookedServings === undefined ? offerMissing : res => {
+      clearCookingYield(meal);
+      if (res) offerMissing(res);
+    };
     const ask = askPortions('Wie viele M-Portionen (normal) habt ihr eingefroren?', '4');
     if (!ask) return;
     const { nM, nS } = ask;
     const n = nM + nS;
     if (!n) return;
-    if (supabase) return runInventoryWorkflow('recook_meal', { mealId: x.id, medium: nM, small: nS }, offerMissing);
+    if (supabase) return runInventoryWorkflow('recook_meal', { mealId: x.id, medium: nM, small: nS, ...yieldPayload }, onComplete);
     let res = { used: [], missing: [] };
     update(d => {
       const m = d.freezerMeals.find(m => m.id === x.id);
@@ -63,9 +73,9 @@ export function createFreezerActions({
           nS > 0 ? `Neu zubereitet (${nM}× M, ${nS}× S)` : 'Neu zubereitet',
           'freezer'
         );
-        res = consumeIngredients(d, m, 'Gekocht: ' + m.name, logMove);
+        res = consumeIngredients(d, m, 'Gekocht: ' + m.name, logMove, yieldPayload.cookedServings ?? null);
       }
-    }, () => offerMissing(res));
+    }, () => onComplete(res));
   };
 
   // Move only the location fields; never submit recipe, attachment or portion changes.

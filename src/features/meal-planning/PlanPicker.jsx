@@ -5,8 +5,12 @@ import { dayLabel, daysSince } from '../../utils/dates.js';
 import { ageKey } from '../../utils/expiry.js';
 import { AGE_COLOR, badgeStyle } from '../../components/ui/presentation.js';
 
-export function PlanPicker({ day, current, meals, availableOf, fileUrls, expiring, onSave, onRemove, onClose, saving, message }) {
+export function PlanPicker({ day, current, meals, availableOf, fileUrls, expiring, onSave, onRemove, onClose, saving, message, todayDate = day, occupiedDates = [] }) {
   const [q, setQ] = useState('');
+  const [isNew] = useState(!current);
+  const [chosenDay, setChosenDay] = useState(day);
+  const dateAvailable = !isNew || (/^\d{4}-\d{2}-\d{2}$/.test(chosenDay) &&
+    chosenDay >= todayDate && !occupiedDates.includes(chosenDay));
   const [sel, setSel] = useState(current?.mealId || '');
   const [portions, setPortions] = useState(String(current?.portions || DEFAULT_PORTIONS));
 
@@ -35,12 +39,18 @@ export function PlanPicker({ day, current, meals, availableOf, fileUrls, expirin
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <b style={{ fontSize: 17 }}>Essen planen · {dayLabel(day)}</b>
+          <b style={{ fontSize: 17 }}>Essen planen · {dayLabel(chosenDay || day)}</b>
           <button type="button" className="icon-btn" disabled={saving} onClick={onClose}>
             <X size={18}/>
           </button>
         </div>
 
+        {isNew && <label style={{ display: 'grid', gap: 4, marginBlock: 8 }}>
+          Datum
+          <input type="date" min={todayDate} value={chosenDay} disabled={saving}
+            onChange={event => setChosenDay(event.target.value)} />
+        </label>}
+        {isNew && chosenDay && occupiedDates.includes(chosenDay) && <p className="notice" role="status">Für diesen Tag ist bereits ein Essen geplant.</p>}
         {message && <p className="notice" role="status">{message}</p>}
         {expiring.length > 0 && (
           <p className="muted" style={{ fontSize: 13 }}>
@@ -127,13 +137,13 @@ export function PlanPicker({ day, current, meals, availableOf, fileUrls, expirin
           <button
             type="button"
             className="primary"
-            disabled={!selected || saving}
-            onClick={() => onSave(sel, p)}
+            disabled={!selected || selected.avail <= 0 || !dateAvailable || saving}
+            onClick={() => onSave(sel, p, chosenDay, isNew)}
           >
             <Check size={16}/> Speichern
           </button>
 
-          {current && (
+          {!isNew && current && (
             <button type="button" className="secondary" disabled={saving} onClick={onRemove}>
               <Trash2 size={15}/> Entfernen
             </button>
