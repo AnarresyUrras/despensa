@@ -180,3 +180,44 @@ describe('Zutaten beim erneuten Kochen im Gefrierschrank', () => {
     expect(screen.getByText(/Es fehlten: Reis ×2/)).toBeTruthy();
   });
 });
+
+describe('RECIPE-03 ingredient count (#135)', () => {
+  test.each([
+    {
+      structured: [
+        { name: 'Reis', qty: 500, unit: 'g' },
+        { name: 'Salz', qty: 5, unit: 'g' }
+      ],
+      legacy: [{ name: 'Reis', qty: 1, stockId: 's1' }],
+      expected: '2 Zutaten'
+    },
+    {
+      structured: [],
+      legacy: [{ name: 'Reis', qty: 1, stockId: 's1' }],
+      expected: '1 Zutaten'
+    },
+    {
+      structured: [],
+      legacy: [],
+      expected: 'keine Zutaten'
+    }
+  ])('displays $expected', ({ structured, legacy, expected }) => {
+    renderApp({
+      freezerMeals: [{
+        id: 'm1', name: 'Linsen', portions: 0,
+        date: '2026-01-01',
+        location: 'Großer Gefrierschrank',
+        ingredients: legacy,
+        recipeIngredients: structured
+      }]
+    });
+
+    click(slots()[0]);
+
+    const recipe = screen.getByText('Linsen', {
+      selector: 'b'
+    }).closest('button');
+
+    expect(recipe.textContent).toContain(expected);
+  });
+});

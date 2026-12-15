@@ -18,15 +18,15 @@ describe('UX-05: pantry responsive structure and accessible locations', () => {
     expect(state()).toEqual(before);
   });
 
-  test('keeps one shared toolbar and one set of quantity controls in either layout', () => {
+  test('keeps one shared toolbar and one set of quantity controls in the responsive layout', () => {
     renderApp({}, 'Vorrat');
     const toolbar = screen.getByRole('group', { name: 'Produktansicht' });
     expect(toolbar.closest('.inventory-list-toolbar')).toBeTruthy();
     expect(screen.getAllByPlaceholderText('Produkt suchen…')).toHaveLength(1);
-    click(within(toolbar).getByRole('button', { name: 'Karten' }));
+    expect(within(toolbar).queryByRole('button', { name: 'Karten' })).toBeNull();
     expect(screen.getAllByRole('button', { name: 'Geschlossene Packung verbrauchen: Reis' })).toHaveLength(1);
     expect(screen.getAllByRole('button', { name: 'Geöffnete Packung verbrauchen: Reis' })).toHaveLength(1);
-    click(within(toolbar).getByRole('button', { name: 'Liste' }));
+    expect(within(toolbar).queryByRole('button', { name: 'Liste' })).toBeNull();
     expect(screen.getAllByRole('button', { name: 'Geschlossene Packung verbrauchen: Reis' })).toHaveLength(1);
   });
 });

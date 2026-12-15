@@ -43,14 +43,14 @@ describe('UX-05: compact pantry disclosures', () => {
     expect(state()).toEqual(before);
   });
 
-  test('preserves movement navigation, named view switches and both quantity controls', () => {
+  test('preserves movement navigation, the kitchen toggle and both quantity controls', () => {
     renderApp({}, 'Vorrat');
     const before = state();
     click(screen.getByRole('button', { name: /Bewegungen \(0\)/ }));
     expect(screen.getByText(/Noch keine Bewegungen/)).toBeTruthy();
     click(screen.getByRole('button', { name: 'Bestand' }));
     const view = screen.getByRole('group', { name: 'Produktansicht' });
-    click(within(view).getByRole('button', { name: 'Karten' }));
+    expect(within(view).getByRole('button', { name: 'Meine Küche' }).getAttribute('aria-pressed')).toBe('false');
     expect(screen.getAllByRole('button', { name: 'Geschlossene Packung verbrauchen: Reis' })).toHaveLength(1);
     expect(screen.getAllByRole('button', { name: 'Geöffnete Packung verbrauchen: Reis' })).toHaveLength(1);
     expect(state()).toEqual(before);

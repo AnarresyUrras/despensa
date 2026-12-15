@@ -29,7 +29,7 @@ describe('UX-05: pantry product status', () => {
     expect(container.querySelector('.inventory-product-status')).toBeNull();
   });
 
-  test('keeps both warnings and updates the minimum after consumption in either display mode', () => {
+  test('keeps both warnings and updates the minimum after consumption in the responsive layout', () => {
     const stock = { ...fixture().stock[0], expiry: isoDay(0), min: 3 };
     renderApp({ stock: [stock] }, 'Vorrat');
     const card = () => within(screen.getByText('Reis', { selector: 'b.sc-name' }).closest('.stock-card'));
@@ -37,7 +37,7 @@ describe('UX-05: pantry product status', () => {
     expect(card().queryByText(/Unter Mindestbestand/)).toBeNull();
     click(card().getByRole('button', { name: 'Geschlossene Packung verbrauchen: Reis' }));
     expect(card().getByText('Unter Mindestbestand: 2 / 3')).toBeTruthy();
-    click(screen.getByRole('button', { name: 'Karten' }));
+
     expect(card().getByText(/läuft heute ab/)).toBeTruthy();
     expect(card().getByText('Unter Mindestbestand: 2 / 3')).toBeTruthy();
     click(card().getByRole('button', { name: 'Geöffnete Packung verbrauchen: Reis' }));

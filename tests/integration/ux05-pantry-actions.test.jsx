@@ -38,12 +38,12 @@ describe('UX-05: contextual pantry product actions', () => {
     expect(state()).toEqual(before);
   });
 
-  test('dismisses outside the disclosure and preserves product identity in card mode', () => {
+  test('dismisses outside the disclosure and preserves product identity in the responsive layout', () => {
     renderApp({ stock: [
       { id: 'a', name: 'Reis', location: 'Schrank 1', closed: 2, opened: 1, unit: 'Packungen' },
       { id: 'b', name: 'Linsen', location: 'Schrank 1', closed: 4, opened: 0, unit: 'Packungen' }
     ] }, 'Vorrat');
-    click(screen.getByRole('button', { name: 'Karten' }));
+
     click(actions('Reis'));
     fireEvent.pointerDown(actions('Linsen'));
     expect(actions('Reis').getAttribute('aria-expanded')).toBe('false');

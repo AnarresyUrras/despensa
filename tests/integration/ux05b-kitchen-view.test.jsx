@@ -22,12 +22,12 @@ describe('UX-05B: kitchen elevation', () => {
     click(location);
     expect(screen.getAllByRole('button', { name: 'Geschlossene Packung verbrauchen: Reis' })).toHaveLength(1);
     expect(state()).toEqual(before);
-    click(view('Liste'));
+    click(view('Meine Küche'));
     expect(screen.queryByRole('region', { name: 'Meine Küche – Wandansicht' })).toBeNull();
     expect(state()).toEqual(before);
   });
 
-  test('keeps an active product editor mounted across all three display modes', () => {
+  test('keeps an active product editor mounted when toggling the kitchen view', () => {
     renderApp({}, 'Vorrat');
     click(screen.getByRole('button', { name: 'Lagerort Schrank 1', exact: true }));
     click(screen.getByRole('button', { name: 'Reis Aktionen' }));
@@ -35,7 +35,7 @@ describe('UX-05B: kitchen elevation', () => {
     type(field('Produkt'), 'Fictional unsaved name');
     click(view('Meine Küche'));
     expect(field('Produkt').value).toBe('Fictional unsaved name');
-    click(view('Karten'));
+    click(view('Meine Küche'));
     expect(field('Produkt').value).toBe('Fictional unsaved name');
     expect(state().stock[0].name).toBe('Reis');
   });
