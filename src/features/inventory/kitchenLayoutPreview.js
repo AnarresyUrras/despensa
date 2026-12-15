@@ -14,10 +14,11 @@ export function createKitchenPreview() {
       ['Dunstabzug', 'hood', '#D8E3E4', 9, 1, 5, 4],
       ['Oberschrank', 'upper-cabinet', '#DCEBDD', 15, 1, 4, 4],
       ['Kühlschrank', 'refrigerator', '#D8E3E4', 20, 1, 4, 12],
-      ['Arbeitsplatte', 'countertop', '#AD9E82', 1, 8, 18, 1],
+      ['Arbeitsplatte', 'countertop', '#AD9E82', 1, 8, 12, 1],
       ['Backofen', 'oven', '#455A50', 1, 9, 6, 4],
       ['Unterschrank', 'lower-cabinet', '#E3D4B9', 7, 9, 6, 4],
-      ['Spüle', 'sink', '#D8E3E4', 13, 9, 6, 4]
+      ['Unterschrank 2', 'lower-cabinet', '#E3D4B9', 13, 9, 6, 4],
+      ['Spüle', 'sink', '#D8E3E4', 13, 7, 6, 2]
     ],
     [
       ['Hochschrank', 'tall-cabinet', '#E3D4B9', 1, 1, 6, 12],

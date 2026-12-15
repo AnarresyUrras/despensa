@@ -902,3 +902,72 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Desktop inventory uses a readable workspace instead of stretched controls.
+   Keep the existing mobile layout and editor geometry untouched. */
+@media (min-width: 768px) {
+  .inventory-screen-header,
+  .inventory-workspace {
+    max-width: 1440px;
+    margin-inline: 0 auto;
+  }
+
+  .inventory-entry.card {
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    background: transparent;
+    margin-bottom: var(--space-3);
+  }
+
+  .inventory-entry-actions button {
+    padding-inline: var(--space-4);
+  }
+
+  .inventory-workspace .inventory-list-toolbar > button {
+    justify-self: start;
+    min-height: var(--touch-target);
+  }
+
+  .inventory-location.card {
+    padding-block: var(--space-2);
+    margin-bottom: var(--space-2);
+  }
+
+  .inventory-workspace .kitchen-elevation-stage {
+    width: min(100%, 1000px, calc(72vh * var(--kitchen-wall-ratio, 1)));
+    max-width: 1000px;
+  }
+
+  .inventory-workspace .kitchen-elevation-stage .kitchen-elevation {
+    max-width: none;
+  }
+}
+
+@media (min-width: 768px) {
+  @container pantry (min-width: 720px) {
+    .inventory-workspace .inventory-entry-actions {
+      grid-template-columns: repeat(2, minmax(0, max-content));
+      justify-content: start;
+    }
+
+    .inventory-workspace .inventory-list-toolbar {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+    }
+
+    .inventory-workspace .inventory-list-heading {
+      grid-column: 1;
+    }
+
+    .inventory-workspace .inventory-list-toolbar > button {
+      grid-column: 2;
+      grid-row: 1;
+      justify-self: end;
+    }
+
+    .inventory-workspace :is(.inventory-search-filters, .inventory-view-switch) {
+      grid-column: 1 / -1;
+    }
+  }
+}

@@ -1,14 +1,15 @@
 import { expect, test, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import App from '../../src/App.jsx';
 import { goTab, renderApp, state } from '../helpers.jsx';
+import { KitchenLayoutEditor } from '../../src/features/inventory/KitchenLayoutEditor.jsx';
 import { KITCHEN_LAYOUT_ID } from '../../src/features/inventory/kitchenLayoutPersistence.js';
 
 const button = name => screen.getByRole('button', { name, exact: true });
 function openDraft() {
   fireEvent.click(button('Meine Küche'));
   fireEvent.click(button('Küchenlayout bearbeiten'));
-  fireEvent.click(button('Wand hinzufügen'));
+  fireEvent.click(button('Wand bearbeiten'));
   fireEvent.change(screen.getByLabelText('Name', { exact: true }), { target: { value: 'Fictional wall' } });
   fireEvent.click(button('Wand übernehmen'));
 }
@@ -27,6 +28,11 @@ test('saves a kitchen in local mode, preserves inventory and reloads the same wa
   goTab('Vorrat');
   fireEvent.click(button('Meine Küche'));
   expect(button('Fictional wall')).toBeTruthy();
+  fireEvent.click(button('Küchenlayout bearbeiten'));
+  expect(button('Fictional wall').getAttribute('aria-pressed')).toBe('true');
+  expect(screen.queryByRole('button', { name: 'Küchenwand 1' })).toBeNull();
+  fireEvent.click(button('Küchenlayout speichern'));
+  expect(state().kitchenLayouts).toEqual(after.kitchenLayouts);
 });
 
 test('a failed local write keeps the editor draft and previous cache, and permits retry', () => {
@@ -44,4 +50,43 @@ test('a failed local write keeps the editor draft and previous cache, and permit
   }
   fireEvent.click(button('Küchenlayout speichern'));
   expect(state().kitchenLayouts[0].walls[0].name).toBe('Fictional wall');
+});
+
+test('opens a new draft with one empty wall and the full catalog, and cancels without writing', () => {
+  renderApp({}, 'Vorrat');
+  const before = state();
+  fireEvent.click(button('Meine Küche'));
+  fireEvent.click(button('Küchenlayout bearbeiten'));
+  expect(button('Küchenwand 1').getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole('img', { name: 'Entwurf Küchenwand 1' })).toBeTruthy();
+  const catalog = screen.getByRole('region', { name: 'Möbel hinzufügen' });
+  expect(within(catalog).getAllByRole('button')).toHaveLength(11);
+  expect(screen.queryByRole('button', { name: 'Oberschrank bearbeiten' })).toBeNull();
+  expect(state()).toEqual(before);
+  fireEvent.click(within(catalog).getByRole('button', { name: 'Oberschrank hinzufügen' }));
+  expect(button('Oberschrank bearbeiten')).toBeTruthy();
+  expect(state()).toEqual(before);
+  fireEvent.click(button('Abbrechen'));
+  expect(screen.getByText(/Beispielansicht/)).toBeTruthy();
+  expect(state()).toEqual(before);
+  fireEvent.click(button('Küchenlayout bearbeiten'));
+  expect(screen.queryByRole('button', { name: 'Oberschrank bearbeiten' })).toBeNull();
+  fireEvent.click(button('Unterschrank hinzufügen'));
+  fireEvent.click(button('Küchenlayout speichern'));
+  const after = state();
+  expect(after.kitchenLayouts[0].walls).toEqual([expect.objectContaining({
+    name: 'Küchenwand 1', width: 24, height: 14,
+    furniture: [expect.objectContaining({ type: 'lower-cabinet', locationId: null })]
+  })]);
+  expect({ ...after, kitchenLayouts: before.kitchenLayouts }).toEqual(before);
+});
+
+test('preserves a previously saved layout with intentionally no walls', () => {
+  const initialLayout = { id: KITCHEN_LAYOUT_ID, walls: [] };
+  const onApply = vi.fn();
+  render(<KitchenLayoutEditor initialLayout={initialLayout} categories={[]} onApply={onApply} onCancel={vi.fn()} persistent/>);
+  expect(screen.queryByRole('button', { name: 'Küchenwand 1' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Möbel hinzufügen' })).toBeNull();
+  fireEvent.click(button('Küchenlayout speichern'));
+  expect(onApply).toHaveBeenCalledWith(initialLayout);
 });
