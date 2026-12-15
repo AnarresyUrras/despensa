@@ -26,7 +26,10 @@ function NumberField({ label, value, onChange, min = 0 }) {
 
 // Edit a private draft until the owner confirms the save.
 export function KitchenLayoutEditor({ initialLayout, categories, onApply, onCancel, persistent = false }) {
-  const [draft, setDraft] = useState(() => initialLayout ? structuredClone(initialLayout) : createKitchenLayout());
+  // Seed only a new, unsaved draft; never recreate a previously saved layout.
+  const [draft, setDraft] = useState(() => initialLayout
+    ? structuredClone(initialLayout)
+    : addKitchenWall(createKitchenLayout(), { ...blankWall, name: 'Küchenwand 1' }));
   const [wallId, setWallId] = useState(null);
   const [form, setForm] = useState(null);
   const [selectedId, setSelectedId] = useState(null);

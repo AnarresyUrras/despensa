@@ -334,3 +334,23 @@
 @container (min-width: 820px) {
   .kitchen-editor-workspace { grid-template-columns: minmax(0, 1.65fr) minmax(270px, 1fr); }
 }
+
+/* The read-only elevation gets a warm room backdrop. The editor keeps its
+   precision grid, and the wall/overlay coordinate system is unchanged. */
+.kitchen-elevation-stage {
+  border-color: #e4dbce;
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background:
+    linear-gradient(to bottom, #bba58c88, transparent 35%) bottom / 100% 7% no-repeat,
+    repeating-linear-gradient(105deg, transparent 0 13%, #997d5e29 13% 13.3%, transparent 13.3% 26%) bottom / 100% 7% no-repeat,
+    linear-gradient(to bottom, #d6c6b3, #e6d9c8) bottom / 100% 7% no-repeat,
+    linear-gradient(to bottom, transparent 92.4%, #b6a18a70 92.4% 92.8%, #e9dbca 92.8% 93%, transparent 93%),
+    radial-gradient(ellipse at 73% 10%, #fff9ec 0%, #f5e9d8 45%, #e1d0bb 100%);
+  box-shadow: inset 0 0 24px #78634c1a;
+}
+.kitchen-elevation-stage .kitchen-elevation > rect:first-child { fill: transparent; }
+.kitchen-elevation-stage .kitchen-furniture-hitbox:hover {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 5%, transparent);
+}

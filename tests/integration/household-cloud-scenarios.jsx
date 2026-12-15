@@ -939,9 +939,14 @@ export function registerHouseholdCloudInitialization() {
       fireEvent.click(screen.getByText('Vorrat', { selector: 'nav span' }));
       fireEvent.click(kitchenButton('Meine Küche'));
     }
-    function addKitchenWallDraft() {
+    function addKitchenWallDraft({ editInitialWall = false } = {}) {
       fireEvent.click(kitchenButton('Küchenlayout bearbeiten'));
-      fireEvent.click(kitchenButton('Wand hinzufügen'));
+      if (editInitialWall) {
+        expect(kitchenButton('Küchenwand 1').getAttribute('aria-pressed')).toBe('true');
+        fireEvent.click(kitchenButton('Wand bearbeiten'));
+      } else {
+        fireEvent.click(kitchenButton('Wand hinzufügen'));
+      }
       fireEvent.change(screen.getByLabelText('Name', { exact: true }), { target: { value: 'Shared fictional wall' } });
       fireEvent.click(kitchenButton('Wand übernehmen'));
     }
@@ -954,13 +959,16 @@ export function registerHouseholdCloudInitialization() {
       });
       await openKitchen();
       const before = savedData();
-      addKitchenWallDraft();
+      addKitchenWallDraft({ editInitialWall: true });
+      expect(client.rpc).not.toHaveBeenCalled();
+      expect(savedData()).toEqual(before);
       fireEvent.click(kitchenButton('Küchenlayout speichern'));
       await waitFor(() => expect(savedData().kitchenLayouts[0]?.walls[0].name).toBe('Shared fictional wall'));
       await screen.findByRole('button', { name: 'Küchenlayout bearbeiten' });
+      expect(savedData().kitchenLayouts[0].walls).toHaveLength(1);
       expect(client.rpc).toHaveBeenCalledTimes(1);
       expect(client.rpc).toHaveBeenCalledWith('save_kitchen_layout', expect.objectContaining({ p_household_id: household.id,
-        p_payload: { expected: null, next: expect.objectContaining({ id: layoutId, walls: expect.any(Array) }) } }));
+        p_payload: { expected: null, next: expect.objectContaining({ id: layoutId, walls: [expect.objectContaining({ name: 'Shared fictional wall', width: 24, height: 14, furniture: [] })] }) } }));
       expect({ ...savedData(), kitchenLayouts: before.kitchenLayouts }).toEqual(before);
       expect(itemUpsert).not.toHaveBeenCalled();
       expect(itemDelete).not.toHaveBeenCalled();

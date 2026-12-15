@@ -48,3 +48,66 @@ test('never shows inventory counts on reference elements, even with unexpected p
   expect(container.querySelector('[data-furniture-product-count]')).toBeNull();
   expect(container.querySelector('[data-furniture-handle]')).toBeNull();
 });
+
+test('gives each furniture instance its own paint servers and preserves custom finishes', () => {
+  const custom = { ...cabinet, color: '#693D50' };
+  const { container } = render(<svg>
+    <KitchenFurnitureDrawing item={custom}/>
+    <KitchenFurnitureDrawing item={{ ...custom, x: 5, name: 'Another cabinet' }}/>
+  </svg>);
+  const drawings = [...container.querySelectorAll('[data-furniture-drawing]')];
+  const ids = [...container.querySelectorAll('linearGradient, radialGradient')].map(node => node.id);
+  expect(ids).toHaveLength(16);
+  expect(new Set(ids).size).toBe(ids.length);
+  for (const drawing of drawings) {
+    expect(drawing.querySelector('rect[fill="#693D50"]')).not.toBeNull();
+    expect(drawing.style.getPropertyValue('--kitchen-sheen')).toBe(`url(#${drawing.querySelector('linearGradient').id})`);
+    expect(drawing.querySelector('text').getAttribute('fill')).toBe('#FFFFFF');
+  }
+  expect(drawings[1].getAttribute('x')).toBe('5');
+});
+
+test('keeps reference drawings distinct and labels within their original bounds', () => {
+  const fixtures = KITCHEN_PRESETS.map(item => ({ ...item, name: 'A very long custom furniture name' }));
+  const { container } = render(<svg>{fixtures.map(item =>
+    <KitchenFurnitureDrawing key={item.type} item={item}/>)}</svg>);
+  for (const item of fixtures) {
+    const drawing = container.querySelector(`[data-furniture-drawing="${item.type}"]`);
+    const label = drawing.querySelector('text');
+    expect(drawing.getAttribute('viewBox')).toBe(`0 0 ${item.width} ${item.height}`);
+    expect(Number(label.getAttribute('x'))).toBe(item.width / 2);
+    expect(Number(label.getAttribute('font-size'))).toBeLessThanOrEqual(item.height * .22);
+    expect(Number(label.getAttribute('y'))).toBeLessThan(item.height);
+  }
+  expect(container.querySelector('[data-furniture-drawing="oven"] circle')).not.toBeNull();
+  expect(container.querySelector('[data-furniture-drawing="sink"] circle')).not.toBeNull();
+});
+
+test('adds decorative shelf details without creating inventory or changing the drawing bounds', () => {
+  const shelf = KITCHEN_PRESETS.find(item => item.type === 'shelf');
+  const item = { ...shelf, x: 2, y: 3 };
+  const { container } = render(<svg><KitchenFurnitureDrawing item={item}/></svg>);
+  const drawing = container.querySelector('[data-furniture-drawing="shelf"]');
+  expect(drawing.querySelector('[data-furniture-decoration]')).not.toBeNull();
+  expect(drawing.querySelector('[data-furniture-product-count]')).toBeNull();
+  expect(drawing.getAttribute('x')).toBe('2');
+  expect(drawing.getAttribute('y')).toBe('3');
+  expect(drawing.getAttribute('width')).toBe(String(shelf.width));
+  expect(drawing.getAttribute('height')).toBe(String(shelf.height));
+  expect(item).toEqual({ ...shelf, x: 2, y: 3 });
+});
+test('keeps the name plaque and product badge separate on shallow mapped furniture', () => {
+  const item = { ...cabinet, type: 'drawer', name: 'Box', width: 8, height: 2,
+    location: groups[0].cat, items: groups[0].items };
+  const { container } = render(<svg><KitchenFurnitureDrawing item={item}/></svg>);
+  const drawing = container.querySelector('[data-furniture-drawing="drawer"]');
+  const name = drawing.querySelector('text:not([data-furniture-product-count])');
+  const count = drawing.querySelector('[data-furniture-product-count]');
+  const plaque = name.previousElementSibling;
+  const badge = count.previousElementSibling;
+  const bottom = Number(plaque.getAttribute('y')) + Number(plaque.getAttribute('height'));
+  expect(bottom).toBeLessThan(Number(badge.getAttribute('y')));
+  expect(Number(plaque.getAttribute('y'))).toBeGreaterThanOrEqual(0);
+  expect(Number(badge.getAttribute('y')) + Number(badge.getAttribute('height'))).toBeLessThanOrEqual(item.height);
+  expect(count.textContent).toBe('1 Produkt');
+});
