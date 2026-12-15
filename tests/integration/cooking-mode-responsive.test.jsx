@@ -86,3 +86,15 @@ describe('COOK-01: responsive cooking experience', () => {
     })).toBeNull();
   });
 });
+
+ test('resets the instruction scroll without moving the card controls', () => {
+    render(<CookingModeView meal={{ ...meal, recipeSteps: ['Long instruction '.repeat(100), 'Next instruction'] }} onClose={() => {}}/>);
+    const body = screen.getByText(/^Long instruction/).closest('.cooking-mode-step-scroll');
+    expect(body).not.toBeNull();
+    expect(body.contains(button('Weiter'))).toBe(false);
+    expect(body.contains(button('Übersicht'))).toBe(false);
+    body.scrollTop = 120;
+    fireEvent.click(button('Weiter'));
+    expect(body.scrollTop).toBe(0);
+    expect(body.textContent).toContain('Next instruction');
+  });

@@ -31,6 +31,7 @@ function CookingModeSession({ recipe, initial, fileUrls, onClose }) {
   const wakeLabel = { active: 'Bildschirm bleibt an', pending: 'Bildschirmsperre wird angefragt', off: 'Bildschirm kann ausgehen', released: 'Bildschirmsperre aufgehoben', unavailable: 'Bildschirm aktiv halten fehlgeschlagen', unsupported: 'Bildschirm aktiv halten nicht unterstützt' }[wakeLock.status];
   const headingRef = useRef(null);
   const stepRef = useRef(null);
+  const stepScrollRef = useRef(null);
   const previousStep = useRef(session.currentStep);
   const previousOverview = useRef(false);
   useEffect(() => { headingRef.current?.focus(); }, []);
@@ -41,7 +42,7 @@ function CookingModeSession({ recipe, initial, fileUrls, onClose }) {
     previousOverview.current = overview;
     if (shouldFocus) {
       stepRef.current?.focus({ preventScroll: true });
-      stepRef.current?.closest('.cooking-mode-workspace')?.scrollTo?.({ top: 0 });
+      if (stepScrollRef.current) stepScrollRef.current.scrollTop = 0;
     }
   }, [session.currentStep, overview]);
 
@@ -119,8 +120,9 @@ function CookingModeSession({ recipe, initial, fileUrls, onClose }) {
                 {recipe.steps.map((_, index) => <span key={index}
                   data-current={index === session.currentStep} data-past={index < session.currentStep}/>)}
               </div>
-              {!overview && <p ref={stepRef} tabIndex={-1} className="cooking-mode-instruction">{recipe.steps[session.currentStep]}</p>}
             </div>
+            <div className="cooking-mode-step-scroll" ref={stepScrollRef}>
+            {!overview && <p ref={stepRef} tabIndex={-1} className="cooking-mode-instruction">{recipe.steps[session.currentStep]}</p>}
             {overview && <ol className="cooking-mode-overview">
               {recipe.steps.map((step, index) => <li key={index}>
                 <Button variant="secondary" aria-current={index === session.currentStep ? 'step' : undefined}
@@ -130,6 +132,7 @@ function CookingModeSession({ recipe, initial, fileUrls, onClose }) {
                 </Button>
               </li>)}
             </ol>}
+            </div>
             <div className="cooking-mode-navigation">
               <Button variant="secondary" disabled={session.currentStep === 0}
                 onClick={() => { setOverview(false); setSession(previous => moveStep(recipe, previous, -1)); }}>
