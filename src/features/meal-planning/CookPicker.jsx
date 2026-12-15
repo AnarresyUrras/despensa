@@ -125,7 +125,9 @@ export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCr
 
             {list.map(m => {
               const url = fileUrls[m.photoPath];
-              const n = (m.ingredients || []).length;
+              const n = Array.isArray(m.recipeIngredients) && m.recipeIngredients.length > 0
+                ? m.recipeIngredients.length
+                : (m.ingredients || []).length;
               const on = current?.mealId === m.id;
               return (
                 <button

@@ -190,7 +190,7 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.inventory-location .inventory-product-layout--cards {
+.inventory-location .inventory-product-layout--responsive {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
 }
 
@@ -356,26 +356,6 @@
 
 .inventory-location .inventory-product button:enabled:hover {
   background: var(--color-hover);
-}
-
-@container (min-width: 620px) {
-  .inventory-location .inventory-product-layout--list .inventory-product {
-    grid-template-columns: minmax(0, 1fr) minmax(244px, 1.15fr) auto;
-    align-items: center;
-  }
-
-  .inventory-product-layout--list .inventory-product-quantities {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  .inventory-location .inventory-product-layout--list .inventory-product-actions-trigger {
-    grid-column: 3;
-  }
-
-  .inventory-product-layout--list .inventory-product-actions-panel:not([hidden]) {
-    grid-row: 2;
-  }
 }
 
 /* Search and filters change only the visible projection, never the stored inventory. */
@@ -825,11 +805,11 @@
     margin-top: 0;
   }
 
-  .inventory-location .inventory-product-layout--list {
+  .inventory-location .inventory-product-layout--responsive {
     gap: 0;
   }
 
-  .inventory-location .inventory-product-layout--list .inventory-product {
+  .inventory-location .inventory-product-layout--responsive .inventory-product {
     gap: 0 var(--space-1);
     grid-template-columns: minmax(0, 1fr) var(--touch-target);
     align-items: center;
@@ -840,13 +820,13 @@
     background: transparent;
   }
 
-  .inventory-product-layout--list .inventory-product-quantities {
+  .inventory-product-layout--responsive .inventory-product-quantities {
     grid-column: 1 / -1;
     grid-row: 2;
     gap: var(--space-2);
   }
 
-  .inventory-location .inventory-product-layout--list .inventory-product-actions-trigger {
+  .inventory-location .inventory-product-layout--responsive .inventory-product-actions-trigger {
     grid-column: 2;
     grid-row: 1;
   }
@@ -856,23 +836,7 @@
     border-color: transparent;
   }
 
-  .inventory-location .inventory-product .sc-row {
-    padding: 0 0 0 var(--space-2);
-    min-height: var(--touch-target);
-  }
-
-  .inventory-product .inventory-quantity-value {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-  }
-
-  .inventory-quantity-value svg {
-    flex-shrink: 0;
-  }
-
-  /* Keep the full state and default unit accessible to screen readers. */
-  .inventory-quantity-label,
+  /* Keep the default unit accessible to screen readers. */
   .inventory-default-unit {
     position: absolute;
     width: 1px;
@@ -884,22 +848,8 @@
     white-space: nowrap;
   }
 
-  .inventory-location .inventory-product .sc-row button {
-    background: transparent;
-    color: inherit;
-    border-color: transparent;
-  }
-
-  .inventory-product-layout--list .inventory-product-actions-panel:not([hidden]) {
+  .inventory-product-layout--responsive .inventory-product-actions-panel:not([hidden]) {
     grid-row: 3;
-  }
-
-  .inventory-location .inventory-product-layout--cards {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
-  }
-
-  .inventory-product-layout--cards .inventory-product-quantities {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -969,5 +919,74 @@
     .inventory-workspace :is(.inventory-search-filters, .inventory-view-switch) {
       grid-column: 1 / -1;
     }
+  }
+}
+
+/* Responsive pantry: cards on desktop, compact rows on mobile. */
+.inventory-product-layout--responsive .inventory-product-quantities {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.inventory-product .inventory-quantity-value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.inventory-quantity-icon {
+  flex-shrink: 0;
+}
+
+.inventory-quantity-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.inventory-location .inventory-product .sc-row {
+  padding: 0 0 0 var(--space-2);
+  min-height: var(--touch-target);
+}
+
+.inventory-location .inventory-product .sc-row button {
+  background: transparent;
+  color: inherit;
+  border-color: transparent;
+}
+
+@media (max-width: 767px) {
+  .inventory-location .inventory-product-layout--responsive {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Responsive storage location overview. */
+.inventory-locations-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.inventory-locations-grid > .inventory-location {
+  min-width: 0;
+  margin: 0;
+}
+
+@media (min-width: 768px) {
+  .inventory-locations-grid {
+    grid-template-columns: repeat(
+      auto-fill,
+      minmax(min(100%, 450px), 1fr)
+    );
+  }
+
+  .inventory-locations-grid > .inventory-location--expanded {
+    grid-column: 1 / -1;
   }
 }

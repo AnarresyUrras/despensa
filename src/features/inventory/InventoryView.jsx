@@ -1,8 +1,9 @@
 import { useId, useRef, useState } from 'react';
-import { ScanLine, Plus, X, Minus, Archive, ChevronDown, ChevronUp, ChevronRight, List, LayoutGrid, FolderPlus, SlidersHorizontal, Package, PackageOpen, House } from 'lucide-react';
+import { ScanLine, Plus, X, Minus, Archive, ChevronDown, ChevronUp, ChevronRight, FolderPlus, SlidersHorizontal, Package, PackageOpen, House } from 'lucide-react';
 import { STOCK_UNITS } from '../../constants/units.js';
 import { normName } from '../../utils/names.js';
 import { StockPackageFields } from './StockPackageFields.jsx';
+import { normalizePackageMetadata } from './stockPackageRules.js';
 import { ActivityView } from '../activity/ActivityView.jsx';
 import { InventoryLocationActions } from './InventoryLocationActions.jsx';
 import { InventoryProductActions } from './InventoryProductActions.jsx';
@@ -26,7 +27,7 @@ export function InventoryView({
   consumeStock, startEdit, deleteStock, stockLog, kitchenLayout, onSaveKitchenLayout, consumptionConnection: rawConsumptionConnection, isRestockListed, onAddRestock
 }) {
   const [expandedLocations, setExpandedLocations] = useState([]);
-  const [productView, setProductView] = useState('list');
+  const [productView, setProductView] = useState('products');
   const [kitchenDraft, setKitchenDraft] = useState(null);
   const [locationFilter, setLocationFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -283,13 +284,8 @@ export function InventoryView({
               )}
             </div>
             <div className="inventory-view-switch" role="group" aria-label="Produktansicht">
-              <button type="button" className="secondary" aria-label="Liste" title="Liste" aria-pressed={productView === 'list'} onClick={() => setProductView('list')}>
-                <List size={18} aria-hidden="true"/> <span className="inventory-desktop-label">Liste</span>
-              </button>
-              <button type="button" className="secondary" aria-label="Karten" title="Karten" aria-pressed={productView === 'cards'} onClick={() => setProductView('cards')}>
-                <LayoutGrid size={18} aria-hidden="true"/> <span className="inventory-desktop-label">Karten</span>
-              </button>
-              <button type="button" className="secondary" aria-label="Meine Küche" title="Meine Küche" aria-pressed={productView === 'kitchen'} onClick={() => setProductView('kitchen')}>
+
+              <button type="button" className="secondary" aria-label="Meine Küche" title="Meine Küche" aria-pressed={productView === 'kitchen'} onClick={() => setProductView(previous => previous === 'kitchen' ? 'products' : 'kitchen')}>
                 <House size={18} aria-hidden="true"/> <span className="inventory-desktop-label">Meine Küche</span>
               </button>
             </div>
@@ -317,13 +313,14 @@ export function InventoryView({
             <p className="muted inventory-match-count">Aktive Bearbeitung bleibt sichtbar.</p>
           )}
 
+          <div className="inventory-locations-grid">
           {visibleGroups.map(({ cat, items, virtual }) => {
             const editing = items.some(item => isEditing(item.id));
             const expanded = filtering || editing || expandedLocations.includes(cat.id);
             const contentId = `inventory-location-${encodeURIComponent(cat.id)}`;
 
             return (
-              <section key={cat.id} className="inventory-location card" aria-labelledby={`${contentId}-heading`}>
+              <section key={cat.id} className={`inventory-location card${expanded ? ' inventory-location--expanded' : ''}`} aria-labelledby={`${contentId}-heading`}>
                 <div className="inventory-location-header">
                   <Archive className="inventory-location-icon" size={20} aria-hidden="true"/>
                   <div className="inventory-location-title">
@@ -357,8 +354,12 @@ export function InventoryView({
                       {!items.length ? (
                         <p className="muted">Noch keine Produkte.</p>
                       ) : (
-                        <div className={`stock-grid inventory-product-layout inventory-product-layout--${productView === 'cards' ? 'cards' : 'list'}`}>
+                        <div className="stock-grid inventory-product-layout inventory-product-layout--responsive">
                           {items.map(x => {
+                            const { packSize, packUnit } = normalizePackageMetadata(x);
+                            const packageLabel = packSize === null
+                              ? ''
+                              : `${packSize.toLocaleString('de-DE', { useGrouping: false, maximumSignificantDigits: 17 })} ${packUnit}`;
                             if (isEditing(x.id)) {
                               return (
                                 <div key={x.id} style={{ gridColumn: '1 / -1' }}>
@@ -373,14 +374,14 @@ export function InventoryView({
                                 <div className="inventory-product-details">
                                   <b className="sc-name">{x.name}</b>
                                   {virtual && <small className="muted">{x.location}</small>}
-                                  {x.unit && <small className={`muted${x.unit === 'Packungen' ? ' inventory-default-unit' : ''}`}>{x.unit}</small>}
+                                  {(x.unit || packageLabel) && <small className={`muted${x.unit === 'Packungen' && !packageLabel ? ' inventory-default-unit' : ''}`}>{[x.unit, packageLabel].filter(Boolean).join(' · ')}</small>}
 
                                   <InventoryProductStatus product={x}/>
                                 </div>
 
                                 <div className="inventory-product-quantities">
                                   <div className="sc-row inventory-quantity-closed">
-                                    <span className="inventory-quantity-value" title="Geschlossen"><b>{x.closed}</b><Package className="inventory-mobile-label" size={17} aria-hidden="true"/><span className="inventory-quantity-label">geschlossen</span></span>
+                                    <span className="inventory-quantity-value" title="Geschlossen"><b>{x.closed}</b><Package className="inventory-quantity-icon" size={17} aria-hidden="true"/><span className="inventory-quantity-label">geschlossen</span></span>
                                     <button
                                       type="button"
                                       title="Geschlossene Packung verbrauchen"
@@ -393,7 +394,7 @@ export function InventoryView({
                                   </div>
 
                                   <div className="sc-row inventory-quantity-opened">
-                                    <span className="inventory-quantity-value" title="Geöffnet"><b>{x.opened}</b><PackageOpen className="inventory-mobile-label" size={17} aria-hidden="true"/><span className="inventory-quantity-label">geöffnet</span></span>
+                                    <span className="inventory-quantity-value" title="Geöffnet"><b>{x.opened}</b><PackageOpen className="inventory-quantity-icon" size={17} aria-hidden="true"/><span className="inventory-quantity-label">geöffnet</span></span>
                                     <button
                                       type="button"
                                       title="Geöffnete Packung verbrauchen"
@@ -424,6 +425,7 @@ export function InventoryView({
               </section>
             );
           })}
+        </div>
         </div>
       )}
 

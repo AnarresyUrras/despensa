@@ -84,7 +84,7 @@ test('applies a temporary kitchen draft to the pantry without writing stock', ()
   fireEvent.click(button('Entwurf übernehmen'));
   const kitchen = screen.getByRole('region', { name: 'Meine Küche – Wandansicht' });
   expect(within(kitchen).getByRole('button', { name: /^New cabinet name:.*Plan/ })).toBeTruthy();
-  fireEvent.click(button('Liste'));
+  fireEvent.click(button('Meine Küche'));
   fireEvent.click(button('Meine Küche'));
   expect(screen.getByRole('button', { name: /^New cabinet name:.*Plan/ })).toBeTruthy();
   expect(stockGroups).toEqual(before);
@@ -92,7 +92,6 @@ test('applies a temporary kitchen draft to the pantry without writing stock', ()
   expect(saveStock).not.toHaveBeenCalled();
   expect(deleteStock).not.toHaveBeenCalled();
 });
-
 
 test('places new furniture in free space without asking for coordinates', () => {
   const { onApply } = openEditor();
@@ -106,7 +105,6 @@ test('places new furniture in free space without asking for coordinates', () => 
   expect(onApply.mock.calls[0][0].walls[0].furniture[1]).toMatchObject({ x: 4, y: 0, width: 4, height: 3 });
 });
 
-
 test('renames a cabinet whose original storage location was removed', () => {
   const onApply = vi.fn();
   render(<KitchenLayoutEditor initialLayout={layout} categories={[]} onApply={onApply} onCancel={vi.fn()}/>);
@@ -118,7 +116,6 @@ test('renames a cabinet whose original storage location was removed', () => {
   fireEvent.click(button('Entwurf übernehmen'));
   expect(onApply.mock.calls[0][0].walls[0].furniture[0]).toMatchObject({ name: 'Renamed cabinet', locationId: category.id });
 });
-
 
 test('adds a reference preset without exposing a storage mapping', () => {
   const { onApply } = openEditor();
@@ -158,7 +155,6 @@ test('rejects a preset on a full wall and preserves the draft', () => {
   fireEvent.click(button('Entwurf übernehmen'));
   expect(onApply.mock.calls[0][0]).toEqual(full);
 });
-
 
 test('selects an inserted preset and resets selection when changing walls', () => {
   const withSecondWall = { ...layout, walls: [...layout.walls,
