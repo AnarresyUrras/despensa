@@ -64,9 +64,6 @@
 .cooking-mode-timer-bar { display: flex; gap: var(--space-1); min-width: 0; }
 .cooking-mode-timer-bar .cooking-mode-timer-toggle { flex: 1; min-width: 0; justify-content: space-between; }
 .cooking-mode-timer-toggle > svg { flex-shrink: 0; }
-.cooking-mode-timer-summary { display: grid; min-width: 0; text-align: center; font-variant-numeric: tabular-nums; }
-.cooking-mode-timer-summary small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cooking-mode-timer-bar .cooking-mode-timer-quick { flex: 0 0 48px; min-width: 48px; padding-inline: var(--space-1); }
 .cooking-mode-timer-status:empty { display: none; }
 .cooking-mode-timer-status { color: var(--color-cooking); font-weight: 600; }
 .cooking-mode-timer-panel { display: grid; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--color-divider); border-radius: var(--radius-control); background: var(--color-surface); }
@@ -74,6 +71,7 @@
 .cooking-mode-timer-form label { display: grid; gap: var(--space-1); min-width: 0; }
 .cooking-mode-timer-form input { width: 100%; min-width: 0; min-height: 48px; box-sizing: border-box; }
 .cooking-mode-timer-form > button { grid-column: 1 / -1; }
+.cooking-mode-timer-list { display: grid; gap: var(--space-1); min-height: 0; max-height: 30dvh; overflow-y: auto; }
 .cooking-mode-timer-card { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2); background: var(--color-cooking-surface); border-radius: var(--radius-control); }
 .cooking-mode-timer-card > [role='timer'] { margin-inline-start: auto; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
 .cooking-mode-timer-actions { display: flex; gap: var(--space-1); }
@@ -110,4 +108,16 @@
   .cooking-mode-wake { position: relative; }
   .cooking-mode-wake-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .cooking-mode-wake:focus-within .cooking-mode-wake-status { clip-path: none; width: max-content; max-width: 220px; height: auto; right: 0; top: 100%; padding: var(--space-2); background: var(--color-surface); border: 1px solid var(--color-divider); z-index: 20; }
+}
+
+/* Keep the step card and its controls intact; scroll the instruction itself. */
+@media (max-width: 767px) {
+  .cooking-mode[data-panel='steps'] { padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom, 0px)); grid-template-rows: auto auto minmax(180px, 1fr) auto; overflow-y: auto; }
+  .cooking-mode-workspace[data-panel='steps'] { overflow: visible; align-items: stretch; }
+  .cooking-mode-step-panel:has(.cooking-mode-step-scroll) { min-height: 0; display: flex; flex-direction: column; }
+  .cooking-mode-step-panel:has(.cooking-mode-step-scroll) > :not(.cooking-mode-step-scroll) { flex-shrink: 0; }
+  .cooking-mode-step-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
+  .cooking-mode-navigation { position: static; padding: 0; border-top: 0; background: transparent; }
+  .cooking-mode-resources[open] { max-height: 25dvh; overflow-y: auto; }
+  .cooking-mode-workspace[data-panel='steps']:not(:has(.cooking-mode-step-scroll)) { overflow-y: auto; }
 }

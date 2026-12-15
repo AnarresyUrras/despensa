@@ -15,7 +15,6 @@ function formatTime(ms) {
 export function CookingTimers() {
   const [timers, setTimers] = useState([]);
   const [expanded, setExpanded] = useState(false);
-  const [compactPausedId, setCompactPausedId] = useState(null);
   const [name, setName] = useState('');
   const [minutes, setMinutes] = useState('5');
   const [now, setNow] = useState(() => Date.now());
@@ -42,7 +41,6 @@ export function CookingTimers() {
     const id = ++nextId.current;
     setTimers(previous => [...previous, { id, name: name.trim() || `Timer ${id}`, duration, remaining: duration, deadline: null }]);
     setName('');
-    setCompactPausedId(null);
     update(id, 'start');
     setExpanded(false);
   }
@@ -64,37 +62,13 @@ export function CookingTimers() {
   const finished = timers.filter(timer => remainingTime(timer, now) === 0);
   const ringing = finished.filter(timer => !dismissed.includes(timer.id));
   const { unlock, audioState } = useCookingAlarm(ringing.length > 0, soundEnabled);
-  const unfinished = timers.filter(timer => remainingTime(timer, now) > 0);
-  const active = unfinished.filter(timer => timer.deadline !== null);
-  const nextActive = active.reduce((next, timer) =>
-    !next || timer.deadline < next.deadline ? timer : next, null);
-  // Keep the paused compact timer selected so Play resumes that same timer.
-  const compactTimer = unfinished.find(timer => timer.id === compactPausedId && timer.deadline === null)
-    ?? nextActive ?? unfinished[0];
-  const compactRunning = compactTimer?.deadline != null;
-  const compactAction = compactRunning ? 'Pause' : 'Start';
-
-  function toggleCompactTimer() {
-    if (!compactTimer) return;
-    setCompactPausedId(compactRunning ? compactTimer.id : null);
-    update(compactTimer.id, compactRunning ? 'pause' : 'start');
-  }
-
   return <section className="cooking-mode-timers" aria-label="Kochtimer">
     <div className="cooking-mode-timer-bar">
       <Button variant="secondary" className="cooking-mode-timer-toggle" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
         <Timer size={20} aria-hidden="true"/>
-        <span className="cooking-mode-timer-summary">
-          <span>Timer{compactTimer ? ` · ${formatTime(remainingTime(compactTimer, now))}` : ''}</span>
-          {compactTimer && unfinished.length > 1 && <small>{compactTimer.name}</small>}
-        </span>
+        <span>Timer</span>
         <Plus size={18} aria-hidden="true"/>
       </Button>
-      {!expanded && compactTimer && <Button variant="secondary" className="cooking-mode-timer-quick"
-        aria-label={`${compactTimer.name}: ${compactAction}`} title={`${compactTimer.name}: ${compactAction}`}
-        onClick={toggleCompactTimer}>
-        {compactRunning ? <Pause size={20} aria-hidden="true"/> : <Play size={20} aria-hidden="true"/>}
-      </Button>}
     </div>
     <div role="status" className="cooking-mode-timer-status">{finished.length > 0 && `${finished.map(timer => timer.name).join(', ')}: Zeit abgelaufen!`}</div>
     {ringing.length > 0 && <Button variant="secondary" onClick={() => setDismissed(previous => [...previous, ...ringing.map(timer => timer.id)])}>Stopp</Button>}
@@ -110,6 +84,8 @@ export function CookingTimers() {
         <label>Minuten<input type="number" min="1" max="1440" step="1" required value={minutes} onChange={event => setMinutes(event.target.value)}/></label>
         <Button type="submit">Timer hinzufügen</Button>
       </form>
+    </div>}
+    {timers.length > 0 && <div className="cooking-mode-timer-list">
       {timers.map(timer => {
         const remaining = remainingTime(timer, now);
         const isRunning = timer.deadline !== null && remaining > 0;

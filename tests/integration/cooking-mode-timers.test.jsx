@@ -11,7 +11,7 @@ describe('COOK-01: independent cooking timers', () => {
     expect(remainingTime({ deadline: null, remaining: 3000 }, 20000)).toBe(3000);
   });
 
-  test('pauses and resumes a timer from the collapsed bar without opening the form', () => {
+  test('pauses and resumes a timer from its visible card without opening the form', () => {
     vi.useFakeTimers();
     render(<CookingTimers/>);
     const toggle = () => screen.getByRole('button', { name: /^Timer(?: ·|$)/ });
@@ -20,22 +20,22 @@ describe('COOK-01: independent cooking timers', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Timer hinzufügen' }));
     act(() => vi.advanceTimersByTime(10000));
     fireEvent.click(screen.getByRole('button', { name: 'Timer 1: Pause' }));
-    expect(toggle().textContent).toContain('0:50');
+    expect(within(screen.getByRole('group', { name: 'Timer 1' })).getByRole('timer').textContent).toBe('0:50');
     expect(toggle().getAttribute('aria-expanded')).toBe('false');
     act(() => vi.advanceTimersByTime(10000));
-    expect(toggle().textContent).toContain('0:50');
+    expect(within(screen.getByRole('group', { name: 'Timer 1' })).getByRole('timer').textContent).toBe('0:50');
 
     fireEvent.click(screen.getByRole('button', { name: 'Timer 1: Start' }));
     act(() => vi.advanceTimersByTime(1000));
-    expect(toggle().textContent).toContain('0:49');
+    expect(within(screen.getByRole('group', { name: 'Timer 1' })).getByRole('timer').textContent).toBe('0:49');
     expect(screen.queryByLabelText('Name')).toBeNull();
     expect(screen.getByRole('button', { name: 'Timer 1: Pause' })).toBeTruthy();
     act(() => vi.advanceTimersByTime(49000));
-    expect(screen.queryByRole('button', { name: 'Timer 1: Start' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Timer 1: Start' }).disabled).toBe(true);
     expect(screen.getByRole('status').textContent).toContain('Zeit abgelaufen!');
   });
 
-  test('keeps the paused compact timer selected while another timer continues', () => {
+  test('keeps a paused timer visible while another timer continues', () => {
     vi.useFakeTimers();
     render(<CookingTimers/>);
     const toggle = () => screen.getByRole('button', { name: /^Timer(?: ·|$)/ });
@@ -50,8 +50,7 @@ describe('COOK-01: independent cooking timers', () => {
     act(() => vi.advanceTimersByTime(10000));
     fireEvent.click(screen.getByRole('button', { name: 'Bohnen: Pause' }));
     act(() => vi.advanceTimersByTime(20000));
-    expect(toggle().textContent).toContain('0:50');
-    expect(toggle().textContent).toContain('Bohnen');
+    expect(within(screen.getByRole('group', { name: 'Bohnen' })).getByRole('timer').textContent).toBe('0:50');
     expect(screen.getByRole('button', { name: 'Bohnen: Start' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Bohnen: Start' }));
     fireEvent.click(toggle());
@@ -70,12 +69,13 @@ describe('COOK-01: independent cooking timers', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Timer hinzufügen' }));
       expect(toggle().getAttribute('aria-expanded')).toBe('false');
       expect(screen.queryByLabelText('Name')).toBeNull();
-      expect(toggle().textContent).toContain('1:00');
+      expect(within(screen.getByRole('group', { name })).getByRole('timer').textContent).toBe('1:00');
     };
     add('Bohnen');
     add('Reis');
     act(() => vi.advanceTimersByTime(1000));
-    expect(toggle().textContent).toContain('0:59');
+    expect(within(screen.getByRole('group', { name: 'Bohnen' })).getByRole('timer').textContent).toBe('0:59');
+    expect(within(screen.getByRole('group', { name: 'Reis' })).getByRole('timer').textContent).toBe('0:59');
     fireEvent.click(toggle());
     const beans = within(screen.getByRole('group', { name: 'Bohnen' }));
     const rice = within(screen.getByRole('group', { name: 'Reis' }));
@@ -119,4 +119,32 @@ test('alarms repeat until stopped and are rearmed after reset', async () => {
   expect(oscillator.start.mock.calls.length).toBeGreaterThan(count);
   unmount();
   expect(audio.close).toHaveBeenCalled();
+});
+
+
+test('BUG-145: staggered timers remain visible and count down with the form closed', () => {
+  vi.useFakeTimers();
+  render(<CookingTimers/>);
+  const toggle = () => screen.getByRole('button', { name: /^Timer(?: ·|$)/ });
+  const add = (name, minutes) => {
+    fireEvent.click(toggle());
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: name } });
+    fireEvent.change(screen.getByLabelText('Minuten'), { target: { value: minutes } });
+    fireEvent.click(screen.getByRole('button', { name: 'Timer hinzufügen' }));
+  };
+  const time = name => within(screen.getByRole('group', { name })).getByRole('timer').textContent;
+  add('Nudeln', '5');
+  act(() => vi.advanceTimersByTime(20000));
+  add('Pasta', '3');
+  expect(screen.queryByLabelText('Name')).toBeNull();
+  expect(toggle().getAttribute('aria-expanded')).toBe('false');
+  expect(time('Nudeln')).toBe('4:40');
+  expect(time('Pasta')).toBe('3:00');
+  act(() => vi.advanceTimersByTime(11000));
+  expect(time('Nudeln')).toBe('4:29');
+  expect(time('Pasta')).toBe('2:49');
+  fireEvent.click(screen.getByRole('button', { name: 'Pasta: Pause' }));
+  act(() => vi.advanceTimersByTime(10000));
+  expect(time('Nudeln')).toBe('4:19');
+  expect(time('Pasta')).toBe('2:49');
 });
