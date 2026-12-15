@@ -56,6 +56,7 @@ import { isStructuredRecipeEditingEnabled } from './features/recipes/recipeDetai
 import { usePlanScheduler } from './features/meal-planning/usePlanScheduler.js';
 
 import { ShoppingView } from './features/shopping/ShoppingView.jsx';
+import { unlistedRecipeShortages } from './features/shopping/recipeShortageShopping.js';
 import { OffersView } from './features/catalog/OffersView.jsx';
 import { InventoryView } from './features/inventory/InventoryView.jsx';
 import { replaceKitchenLayout } from './features/inventory/kitchenLayoutPersistence.js';
@@ -576,6 +577,7 @@ function App() {
 
   const {
     addShopping,
+    addMissingRecipeIngredients,
     toggleShopping,
     registerShoppingPurchase,
     changeQty,
@@ -939,9 +941,10 @@ function App() {
             catalogCount={data.catalog.length} shopping={shoppingItems.map(x => ({ ...x, done: isShoppingCompleted(x) }))} expiring={expiring}
             days={days} planByDate={planByDate} meals={data.freezerMeals}
             fileUrls={fileUrls} fillPlan={fillPlan} setPickerDay={setPickerDay}
-            removePlan={removePlan} cookBySlot={cookBySlot} resolveIngredientStock={ing => resolveStock(data.stock, ing)}
+            removePlan={removePlan} stock={data.stock} cookBySlot={cookBySlot} resolveIngredientStock={ing => resolveStock(data.stock, ing)}
             needs={needs} editRecipeIngredients={editRecipeIngredients} cookDone={cookDone}
             setCookPicker={setCookPicker} removeCook={removeCook}
+            addMissingRecipeIngredients={addMissingRecipeIngredients}
           />
         )}
 
@@ -1041,6 +1044,7 @@ function App() {
         {/* EINKAUFSLISTE */}
         {tab === 'shopping' && (
           <ShoppingView
+            physicalShortages={unlistedRecipeShortages(data)}
             onScanReceipt={openReceipt} receiptDisabled={!canOpenReceipt}
             items={shoppingItems} shoppingName={shoppingName} setShoppingName={setShoppingName}
             mutationBusy={mutationBusy} addShopping={addShopping} doneCount={doneCount}

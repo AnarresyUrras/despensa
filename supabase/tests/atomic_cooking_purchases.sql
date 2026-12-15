@@ -49,10 +49,10 @@ BEGIN
   INSERT INTO public.households(id,name,join_code,created_by) VALUES(hid,'DB03 disposable workflow tests',upper(substr(replace(gen_random_uuid()::text,'-',''),1,10)),actor);
   INSERT INTO public.household_members(household_id,user_id,role) VALUES(hid,actor,'owner');
   INSERT INTO public.household_items(household_id,id,kind,data) VALUES
-    (hid,'stock','stock','{"id":"stock","name":"Fictional beans","location":"Schrank 1","unit":"Dosen","closed":3,"opened":1}'),
+    (hid,'stock','stock','{"id":"stock","name":"Fictional beans","location":"Schrank 1","unit":"Dosen","closed":3,"opened":1,"packSize":250,"packUnit":"g","openedRemaining":150,"remainingEstimated":true}'),
     (hid,'meal','meal','{"id":"meal","name":"Fictional stew","date":"2026-01-01","portions":9,"small":2,"ingredients":[{"stockId":"stock","name":"Fictional beans","qty":3}]}'),
     (hid,'cook:1','cook',cook), (hid,'cook:2','cook',cook2), (hid,'auto:stock','shopping',shopping),
-    (hid,'product','catalog',jsonb_build_object('id','product','name','Fictional beans','defaultLocation','Schrank 1','packSize',250,'usualPrice',2,'priceHistory',jsonb_build_array(observation))),
+    (hid,'product','catalog',jsonb_build_object('id','product','name','Fictional beans','defaultLocation','Schrank 1','packSize',250,'unit','g','usualPrice',2,'priceHistory',jsonb_build_array(observation))),
     (hid,'new-product','catalog',jsonb_build_object('id','new-product','name','Fictional rice','defaultLocation','Schrank 1','packSize',500,'usualPrice',3,'priceHistory',jsonb_build_array(observation)));
   cook_request := jsonb_build_object('cook',cook,'medium',2,'small',1);
   purchase_request := jsonb_build_object('productId','product','shop','Rewe','qty',2,'observation',observation);
@@ -78,6 +78,7 @@ BEGIN
   IF (actual->>'portions')::numeric IS DISTINCT FROM 12::numeric OR (actual->>'small')::numeric IS DISTINCT FROM 3::numeric THEN RAISE EXCEPTION 'Cooking portions incorrect'; END IF;
   SELECT data INTO actual FROM public.household_items WHERE household_id=hid AND id='stock';
   IF (actual->>'closed')::numeric IS DISTINCT FROM 1::numeric OR (actual->>'opened')::numeric IS DISTINCT FROM 0::numeric THEN RAISE EXCEPTION 'Ingredient deduction incorrect'; END IF;
+  IF actual->'openedRemaining' IS DISTINCT FROM 'null'::jsonb OR actual->'remainingEstimated' IS DISTINCT FROM 'false'::jsonb OR actual->'packSize' IS DISTINCT FROM '250'::jsonb THEN RAISE EXCEPTION 'Cooking left stale package remainder'; END IF;
   IF EXISTS(SELECT 1 FROM public.household_items WHERE household_id=hid AND id='cook:1') THEN RAISE EXCEPTION 'Cook slot not removed'; END IF;
   result := public.complete_cooking(hid,op,cook_request);
   IF result->'replayed' IS DISTINCT FROM 'true'::jsonb THEN RAISE EXCEPTION 'Cooking replay failed'; END IF;

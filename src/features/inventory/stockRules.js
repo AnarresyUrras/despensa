@@ -1,4 +1,4 @@
-import { LOC_PANTRY } from '../../constants/locations.js';
+﻿import { LOC_PANTRY } from '../../constants/locations.js';
 import { normName } from '../../utils/names.js';
 
 export const defaultStock = (name, location = LOC_PANTRY) => ({
@@ -11,7 +11,11 @@ export const defaultStock = (name, location = LOC_PANTRY) => ({
   expiry: '',
   notes: '',
   min: 0,
-  ean: ''
+  ean: '',
+  packSize: null,
+  packUnit: null,
+  openedRemaining: null,
+  remainingEstimated: false
 });
 
 // Zutat -> Vorratsprodukt (per ID oder gleichem Namen)

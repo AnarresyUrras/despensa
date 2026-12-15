@@ -2,6 +2,7 @@ import { useId, useRef, useState } from 'react';
 import { ScanLine, Plus, X, Minus, Archive, ChevronDown, ChevronUp, ChevronRight, List, LayoutGrid, FolderPlus, SlidersHorizontal, Package, PackageOpen, House } from 'lucide-react';
 import { STOCK_UNITS } from '../../constants/units.js';
 import { normName } from '../../utils/names.js';
+import { StockPackageFields } from './StockPackageFields.jsx';
 import { ActivityView } from '../activity/ActivityView.jsx';
 import { InventoryLocationActions } from './InventoryLocationActions.jsx';
 import { InventoryProductActions } from './InventoryProductActions.jsx';
@@ -166,6 +167,11 @@ export function InventoryView({
                     {STOCK_UNITS.map(u => <option key={u}>{u}</option>)}
                   </select>
                 </label>
+
+                <StockPackageFields
+                  values={stockForm}
+                  onChange={setStockForm}
+                />
 
                 <label>
                   MHD (optional)

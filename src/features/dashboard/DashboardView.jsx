@@ -35,8 +35,8 @@ export function DashboardView({
   stockCount, totalStockUnits, lowCount, totalPortions, availableMealCount,
   mealCount, catalogCount, shopping, expiring, days,
   planByDate, meals, fileUrls, fillPlan, setPickerDay,
-  removePlan, cookBySlot, resolveIngredientStock, needs, editRecipeIngredients,
-  cookDone, setCookPicker, removeCook
+  removePlan, stock, cookBySlot, resolveIngredientStock, needs, editRecipeIngredients,
+  cookDone, setCookPicker, removeCook, addMissingRecipeIngredients
 }) {
   const cookingHeadingRef = useRef(null);
   const actionsDisabled = navigationDisabled || editingDisabled || quickActionsDisabled;
@@ -114,9 +114,10 @@ export function DashboardView({
 
           <CookingView
             headingRef={cookingHeadingRef}
-            cookBySlot={cookBySlot} meals={meals} fileUrls={fileUrls}
+            cookBySlot={cookBySlot} stock={stock} meals={meals} fileUrls={fileUrls}
             resolveIngredientStock={resolveIngredientStock} needs={needs} editRecipeIngredients={editRecipeIngredients}
             cookDone={cookDone} setCookPicker={setCookPicker} removeCook={removeCook}
+            addMissingRecipeIngredients={addMissingRecipeIngredients}
           />
         </fieldset>
 

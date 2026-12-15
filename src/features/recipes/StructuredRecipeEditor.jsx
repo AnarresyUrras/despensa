@@ -2,13 +2,16 @@ import { useRef } from 'react';
 import { FormField } from '../../components/ui/FormField.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { recipeServingCount, scaleRecipeDetails } from './recipeDetails.js';
+import { collectRecipeEquivalences, selectionReference } from './recipeEquivalences.js';
+import { IngredientStockSelection } from './IngredientStockSelection.jsx';
 import './structuredRecipeEditor.css';
 
-export function StructuredRecipeEditor({ value, onChange }) {
+export function StructuredRecipeEditor({ value, onChange, stock = [], meals = [] }) {
   const change = patch => onChange({ ...value, ...patch });
   const scaling = useRef(null);
   const steps = value.recipeSteps;
   const ingredients = value.recipeIngredients;
+  const equivalences = collectRecipeEquivalences(meals);
 
   function changeServings(raw) {
     const previous = scaling.current;
@@ -41,17 +44,22 @@ export function StructuredRecipeEditor({ value, onChange }) {
         value={value.recipeServings} onChange={event => changeServings(event.target.value)}
         hint="Optional. Bei einer Änderung werden berechenbare Rezeptmengen angepasst, nicht der Vorrat."/>
       <h4>Rezeptzutaten</h4>
-      <p className="muted">Mengen zum Kochen, z. B. 500 g. Unklare Mengen bitte manuell prüfen. Vorratszutaten und ihre Abbuchung bleiben unverändert.</p>
+      <p className="muted">Mengen zum Kochen, z. B. 500 g. Unklare Mengen bitte manuell prüfen. Beim Kochen werden passende ganze Packungen aus dem aktuellen Vorrat abgebucht.</p>
       {ingredients.map((ingredient, index) => (
         <div className="structured-recipe-row" key={index}>
           <FormField label={`Rezeptzutat ${index + 1}`} required value={ingredient.name}
-            onChange={event => changeIngredient(index, { name: event.target.value })}/>
+            onChange={event => changeIngredient(index, { name: event.target.value, stockId: '', productEan: '', catalogProductId: '', reuseMapping: false })}/>
           <div className="structured-recipe-quantity">
             <FormField label={`Menge der Rezeptzutat ${index + 1}`} value={ingredient.qty}
               placeholder="z. B. 500, 1–2" onChange={event => changeIngredient(index, { qty: event.target.value })}/>
             <FormField label={`Einheit der Rezeptzutat ${index + 1}`} value={ingredient.unit}
               placeholder="g, ml, EL" onChange={event => changeIngredient(index, { unit: event.target.value })}/>
           </div>
+          <IngredientStockSelection ingredient={ingredient} index={index} stock={stock}
+            equivalences={equivalences}
+            onChange={stockId => changeIngredient(index, { stockId: '', productEan: '', catalogProductId: '', reuseMapping: false,
+              ...selectionReference(stock.find(item => item.id === stockId)) })}
+            onReuse={reuseMapping => changeIngredient(index, { reuseMapping })}/>
           <Button variant="secondary" onClick={() => change({ recipeIngredients: ingredients.filter((_, i) => i !== index) })}>
             Rezeptzutat {index + 1} entfernen
           </Button>

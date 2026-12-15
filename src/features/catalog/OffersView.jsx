@@ -90,7 +90,7 @@ function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, 
     <section className="card offer ux07-detail" aria-label={`Details: ${p.name}`}>
       <div className="ux07-detail-head">
         <ProductIllustration name={p.name}/>
-        <div className="ux07-grow"><h2>{p.name}</h2><p className="muted">{p.packSize} {p.unit} · Vorrat: {offerStock(p)}</p></div>
+        <div className="ux07-grow"><h2>{p.name}</h2><p className="muted">{p.packSizeKnown === false ? 'Füllmenge unbekannt' : `${p.packSize} ${p.unit}`} · Vorrat: {offerStock(p)}</p></div>
         <IconButton label="Bearbeiten" onClick={() => startEdit(p.id)}><Pencil size={16}/></IconButton>
         <IconButton label="Löschen" onClick={() => deleteCatalog(p)}><Trash2 size={16}/></IconButton>
       </div>
@@ -191,12 +191,12 @@ export function OffersView({ catalogForm, setCatalogForm, catNames, addCatalog, 
           <div className="ux07-product-list" tabIndex={0} role="group" aria-label="Produkte">
             {visible.map(({ product: p }) => <button key={p.id} type="button" className="ux07-product" aria-pressed={selected?.product.id === p.id} onClick={() => { if (selected?.product.id !== p.id) cancelEdit(); setSelectedId(p.id); }}>
               <ProductIllustration name={p.name}/>
-              <span className="ux07-grow"><b>{p.name}</b><small>{p.packSize} {p.unit}</small><small className="ux07-product-prices">Üblich: {euro(p.usualPrice)} <span>Ziel: {euro(p.targetPrice)}</span></small><span className="ux07-stock-pill" data-empty={offerStock(p) <= 0}><Package size={13} aria-hidden="true"/> Vorrat: {offerStock(p)}</span></span>
+              <span className="ux07-grow"><b>{p.name}</b><small>{p.packSizeKnown === false ? 'Füllmenge unbekannt' : `${p.packSize} ${p.unit}`}</small><small className="ux07-product-prices">Üblich: {euro(p.usualPrice)} <span>Ziel: {euro(p.targetPrice)}</span></small><span className="ux07-stock-pill" data-empty={offerStock(p) <= 0}><Package size={13} aria-hidden="true"/> Vorrat: {offerStock(p)}</span></span>
               <ChevronRight size={16} aria-hidden="true"/>
             </button>)}
           </div>
         </section>
-        {selected && (isEditing(selected.product.id) ? <EditForm key={selected.product.id} fields={fields} initial={selected.product} onCancel={cancelEdit} onSave={f => saveCatalog(selected.product.id, f)}/> :
+        {selected && (isEditing(selected.product.id) ? <EditForm key={selected.product.id} fields={fields} initial={{ ...selected.product, packSize: selected.product.packSizeKnown === false ? '' : selected.product.packSize }} onCancel={cancelEdit} onSave={f => saveCatalog(selected.product.id, f)}/> :
           <ProductDetail key={selected.product.id} product={selected.product} rows={selected.rows} offerStock={offerStock} addToStock={addToStock} openHistory={openHistory} setOpenHistory={setOpenHistory} startEdit={startEdit} deleteCatalog={deleteCatalog} verdictFor={verdictFor} offerPrice={offerPrice} setOfferPrice={setOfferPrice} savePrice={savePrice} buyProduct={buyProduct} deletePrice={deletePrice}/>)}
       </div>
     </div>

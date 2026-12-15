@@ -1,3 +1,5 @@
+import { ingredientReference } from './recipeEquivalences.js';
+
 const string = value => typeof value === 'string' ? value : '';
 
 // Recipe yield is independent of stored freezer portions. Culinary quantities
@@ -10,7 +12,8 @@ export function createRecipeDetailsDraft(meal = {}) {
     recipeIngredients: Array.isArray(meal.recipeIngredients) ? meal.recipeIngredients.map(item => ({
       name: string(item?.name),
       qty: typeof item?.qty === 'number' || typeof item?.qty === 'string' ? String(item.qty) : '',
-      unit: string(item?.unit)
+      unit: string(item?.unit),
+      ...ingredientReference(item)
     })) : []
   };
 }
@@ -38,7 +41,8 @@ export function serializeRecipeDetails(draft) {
   const recipeIngredients = draft.recipeIngredients.map(ingredient => {
     const name = string(ingredient.name).trim();
     if (!name) throw new Error('Bitte einen Namen für jede Rezeptzutat angeben.');
-    return { name, qty: culinaryQuantity(ingredient.qty), unit: string(ingredient.unit).trim() };
+    return { name, qty: culinaryQuantity(ingredient.qty), unit: string(ingredient.unit).trim(),
+      ...ingredientReference(ingredient) };
   });
   return { recipeServings: servings, recipeSteps, recipeIngredients };
 }

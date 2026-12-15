@@ -206,7 +206,7 @@ export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCr
 
             {structuredRecipeEditing && <RecipePdfReview state={pdfImport.state}
               onAccept={acceptPdf} onSkip={pdfImport.skip}/>}
-            {structuredRecipeEditing && <StructuredRecipeEditor
+            {structuredRecipeEditing && <StructuredRecipeEditor stock={stock} meals={meals}
               value={form.recipeDetails ?? createRecipeDetailsDraft()}
               onChange={recipeDetails => setForm(previous => ({ ...previous, recipeDetails }))}/>}
             <IngredientsEditor stock={stock} value={ings} onChange={setIngs}/>

@@ -8,7 +8,7 @@ export function computeNeeds(d) {
 
   for (const c of d.cooks || []) {
     const m = d.freezerMeals.find(x => x.id === c.mealId);
-    if (!m) continue;
+    if (!m || (Array.isArray(m.recipeIngredients) && m.recipeIngredients.length > 0)) continue;
     for (const ing of m.ingredients || []) {
       const qty = Number(ing.qty) || 1;
       const st = resolveStock(d.stock, ing);

@@ -1,5 +1,5 @@
 import { today } from '../../utils/dates.js';
-import { defaultStock } from '../inventory/stockRules.js';
+import { addCatalogProductToStock } from '../inventory/catalogStockRules.js';
 
 export const purchasePackPrice = (p, last) => last.size
   ? (last.price / last.size) * (p.packSize || 1)
@@ -18,14 +18,6 @@ export function applyLocalPurchase(d, p, shop, n, price, logMove) {
     saving: Math.max(0, (p.usualPrice - price) * n)
   });
 
-  let st = d.stock.find(
-    x => x.name === p.name && x.location === p.defaultLocation
-  );
-  if (!st) {
-    st = defaultStock(p.name, p.defaultLocation);
-    st.ean = p.ean || '';
-    d.stock.push(st);
-  }
-  st.closed += n;
+  const st = addCatalogProductToStock(d, p, n);
   logMove(d, st, 'in', n, 'Eingekauft bei ' + shop, 'stock');
 }
