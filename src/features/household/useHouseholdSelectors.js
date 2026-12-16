@@ -69,12 +69,13 @@ export function useHouseholdSelectors({
   );
 
   const totals = selectHouseholdTotals(data);
-  const days = selectPlanDays(todayStr);
 
   const planByDate = useMemo(
     () => selectPlanByDate(data.plan),
     [data.plan]
   );
+
+  const days = selectPlanDays(todayStr, planByDate);
 
   const plannedByMeal = useMemo(
     () => selectPlannedByMeal(data.plan),

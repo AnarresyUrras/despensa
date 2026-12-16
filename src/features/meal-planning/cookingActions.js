@@ -1,5 +1,6 @@
 import { today } from '../../utils/dates.js';
 import { askPortions } from '../freezer/freezerActions.js';
+import { askCookingYield } from '../recipes/cookingYield.js';
 import { consumeIngredients } from '../recipes/ingredientRules.js';
 import { assignCookingSlot, removeCookingSlot } from './planRules.js';
 import { addMealLocations, applyMealLocations } from '../freezer/mealLocationRules.js';
@@ -11,7 +12,10 @@ export function createCookingActions({
   formRetry,
   runInventoryWorkflow,
   logMove,
-  offerMissing
+  offerMissing,
+  suggestedCookingYield = () => undefined,
+  clearCookingYield = () => {},
+  setMessage
 }) {
 
   const setCook = (slot, mealId, onSuccess) =>
@@ -24,12 +28,20 @@ export function createCookingActions({
   const cookDone = slot => {
     const c = dataRef.current.cooks.find(x => x.id === 'cook:' + slot);
     if (!c) return;
+    const meal = dataRef.current.freezerMeals.find(x => x.id === c.mealId);
+    if (!meal) return;
+    const yieldPayload = askCookingYield(meal, suggestedCookingYield(meal), setMessage);
+    if (yieldPayload === null) return;
+    const onComplete = yieldPayload.cookedServings === undefined ? offerMissing : res => {
+      clearCookingYield(meal);
+      if (res) offerMissing(res);
+    };
     const ask = askPortions('Wie viele M-Portionen (normal) friert ihr ein? (0 = keine)', '0');
     if (!ask) return;
     const { nM, nS } = ask;
     const n = nM + nS;
     if (supabase) {
-      return runInventoryWorkflow('complete_cooking', { cook: c, medium: nM, small: nS }, offerMissing);
+      return runInventoryWorkflow('complete_cooking', { cook: c, medium: nM, small: nS, ...yieldPayload }, onComplete);
     }
 
     let res = { used: [], missing: [] };
@@ -53,10 +65,10 @@ export function createCookingActions({
             'freezer'
           );
         }
-        res = consumeIngredients(d, m, 'Gekocht: ' + m.name, logMove);
+        res = consumeIngredients(d, m, 'Gekocht: ' + m.name, logMove, yieldPayload.cookedServings ?? null);
       }
       d.cooks = d.cooks.filter(x => x.id !== c.id);
-    }, () => offerMissing(res));
+    }, () => onComplete(res));
   };
 
   return {

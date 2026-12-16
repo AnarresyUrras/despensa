@@ -9,12 +9,11 @@ describe('UX-03 dashboard composition', () => {
     const page = document.querySelector('.dashboard-page');
     const headings = within(page).getAllByRole('heading', { level: 2 });
     expect(headings.map(heading => heading.textContent.trim())).toEqual([
-      'Heute auf dem Tisch', 'Schnellaktionen', 'Läuft bald ab',
-      'Essensplan · nächste 10 Tage', 'Kochen diese Woche', 'Offene Einkaufsliste'
+      'Heute auf dem Tisch', 'Kochen diese Woche', 'Essensplan', 'Läuft bald ab', 'Offene Einkaufsliste'
     ]);
     expect(within(page).getAllByRole('region', { name: 'Läuft bald ab' })).toHaveLength(1);
     expect(within(page).getAllByRole('region', { name: 'Offene Einkaufsliste' })).toHaveLength(1);
-    expect(within(page).getByRole('list', { name: 'Essensplan nach Tagen' }).children).toHaveLength(10);
+    expect(within(page).getByRole('list', { name: 'Essensplan nach Tagen' }).children).toHaveLength(1);
     expect(within(page).getAllByRole('article')).toHaveLength(2);
   });
 

@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import { today, addDays } from '../../src/utils/dates.js';
-import { PLAN_DAYS } from '../../src/constants/mealPlanning.js';
 
 import {
   selectByName,
@@ -145,10 +144,10 @@ describe('ARCH-07: Household selectors', () => {
       { date: '2027-01-03', mealId: 'm2', portions: 1, done: false }
     ];
 
-    const days = selectPlanDays('2026-12-31');
+    const days = selectPlanDays('2026-12-31', selectPlanByDate(plan));
 
-    expect(days).toHaveLength(PLAN_DAYS);
-    expect(days[1]).toBe('2027-01-01');
+    expect(days).toEqual(['2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03', '2027-01-04']);
+    expect(selectPlanDays('2026-12-31')).toEqual(['2026-12-31']);
 
     expect(selectPlanByDate(plan)['2027-01-01']).toBe(plan[1]);
 

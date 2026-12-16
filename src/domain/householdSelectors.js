@@ -1,5 +1,4 @@
 import { LOC_PANTRY } from '../constants/locations.js';
-import { PLAN_DAYS } from '../constants/mealPlanning.js';
 import { addDays, daysUntil } from '../utils/dates.js';
 
 export const selectByName = (items, q) =>
@@ -61,11 +60,12 @@ export function selectHouseholdTotals(data) {
   };
 }
 
-export const selectPlanDays = todayStr =>
-  Array.from(
-    { length: PLAN_DAYS },
-    (_, i) => addDays(todayStr, i)
-  );
+export function selectPlanDays(todayStr, planByDate = {}) {
+  const planned = Object.keys(planByDate).filter(date => date >= todayStr && planByDate[date]).sort();
+  let next = todayStr;
+  while (planByDate[next]) next = addDays(next, 1);
+  return [...planned, next];
+}
 
 export const selectPlanByDate = plan =>
   Object.fromEntries(plan.map(p => [p.date, p]));

@@ -44,7 +44,7 @@ export function FreezerView({
   setEditPhotoFile, editPhotoRemove, setEditPhotoRemove, editPdfFile, setEditPdfFile,
   editPdfRemove, setEditPdfRemove, editIngredients, setEditIngredients, fileUrls,
   openRecipes, setOpenRecipes, plannedByMeal, recookMeal, takeMeal,
-  addMealPortion, startEdit, deleteMeal, freezerLog, structuredRecipeEditing = false
+  addMealPortion, startEdit, deleteMeal, freezerLog, structuredRecipeEditing = false, onStartCooking, cookingModeDisabled
 }) {
   const [locationFilter, setLocationFilter] = useState('all');
   const selectedLocation = resolveFreezerInventoryLocation(layouts, locationFilter);
@@ -358,6 +358,12 @@ export function FreezerView({
                       Aktionen: gesamtes Gericht ({x.portions} Portionen). Entnahme nach Lagerort-Priorität.
                     </small>}
                     <div className="meal-actions">
+                      {onStartCooking && (
+                        <button type="button" className="primary" id={'cooking-recipe-' + x.id}
+                          disabled={cookingModeDisabled} onClick={event => onStartCooking(x.id, event.currentTarget.id)}>
+                          Kochmodus starten
+                        </button>
+                      )}
                       {empty ? (
                         <button
                           type="button" className="primary"

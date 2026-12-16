@@ -1,0 +1,123 @@
+/* Cooking mode uses the shared semantic design tokens. */
+.cooking-mode {
+  width: min(100%, 1200px);
+  margin: 0 auto;
+  padding: clamp(12px, 3vw, 24px);
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--space-4);
+  font-family: var(--font-body);
+  color: var(--color-text);
+  line-height: var(--line-body);
+  overflow-wrap: anywhere;
+}
+.cooking-mode-header, .cooking-mode-panel, .cooking-mode-hero {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  align-content: start;
+}
+.cooking-mode-header h1, .cooking-mode-panel h2, .cooking-mode p { margin: 0; }
+.cooking-mode-header h1 { font-family: var(--font-heading); font-size: var(--text-page-heading); }
+.cooking-mode-header > button { justify-self: start; }
+.cooking-mode-hero { background: var(--color-cooking-surface); border-radius: var(--radius-hero); padding: var(--space-4); }
+.cooking-mode-kicker { color: var(--color-cooking); display: flex; align-items: center; gap: var(--space-2); }
+.cooking-mode-servings { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.cooking-mode-servings > span { margin-right: auto; }
+.cooking-mode-servings output { min-width: 2ch; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cooking-mode .ui-button, .cooking-mode-link { min-height: max(48px, var(--touch-target)); font-size: var(--text-body); white-space: normal; }
+.cooking-mode :is(button, input, a):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.cooking-mode-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.cooking-mode-workspace { display: grid; gap: var(--space-4); align-items: start; min-width: 0; }
+.cooking-mode-panel { padding: clamp(12px, 3vw, 24px); margin: 0; }
+.cooking-mode-ingredients, .cooking-mode-overview { list-style: none; padding: 0; margin: 0; }
+.cooking-mode-ingredient { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); min-height: 48px; padding-block: var(--space-2); border-bottom: 1px solid var(--color-divider); cursor: pointer; }
+.cooking-mode-ingredient input { width: 22px; height: 22px; accent-color: var(--color-primary); }
+.cooking-mode-ingredient[data-checked='true'] > span { text-decoration: line-through; color: var(--color-muted); }
+.cooking-mode-amount { font-weight: 600; font-variant-numeric: tabular-nums; max-width: 12ch; text-align: right; }
+.cooking-mode-progress { display: grid; gap: var(--space-3); }
+.cooking-mode-segments { display: flex; gap: var(--space-1); }
+.cooking-mode-segments span { flex: 1; height: 6px; border-radius: var(--radius-pill); background: var(--color-divider); }
+.cooking-mode-segments span[data-past='true'] { background: var(--color-success); }
+.cooking-mode-segments span[data-current='true'] { background: var(--color-cooking); }
+.cooking-mode-instruction { font-size: clamp(18px, 3vw, 24px); white-space: pre-wrap; }
+.cooking-mode-overview { display: grid; gap: var(--space-2); }
+.cooking-mode-overview button { width: 100%; text-align: left; justify-content: flex-start; }
+.cooking-mode-overview button[aria-current='step'] { background: var(--color-cooking-surface); }
+.cooking-mode-navigation { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.cooking-mode-photo { max-width: 100%; max-height: 70vh; object-fit: contain; justify-self: center; }
+.cooking-mode-link { display: flex; align-items: center; }
+@media (min-width: 768px) {
+  .cooking-mode-tabs { display: none; }
+  .cooking-mode-workspace { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+}
+@media (max-width: 767px) {
+  .cooking-mode-workspace[data-panel='steps'] .cooking-mode-ingredient-panel,
+  .cooking-mode-workspace[data-panel='ingredients'] .cooking-mode-step-panel { display: none; }
+  .cooking-mode-step-panel:has(.cooking-mode-navigation) { padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+  .cooking-mode-navigation { position: fixed; bottom: 0; left: 0; right: 0; z-index: 10; padding: var(--space-3); padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px)); background: var(--color-surface); border-top: 1px solid var(--color-divider); }
+}
+
+.cooking-mode-step-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.cooking-mode-timers { display: grid; gap: var(--space-1); min-width: 0; }
+.cooking-mode-timers > button, .cooking-mode-timer-bar > button { background: var(--color-cooking-surface); color: var(--color-cooking); }
+.cooking-mode-timer-bar { display: flex; gap: var(--space-1); min-width: 0; }
+.cooking-mode-timer-bar .cooking-mode-timer-toggle { flex: 1; min-width: 0; justify-content: space-between; }
+.cooking-mode-timer-toggle > svg { flex-shrink: 0; }
+.cooking-mode-timer-status:empty { display: none; }
+.cooking-mode-timer-status { color: var(--color-cooking); font-weight: 600; }
+.cooking-mode-timer-panel { display: grid; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--color-divider); border-radius: var(--radius-control); background: var(--color-surface); }
+.cooking-mode-timer-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 96px); gap: var(--space-2); }
+.cooking-mode-timer-form label { display: grid; gap: var(--space-1); min-width: 0; }
+.cooking-mode-timer-form input { width: 100%; min-width: 0; min-height: 48px; box-sizing: border-box; }
+.cooking-mode-timer-form > button { grid-column: 1 / -1; }
+.cooking-mode-timer-list { display: grid; gap: var(--space-1); min-height: 0; max-height: 30dvh; overflow-y: auto; }
+.cooking-mode-timer-card { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2); background: var(--color-cooking-surface); border-radius: var(--radius-control); }
+.cooking-mode-timer-card > [role='timer'] { margin-inline-start: auto; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.cooking-mode-timer-actions { display: flex; gap: var(--space-1); }
+.cooking-mode-timer-actions button { min-width: 48px; }
+.cooking-mode-resources summary { cursor: pointer; min-height: 48px; align-content: center; }
+
+@media (max-width: 767px) {
+  .cooking-mode { height: 100dvh; max-height: 100dvh; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: var(--space-2); padding: var(--space-2); padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+  .cooking-mode-header { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-2); }
+  .cooking-mode-header > button { min-width: 48px; padding-inline: var(--space-2); }
+  .cooking-mode-exit-label, .cooking-mode-kicker, .cooking-mode-overview-label { display: none; }
+  .cooking-mode-hero { background: transparent; padding: 0; gap: var(--space-1); }
+  .cooking-mode-header h1 { font-size: clamp(1.1rem, 5vw, 1.5rem); }
+  .cooking-mode[data-panel='steps'] .cooking-mode-servings { display: none; }
+  .cooking-mode-tabs { gap: var(--space-2); }
+  .cooking-mode-workspace { min-height: 0; overflow-y: auto; gap: 0; }
+  .cooking-mode-panel { gap: var(--space-2); padding: var(--space-2); }
+  .cooking-mode-step-panel:has(.cooking-mode-navigation) { padding-bottom: var(--space-2); }
+  .cooking-mode-step-heading { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cooking-mode-progress { gap: var(--space-1); }
+  .cooking-mode-instruction { font-size: clamp(1rem, 2.5vh, 1.125rem); line-height: 1.45; }
+  .cooking-mode-step-top button { min-width: 48px; padding-inline: var(--space-2); }
+  .cooking-mode-timer-panel { max-height: 40dvh; overflow-y: auto; }
+  .cooking-mode-navigation { padding: var(--space-2); padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom, 0px)); }
+  .cooking-mode[data-panel='ingredients'] { padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom, 0px)); }
+}
+
+.cooking-mode-wake { display: flex; align-items: center; gap: var(--space-2); }
+.cooking-mode-wake button { min-width: 48px; }
+.cooking-mode-wake button[data-active='true'] { color: var(--color-cooking); background: var(--color-cooking-surface); }
+.cooking-mode-wake-status { font-size: 0.875rem; color: var(--color-muted); }
+@media (max-width: 767px) {
+  .cooking-mode-header { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .cooking-mode-wake { position: relative; }
+  .cooking-mode-wake-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cooking-mode-wake:focus-within .cooking-mode-wake-status { clip-path: none; width: max-content; max-width: 220px; height: auto; right: 0; top: 100%; padding: var(--space-2); background: var(--color-surface); border: 1px solid var(--color-divider); z-index: 20; }
+}
+
+/* Keep the step card and its controls intact; scroll the instruction itself. */
+@media (max-width: 767px) {
+  .cooking-mode[data-panel='steps'] { padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom, 0px)); grid-template-rows: auto auto minmax(180px, 1fr) auto; overflow-y: auto; }
+  .cooking-mode-workspace[data-panel='steps'] { overflow: visible; align-items: stretch; }
+  .cooking-mode-step-panel:has(.cooking-mode-step-scroll) { min-height: 0; display: flex; flex-direction: column; }
+  .cooking-mode-step-panel:has(.cooking-mode-step-scroll) > :not(.cooking-mode-step-scroll) { flex-shrink: 0; }
+  .cooking-mode-step-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
+  .cooking-mode-navigation { position: static; padding: 0; border-top: 0; background: transparent; }
+  .cooking-mode-resources[open] { max-height: 25dvh; overflow-y: auto; }
+  .cooking-mode-workspace[data-panel='steps']:not(:has(.cooking-mode-step-scroll)) { overflow-y: auto; }
+}

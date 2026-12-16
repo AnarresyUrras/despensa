@@ -4,7 +4,10 @@ import { collectRecipeEquivalences, matchesProductReference } from './recipeEqui
 
 // Resolve whole closed packages against the current household snapshot.
 // This is a read-only proposal, not an inventory mutation.
-export function planWholePackageConsumption(meal, stock = [], savedMeals = []) {
+export function planWholePackageConsumption(meal, stock = [], savedMeals = [], cookedServings = null) {
+  const base = cookedServings === null ? 1 : meal.recipeServings;
+  const target = cookedServings ?? 1;
+  if (![base, target].every(value => Number.isSafeInteger(value) && value > 0)) throw new Error('Invalid cooking yield');
   const equivalences = collectRecipeEquivalences(savedMeals);
   const proposals = new Map();
   const unresolved = [];
@@ -16,7 +19,7 @@ export function planWholePackageConsumption(meal, stock = [], savedMeals = []) {
       references.some(ref => matchesProductReference(ref, product)) ||
       (!ingredient.stockId && normalizeIngredientName(product.name) === name)
     )).flatMap(product => {
-      const conversion = convertIngredientQuantity(ingredient, { qty: product.packSize, unit: product.packUnit });
+      const conversion = convertIngredientQuantity(ingredient, { qty: product.packSize, unit: product.packUnit }, target, base);
       const qty = conversion.quantity;
       const closed = Number(product.closed);
       const total = (proposals.get(product.id)?.qty || 0) + qty;
