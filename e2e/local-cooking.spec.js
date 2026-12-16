@@ -43,7 +43,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function openNewRecipe(page, name) {
-  await button(page, 'Kochen').click();
+  await button(firstSlot(page), 'Rezept wählen – Kochen 1').click();
   await button(page, 'Neues Rezept').click();
   await page.getByRole('textbox', { name: 'Name des Rezepts', exact: true }).fill(name);
 }
@@ -57,7 +57,12 @@ async function saveAndChooseRecipe(page, name) {
   ]);
 }
 
-async function finishCooking(page, answers) {
+async function finishCooking(page, answers, { structured = false } = {}) {
+  const expectedMessages = [
+    ...(structured ? ['Wie viele Rezeptportionen'] : []),
+    'Wie viele M-Portionen',
+    'Wie viele S-Portionen'
+  ].slice(0, answers.length);
   const received = [];
   const replies = [];
   const handle = dialog => {
@@ -72,10 +77,9 @@ async function finishCooking(page, answers) {
     await button(firstSlot(page), 'Gekocht').click();
     await expect.poll(() => received.length).toBe(answers.length);
     await Promise.all(replies);
-    expect(received).toEqual([
-      { type: 'prompt', message: expect.stringContaining('Wie viele M-Portionen') },
-      { type: 'prompt', message: expect.stringContaining('Wie viele S-Portionen') }
-    ]);
+    expect(received).toEqual(expectedMessages.map(message => ({
+      type: 'prompt', message: expect.stringContaining(message)
+    })));
   } finally {
     page.off('dialog', handle);
   }
@@ -107,6 +111,7 @@ test('matches a structured ingredient, cancels cooking without writes, then dedu
       recipeIngredients: [{ name: 'Browser rice', qty: 1000, unit: 'g', stockId, reuseMapping: true }]
     })
   ]);
+  await button(firstSlot(page), 'Zutaten und Vorrat').click();
   await expect(firstSlot(page).getByText('Browser rice: 1000 g', { exact: true })).toBeVisible();
   await expect(firstSlot(page).getByText('Vorrat: 1750 g', { exact: true })).toBeVisible();
   await expect(firstSlot(page).getByText('Ausreichend', { exact: true })).toBeVisible();
@@ -116,12 +121,12 @@ test('matches a structured ingredient, cancels cooking without writes, then dedu
   expect(planned.freezerLog).toEqual([]);
   expect(planned.shopping).toEqual([]);
 
-  // The first prompt was answered, but cancellation of the second must abort everything.
-  await finishCooking(page, ['2', null]);
+  // Cancel after confirming the cooked yield and medium freezer portions.
+  await finishCooking(page, ['4', '2', null], { structured: true });
   expect(await readDemo(page)).toEqual(planned);
   await expect(button(firstSlot(page), 'Gekocht')).toBeVisible();
 
-  await finishCooking(page, ['2', '1']);
+  await finishCooking(page, ['4', '2', '1'], { structured: true });
   await expect.poll(async () => (await readDemo(page)).cooks).toEqual([]);
   await expect.poll(async () => (await readDemo(page)).stock).toEqual([
     { ...planned.stock[0], closed: 1 }, planned.stock[1]
