@@ -64,10 +64,10 @@ export function createInventoryActions({
 
   const addCategory = requestedName => {
     const name = (typeof requestedName === 'string'
-      ? requestedName : (prompt('Name der neuen Kategorie (z. B. Schrank 3, Keller):') || '')).trim();
+      ? requestedName : (prompt('Name des neuen Lagerorts (z. B. Schrank 3, Keller):') || '')).trim();
     if (!name) return;
     if (dataRef.current.categories.some(c => normName(c.name) === normName(name))) {
-      setMessage('Diese Kategorie gibt es schon.');
+      setMessage('Diesen Lagerort gibt es schon.');
       return;
     }
     update(d => d.categories.push({ id: crypto.randomUUID(), name }));
@@ -78,7 +78,7 @@ export function createInventoryActions({
       setMessage(`„${c.name}“ enthält noch Produkte. Verschiebe sie zuerst (Bearbeiten).`);
       return;
     }
-    if (!confirm(`Kategorie „${c.name}“ löschen?`)) return;
+    if (!confirm(`Lagerort „${c.name}“ löschen?`)) return;
     update(d => {
       d.categories = d.categories.filter(x => x.id !== c.id);
     });

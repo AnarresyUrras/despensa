@@ -1058,3 +1058,82 @@
   }
   .kitchen-top-filters .inventory-reset-filters { padding-inline: var(--space-2); }
 }
+
+/* Only wide stock workspaces need a separate action column. */
+.inventory-stock-composition,
+.inventory-stock-actions,
+.inventory-stock-main {
+  display: contents;
+}
+
+.inventory-entry .inventory-entry-title {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .inventory-stock-heading h2 {
+    margin: 0 0 var(--space-3);
+  }
+
+  .inventory-stock-actions > button {
+    margin-bottom: var(--space-2);
+    min-height: var(--touch-target);
+  }
+
+  @container pantry (min-width: 1050px) {
+    .inventory-stock-composition[data-action-column='true'] {
+      display: grid;
+      grid-template-columns: minmax(0, 3fr) minmax(240px, 1fr);
+      grid-template-areas: 'stock actions';
+      gap: var(--space-3);
+      align-items: start;
+    }
+
+    .inventory-stock-composition[data-action-column='true']:has(> .inventory-manual-form) {
+      grid-template-areas: 'form form' 'stock actions';
+    }
+
+    .inventory-stock-composition[data-action-column='true'] > .inventory-stock-actions {
+      grid-area: actions;
+      display: grid;
+      gap: var(--space-2);
+      min-width: 0;
+    }
+
+    .inventory-stock-composition[data-action-column='true'] > .inventory-stock-main {
+      grid-area: stock;
+      display: block;
+      min-width: 0;
+    }
+
+    .inventory-stock-composition[data-action-column='true'] > .inventory-manual-form {
+      grid-area: form;
+    }
+
+    .inventory-stock-composition[data-action-column='true'] .inventory-entry.card {
+      padding: var(--space-3);
+      border: 1px solid var(--color-divider);
+      background: var(--color-surface);
+      margin: 0;
+    }
+
+    .inventory-stock-composition[data-action-column='true'] .inventory-entry-title {
+      display: block;
+      font-size: 1rem;
+      margin: 0 0 var(--space-3);
+    }
+
+    .inventory-workspace .inventory-stock-composition[data-action-column='true'] .inventory-entry-actions {
+      grid-template-columns: minmax(0, 1fr);
+      justify-content: stretch;
+    }
+
+    .inventory-stock-composition[data-action-column='true'] .inventory-stock-actions > button {
+      margin: 0;
+    }
+
+    .inventory-stock-composition[data-action-column='true'] .inventory-locations-grid {
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+    }
+  }
+}

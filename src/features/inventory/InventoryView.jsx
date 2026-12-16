@@ -260,6 +260,23 @@ export function InventoryView({
     </>
   );
 
+  const desktopStock = desktop && !desktopKitchen;
+  const stockHeading = (
+    <h2><span className="inventory-desktop-label">Das ist zu Hause ({stockCount})</span><span className="inventory-mobile-label">{stockCount} {stockCount === 1 ? 'Produkt' : 'Produkte'}</span></h2>
+  );
+  const addLocation = (
+    <button type="button" className="secondary inventory-add-location" aria-label="Lagerort hinzufügen" title="Lagerort hinzufügen" onClick={addCategory}>
+      <Plus className="inventory-desktop-label" size={15} aria-hidden="true"/>
+      <FolderPlus className="inventory-mobile-label" size={19} aria-hidden="true"/>
+      <span className="inventory-desktop-label">Lagerort hinzufügen</span>
+    </button>
+  );
+  const addPetLocation = !catNames.some(name => normName(name) === normName('Haustiere')) && (
+    <button type="button" className="secondary" onClick={() => addCategory('Haustiere')}>
+      <Plus size={16} aria-hidden="true"/> Haustiere hinzufügen
+    </button>
+  );
+
   return (
     <>
       <div className="inventory-screen-header" data-view={stockView} data-desktop-kitchen={desktopKitchen}>
@@ -274,187 +291,189 @@ export function InventoryView({
 
       {stockView === 'stock' && (
         <div className="inventory-workspace" data-desktop-kitchen={desktopKitchen}>
-          <section className="card inventory-entry" aria-label="Produkt hinzufügen">
-            <div className="inventory-entry-actions">
-              <button
-                type="button"
-                className="primary"
-                aria-label="Barcode scannen"
-                onClick={onScan}
-              >
-                <ScanLine size={18} aria-hidden="true"/> <span className="inventory-desktop-label">Barcode scannen</span><span className="inventory-mobile-label" aria-hidden="true">Scannen</span>
-              </button>
+          {desktopStock && <div className="inventory-stock-heading">{stockHeading}</div>}
+          <div className="inventory-stock-composition" data-action-column={desktopStock && !scanned}>
+            <div className="inventory-stock-actions">
+              <section className="card inventory-entry" aria-label="Produkt hinzufügen">
+                {desktopStock && <h2 className="inventory-entry-title">Produkt hinzufügen</h2>}
+                <div className="inventory-entry-actions">
+                  <button
+                    type="button"
+                    className="primary"
+                    aria-label="Barcode scannen"
+                    onClick={onScan}
+                  >
+                    <ScanLine size={18} aria-hidden="true"/> <span className="inventory-desktop-label">Barcode scannen</span><span className="inventory-mobile-label" aria-hidden="true">Scannen</span>
+                  </button>
 
-              <button
-                type="button"
-                className="secondary"
-                aria-label="Manuell hinzufügen"
-                onClick={() => setShowStockForm(true)}
-              >
-                <Plus size={18} aria-hidden="true"/> <span className="inventory-desktop-label">Manuell hinzufügen</span><span className="inventory-mobile-label" aria-hidden="true">Hinzufügen</span>
-              </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    aria-label="Manuell hinzufügen"
+                    onClick={() => setShowStockForm(true)}
+                  >
+                    <Plus size={18} aria-hidden="true"/> <span className="inventory-desktop-label">Manuell hinzufügen</span><span className="inventory-mobile-label" aria-hidden="true">Hinzufügen</span>
+                  </button>
 
+                </div>
+
+                {scanned && <ScannedStockReview key={scanned.ean} scanned={scanned} effCat={effCat} setStockCat={setStockCat}
+                  catNames={catNames} scanQty={scanQty} setScanQty={setScanQty} setScanned={setScanned}
+                  saveScanned={saveScanned} connection={consumptionConnection}/>}
+              </section>
+              {desktopStock && addLocation}
+              {desktopStock && addPetLocation}
             </div>
 
-            {scanned && <ScannedStockReview key={scanned.ean} scanned={scanned} effCat={effCat} setStockCat={setStockCat}
-              catNames={catNames} scanQty={scanQty} setScanQty={setScanQty} setScanned={setScanned}
-              saveScanned={saveScanned} connection={consumptionConnection}/>}
-          </section>
+            {showStockForm && (
+              <form className="form-card card inventory-manual-form" onSubmit={submitStock}>
+                <h2><Plus size={18}/> Produkt manuell hinzufügen</h2>
 
-          {showStockForm && (
-            <form className="form-card card inventory-manual-form" onSubmit={submitStock}>
-              <h2><Plus size={18}/> Produkt manuell hinzufügen</h2>
+                <div className="form-grid">
+                  <label>
+                    Produkt
+                    <input
+                      required
+                      placeholder="z. B. Basmatireis"
+                      value={stockForm.name}
+                      onChange={e =>
+                        setStockForm({ ...stockForm, name: e.target.value })
+                      }
+                    />
+                  </label>
 
-              <div className="form-grid">
-                <label>
-                  Produkt
-                  <input
-                    required
-                    placeholder="z. B. Basmatireis"
-                    value={stockForm.name}
-                    onChange={e =>
-                      setStockForm({ ...stockForm, name: e.target.value })
-                    }
+                  <label>
+                    Lagerort
+                    <select
+                      value={stockForm.location}
+                      onChange={e =>
+                        setStockForm({ ...stockForm, location: e.target.value })
+                      }
+                    >
+                      {catNames.map(l => <option key={l}>{l}</option>)}
+                    </select>
+                  </label>
+
+                  <label>
+                    Geschlossene Packungen
+                    <input
+                      type="number"
+                      min="0"
+                      value={stockForm.closed}
+                      onChange={e =>
+                        setStockForm({ ...stockForm, closed: e.target.value })
+                      }
+                    />
+                  </label>
+
+                  <label>
+                    Geöffnete Packungen
+                    <input
+                      type="number"
+                      min="0"
+                      value={stockForm.opened}
+                      onChange={e =>
+                        setStockForm({ ...stockForm, opened: e.target.value })
+                      }
+                    />
+                  </label>
+
+                  <label>
+                    Einheit
+                    <select
+                      value={stockForm.unit}
+                      onChange={e =>
+                        setStockForm({ ...stockForm, unit: e.target.value })
+                      }
+                    >
+                      {STOCK_UNITS.map(u => <option key={u}>{u}</option>)}
+                    </select>
+                  </label>
+
+                  <StockPackageFields
+                    values={stockForm}
+                    onChange={setStockForm}
                   />
-                </label>
 
-                <label>
-                  Kategorie
-                  <select
-                    value={stockForm.location}
-                    onChange={e =>
-                      setStockForm({ ...stockForm, location: e.target.value })
-                    }
+                  <label>
+                    MHD (optional)
+                    <input
+                      type="date"
+                      value={stockForm.expiry}
+                      onChange={e =>
+                        setStockForm({ ...stockForm, expiry: e.target.value })
+                      }
+                    />
+                  </label>
+
+                  <label>
+                    Mindestbestand (0 = aus)
+                    <input
+                      type="number"
+                      min="0"
+                      value={stockForm.min}
+                      onChange={e =>
+                        setStockForm({ ...stockForm, min: e.target.value })
+                      }
+                    />
+                  </label>
+                </div>
+
+                {stockForm.ean && (
+                  <small className="muted">Barcode: {stockForm.ean}</small>
+                )}
+
+                {consumptionConnection && <ConsumptionRuleFields unit={stockForm.unit} startDate={today()}
+                  draft={stockForm.consumptionDraft ?? null} available={consumptionConnection.available && globalThis.navigator?.onLine !== false}
+                  onChange={draft => { setStockForm(previous => ({ ...previous, consumptionDraft: draft })); setConsumptionError(''); }}/>}
+                {consumptionError && <p role="alert" className="inventory-consumption-error">{consumptionError}</p>}
+                <div className="inventory-manual-actions">
+                  <button className="primary">
+                    <Plus size={16}/> Im Bestand speichern
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => setShowStockForm(false)}
                   >
-                    {catNames.map(l => <option key={l}>{l}</option>)}
-                  </select>
-                </label>
+                    <X size={16}/> Schließen
+                  </button>
+                </div>
+              </form>
+            )}
 
-                <label>
-                  Geschlossene Packungen
-                  <input
-                    type="number"
-                    min="0"
-                    value={stockForm.closed}
-                    onChange={e =>
-                      setStockForm({ ...stockForm, closed: e.target.value })
-                    }
-                  />
-                </label>
+            <div className="inventory-stock-main">
+              <div className="inventory-list-toolbar">
+                {!desktopStock && <div className="inventory-list-heading">
+                  {stockHeading}
+                  {addLocation}
+                </div>}
+                {!desktopStock && addPetLocation}
+                {!desktopKitchen && inventoryFilters}
+                {(!desktop || !renderDesktopViewControl) && <div className="inventory-view-switch" role="group" aria-label="Produktansicht">
 
-                <label>
-                  Geöffnete Packungen
-                  <input
-                    type="number"
-                    min="0"
-                    value={stockForm.opened}
-                    onChange={e =>
-                      setStockForm({ ...stockForm, opened: e.target.value })
-                    }
-                  />
-                </label>
-
-                <label>
-                  Einheit
-                  <select
-                    value={stockForm.unit}
-                    onChange={e =>
-                      setStockForm({ ...stockForm, unit: e.target.value })
-                    }
-                  >
-                    {STOCK_UNITS.map(u => <option key={u}>{u}</option>)}
-                  </select>
-                </label>
-
-                <StockPackageFields
-                  values={stockForm}
-                  onChange={setStockForm}
-                />
-
-                <label>
-                  MHD (optional)
-                  <input
-                    type="date"
-                    value={stockForm.expiry}
-                    onChange={e =>
-                      setStockForm({ ...stockForm, expiry: e.target.value })
-                    }
-                  />
-                </label>
-
-                <label>
-                  Mindestbestand (0 = aus)
-                  <input
-                    type="number"
-                    min="0"
-                    value={stockForm.min}
-                    onChange={e =>
-                      setStockForm({ ...stockForm, min: e.target.value })
-                    }
-                  />
-                </label>
+                  <button type="button" className="secondary" aria-label="Meine Küche" title="Meine Küche" aria-pressed={productView === 'kitchen'} onClick={() => setProductView(previous => previous === 'kitchen' ? 'products' : 'kitchen')}>
+                    <House size={18} aria-hidden="true"/> <span className="inventory-desktop-label">Meine Küche</span>
+                  </button>
+                </div>}
               </div>
 
-              {stockForm.ean && (
-                <small className="muted">Barcode: {stockForm.ean}</small>
+              {consumptionConnection?.available && snapshot.error && (
+                <div className="inventory-consumption-error" role="status">
+                  Verbrauchsregeln nicht aktuell. <button type="button" className="secondary" onClick={snapshot.retry}>Neu laden</button>
+                </div>
               )}
 
-              {consumptionConnection && <ConsumptionRuleFields unit={stockForm.unit} startDate={today()}
-                draft={stockForm.consumptionDraft ?? null} available={consumptionConnection.available && globalThis.navigator?.onLine !== false}
-                onChange={draft => { setStockForm(previous => ({ ...previous, consumptionDraft: draft })); setConsumptionError(''); }}/>}
-              {consumptionError && <p role="alert" className="inventory-consumption-error">{consumptionError}</p>}
-              <div className="inventory-manual-actions">
-                <button className="primary">
-                  <Plus size={16}/> Im Bestand speichern
-                </button>
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => setShowStockForm(false)}
-                >
-                  <X size={16}/> Schließen
-                </button>
-              </div>
-            </form>
-          )}
-
-          <div className="inventory-list-toolbar">
-            <div className="inventory-list-heading">
-              <h2><span className="inventory-desktop-label">Das ist zu Hause ({stockCount})</span><span className="inventory-mobile-label">{stockCount} {stockCount === 1 ? 'Produkt' : 'Produkte'}</span></h2>
-              <button type="button" className="secondary inventory-add-location" aria-label="Kategorie hinzufügen" title="Kategorie hinzufügen" onClick={addCategory}>
-                <Plus className="inventory-desktop-label" size={15} aria-hidden="true"/>
-                <FolderPlus className="inventory-mobile-label" size={19} aria-hidden="true"/>
-                <span className="inventory-desktop-label">Kategorie hinzufügen</span>
-              </button>
+              <KitchenLayoutView active={kitchenActive} desktop={desktopKitchen}
+                layout={kitchenDraft ?? kitchenLayout} isPreview={!kitchenDraft && !kitchenLayout}
+                onApplyLayout={onSaveKitchenLayout ?? (next => { setKitchenDraft(next); return true; })}
+                temporary={Boolean(kitchenDraft)} persistent={Boolean(onSaveKitchenLayout)}
+                groups={stockGroups} search={search} selectedLocationId={selectedLocation === 'all' ? null : selectedLocation.slice('location:'.length)}
+                onSelectLocation={id => setLocationFilter(id === null ? 'all' : `location:${id}`)}>
+                {inventoryResults}
+              </KitchenLayoutView>
             </div>
-            {!catNames.some(name => normName(name) === normName('Haustiere')) && (
-              <button type="button" className="secondary" onClick={() => addCategory('Haustiere')}>
-                <Plus size={16} aria-hidden="true"/> Haustiere hinzufügen
-              </button>
-            )}
-            {!desktopKitchen && inventoryFilters}
-            {(!desktop || !renderDesktopViewControl) && <div className="inventory-view-switch" role="group" aria-label="Produktansicht">
-
-              <button type="button" className="secondary" aria-label="Meine Küche" title="Meine Küche" aria-pressed={productView === 'kitchen'} onClick={() => setProductView(previous => previous === 'kitchen' ? 'products' : 'kitchen')}>
-                <House size={18} aria-hidden="true"/> <span className="inventory-desktop-label">Meine Küche</span>
-              </button>
-            </div>}
           </div>
-
-          {consumptionConnection?.available && snapshot.error && (
-            <div className="inventory-consumption-error" role="status">
-              Verbrauchsregeln nicht aktuell. <button type="button" className="secondary" onClick={snapshot.retry}>Neu laden</button>
-            </div>
-          )}
-
-          <KitchenLayoutView active={kitchenActive} desktop={desktopKitchen}
-            layout={kitchenDraft ?? kitchenLayout} isPreview={!kitchenDraft && !kitchenLayout}
-            onApplyLayout={onSaveKitchenLayout ?? (next => { setKitchenDraft(next); return true; })}
-            temporary={Boolean(kitchenDraft)} persistent={Boolean(onSaveKitchenLayout)}
-            groups={stockGroups} search={search} selectedLocationId={selectedLocation === 'all' ? null : selectedLocation.slice('location:'.length)}
-            onSelectLocation={id => setLocationFilter(id === null ? 'all' : `location:${id}`)}>
-            {inventoryResults}
-          </KitchenLayoutView>
         </div>
       )}
 
