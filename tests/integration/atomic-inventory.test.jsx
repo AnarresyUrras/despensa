@@ -1,3 +1,4 @@
+import { fillCookingCompletion } from '../cookingCompletion.jsx';
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
@@ -306,10 +307,12 @@ describe('DB-03: atomic cooking and purchases', () => {
       rows = rows.filter(r => ![meal.id, stock.id, cook.id].includes(r.id)).concat(updatedMeal, updatedStock, moves);
       return { data: workflowReceipt('complete_cooking', [updatedMeal, updatedStock, row('cook', cook), ...moves], [stock.name + ' ×1']), error: null };
     });
-    const prompt = vi.spyOn(window, 'prompt').mockReturnValueOnce('2').mockReturnValueOnce('1');
+    const prompt = vi.spyOn(window, 'prompt').mockReturnValue(null);
     try {
       await openTab('Übersicht');
       fireEvent.click(screen.getByRole('button', { name: 'Gekocht', exact: true }));
+      fillCookingCompletion(2, 1);
+      expect(prompt).not.toHaveBeenCalled();
       await waitFor(() => expect(cache().cooks).toEqual([]));
       expect(cache().freezerMeals[0].portions).toBe(12);
       expect(cache().freezerMeals[0].small).toBe(1);
@@ -597,11 +600,13 @@ describe('DB-03: remaining inventory entry points', () => {
       rows = rows.filter(r => r.id !== meal.id).concat(updatedMeal, movement);
       return { data: workflowReceipt('recook_meal', [updatedMeal, movement]), error: null };
     });
-    const prompt = vi.spyOn(window, 'prompt').mockReturnValueOnce('3').mockReturnValueOnce('1');
+    const prompt = vi.spyOn(window, 'prompt').mockReturnValue(null);
     try {
       await openTab('Gefrierschrank');
       fireEvent.click(screen.getByRole('button', { name: 'Details: Fictional stew' }));
       fireEvent.click(screen.getByRole('button', { name: 'Neu gekocht' }));
+      fillCookingCompletion(3, 1);
+      expect(prompt).not.toHaveBeenCalled();
       await waitFor(() => expect(cache().freezerMeals[0].portions).toBe(4));
       expect(cache().freezerMeals[0].small).toBe(1);
       expect(rpc).toHaveBeenCalledWith('recook_meal', { p_household_id: household.id,

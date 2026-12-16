@@ -111,7 +111,7 @@ export function CookingView({
                     {onStartCooking && (
                       <Button className="dashboard-cook-start" id={'cooking-slot-start-' + slot} disabled={cookingModeDisabled}
                         aria-label="Kochmodus starten" title="Kochmodus starten"
-                        onClick={event => onStartCooking(meal.id, event.currentTarget.id)}>
+                        onClick={event => onStartCooking(meal.id, event.currentTarget.id, slot)}>
                         <ChefHat size={18} aria-hidden="true"/> Kochmodus
                       </Button>
                     )}

@@ -18,7 +18,13 @@ export async function confirmInventoryWorkflow(client, operation, isCurrent) {
   // A new RPC name fails closed on a pre-migration DB instead of silently ignoring the yield.
   const scaledCooking = ['complete_cooking', 'recook_meal'].includes(operation.workflow) &&
     Object.hasOwn(operation.request.p_payload, 'cookedServings');
-  const rpc = scaledCooking ? operation.workflow + '_with_yield' : operation.workflow;
+  const destinationCooking = ['complete_cooking', 'recook_meal'].includes(operation.workflow) &&
+    Object.hasOwn(operation.request.p_payload, 'freezerLayoutId');
+  const compartmentCooking = ['complete_cooking', 'recook_meal'].includes(operation.workflow) &&
+    Object.hasOwn(operation.request.p_payload, 'freezerBoxId');
+  const rpc = compartmentCooking ? operation.workflow + '_with_compartment'
+    : destinationCooking ? operation.workflow + '_with_destination'
+    : scaledCooking ? operation.workflow + '_with_yield' : operation.workflow;
   const { data, error } = await rpcWithConsumptionReconciliation(client, rpc, operation.request, isCurrent);
   if (error) throw error;
   if (data?.action !== operation.workflow || typeof data.replayed !== 'boolean' ||
@@ -31,6 +37,12 @@ export async function confirmInventoryWorkflow(client, operation, isCurrent) {
   }
   if (scaledCooking && data.cookedServings !== operation.request.p_payload.cookedServings) {
     throw new Error('Gekochte Portionen wurden nicht bestätigt.');
+  }
+  if (destinationCooking && data.freezerLayoutId !== operation.request.p_payload.freezerLayoutId) {
+    throw new Error('Der ausgewählte Gefrierschrank wurde nicht bestätigt.');
+  }
+  if (compartmentCooking && (!destinationCooking || data.freezerBoxId !== operation.request.p_payload.freezerBoxId)) {
+    throw new Error('Das ausgewählte Fach wurde nicht bestätigt.');
   }
   validateProductConsumptionReceipt(operation, data);
   validateRestockShoppingReceipt(operation, data);

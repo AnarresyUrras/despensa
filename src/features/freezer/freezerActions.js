@@ -1,11 +1,12 @@
 import { num } from '../../utils/numbers.js';
 import { today } from '../../utils/dates.js';
 import { takeLocalPortion, addLocalPortion } from './portionRules.js';
-import { askCookingYield } from '../recipes/cookingYield.js';
+import { askCookingYield, confirmedCookingYield, hasCookingYield, readCookingCompletion } from '../recipes/cookingYield.js';
 import { consumeIngredients } from '../recipes/ingredientRules.js';
 import { inventoryEditPayload } from '../../services/inventoryWorkflows.js';
 import { findFreezerCompartment } from './freezerLayoutRules.js';
-import { applyMealLocations, readMealLocations, resizeMealLocations, transferMealPortions } from './mealLocationRules.js';
+import { addMealLocations, applyMealLocations, readMealLocations, resizeMealLocations, transferMealPortions } from './mealLocationRules.js';
+import { requestCookingDestination } from './cookingDestination.js';
 
 // Fragt M- und S-Portionen ab; null = abgebrochen
 export const askPortions = (textM, defM) => {
@@ -26,6 +27,7 @@ export function createFreezerActions({
   offerMissing,
   suggestedCookingYield = () => undefined,
   clearCookingYield = () => {},
+  requestCookingFreezer,
   setMessage
 }) {
 
@@ -43,39 +45,59 @@ export function createFreezerActions({
   const addMealPortion = (id, size) =>
     supabase ? adjustInventory(id, size, 1) : update(d => addLocalPortion(d, id, size, logMove));
 
-  const recookMeal = x => {
+  const recookMeal = (x, onSaved, quantities) => {
     const meal = dataRef.current.freezerMeals.find(meal => meal.id === x.id) ?? x;
-    const yieldPayload = askCookingYield(meal, suggestedCookingYield(meal), setMessage);
+    const completion = quantities === undefined ? undefined : readCookingCompletion(quantities, {
+      requiresYield: hasCookingYield(meal), requiresFrozen: true
+    });
+    if (completion === null) {
+      setMessage?.('Bitte gültige Portionenzahlen angeben.');
+      return;
+    }
+    const yieldPayload = completion
+      ? confirmedCookingYield(meal, completion.cookedServings, setMessage)
+      : askCookingYield(meal, suggestedCookingYield(meal), setMessage);
     if (yieldPayload === null) return;
-    const onComplete = yieldPayload.cookedServings === undefined ? offerMissing : res => {
-      clearCookingYield(meal);
+    const onComplete = yieldPayload.cookedServings === undefined && !onSaved ? offerMissing : res => {
+      if (yieldPayload.cookedServings !== undefined) clearCookingYield(meal);
       if (res) offerMissing(res);
+      onSaved?.();
     };
-    const ask = askPortions('Wie viele M-Portionen (normal) habt ihr eingefroren?', '4');
+    const ask = completion ? { nM: completion.medium, nS: completion.small } : askPortions('Wie viele M-Portionen (normal) habt ihr eingefroren?', String(yieldPayload.cookedServings ?? 4));
     if (!ask) return;
     const { nM, nS } = ask;
     const n = nM + nS;
     if (!n) return;
-    if (supabase) return runInventoryWorkflow('recook_meal', { mealId: x.id, medium: nM, small: nS, ...yieldPayload }, onComplete);
-    let res = { used: [], missing: [] };
-    update(d => {
-      const m = d.freezerMeals.find(m => m.id === x.id);
-      if (m) {
-        if (m.portionLocations !== undefined) {
-          applyMealLocations(m, resizeMealLocations(m, nM, nS, d.freezerLayouts));
-        } else {
-          m.portions = n;
-          m.small = nS;
-        }
-        m.date = today();
-        logMove(
-          d, m, 'in', n,
-          nS > 0 ? `Neu zubereitet (${nM}× M, ${nS}× S)` : 'Neu zubereitet',
-          'freezer'
-        );
-        res = consumeIngredients(d, m, 'Gekocht: ' + m.name, logMove, yieldPayload.cookedServings ?? null);
+    return requestCookingDestination(dataRef, { mealName: meal.name, medium: nM, small: nS,
+      cookedServings: yieldPayload.cookedServings }, requestCookingFreezer, selection => {
+      if (supabase) return runInventoryWorkflow('recook_meal', { mealId: x.id, medium: nM, small: nS, ...yieldPayload,
+        ...(selection ? { freezerLayoutId: selection.freezerLayoutId, freezerBoxId: selection.freezerBoxId } : {}) }, onComplete);
+      if (selection && dataRef.current.freezerMeals.find(m => m.id === x.id)?.portions !== 0) {
+        setMessage?.('Das Rezept ist nicht mehr leer. Bitte den aktuellen Bestand prüfen.');
+        return false;
       }
-    }, () => onComplete(res));
+      let res = { used: [], missing: [] };
+      return update(d => {
+        const m = d.freezerMeals.find(m => m.id === x.id);
+        if (m) {
+          if (selection) {
+            applyMealLocations(m, addMealLocations(m, nM, nS, selection.address));
+          } else if (m.portionLocations !== undefined) {
+            applyMealLocations(m, resizeMealLocations(m, nM, nS, d.freezerLayouts));
+          } else {
+            m.portions = n;
+            m.small = nS;
+          }
+          m.date = today();
+          logMove(
+            d, selection ? { ...m, ...selection.address } : m, 'in', n,
+            nS > 0 ? `Neu zubereitet (${nM}× M, ${nS}× S)` : 'Neu zubereitet',
+            'freezer'
+          );
+          res = consumeIngredients(d, m, 'Gekocht: ' + m.name, logMove, yieldPayload.cookedServings ?? null);
+        }
+      }, () => onComplete(res));
+    }, setMessage);
   };
 
   // Move only the location fields; never submit recipe, attachment or portion changes.
