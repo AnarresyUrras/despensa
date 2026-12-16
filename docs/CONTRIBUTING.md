@@ -45,7 +45,7 @@ The project follows an issue-driven Kanban workflow.
 1. Select an existing issue from the Ready column and check its actual status, dependencies, linked PRs and existing branches.
 2. Assign yourself to the issue.
 3. Move the issue to In Progress.
-4. Reuse the existing issue branch; create one from the latest version of `main` only when none exists.
+4. Before implementing a new issue, update `main` from `origin` and create a clean, dedicated worktree and issue branch. Verify the worktree is clean. For an existing issue, reuse its worktree and branch.
 5. Implement the required changes in incremental commits on that branch.
 6. Add or update relevant tests.
 7. Run local validation.
@@ -59,6 +59,7 @@ The project follows an issue-driven Kanban workflow.
 ### Issue lifecycle
 
 - One issue = one development branch = one pull request per repository. Before starting or resuming work, inspect the issue state, existing branches, linked pull requests and dependencies. Reuse the active branch and PR; never create another branch, PR or issue merely for the next implementation phase.
+- Before implementing a new issue, update the local `main` branch from `origin` using a fast-forward-only update, then create a clean, dedicated Git worktree with its own issue branch based on that updated `main`. Verify that the worktree is clean before starting tests or implementation. Never reuse another issue's worktree or discard existing changes to update `main`. When resuming an existing issue, reuse its branch and worktree; if the worktree is missing, recreate it for the existing branch rather than making a new branch.
 - Keep all implementation phases and regression tests in the same branch as incremental commits. Use a draft PR while work is incomplete. A passing partial CI run is not permission to merge or close the issue.
 - Do not reopen completed issues, split scope into separate tickets, or create follow-up issues without explicit user authorization. If a previous PR has already merged but the issue remains open, report the discrepancy and reconcile the existing work with the agreed acceptance criteria before proposing a recovery plan.
 - Before the final merge, verify the actual changed files, the agreed acceptance criteria, deployment requirements and validation results for the current PR head. Record any explicitly accepted scope reductions and outstanding risks. Use `Closes #<issue-number>` for the primary issue; use `Refs` only for an unfinished draft, a genuinely secondary issue, or an explicitly authorized exception. Do not merge a partial PR as a routine workflow.
@@ -130,13 +131,25 @@ Use the following format:
 - `test/database-integration`
 - `chore/update-dependencies`
 
-Always create new development branches from an up-to-date `main` branch.
+Always create new issue branches in a dedicated worktree from an up-to-date `main` branch. First inspect existing worktrees and branches to avoid duplicates. Run the following from the clean primary repository worktree (not another issue's worktree). If the primary worktree is dirty, `main` cannot be fast-forwarded, or `main` does not match `origin/main`, stop and resolve the situation without discarding changes.
 
 ```bash
+git worktree list
+git status --short
 git switch main
-git pull origin main
-git switch -c feature/ISSUE-ID-short-description
+git pull --ff-only origin main
+git rev-list --left-right --count main...origin/main
 ```
+
+Proceed only when the status is clean and both divergence counts are zero.
+
+```bash
+git worktree add -b feature/ISSUE-ID-short-description ../vorratsmanager-ISSUE-ID main
+cd ../vorratsmanager-ISSUE-ID
+git status --short
+```
+
+Start implementation only when the new worktree is clean. Install dependencies there when required. For an existing issue, use its existing worktree; if it is missing, add a worktree for the existing branch without `-b`.
 
 Direct commits to `main` are not permitted.
 
