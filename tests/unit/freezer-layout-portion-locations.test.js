@@ -1,7 +1,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import {
-  readMealLocations, mealLocationKey, transferMealPortions, consumeMealPortions
+  readMealLocations, mealLocationKey, transferMealPortions, consumeMealPortions, addMealLocations
 } from '../../src/features/freezer/mealLocationRules.js';
 
 const large = { location: 'Large freezer', box: 'freezer-box:large' };
@@ -140,4 +140,51 @@ test('FREEZER-01: repeated moves across three locations conserve each portion si
     assert.equal(next.reduce((sum, entry) => sum + entry.small, 0), 2);
     assert.equal(new Set(next.map(mealLocationKey)).size, next.length);
   }
+});
+
+test('BUG-149: newly frozen portions use the selected freezer instead of the previous location', () => {
+  const empty = { ...base(), portions: 0, small: 0 };
+  const snapshot = structuredClone(empty);
+  const destination = { location: 'Small freezer', box: '' };
+  const result = addMealLocations(empty, 3, 1, destination);
+  assert.deepEqual(result, { ...empty, ...destination, portions: 4, small: 1 });
+  assert.deepEqual(empty, snapshot);
+});
+
+test('BUG-149: new portions in a different freezer preserve all existing allocations', () => {
+  const meal = base();
+  const destination = { location: 'Small freezer', box: '' };
+  const result = addMealLocations(meal, 2, 1, destination);
+  assert.deepEqual(readMealLocations(result), [
+    { ...large, medium: 8, small: 2 },
+    { ...destination, medium: 2, small: 1 }
+  ]);
+  assert.equal(result.portions, 13);
+  assert.equal(result.small, 3);
+  assert.deepEqual(meal, base());
+});
+
+test('BUG-149: adding to an existing selected address merges without duplicate allocations', () => {
+  const destination = { location: 'Small freezer', box: '' };
+  const first = addMealLocations(base(), 2, 1, destination);
+  const result = addMealLocations(first, 1, 2, destination);
+  assert.deepEqual(readMealLocations(result), [
+    { ...large, medium: 8, small: 2 },
+    { ...destination, medium: 3, small: 3 }
+  ]);
+  assert.equal(result.portions, 16);
+  assert.equal(result.small, 5);
+});
+
+test('BUG-149: zero additions do not move existing portions or an empty recipe', () => {
+  const destination = { location: 'Small freezer', box: '' };
+  const meal = split();
+  const empty = { ...base(), portions: 0, small: 0 };
+  assert.deepEqual(addMealLocations(meal, 0, 0, destination), meal);
+  assert.deepEqual(addMealLocations(empty, 0, 0, destination), empty);
+});
+
+test('BUG-149: callers without a destination retain primary-location behavior', () => {
+  const result = addMealLocations(base(), 2, 1);
+  assert.deepEqual(result, { ...base(), portions: 13, small: 3 });
 });

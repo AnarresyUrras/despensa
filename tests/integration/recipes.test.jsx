@@ -1,6 +1,7 @@
+import { fillCookingCompletion, cancelCookingCompletion } from '../cookingCompletion.jsx';
 import { describe, test, expect } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
-import { renderExpandedInventoryApp as renderApp, state, click, type, goExpandedInventoryTab as goTab, answerPrompts } from '../helpers.jsx';
+import { renderExpandedInventoryApp as renderApp, state, click, type, goExpandedInventoryTab as goTab } from '../helpers.jsx';
 
 const withIngredients = (ingredients, mealPortions = 0) => ({
   freezerMeals: [{
@@ -80,8 +81,8 @@ describe('Kochen diese Woche', () => {
     });
     click(slots()[0]);
     choose('Linsen');
-    answerPrompts('0', '0');
     click(screen.getByText('Gekocht'));
+    fillCookingCompletion('0', '0');
 
     const s = state();
     expect(s.cooks).toHaveLength(0);
@@ -95,8 +96,8 @@ describe('Kochen diese Woche', () => {
     renderApp(withIngredients([], 0));
     click(slots()[0]);
     choose('Linsen');
-    answerPrompts('3', '1');
     click(screen.getByText('Gekocht'));
+    fillCookingCompletion('3', '1');
     const m = state().freezerMeals[0];
     expect([m.portions, m.small]).toEqual([4, 1]);
   });
@@ -105,24 +106,26 @@ describe('Kochen diese Woche', () => {
     renderApp(withIngredients([{ stockId: 's1', name: 'Reis', qty: 1 }]));
     click(slots()[0]);
     choose('Linsen');
-    answerPrompts(null);
     click(screen.getByText('Gekocht'));
+    cancelCookingCompletion();
     expect(state().cooks).toHaveLength(1);
     expect(state().stock[0].closed).toBe(2);
   });
 
-  test('fehlender Vorrat beim Kochen: Rückfrage, dann Einkaufsliste', () => {
+  test('completes planned cooking with missing stock without adding a shopping item', () => {
     renderApp({
       stock: [{ id: 's1', name: 'Reis', location: 'Schrank 1', closed: 1, opened: 0, unit: 'Packungen' }],
       ...withIngredients([{ stockId: 's1', name: 'Reis', qty: 3 }])
     });
     click(slots()[0]);
     choose('Linsen');
-    answerPrompts('0', '0');
     click(screen.getByText('Gekocht'));
-    expect(globalThis.confirm).toHaveBeenCalledWith(expect.stringContaining('Reis ×2'));
+    fillCookingCompletion('0', '0');
+    expect(globalThis.confirm).not.toHaveBeenCalled();
     expect(state().stock[0].closed).toBe(0);
-    expect(state().shopping.some(x => x.name === 'Reis' && x.qty === 2 && !x.auto)).toBe(true);
+    expect(state().cooks).toEqual([]);
+    expect(state().shopping.some(x => x.name === 'Reis' && !x.auto)).toBe(false);
+    expect(screen.getByText(/Gekocht gespeichert.*Nicht aus dem Vorrat abgebucht: Reis ×2/)).toBeTruthy();
   });
 
   test('Rezept ohne Zutaten: Hinweis und Sprung zum Bearbeiten im Gefrierschrank', () => {
@@ -165,21 +168,23 @@ describe('Neues Rezept', () => {
 describe('Zutaten beim erneuten Kochen im Gefrierschrank', () => {
   test('„Neu gekocht“ bucht Zutaten ab', () => {
     renderApp(withIngredients([{ stockId: 's1', name: 'Reis', qty: 2 }]), 'Gefrierschrank');
-    answerPrompts('4', '0');
     click(screen.getByRole('button', { name: 'Details: Linsen' }));
     click(screen.getByText('Neu gekocht'));
+    fillCookingCompletion('4', '0');
     expect(state().stock[0]).toMatchObject({ closed: 1, opened: 0 });
     expect(screen.getByText(/Aus dem Vorrat abgebucht: Reis ×2/)).toBeTruthy();
   });
 
-  test('fehlende Zutaten können auf die Einkaufsliste gesetzt werden – oder auch nicht', () => {
+  test('refills a recipe with missing stock without adding a shopping item', () => {
     renderApp(withIngredients([{ stockId: 's1', name: 'Reis', qty: 5 }]), 'Gefrierschrank');
-    answerPrompts('4', '0');
-    globalThis.confirm.mockReturnValueOnce(false);
     click(screen.getByRole('button', { name: 'Details: Linsen' }));
     click(screen.getByText('Neu gekocht'));
+    fillCookingCompletion('4', '0');
+    expect(globalThis.confirm).not.toHaveBeenCalled();
+    expect(state().freezerMeals[0]).toMatchObject({ portions: 4, small: 0 });
+    expect(state().stock[0]).toMatchObject({ closed: 0, opened: 0 });
     expect(state().shopping.some(x => x.name === 'Reis')).toBe(false);
-    expect(screen.getByText(/Es fehlten: Reis ×2/)).toBeTruthy();
+    expect(screen.getByText(/Gekocht gespeichert.*Nicht aus dem Vorrat abgebucht: Reis ×2/)).toBeTruthy();
   });
 });
 

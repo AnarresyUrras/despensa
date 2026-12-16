@@ -19,7 +19,7 @@
 }
 .cooking-mode-header h1, .cooking-mode-panel h2, .cooking-mode p { margin: 0; }
 .cooking-mode-header h1 { font-family: var(--font-heading); font-size: var(--text-page-heading); }
-.cooking-mode-header > button { justify-self: start; }
+.cooking-mode-exit-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); justify-self: start; }
 .cooking-mode-hero { background: var(--color-cooking-surface); border-radius: var(--radius-hero); padding: var(--space-4); }
 .cooking-mode-kicker { color: var(--color-cooking); display: flex; align-items: center; gap: var(--space-2); }
 .cooking-mode-servings { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
@@ -81,7 +81,8 @@
 @media (max-width: 767px) {
   .cooking-mode { height: 100dvh; max-height: 100dvh; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: var(--space-2); padding: var(--space-2); padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
   .cooking-mode-header { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-2); }
-  .cooking-mode-header > button { min-width: 48px; padding-inline: var(--space-2); }
+  .cooking-mode-exit-actions { flex-wrap: nowrap; gap: var(--space-1); }
+  .cooking-mode-exit-actions > button { min-width: 48px; padding-inline: var(--space-2); }
   .cooking-mode-exit-label, .cooking-mode-kicker, .cooking-mode-overview-label { display: none; }
   .cooking-mode-hero { background: transparent; padding: 0; gap: var(--space-1); }
   .cooking-mode-header h1 { font-size: clamp(1.1rem, 5vw, 1.5rem); }
@@ -121,3 +122,18 @@
   .cooking-mode-resources[open] { max-height: 25dvh; overflow-y: auto; }
   .cooking-mode-workspace[data-panel='steps']:not(:has(.cooking-mode-step-scroll)) { overflow-y: auto; }
 }
+
+/* Keep both desktop panels aligned; changing steps must not resize the workspace. */
+@media (min-width: 768px) {
+  .cooking-mode-workspace { align-items: stretch; min-block-size: clamp(360px, 52dvh, 640px); }
+  .cooking-mode-step-panel:has(.cooking-mode-step-scroll) {
+    contain: size;
+    min-block-size: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .cooking-mode-step-panel:has(.cooking-mode-step-scroll) > :not(.cooking-mode-step-scroll) { flex-shrink: 0; }
+  .cooking-mode-step-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
+  .cooking-mode-resources[open] { max-height: 25dvh; overflow-y: auto; }
+}
+.cooking-mode-message { grid-column: 1 / -1; color: var(--color-muted); }

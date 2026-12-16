@@ -304,6 +304,18 @@ export function createShoppingActions({
     if (msg) setMessage(msg.trim());
   }
 
+  // Cooking is a completed real-world event, even when stock was not recorded.
+  // Never create a new shopping decision for ingredients already used.
+  function reportCookingResult(res) {
+    const messages = ['Gekocht gespeichert.'];
+    if (res.used?.length) messages.push('Aus dem Vorrat abgebucht: ' + res.used.join(', ') + '.');
+    const notDeducted = [...(res.review ?? []), ...(res.missing ?? []).map(item => `${item.name} ×${item.qty}`)];
+    if (notDeducted.length) {
+      messages.push('Nicht aus dem Vorrat abgebucht: ' + [...new Set(notDeducted)].join(', ') + '.');
+    }
+    setMessage(messages.join(' '));
+  }
+
   const deleteItem = id => updateShopping(d => {
 
     if (!dismissShoppingRequirement(d, id)) {
@@ -329,6 +341,7 @@ export function createShoppingActions({
     clearDone,
     deleteItem,
     restoreItem,
-    offerMissing
+    offerMissing,
+    reportCookingResult
   };
 }

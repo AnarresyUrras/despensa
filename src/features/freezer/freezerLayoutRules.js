@@ -80,6 +80,7 @@ export function createFreezerLayout(config, makeId = newId) {
   const size = dimensions(config);
   return {
     id: `freezer-layout:${makeId()}`, name, ...size, preferred: config.preferred === true,
+    ...(config.initialFreezing === undefined ? {} : { initialFreezing: config.initialFreezing === true }),
     compartments: buildCompartments(size, [], [], makeId)
   };
 }
@@ -89,6 +90,7 @@ export function updateFreezerLayout(layout, config, meals, makeId = newId) {
   const size = dimensions(config);
   return {
     ...layout, name, ...size, preferred: config.preferred === undefined ? layout.preferred === true : config.preferred === true,
+    ...(config.initialFreezing === undefined ? {} : { initialFreezing: config.initialFreezing === true }),
     compartments: buildCompartments(size, layout.compartments, meals, makeId, layout)
   };
 }
@@ -229,8 +231,15 @@ export function defaultFreezerLevel(layout) {
 // The preference is household-wide, not a separate flag per device.
 // This helper operates on the same mutation as the layout save.
 export function saveFreezerPreference(layouts, selected) {
-  if (!selected.preferred) return layouts;
-  return layouts.map(layout => layout.id !== selected.id && layout.preferred === true
-    ? { ...layout, preferred: false }
-    : layout);
+  if (!selected.preferred && !selected.initialFreezing) return layouts;
+  return layouts.map(layout => {
+    if (layout.id === selected.id) return layout;
+    const clearPreferred = selected.preferred && layout.preferred === true;
+    const clearInitial = selected.initialFreezing && layout.initialFreezing === true;
+    return clearPreferred || clearInitial ? {
+      ...layout,
+      ...(clearPreferred ? { preferred: false } : {}),
+      ...(clearInitial ? { initialFreezing: false } : {})
+    } : layout;
+  });
 }

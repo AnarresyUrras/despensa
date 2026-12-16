@@ -74,3 +74,49 @@ describe('COOK-01 actual cooked yield', () => {
     expect(rpc).toHaveBeenNthCalledWith(2, action + '_with_yield', operation.request);
   });
 });
+
+describe('BUG-149 cooking destination receipts', () => {
+  test.each(['complete_cooking', 'recook_meal'])('requires the selected destination and yield to be confirmed for %s', async action => {
+    const operation = createInventoryWorkflow('household', action, { cookedServings: 6, freezerLayoutId: 'freezer-layout:small' });
+    const data = { action, replayed: false, records: [{ id: 'meal', kind: 'meal' }], used: [], missing: [], cookedServings: 6 };
+    const rpc = vi.fn()
+      .mockResolvedValueOnce({ data })
+      .mockResolvedValueOnce({ data: { ...data, freezerLayoutId: 'freezer-layout:large' } })
+      .mockResolvedValueOnce({ data: { ...data, freezerLayoutId: 'freezer-layout:small', cookedServings: 12 } })
+      .mockResolvedValueOnce({ data: { ...data, freezerLayoutId: 'freezer-layout:small' } });
+
+    await expect(confirmInventoryWorkflow({ rpc }, operation)).rejects.toThrow('Gefrierschrank');
+    await expect(confirmInventoryWorkflow({ rpc }, operation)).rejects.toThrow('Gefrierschrank');
+    await expect(confirmInventoryWorkflow({ rpc }, operation)).rejects.toThrow('Gekochte Portionen');
+    expect(operation.confirmed).toBe(false);
+    await confirmInventoryWorkflow({ rpc }, operation);
+    expect(operation.confirmed).toBe(true);
+    expect(rpc.mock.calls).toEqual(Array.from({ length: 4 }, () => [action + '_with_destination', operation.request]));
+  });
+
+  test('uses the destination RPC even for an unscaled legacy recipe', async () => {
+    const action = 'complete_cooking';
+    const operation = createInventoryWorkflow('household', action, { freezerLayoutId: 'freezer-layout:small' });
+    const rpc = vi.fn().mockResolvedValue({ data: { action, replayed: false,
+      records: [{ id: 'meal', kind: 'meal' }], used: [], missing: [], freezerLayoutId: 'freezer-layout:small' } });
+    await confirmInventoryWorkflow({ rpc }, operation);
+    expect(operation.confirmed).toBe(true);
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('complete_cooking_with_destination', operation.request);
+  });
+});
+
+test.each(['complete_cooking', 'recook_meal'])('requires the exact compartment receipt for %s', async action => {
+  const operation = createInventoryWorkflow('household', action, { cookedServings: 6,
+    freezerLayoutId: 'freezer-layout:b', freezerBoxId: 'freezer-box:b' });
+  const data = { action, replayed: false, records: [{ id: 'meal', kind: 'meal' }],
+    used: [], missing: [], cookedServings: 6, freezerLayoutId: 'freezer-layout:b' };
+  const rpc = vi.fn().mockResolvedValueOnce({ data })
+    .mockResolvedValueOnce({ data: { ...data, freezerBoxId: 'freezer-box:a' } })
+    .mockResolvedValueOnce({ data: { ...data, freezerBoxId: 'freezer-box:b' } });
+  await expect(confirmInventoryWorkflow({ rpc }, operation)).rejects.toThrow('Fach');
+  await expect(confirmInventoryWorkflow({ rpc }, operation)).rejects.toThrow('Fach');
+  expect(operation.confirmed).toBe(false);
+  await confirmInventoryWorkflow({ rpc }, operation);
+  expect(operation.confirmed).toBe(true);
+  expect(rpc.mock.calls).toEqual(Array.from({ length: 3 }, () => [action + '_with_compartment', operation.request]));
+});

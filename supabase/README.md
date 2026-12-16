@@ -534,3 +534,75 @@ Official references:
 - https://developers.google.com/apps-script/reference/mail/mail-app
 - https://developers.google.com/apps-script/guides/services/quotas
 - https://developers.google.com/apps-script/guides/triggers/installable
+
+## BUG-149 (#149): Cooking destination and compartment selection
+
+### Ordered database deployment
+
+Apply these version-controlled SQL migrations in order, first in a dedicated
+test project with the existing freezer-layout and cooking-yield workflows:
+
+1. `migrations/20261216_cooking_freezer_destination.sql`
+2. `migrations/20261216_z_cooking_freezer_compartment.sql`
+
+Use the established SQL Editor migration process. Both scripts are
+transactional and check the installed inventory workflow definition before
+extending it. Stop if an unexpected definition is reported; do not overwrite
+unrelated workflow changes. No existing household records are rewritten.
+
+The first migration introduces the layout-addressed cooking RPCs and the
+second adds compartment-addressed RPCs:
+`complete_cooking_with_compartment` and `recook_meal_with_compartment`.
+Both accept the household, operation ID and payload. The compartment RPCs
+require stable layout and compartment IDs and validate the selected
+household's current configuration. The result echoes the validated
+destination IDs. Existing RPCs remain available for older clients.
+The deferred `freezer_initial_freezing_unique` constraint trigger enforces
+the optional, independent initial-freezing preference.
+
+### Test verification
+
+Run the following scripts only in an isolated test project after both
+migrations have been applied:
+
+- `tests/cooking_freezer_destination.sql`
+- `tests/cooking_freezer_compartment.sql`
+
+They use fictional rollback-only fixtures. Coverage includes legacy RPC
+compatibility, layout and compartment membership, invalid and cross-household
+destinations, atomic stock/portion/plan changes, retry receipts, independent
+preferences, and cooking with ingredients absent from inventory. Never run
+fixture tests against production.
+
+### Production verification and recovery
+
+Obtain explicit deployment authorization, verify a current backup and
+confirm that the installed workflow includes all prior cooking-yield and
+freezer-integrity migrations. Apply both scripts in order before enabling the
+updated frontend. The frontend calls new RPCs when a structured compartment
+is selected, so deploying it first would cause completion to fail rather
+than silently storing portions in an incorrect location.
+
+Read-only verification after migration:
+
+```sql
+SELECT
+  to_regprocedure('public.complete_cooking_with_destination(uuid,uuid,jsonb)') IS NOT NULL AS cooking_destination,
+  to_regprocedure('public.recook_meal_with_destination(uuid,uuid,jsonb)') IS NOT NULL AS recook_destination,
+  to_regprocedure('public.complete_cooking_with_compartment(uuid,uuid,jsonb)') IS NOT NULL AS cooking_compartment,
+  to_regprocedure('public.recook_meal_with_compartment(uuid,uuid,jsonb)') IS NOT NULL AS recook_compartment,
+  EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid = 'public.household_items'::regclass
+      AND tgname = 'freezer_initial_freezing_unique'
+      AND NOT tgisinternal
+  ) AS initial_freezing_constraint;
+```
+
+All five fields must be true. Verify frontend deployment and the completion
+flow with a controlled authorized smoke test; do not create or alter real
+household inventory merely to exercise a destructive test.
+If frontend rollback is required, retain the additive database changes and
+restore the previous compatible frontend. Investigate any database failure
+before attempting further changes; do not remove destination metadata or
+replay an operation with a fresh ID to recover from an uncertain receipt.

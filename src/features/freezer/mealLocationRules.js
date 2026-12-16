@@ -129,15 +129,23 @@ export function consumeMealPortions(meal, quantity, layouts = [], size) {
   return { meal: withMealLocations(meal, locations), deducted, shortfall: remaining };
 }
 
-// Add newly stored portions to the primary location. The existing location
-// remains the destination until the user explicitly moves portions elsewhere.
-export function addMealLocations(meal, medium, small) {
+// Add newly stored portions to an explicit destination, or retain the primary
+// address when no destination is supplied. Existing portions never move.
+export function addMealLocations(meal, medium, small, destination = meal) {
   count(medium);
   count(small);
   const locations = readMealLocations(meal);
-  if (!locations.length) locations.push({ ...address(meal), medium: 0, small: 0 });
-  locations[0].medium += medium;
-  locations[0].small += small;
+  if (!medium && !small) return withMealLocations(meal, locations);
+  const targetAddress = address(destination);
+  const targetKey = mealLocationKey(targetAddress);
+  const existing = locations.find(entry => mealLocationKey(entry) === targetKey);
+  if (existing) {
+    Object.assign(existing, targetAddress, {
+      medium: existing.medium + medium, small: existing.small + small
+    });
+  } else {
+    locations.push({ ...targetAddress, medium, small });
+  }
   return withMealLocations(meal, locations);
 }
 

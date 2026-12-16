@@ -1850,3 +1850,70 @@ The click-based workflow remains available.
 
 Existing persistence, outbox, household isolation and atomic
 transfer contracts remain unchanged.
+
+## BUG-149 (#149): Cooking sessions and freezer destination
+
+### Session and completion
+
+Cooking Mode uses one session for the ingredient quantities and recipe steps.
+Planned servings are retained when changing panels or leaving and reopening
+the same recipe during the active application session. App holds the temporary
+serving selection by recipe identity and original recipe revision, scoped to
+the active user/household (or local demo session). This is not a durable draft
+across a full browser reload. Explicit cancellation, successful cooking
+completion and household/session reset clear the relevant temporary state.
+Changing the planned servings does not edit the saved recipe.
+
+The last step offers Gekocht, using the same in-app completion dialog as the
+weekly cooking card and Neu gekocht on an empty freezer recipe. The actual
+cooked yield defaults to planned servings for structured recipes; M/S freezer
+counts are independent of the recipe yield. Cancelling either dialog before
+confirmation does not consume stock or create portions. On a failed write,
+the existing confirmed-state and retry workflow remains authoritative.
+Desktop ingredient and instruction panels share their available height;
+long steps scroll within the instruction card.
+
+Cooking can be recorded when ingredients are not represented in inventory.
+Only safely resolved, available quantities are deducted under the existing
+recipe matching and conversion rules; structured recipes require whole closed
+packages. The completion report identifies quantities not deducted and does
+not offer to create new shopping entries for ingredients already used.
+Planned shopping requirements and explicit purchase registration remain
+separate workflows.
+
+### Freezer destination and preferences
+
+When M/S portions are to be frozen and layouts exist, the completion workflow
+requires explicit selection of an existing compartment. The destination
+dialog supports switching freezers and levels; inactive grid positions cannot
+be selected. No compartment is preselected. Zero frozen portions bypass
+destination selection for a planned cooking completion. Households without
+configured layouts retain their legacy primary address workflow.
+
+Each household may independently designate one initial-freezing freezer
+(`initialFreezing`) and one preferred freezer for automatic consumption
+(`preferred`). The destination dialog defaults to an available initial-freezing
+freezer, then an available preferred freezer, then the first available layout.
+The initial-freezing preference does not change automatic deduction priority.
+If the selected compartment is deleted before confirmation, the operation
+must be rejected. Existing transfer operations move frozen portions later
+without creating independent batches or duplicate recipes.
+
+### Atomic persistence
+
+App coordinates dialog scope and confirmation; feature actions and the
+existing inventory coordinator own the mutations. In local mode,
+`mealLocationRules.js` merges new counts into the selected stable compartment.
+In cloud mode, the versioned cooking destination/compartment RPCs validate
+household membership and the selected layout and compartment IDs, and
+atomically deduct safely matched ingredients, add freezer portions, record
+movements and complete the weekly slot when applicable. The operation ledger
+preserves idempotent retry; receipt validation checks the actual yield and
+destination identifiers. Existing legacy RPC contracts remain compatible.
+
+The initial-freezing flag is optional on historical layout records. A deferred
+server constraint enforces a single enabled initial-freezing preference per
+household independently of the existing consumption preference. No data
+migration or backfill is required for existing preferences.
+
+See [deployment and SQL validation instructions](../supabase/README.md#bug-149-149-cooking-destination-and-compartment-selection).

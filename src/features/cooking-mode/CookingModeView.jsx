@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, Minus, Plus, ListOrdered, ChefHat, Sun, SunDim } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Minus, Plus, ListOrdered, ChefHat, Sun, SunDim, X } from 'lucide-react';
 import { Button } from '../../components/ui/Button.jsx';
 import { createCookingSession, getCookingRecipe, moveStep, goToStep, toggleIngredient, changeServings, getIngredientQuantity } from './cookingSession.js';
+import { CookingCompletionDialog } from './CookingCompletionDialog.jsx';
 import { CookingTimers } from './CookingTimers.jsx';
 import { useCookingWakeLock } from './useCookingWakeLock.js';
 import './cookingMode.css';
@@ -16,17 +17,18 @@ function webUrl(value) {
   }
 }
 
-export function CookingModeView({ meal, fileUrls = {}, onClose }) {
+export function CookingModeView({ meal, fileUrls = {}, onClose, initialServings, onCancel, onFinish, completionDisabled, requiresYield, requiresFrozen, message }) {
   const recipe = getCookingRecipe(meal);
-  const initial = createCookingSession(recipe);
+  const initial = changeServings(recipe, createCookingSession(recipe), initialServings);
   return <CookingModeSession key={JSON.stringify([recipe.id, initial.revision])}
-    recipe={recipe} initial={initial} fileUrls={fileUrls} onClose={onClose}/>;
+    recipe={recipe} initial={initial} fileUrls={fileUrls} onClose={onClose} onCancel={onCancel} onFinish={onFinish} completionDisabled={completionDisabled} requiresYield={requiresYield} requiresFrozen={requiresFrozen} message={message}/>;
 }
 
-function CookingModeSession({ recipe, initial, fileUrls, onClose }) {
+function CookingModeSession({ recipe, initial, fileUrls, onClose, onCancel, onFinish, completionDisabled, requiresYield, requiresFrozen, message }) {
   const [session, setSession] = useState(initial);
   const [panel, setPanel] = useState('steps');
   const [overview, setOverview] = useState(false);
+  const [completionOpen, setCompletionOpen] = useState(false);
   const wakeLock = useCookingWakeLock();
   const wakeLabel = { active: 'Bildschirm bleibt an', pending: 'Bildschirmsperre wird angefragt', off: 'Bildschirm kann ausgehen', released: 'Bildschirmsperre aufgehoben', unavailable: 'Bildschirm aktiv halten fehlgeschlagen', unsupported: 'Bildschirm aktiv halten nicht unterstützt' }[wakeLock.status];
   const headingRef = useRef(null);
@@ -47,6 +49,7 @@ function CookingModeSession({ recipe, initial, fileUrls, onClose }) {
   }, [session.currentStep, overview]);
 
   const hasSteps = recipe.steps.length > 0;
+  const lastStep = session.currentStep === recipe.steps.length - 1;
   const pdf = webUrl(fileUrls[recipe.pdfPath]);
   const photo = webUrl(fileUrls[recipe.photoPath]);
   const link = webUrl(recipe.recipeUrl);
@@ -54,9 +57,15 @@ function CookingModeSession({ recipe, initial, fileUrls, onClose }) {
   return (
     <main className="cooking-mode" aria-label="Kochmodus" data-panel={panel}>
       <div className="cooking-mode-header">
-        <Button variant="secondary" aria-label="Kochmodus verlassen" title="Kochmodus verlassen" onClick={() => onClose(session.servings)}>
-          <ArrowLeft size={20} aria-hidden="true"/> <span className="cooking-mode-exit-label">Kochmodus verlassen</span>
-        </Button>
+        <div className="cooking-mode-exit-actions">
+          <Button variant="secondary" aria-label="Kochmodus verlassen" title="Kochmodus verlassen" onClick={() => onClose(session.servings)}>
+            <ArrowLeft size={20} aria-hidden="true"/> <span className="cooking-mode-exit-label">Kochmodus verlassen</span>
+          </Button>
+          {onCancel && <Button variant="outline" aria-label="Kochen abbrechen" title="Kochen abbrechen"
+            onClick={() => { if (window.confirm('Kochvorgang abbrechen? Die gewählten Portionen werden zurückgesetzt.')) onCancel(); }}>
+            <X size={20} aria-hidden="true"/> <span className="cooking-mode-exit-label">Abbrechen</span>
+          </Button>}
+        </div>
         <div className="cooking-mode-hero">
           <p className="cooking-mode-kicker"><ChefHat size={20} aria-hidden="true"/> Kochmodus</p>
           <h1 ref={headingRef} tabIndex={-1}>{recipe.title}</h1>
@@ -77,6 +86,7 @@ function CookingModeSession({ recipe, initial, fileUrls, onClose }) {
           </Button>
           <span id="cooking-mode-wake-status" className="cooking-mode-wake-status" role="status">{wakeLabel}</span>
         </div>
+        {message && <p className="cooking-mode-message" role="status">{message}</p>}
       </div>
       <div className="cooking-mode-tabs" role="group" aria-label="Kochansicht">
         <Button variant={panel === 'steps' ? 'primary' : 'secondary'} aria-pressed={panel === 'steps'}
@@ -138,10 +148,12 @@ function CookingModeSession({ recipe, initial, fileUrls, onClose }) {
                 onClick={() => { setOverview(false); setSession(previous => moveStep(recipe, previous, -1)); }}>
                 <ChevronLeft size={22} aria-hidden="true"/> Zurück
               </Button>
-              <Button disabled={session.currentStep === recipe.steps.length - 1}
-                onClick={() => { setOverview(false); setSession(previous => moveStep(recipe, previous, 1)); }}>
-                Weiter <ChevronRight size={22} aria-hidden="true"/>
-              </Button>
+              {lastStep && onFinish
+                ? <Button disabled={completionDisabled} onClick={() => setCompletionOpen(true)}>Gekocht</Button>
+                : <Button disabled={lastStep}
+                  onClick={() => { setOverview(false); setSession(previous => moveStep(recipe, previous, 1)); }}>
+                  Weiter <ChevronRight size={22} aria-hidden="true"/>
+                </Button>}
             </div>
           </>
         )}
@@ -161,9 +173,14 @@ function CookingModeSession({ recipe, initial, fileUrls, onClose }) {
         {recipe.pdfPath && !pdf && <p>PDF derzeit nicht verfügbar.</p>}
         {link && <a className="cooking-mode-link" href={link} target="_blank" rel="noreferrer">Rezept-Link öffnen</a>}
         </>}
+        {!hasSteps && onFinish && <Button disabled={completionDisabled} onClick={() => setCompletionOpen(true)}>Gekocht</Button>}
       </section>
       </div>
       <CookingTimers/>
+      {completionOpen && <CookingCompletionDialog mealName={recipe.title} servings={session.servings}
+        requiresYield={requiresYield} requiresFrozen={requiresFrozen} disabled={completionDisabled}
+        onClose={() => setCompletionOpen(false)}
+        onConfirm={quantities => { setCompletionOpen(false); onFinish(session.servings, quantities); }}/>}
     </main>
   );
 }

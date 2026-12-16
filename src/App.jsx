@@ -61,7 +61,9 @@ import { OffersView } from './features/catalog/OffersView.jsx';
 import { InventoryView } from './features/inventory/InventoryView.jsx';
 import { replaceKitchenLayout } from './features/inventory/kitchenLayoutPersistence.js';
 import { FreezerView } from './features/freezer/FreezerView.jsx';
+import { CookingCompletionDialog } from './features/cooking-mode/CookingCompletionDialog.jsx';
 import { CookingModeView } from './features/cooking-mode/CookingModeView.jsx';
+import { CookingFreezerDialog } from './features/freezer/CookingFreezerDialog.jsx';
 import { cookingYieldKey, hasCookingYield } from './features/recipes/cookingYield.js';
 import { DashboardView } from './features/dashboard/DashboardView.jsx';
 import { SpendingView } from './features/spending/SpendingView.jsx';
@@ -97,6 +99,10 @@ function App() {
   const receiptTriggerRef = useRef(null);
   const [cookingSelection, setCookingSelection] = useState(null);
   const cookingReturnFocus = useRef(null);
+  const [cookingCompletion, setCookingCompletion] = useState(null);
+  const cookingCompletionRef = useRef(null);
+  const [cookingDestination, setCookingDestination] = useState(null);
+  const cookingDestinationRef = useRef(null);
   const cookingYields = useRef(new Map());
   const suggestedCookingYield = meal => cookingYields.current.get(cookingYieldKey(meal));
   const clearCookingYield = meal => cookingYields.current.delete(cookingYieldKey(meal));
@@ -234,6 +240,10 @@ function App() {
     setReceiptOpen(false);
     cookingReturnFocus.current = null;
     cookingYields.current.clear();
+    cookingCompletionRef.current = null;
+    setCookingCompletion(null);
+    cookingDestinationRef.current = null;
+    setCookingDestination(null);
     setCookingSelection(null);
     resetNavigationUi();
     resetInventoryUi();
@@ -385,7 +395,7 @@ function App() {
             !pendingAdjustmentRef.current.accepted
           )
         )
-      ) || retryFormsRef.current.size || fileDraftsRef.current.size || receiptOpen ||
+      ) || retryFormsRef.current.size || fileDraftsRef.current.size || receiptOpen || cookingCompletion || cookingDestination ||
         stockForm.name.trim() || mealForm.name.trim() || catalogForm.name.trim() ||
         shoppingName.trim() || purchaseForm.amount.trim() || purchaseForm.note.trim() || editing || cookPicker || pickerDay
     ),
@@ -602,7 +612,8 @@ function App() {
     clearDone,
     deleteItem,
     restoreItem,
-    offerMissing
+    offerMissing,
+    reportCookingResult
   } = createShoppingActions({
     supabase,
     dataRef: actionDataRef,
@@ -669,8 +680,8 @@ function App() {
     update,
     logMove,
     runInventoryWorkflow,
-    offerMissing,
-    suggestedCookingYield, clearCookingYield,
+    offerMissing: reportCookingResult,
+    suggestedCookingYield, clearCookingYield, requestCookingFreezer,
     setMessage
   });
 
@@ -758,8 +769,8 @@ function App() {
     formRetry,
     runInventoryWorkflow,
     logMove,
-    offerMissing,
-    suggestedCookingYield, clearCookingYield, setMessage
+    offerMissing: reportCookingResult,
+    suggestedCookingYield, clearCookingYield, requestCookingFreezer, setMessage
   });
 
   /* ----- Ausgaben ----- */
@@ -849,11 +860,11 @@ function App() {
     />
   );
 
-  const navigationDisabled = receiptOpen || (!!supabase && (outboxStarting || mutationBusy || planBusy || mealBusy || busy));
+  const navigationDisabled = receiptOpen || Boolean(cookingCompletion || cookingDestination) || (!!supabase && (outboxStarting || mutationBusy || planBusy || mealBusy || busy));
   const editingDisabled = !!supabase && ((!cloudReady && !offlineReady) || outboxStarting || mutationBusy || (adjustmentPending && !allowQueuedEdits) || planBusy || mealBusy || busy);
 
   const dashboardActionsDisabled = navigationDisabled || editingDisabled || Boolean(scanTarget || pickerDay || cookPicker);
-  const canOpenReceipt = !receiptOpen && !editingDisabled && !adjustmentPending &&
+  const canOpenReceipt = !receiptOpen && !cookingCompletion && !cookingDestination && !editingDisabled && !adjustmentPending &&
     (!supabase || household) && !scanTarget && !pickerDay && !cookPicker;
 
   function openReceipt(event) {
@@ -868,9 +879,90 @@ function App() {
   const activeCookingMeal = cookingScope && cookingSelection?.scope === cookingScope
     ? data.freezerMeals.find(meal => meal.id === cookingSelection.mealId) : null;
 
-  function openCookingMode(mealId, triggerId) {
+  function openDirectCookingCompletion(meal, cook) {
+    if (!meal || !cookingScope || dashboardActionsDisabled || adjustmentPending ||
+        cookingCompletionRef.current || cookingDestinationRef.current) return false;
+    const request = {
+      scope: cookingScope,
+      mealId: meal.id,
+      mealName: meal.name,
+      recipeKey: cookingYieldKey(meal),
+      cook: cook ? { id: cook.id, slot: cook.slot, instanceId: cook.instanceId } : null,
+      servings: suggestedCookingYield(meal) ?? meal.recipeServings,
+      requiresYield: hasCookingYield(meal)
+    };
+    if (!cook && meal.portions > 0) return false;
+    cookingCompletionRef.current = request;
+    setCookingCompletion(request);
+    setMessage('');
+    return true;
+  }
+
+  function openPlannedCookingCompletion(slot) {
+    const cook = actionDataRef.current.cooks.find(cook => cook.slot === slot);
+    if (!cook) return;
+    const meal = actionDataRef.current.freezerMeals.find(meal => meal.id === cook.mealId);
+    return openDirectCookingCompletion(meal, cook);
+  }
+
+  function openRecookingCompletion(recipe) {
+    const meal = actionDataRef.current.freezerMeals.find(meal => meal.id === recipe.id);
+    return openDirectCookingCompletion(meal);
+  }
+
+  function closeDirectCookingCompletion() {
+    cookingCompletionRef.current = null;
+    setCookingCompletion(null);
+  }
+
+  function confirmDirectCookingCompletion(quantities) {
+    const request = cookingCompletionRef.current;
+    if (!request || request.scope !== cookingScope || editingDisabled || adjustmentPending) return false;
+    closeDirectCookingCompletion();
+    const meal = actionDataRef.current.freezerMeals.find(meal => meal.id === request.mealId);
+    if (!meal || cookingYieldKey(meal) !== request.recipeKey) {
+      setMessage('Das Rezept wurde geändert. Bitte erneut öffnen.');
+      return false;
+    }
+    if (request.cook) {
+      const current = actionDataRef.current.cooks.find(cook => cook.id === request.cook.id);
+      if (!current || current.mealId !== meal.id || current.instanceId !== request.cook.instanceId) {
+        setMessage('Der Kochplan wurde geändert. Bitte erneut öffnen.');
+        return false;
+      }
+      return cookDone(request.cook.slot, undefined, quantities);
+    }
+    if (meal.portions > 0) {
+      setMessage('Das Rezept ist nicht mehr leer. Bitte den aktuellen Bestand prüfen.');
+      return false;
+    }
+    return recookMeal(meal, undefined, quantities);
+  }
+
+  function requestCookingFreezer(details, complete) {
+    if (!cookingScope || cookingDestinationRef.current || editingDisabled || adjustmentPending) return false;
+    const request = { details, complete, scope: cookingScope };
+    cookingDestinationRef.current = request;
+    setCookingDestination(request);
+    return true;
+  }
+
+  function closeCookingDestination() {
+    cookingDestinationRef.current = null;
+    setCookingDestination(null);
+  }
+
+  function confirmCookingDestination(selection) {
+    const request = cookingDestinationRef.current;
+    if (!request || request.scope !== cookingScope || editingDisabled || adjustmentPending) return false;
+    closeCookingDestination();
+    return request.complete(selection);
+  }
+
+  function openCookingMode(mealId, triggerId, slot) {
     if (dashboardActionsDisabled || !cookingScope || !data.freezerMeals.some(meal => meal.id === mealId)) return;
-    setCookingSelection({ scope: cookingScope, mealId, triggerId });
+    setCookingSelection({ scope: cookingScope, mealId, triggerId, slot });
+    setMessage('');
   }
 
   function closeCookingMode(servings) {
@@ -881,8 +973,36 @@ function App() {
     setCookingSelection(null);
   }
 
+  function cancelCookingMode() {
+    if (activeCookingMeal) clearCookingYield(activeCookingMeal);
+    closeCookingMode();
+  }
+
+  function finishCookingMode(servings, quantities) {
+    if (!activeCookingMeal || editingDisabled || adjustmentPending || cookingDestinationRef.current) return;
+    if (hasCookingYield(activeCookingMeal) && Number.isSafeInteger(servings) && servings > 0) {
+      cookingYields.current.set(cookingYieldKey(activeCookingMeal), servings);
+    }
+    setMessage('');
+    const onSaved = () => closeCookingMode();
+    const matchingCooks = actionDataRef.current.cooks.filter(cook => cook.mealId === activeCookingMeal.id);
+    const slot = cookingSelection.slot ?? (matchingCooks.length === 1 ? matchingCooks[0].slot : undefined);
+    if (slot !== undefined) {
+      if (!matchingCooks.some(cook => cook.slot === slot)) {
+        setMessage('Der Kochplan wurde geändert. Bitte erneut öffnen.');
+        return;
+      }
+      return cookDone(slot, onSaved, quantities);
+    }
+    if (matchingCooks.length > 1 || activeCookingMeal.portions > 0) {
+      setMessage('Bitte den Kochvorgang über die Wochenplanung abschließen.');
+      return;
+    }
+    return recookMeal(activeCookingMeal, onSaved, quantities);
+  }
+
   function navigateTo(id) {
-    if (receiptOpen) return;
+    if (receiptOpen || cookingCompletion || cookingDestination) return;
     setTab(id);
     setSearch('');
     setMessage('');
@@ -900,9 +1020,23 @@ function App() {
     );
   }
 
+  const cookingDestinationDialog = cookingDestination && cookingDestination.scope === cookingScope && (
+    <CookingFreezerDialog details={cookingDestination.details} layouts={data.freezerLayouts ?? []}
+      disabled={editingDisabled || adjustmentPending} onClose={closeCookingDestination}
+      onConfirm={confirmCookingDestination}/>
+  );
+
   if (activeCookingMeal) {
-    return <CookingModeView key={JSON.stringify([cookingScope, activeCookingMeal.id])}
-      meal={activeCookingMeal} fileUrls={fileUrls} onClose={closeCookingMode}/>;
+    return <>
+      <CookingModeView key={JSON.stringify([cookingScope, activeCookingMeal.id])}
+        meal={activeCookingMeal} fileUrls={fileUrls} onClose={closeCookingMode}
+        initialServings={suggestedCookingYield(activeCookingMeal)} onCancel={cancelCookingMode}
+        onFinish={finishCookingMode} completionDisabled={editingDisabled || adjustmentPending || Boolean(cookingDestination)}
+        requiresYield={hasCookingYield(activeCookingMeal)}
+        requiresFrozen={!data.cooks.some(cook => cook.mealId === activeCookingMeal.id)}
+        message={message}/>
+      {cookingDestinationDialog}
+    </>;
   }
 
   return (
@@ -923,7 +1057,7 @@ function App() {
         outboxStarting={outboxStarting}
         outboxOutcome={outboxEnabled ? outboxCycleRef.current?.cycle?.outcome : undefined}
         household={household} signedIn={!!session}
-        busy={busy || receiptOpen} logout={logout}
+        busy={busy || receiptOpen || Boolean(cookingCompletion || cookingDestination)} logout={logout}
       />
 
       {supabase && !household && session && (
@@ -976,7 +1110,7 @@ function App() {
             days={days} todayDate={todayStr} planByDate={planByDate} meals={data.freezerMeals}
             fileUrls={fileUrls} fillPlan={fillPlan} setPickerDay={setPickerDay}
             removePlan={removePlan} stock={data.stock} cookBySlot={cookBySlot} resolveIngredientStock={ing => resolveStock(data.stock, ing)}
-            needs={needs} editRecipeIngredients={editRecipeIngredients} cookDone={cookDone}
+            needs={needs} editRecipeIngredients={editRecipeIngredients} cookDone={openPlannedCookingCompletion}
             setCookPicker={setCookPicker} removeCook={removeCook}
             addMissingRecipeIngredients={addMissingRecipeIngredients}
             onStartCooking={openCookingMode} cookingModeDisabled={dashboardActionsDisabled || !cookingScope}
@@ -1039,7 +1173,7 @@ function App() {
             editPdfFile={editPdfFile} setEditPdfFile={setEditPdfFile} editPdfRemove={editPdfRemove}
             setEditPdfRemove={setEditPdfRemove} editIngredients={editIngredients} setEditIngredients={setEditIngredients}
             fileUrls={fileUrls} openRecipes={openRecipes} setOpenRecipes={setOpenRecipes}
-            plannedByMeal={plannedByMeal} recookMeal={recookMeal} takeMeal={takeMeal}
+            plannedByMeal={plannedByMeal} recookMeal={openRecookingCompletion} takeMeal={takeMeal}
             addMealPortion={addMealPortion} startEdit={id => startEdit('meal', id)} deleteMeal={deleteMeal}
             freezerLog={freezerLog}
             onStartCooking={openCookingMode} cookingModeDisabled={dashboardActionsDisabled || !cookingScope}
@@ -1100,7 +1234,7 @@ function App() {
 
       <AppFooter
         cloudEnabled={!!supabase}
-        household={household} resetDemo={resetDemo} disabled={receiptOpen}
+        household={household} resetDemo={resetDemo} disabled={receiptOpen || Boolean(cookingCompletion || cookingDestination)}
       />
 
       {receiptOpen && (!supabase || household) && (
@@ -1126,6 +1260,14 @@ function App() {
           onClose={() => setReceiptOpen(false)}
         />
       )}
+
+      {cookingCompletion && cookingCompletion.scope === cookingScope && (
+        <CookingCompletionDialog mealName={cookingCompletion.mealName} servings={cookingCompletion.servings}
+          requiresYield={cookingCompletion.requiresYield} requiresFrozen={!cookingCompletion.cook}
+          disabled={editingDisabled || adjustmentPending} onClose={closeDirectCookingCompletion}
+          onConfirm={confirmDirectCookingCompletion}/>
+      )}
+      {cookingDestinationDialog}
 
       {pickerDay && (
         <PlanPicker

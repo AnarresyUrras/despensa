@@ -1,0 +1,20 @@
+.cooking-freezer-dialog {
+  box-sizing: border-box;
+  width: min(440px, calc(100% - 24px));
+  max-height: 90dvh;
+  overflow-y: auto;
+  margin: auto;
+  padding: var(--space-4);
+  border: 1px solid var(--color-divider);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.cooking-freezer-dialog::backdrop { background: rgb(0 0 0 / 60%); }
+.cooking-freezer-dialog h2 { margin: 0 0 var(--space-2); }
+.cooking-freezer-choices { display: grid; gap: var(--space-2); margin-block: var(--space-3); }
+.cooking-freezer-choices .ui-button { justify-content: flex-start; text-align: left; min-height: 48px; }
+.cooking-freezer-choices small { display: block; font-size: 0.8em; }
+.cooking-freezer-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+
+.cooking-freezer-grid { display: grid; gap: var(--space-2); margin-block: var(--space-3); }
+.cooking-freezer-grid button { min-width: 0; min-height: 44px; overflow-wrap: anywhere; }

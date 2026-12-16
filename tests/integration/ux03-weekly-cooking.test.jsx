@@ -100,7 +100,7 @@ describe('UX-03 weekly cooking presentation', () => {
     expect(details.hidden).toBe(true);
     expect(start.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(start);
-    expect(onStartCooking).toHaveBeenCalledWith('m1', 'cooking-slot-start-1');
+    expect(onStartCooking).toHaveBeenCalledWith('m1', 'cooking-slot-start-1', 1);
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(details.hidden).toBe(true);
   });

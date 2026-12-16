@@ -1,6 +1,7 @@
+import { fillCookingCompletion, cancelCookingCompletion } from '../cookingCompletion.jsx';
 import { describe, test, expect } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
-import { renderExpandedInventoryApp as renderApp, state, click, type, field, answerPrompts, mealCard, buttonIn, isoDay } from '../helpers.jsx';
+import { renderExpandedInventoryApp as renderApp, state, click, type, field, mealCard, buttonIn, isoDay } from '../helpers.jsx';
 
 const openFreezer = extra => renderApp(extra, 'Gefrierschrank');
 const cards = () => document.querySelectorAll('.meal-grid .meal-card');
@@ -80,9 +81,9 @@ describe('Gefrierschrank: Portionen', () => {
 
   test('„Neu gekocht“: Portionen eintragen, Datum = heute, Gericht bleibt erhalten', () => {
     openFreezer({ freezerMeals: [{ id: 'm1', name: 'Linsen', date: '2026-01-01', portions: 0, location: 'Großer Gefrierschrank' }] });
-    answerPrompts('6', '0');
     click(buttonIn(mealCard('Linsen'), 'Details'));
     click(screen.getByText('Neu gekocht'));
+    fillCookingCompletion('6', '0');
     const m = state().freezerMeals[0];
     expect([m.portions, m.small, m.date]).toEqual([6, 0, isoDay(0)]);
     expect(screen.queryByText('Neu gekocht')).toBeNull();
@@ -90,9 +91,9 @@ describe('Gefrierschrank: Portionen', () => {
 
   test('„Neu gekocht“ abbrechen ändert nichts', () => {
     openFreezer({ freezerMeals: [{ id: 'm1', name: 'Linsen', date: '2026-01-01', portions: 0, location: 'Großer Gefrierschrank' }] });
-    answerPrompts(null);
     click(buttonIn(mealCard('Linsen'), 'Details'));
     click(screen.getByText('Neu gekocht'));
+    cancelCookingCompletion();
     expect(state().freezerMeals[0].portions).toBe(0);
   });
 
@@ -213,11 +214,11 @@ describe('Gefrierschrank: Portionsgrößen M / S', () => {
     expect(state().freezerLog.some(l => l.note.includes('Korrektur'))).toBe(true);
   });
 
-  test('„Neu gekocht“ fragt erst M, dann S', () => {
+  test('„Neu gekocht“ erfasst M und S im Dialog', () => {
     openFreezer({ freezerMeals: [{ id: 'm1', name: 'Linsen', date: '2026-01-01', portions: 0, location: 'Großer Gefrierschrank' }] });
-    answerPrompts('3', '2');
     click(buttonIn(mealCard('Linsen'), 'Details'));
     click(screen.getByText('Neu gekocht'));
+    fillCookingCompletion('3', '2');
     const m = state().freezerMeals[0];
     expect([m.portions, m.small]).toEqual([5, 2]);
     expect(screen.getByText('3× M · 2× S')).toBeTruthy();

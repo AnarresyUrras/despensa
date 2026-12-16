@@ -58,28 +58,34 @@ async function saveAndChooseRecipe(page, name) {
 }
 
 async function finishCooking(page, answers, { structured = false } = {}) {
-  const expectedMessages = [
-    ...(structured ? ['Wie viele Rezeptportionen'] : []),
-    'Wie viele M-Portionen',
-    'Wie viele S-Portionen'
-  ].slice(0, answers.length);
-  const received = [];
-  const replies = [];
-  const handle = dialog => {
-    const index = received.length;
-    received.push({ type: dialog.type(), message: dialog.message() });
-    const answer = answers[index];
-    // Unexpected prompts must also be closed so the test cannot hang.
-    replies.push(answer == null ? dialog.dismiss() : dialog.accept(answer));
+  const unexpected = [];
+  const handle = async dialog => {
+    unexpected.push(dialog.type());
+    await dialog.dismiss();
   };
   page.on('dialog', handle);
   try {
     await button(firstSlot(page), 'Gekocht').click();
-    await expect.poll(() => received.length).toBe(answers.length);
-    await Promise.all(replies);
-    expect(received).toEqual(expectedMessages.map(message => ({
-      type: 'prompt', message: expect.stringContaining(message)
-    })));
+    const completion = page.getByRole('dialog', { name: 'Kochvorgang abschließen' });
+    await expect(completion).toBeVisible();
+    const fields = [
+      ...(structured ? [completion.getByRole('spinbutton', { name: /Gekochte Portionen insgesamt/ })] : []),
+      completion.getByRole('spinbutton', { name: 'M-Portionen (normal)' }),
+      completion.getByRole('spinbutton', { name: 'S-Portionen (klein)' })
+    ];
+    for (let index = 0; index < answers.length; index += 1) {
+      if (answers[index] == null) {
+        await button(completion, 'Abbrechen').click();
+        await expect(completion).toBeHidden();
+        expect(unexpected).toEqual([]);
+        return;
+      }
+      await fields[index].fill(answers[index]);
+    }
+    const frozen = answers.slice(structured ? 1 : 0).reduce((sum, value) => sum + Number(value), 0);
+    await button(completion, frozen === 0 ? 'Gekocht speichern' : 'Weiter').click();
+    await expect(completion).toBeHidden();
+    expect(unexpected).toEqual([]);
   } finally {
     page.off('dialog', handle);
   }
@@ -216,4 +222,149 @@ test('imports a legacy ingredient, removes and reselects the plan, then cooks wi
   await button(page.getByRole('navigation', { name: 'Hauptnavigation' }), 'Einkaufsliste').click();
   await expect(button(page, riceName + ' abhaken')).toBeVisible();
   await expect(page.getByText('Mindestbestand', { exact: true })).toBeVisible();
+});
+
+test('keeps planned portions through Cooking Mode and stores the actual yield in the chosen compartment', async ({ page }) => {
+  const name = 'Fictional browser batch';
+  const mealId = 'e2e-cooking-batch';
+  const originalBox = 'freezer-box:e2e-large';
+  const targetBox = 'freezer-box:e2e-small';
+  const data = {
+    ...fixture,
+    freezerMeals: [{
+      id: mealId, name, date: '2026-01-01', portions: 2, small: 0,
+      location: 'Large freezer', box: originalBox, recipeServings: 4,
+      recipeIngredients: [{ name: riceName, qty: 1000, unit: 'g', stockId }],
+      recipeSteps: ['Wash rice', 'Cook rice']
+    }],
+    freezerLayouts: [
+      { id: 'freezer-layout:e2e-large', name: 'Large freezer', preferred: true,
+        levels: 1, rows: 1, columns: 1,
+        compartments: [{ id: originalBox, name: 'Storage', level: 0, row: 0, column: 0 }] },
+      { id: 'freezer-layout:e2e-small', name: 'Small freezer', initialFreezing: true,
+        levels: 1, rows: 1, columns: 1,
+        compartments: [{ id: targetBox, name: 'Freezing', level: 0, row: 0, column: 0 }] }
+    ],
+    cooks: [{ id: 'cook:1', slot: 1, mealId, instanceId: 'e2e-cooking-instance', name }]
+  };
+  // Seed the existing recipe and freezer configuration before starting the user journey.
+  await page.evaluate(({ key, data }) => localStorage.setItem(key, JSON.stringify(data)), { key: demoKey, data });
+  await page.reload();
+  await expect(firstSlot(page).getByText(name, { exact: true })).toBeVisible();
+  const before = await readDemo(page);
+  const unexpectedDialogs = [];
+  page.on('dialog', async dialog => {
+    unexpectedDialogs.push(dialog.type());
+    await dialog.dismiss();
+  });
+
+  const start = () => button(firstSlot(page), 'Kochmodus starten').click();
+  const mode = page.getByRole('main', { name: 'Kochmodus', exact: true });
+  const ingredients = mode.getByRole('region', { name: 'Zutaten', exact: true });
+  const portions = mode.getByLabel('Portionen', { exact: true });
+  const ingredientTab = button(mode, 'Zutaten');
+  const stepsTab = button(mode, 'Zubereitung');
+  const showIngredients = async () => {
+    if (await ingredientTab.isVisible()) await ingredientTab.click();
+  };
+  const showSteps = async () => {
+    if (await stepsTab.isVisible()) await stepsTab.click();
+  };
+
+  await start();
+  await showIngredients();
+  await expect(portions).toHaveText('4');
+  await expect(ingredients.getByText('1000 g', { exact: true })).toBeVisible();
+  await button(mode, 'Portion reduzieren').click();
+  await button(mode, 'Portion reduzieren').click();
+  await expect(portions).toHaveText('2');
+  await expect(ingredients.getByText('500 g', { exact: true })).toBeVisible();
+  await showSteps();
+  await expect(portions).toHaveText('2');
+  await button(mode, 'Kochmodus verlassen').click();
+  await start();
+  await expect(portions).toHaveText('2');
+  await showIngredients();
+  await expect(ingredients.getByText('500 g', { exact: true })).toBeVisible();
+  await ingredients.getByRole('checkbox', { name: /Fictional browser rice/ }).check();
+  await showSteps();
+
+  await expect(mode.getByText('Schritt 1 von 2', { exact: true })).toBeVisible();
+  await expect(button(mode, 'Gekocht')).toHaveCount(0);
+  await button(mode, 'Weiter').click();
+  await expect(mode.getByText('Schritt 2 von 2', { exact: true })).toBeVisible();
+  const completion = page.getByRole('dialog', { name: 'Kochvorgang abschließen' });
+  const total = completion.getByRole('spinbutton', { name: /Gekochte Portionen insgesamt/ });
+  const destination = page.getByRole('dialog', { name: 'Gefrierschrank auswählen' });
+
+  await button(mode, 'Gekocht').click();
+  await expect(total).toHaveValue('2');
+  await button(completion, 'Abbrechen').click();
+  await expect(completion).toBeHidden();
+  await expect(mode.getByText('Schritt 2 von 2', { exact: true })).toBeVisible();
+  expect(await readDemo(page)).toEqual(before);
+
+  const enterYield = async () => {
+    await button(mode, 'Gekocht').click();
+    await expect(total).toHaveValue('2');
+    await total.fill('4');
+    await completion.getByRole('spinbutton', { name: 'M-Portionen (normal)' }).fill('1');
+    await completion.getByRole('spinbutton', { name: 'S-Portionen (klein)' }).fill('1');
+    await button(completion, 'Weiter').click();
+    await expect(destination).toBeVisible();
+  };
+
+  await enterYield();
+  await expect(button(destination, 'Small freezer')).toHaveAttribute('aria-pressed', 'true');
+  await button(destination, 'Fach auswählen: Freezing').click();
+  await button(destination, 'Abbrechen').click();
+  await expect(destination).toBeHidden();
+  await expect(mode.getByText('Schritt 2 von 2', { exact: true })).toBeVisible();
+  await expect(portions).toHaveText('2');
+  await showIngredients();
+  await expect(ingredients.getByRole('checkbox', { name: /Fictional browser rice/ })).toBeChecked();
+  await showSteps();
+  expect(await readDemo(page)).toEqual(before);
+
+  await enterYield();
+  const confirm = button(destination, 'Einfrieren bestätigen');
+  await expect(confirm).toBeDisabled();
+  await button(destination, 'Large freezer').click();
+  await button(destination, 'Fach auswählen: Storage').click();
+  await expect(confirm).toBeEnabled();
+  await button(destination, 'Small freezer').click();
+  await expect(confirm).toBeDisabled();
+  await button(destination, 'Fach auswählen: Freezing').click();
+  await confirm.click();
+  await expect(mode).toBeHidden();
+  await expect(button(firstSlot(page), 'Rezept wählen – Kochen 1')).toBeVisible();
+  await expect.poll(async () => (await readDemo(page)).cooks).toEqual([]);
+
+  // The actual four portions require two whole packages, not the one planned package.
+  await expect.poll(async () => (await readDemo(page)).stock).toEqual([
+    { ...before.stock[0], closed: 1 }, before.stock[1]
+  ]);
+  await expect.poll(async () => (await readDemo(page)).freezerMeals).toEqual([
+    expect.objectContaining({
+      id: mealId, portions: 4, small: 1, recipeServings: 4,
+      recipeIngredients: before.freezerMeals[0].recipeIngredients,
+      portionLocations: [
+        { location: 'Large freezer', box: originalBox, medium: 2, small: 0 },
+        { location: 'Small freezer', box: targetBox, medium: 1, small: 1 }
+      ]
+    })
+  ]);
+  const completed = await readDemo(page);
+  expect(completed.freezerLog).toHaveLength(2);
+  expect(completed.freezerLog).toEqual(expect.arrayContaining([
+    expect.objectContaining({ scope: 'stock', type: 'out', name: riceName, qty: 2 }),
+    expect.objectContaining({ scope: 'freezer', type: 'in', name, location: 'Small freezer', qty: 2 })
+  ]));
+  await page.reload();
+  await expect(button(firstSlot(page), 'Rezept wählen – Kochen 1')).toBeVisible();
+  await expect.poll(() => readDemo(page)).toEqual(completed);
+  await button(page.getByRole('navigation', { name: 'Hauptnavigation' }), 'Gefrierschrank').click();
+  await page.getByRole('textbox', { name: 'Gericht suchen…', exact: true }).fill(name);
+  await expect(page.getByText('1× M · 1× S', { exact: true })).toBeVisible();
+  expect(unexpectedDialogs).toEqual([]);
 });

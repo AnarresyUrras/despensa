@@ -107,6 +107,12 @@ function LayoutEditor({ original, meals, onSave, onCancel }) {
           </div>}
         </div>
       </div>
+      <label style={{ flexDirection: 'row', alignItems: 'center', marginTop: 12 }}>
+        <input type="checkbox" checked={draft.initialFreezing === true} style={{ width: 'auto' }}
+          onChange={event => setDraft({ ...draft, initialFreezing: event.target.checked })}/>
+        Standard zum Einfrieren
+      </label>
+      <small className="muted">Neue Portionen werden standardmäßig hier eingefroren. Das Fach wird beim Kochen ausgewählt.</small>
       <p>{draft.compartments.length} Boxen insgesamt</p>
       <FreezerLevelButtons count={draft.levels} level={level} onChange={setLevel} label="Vorschau – Ebene"/>
       <div className="freezer-plan-scroll" role="region" aria-label="Konfigurationsraster" tabIndex={0}>
@@ -198,6 +204,7 @@ function FreezerGrid({ layout, search, editing, onEdit, onRemove, onEditMeal, dr
         <div className="freezer-location-summary">
           <h2>{layout.name}</h2>
           {layout.preferred === true && <small className="muted">Bevorzugter Gefrierschrank</small>}
+          {layout.initialFreezing === true && <small className="muted">Standard zum Einfrieren</small>}
           <p>{layout.compartments.length} Boxen · {layout.compartments.reduce((sum, box) => sum + box.medium + box.small, 0)} Portionen</p>
         </div>
         <button type="button" className="secondary freezer-location-action" disabled={editing}
