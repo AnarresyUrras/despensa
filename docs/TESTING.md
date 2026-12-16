@@ -248,7 +248,7 @@ node --test e2e/cloud/environment.test.mjs
 npx playwright test --config=playwright.cloud.config.mjs
 ```
 
-The manual `Cloud E2E` GitHub Actions workflow runs on the default branch
+The `Cloud E2E` GitHub Actions workflow runs automatically on every push to `main` (including merged pull requests) and can also be triggered manually. It runs on the default branch
 using the `despensa-test` environment and its two key secrets. It is not a
 required PR check. The environment guard also runs in mandatory CI without
 credentials. Cloud screenshots and traces are disabled; no cloud artifacts
