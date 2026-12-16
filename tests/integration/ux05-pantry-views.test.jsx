@@ -1,6 +1,11 @@
-import { describe, test, expect } from 'vitest';
+import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import { renderExpandedInventoryApp as renderApp, state, click, type, field } from '../helpers.jsx';
+
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', query => ({ matches: query === '(max-width: 767px)',
+    addEventListener() {}, removeEventListener() {} }));
+});
 
 const view = name => within(
   screen.getByRole('group', { name: 'Produktansicht' })

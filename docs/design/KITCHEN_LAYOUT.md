@@ -22,3 +22,9 @@ Use fictional local data or a dedicated test household. Check 320, 390, 768 and 
 For UX-05C, also verify all eleven catalog entries, automatic insertion, wall-full feedback, the shared furniture silhouettes and app swatches, preservation of old custom colors, selection after inserting or moving furniture, and the properties pane at both narrow and wide editor widths. This presentation-only change does not require a migration.
 
 The refined furniture artwork uses inline SVG paint servers scoped to each drawing and a CSS wall background. No external images, additional dependencies, or persisted fields are required. The catalog and editor reuse the same furniture illustrations; the editor retains its precision grid. Existing type identifiers remain unchanged, including the oven preset. A washing machine requires a separately supported type rather than inferring the appliance from a custom name.
+
+## Desktop kitchen workspace (UX-05E / #150)
+
+At desktop widths, Meine Küche is a dedicated view next to Bestand and Bewegungen. Wall selection and layout editing share a toolbar. The active elevation uses its original aspect ratio and fits the available viewport height; the cupboard list and existing product controls occupy a separately scrollable right-hand panel. The product search and filters share the existing desktop view-switch row, above the layout-edit button and independently of the cupboard panel scroll position. The smaller mobile viewport retains the original toggle and furniture disclosure. Existing layout editing and persistence contracts are unchanged.
+
+The local Playwright regression covers 1280 × 720 and 1893 × 881 desktop viewports and the mobile disclosure. Check very short windows, long wall names and large inventories manually; an exceptionally short viewport or active entry form may still require page scrolling to keep controls accessible.

@@ -1,6 +1,11 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, beforeEach, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { click, renderExpandedInventoryApp as renderApp, state, type } from '../helpers.jsx';
+
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', query => ({ matches: query === '(max-width: 767px)',
+    addEventListener() {}, removeEventListener() {} }));
+});
 
 // The CSS breakpoint and actual touch sizes also require a browser smoke test.
 describe('UX-05: compact pantry disclosures', () => {

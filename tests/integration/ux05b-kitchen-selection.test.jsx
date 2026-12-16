@@ -1,6 +1,11 @@
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, test, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { InventoryView } from '../../src/features/inventory/InventoryView.jsx';
+
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', query => ({ matches: query === '(max-width: 767px)',
+    addEventListener() {}, removeEventListener() {} }));
+});
 
 const categories = [
   { id: 'cat:a', name: 'Schrank A' },

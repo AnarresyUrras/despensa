@@ -53,6 +53,21 @@ describe('UX-03 compact dynamic meal plan', () => {
     expect(removePlan).toHaveBeenCalledWith(date);
   });
 
+  it('keeps a single accessible edit and remove action for both responsive presentations', () => {
+    const date = days[0];
+    const { setPickerDay, removePlan } = renderPlanner({ planByDate: { [date]: plan(date) } });
+    const edit = planner().getByRole('button', { name: `Ändern – ${dayLabel(date)}` });
+    const remove = planner().getByRole('button', { name: `Entfernen – ${dayLabel(date)}` });
+    expect(edit.getAttribute('title')).toBe('Ändern');
+    expect(edit.querySelector('.dashboard-plan-edit-label').textContent).toBe('Ändern');
+    expect(edit.querySelector('svg').getAttribute('aria-hidden')).toBe('true');
+    expect(remove.querySelector('svg').getAttribute('aria-hidden')).toBe('true');
+    fireEvent.click(edit);
+    expect(setPickerDay).toHaveBeenCalledExactlyOnceWith(date);
+    fireEvent.click(remove);
+    expect(removePlan).toHaveBeenCalledExactlyOnceWith(date);
+  });
+
   it('respects the editing guard for suggestions and all date actions', () => {
     renderPlanner({ planByDate: { [days[2]]: plan(days[2], { done: true }) } }, true);
     expect(planner().getByText('Bereits abgebucht')).toBeTruthy();

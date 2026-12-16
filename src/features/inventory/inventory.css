@@ -990,3 +990,71 @@
     grid-column: 1 / -1;
   }
 }
+
+/* The desktop kitchen is a workspace, not a supplement below the stock list. */
+@media (min-width: 768px) {
+  .inventory-workspace[data-desktop-kitchen='true'] .inventory-entry-actions,
+  .inventory-workspace[data-desktop-kitchen='true'] .inventory-list-toolbar {
+    display: none;
+  }
+
+  .inventory-workspace[data-desktop-kitchen='true'] .inventory-entry:not(:has(.inventory-scan-review)) {
+    display: none;
+  }
+
+  .inventory-workspace [data-desktop-plan='true'] .inventory-locations-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .inventory-workspace [data-desktop-plan='true'] .inventory-product-layout--responsive {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .inventory-screen-header[data-desktop-kitchen='true'] .inventory-section-nav {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
+  }
+
+  .inventory-screen-header[data-desktop-kitchen='true'] .inventory-section-nav > :first-child {
+    margin-bottom: 0 !important;
+  }
+
+  .kitchen-top-filters {
+    flex: 1 1 380px;
+    min-width: 0;
+  }
+
+  .kitchen-top-filters .inventory-search-filters {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    align-items: center;
+  }
+
+  .kitchen-top-filters .inventory-filter-toggle { display: none; }
+
+  .kitchen-top-filters .inventory-filter-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .kitchen-top-filters .inventory-filter-controls label { gap: 0; }
+
+  /* The selected options identify these compact controls visually; keep their
+     full labels available to assistive technology. */
+  .kitchen-top-filters .inventory-filter-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .kitchen-top-filters .inventory-match-count { grid-column: 1 / -1; }
+  .kitchen-top-filters .inventory-filter-panel:has(.inventory-reset-filters) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .kitchen-top-filters .inventory-reset-filters { padding-inline: var(--space-2); }
+}

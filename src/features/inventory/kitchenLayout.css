@@ -354,3 +354,126 @@
   border-color: var(--color-primary);
   background: color-mix(in srgb, var(--color-primary) 5%, transparent);
 }
+
+/* Only the desktop read-only workspace changes; the editor and mobile retain
+   their existing drawing geometry and disclosure controls. */
+.kitchen-status,
+.kitchen-stage-panel {
+  display: contents;
+}
+
+@media (min-width: 768px) {
+  .kitchen-workspace[data-desktop-plan='true'] {
+    --kitchen-available-height: max(140px, calc(100dvh - 320px));
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .kitchen-workspace[data-desktop-plan='true'] > .kitchen-layout {
+    display: contents;
+  }
+
+  .kitchen-workspace[data-desktop-plan='true'] .kitchen-editor-heading {
+    grid-column: 1 / -1;
+    background: var(--color-surface);
+    border: 1px solid var(--color-divider);
+    border-radius: var(--radius-card);
+    padding: var(--space-2);
+    flex-wrap: nowrap;
+  }
+
+  .kitchen-workspace[data-desktop-plan='true'] .kitchen-wall-selector {
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding: 3px;
+  }
+
+  .kitchen-workspace[data-desktop-plan='true'] .kitchen-wall-selector button {
+    flex: 0 0 auto;
+  }
+
+  .kitchen-workspace[data-desktop-plan='true'] .kitchen-edit-trigger {
+    flex: 0 0 auto;
+  }
+
+  .kitchen-workspace[data-desktop-plan='true'] .kitchen-status:not(:empty) {
+    display: grid;
+    grid-column: 1 / -1;
+    gap: var(--space-1);
+  }
+
+  .kitchen-workspace[data-desktop-plan='true'] .kitchen-stage-panel,
+  .kitchen-workspace[data-desktop-plan='true'] .kitchen-side-panel {
+    display: grid;
+    align-content: start;
+    min-width: 0;
+    height: var(--kitchen-available-height);
+    padding: var(--space-3);
+    background: var(--color-surface);
+    border: 1px solid var(--color-divider);
+    border-radius: var(--radius-card);
+  }
+
+  .kitchen-workspace[data-desktop-plan='true'] .kitchen-stage-panel {
+    grid-column: 1;
+    place-items: center;
+    align-content: center;
+  }
+
+  .inventory-workspace .kitchen-workspace[data-desktop-plan='true'] .kitchen-elevation-stage {
+    width: min(100%, calc((var(--kitchen-available-height) - 2 * var(--space-3) - 2px) * var(--kitchen-wall-ratio, 1)));
+    max-width: none;
+  }
+
+  .kitchen-workspace[data-desktop-plan='true'] .kitchen-side-panel {
+    grid-column: 2;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    gap: var(--space-3);
+  }
+
+  .kitchen-desktop-furniture {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .kitchen-desktop-furniture h2,
+  .kitchen-desktop-furniture p {
+    margin: 0;
+  }
+
+  .kitchen-desktop-furniture ul {
+    list-style: none;
+    padding: 0;
+  }
+
+  .kitchen-desktop-furniture li:has(> button) {
+    min-width: 0;
+  }
+
+  .kitchen-desktop-furniture li:not(:has(> button)) {
+    color: var(--color-muted);
+    font-size: var(--text-supporting);
+  }
+}
+
+@media (min-width: 768px) {
+  .kitchen-desktop-furniture .kitchen-furniture-choice {
+    background: var(--color-surface);
+    border: 1px solid var(--color-divider);
+  }
+
+  .kitchen-desktop-furniture .kitchen-furniture-choice[aria-pressed='true'] {
+    background: var(--color-selected);
+    border-color: var(--color-primary);
+  }
+
+  .kitchen-desktop-furniture .kitchen-furniture-choice:enabled:hover {
+    background: var(--color-hover);
+  }
+}

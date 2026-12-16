@@ -1,6 +1,11 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, beforeEach, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import { click, renderExpandedInventoryApp as renderApp, state } from '../helpers.jsx';
+
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', query => ({ matches: query === '(max-width: 767px)',
+    addEventListener() {}, removeEventListener() {} }));
+});
 
 describe('UX-05: pantry responsive structure and accessible locations', () => {
   test('labels location regions and associates the disclosure with its product content', () => {

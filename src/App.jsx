@@ -998,6 +998,11 @@ function App() {
           <InventoryView
             key={supabase ? `${session?.user?.id ?? 'none'}:${household?.id ?? 'none'}` : 'local'}
             stockView={stockView} viewControl={viewSwitch(stockView, setStockView, stockLogAll.length)}
+            renderDesktopViewControl={(view, setView) => <InventoryViewSwitch view={view} setView={next => {
+              setView(next);
+              if (next !== 'kitchen') setSearch('');
+            }} logCount={stockLogAll.length} resetSearch={false} showKitchen/>}
+            setStockView={setStockView}
             onScan={() => setScanTarget('stock')} showStockForm={showStockForm} setShowStockForm={setShowStockForm}
             effCat={effCat} setStockCat={setStockCat} catNames={catNames}
             scanned={scanned} saveScanned={saveScanned} scanQty={scanQty} setScanQty={setScanQty} setScanned={setScanned}

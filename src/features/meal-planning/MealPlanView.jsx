@@ -13,8 +13,13 @@ export function MealPlanView({
         <div>
           <h2 id="meal-plan-heading">Essensplan</h2>
           <small className="muted">
-            Die Portionen werden am Ende des Tages (00:00 Uhr) automatisch
-            aus dem Gefrierschrank abgebucht.
+            <span className="dashboard-plan-desktop-explanation">
+              Die Portionen werden am Ende des Tages (00:00 Uhr) automatisch
+              aus dem Gefrierschrank abgebucht.
+            </span>
+            <span className="dashboard-plan-mobile-explanation">
+              Portionen werden um 00:00 Uhr automatisch aus dem Gefrierschrank abgebucht.
+            </span>
           </small>
         </div>
 
@@ -52,8 +57,8 @@ export function MealPlanView({
                   </div>
 
                   <div className="dashboard-plan-actions">
-                    <Button variant="secondary" aria-label={`Ändern – ${label}`} onClick={() => setPickerDay(dt)}>
-                      <Pencil size={14} aria-hidden="true"/> Ändern
+                    <Button variant="secondary" className="dashboard-plan-edit" title="Ändern" aria-label={`Ändern – ${label}`} onClick={() => setPickerDay(dt)}>
+                      <Pencil size={14} aria-hidden="true"/> <span className="dashboard-plan-edit-label">Ändern</span>
                     </Button>
                     <Button variant="ghost" className="ui-icon-button dashboard-plan-remove"
                       title="Entfernen" aria-label={`Entfernen – ${label}`} onClick={() => removePlan(dt)}>
