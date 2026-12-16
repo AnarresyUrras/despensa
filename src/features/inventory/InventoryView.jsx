@@ -103,7 +103,7 @@ export function InventoryView({
       }}>
         <div className="inventory-filter-controls">
           <label>
-            Lagerort filtern
+            <span className="inventory-filter-label">Lagerort filtern</span>
             <select value={selectedLocation} onChange={event => setLocationFilter(event.target.value)}>
               <option value="all">Alle Lagerorte</option>
               {stockGroups.map(({ cat }) => (
@@ -112,7 +112,7 @@ export function InventoryView({
             </select>
           </label>
           <label>
-            Produktstatus
+            <span className="inventory-filter-label">Produktstatus</span>
             <select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
               <option value="all">Alle Produkte</option>
               <option value="opened">Geöffnet</option>
@@ -262,12 +262,14 @@ export function InventoryView({
 
   return (
     <>
-      <div className="inventory-screen-header" data-view={stockView}>
+      <div className="inventory-screen-header" data-view={stockView} data-desktop-kitchen={desktopKitchen}>
         <div className="page-title inventory-page-title">
           <h1>Vorrat</h1>
         </div>
         <div className="inventory-section-nav">{desktop && renderDesktopViewControl ? renderDesktopViewControl(
-          desktopKitchen ? 'kitchen' : stockView, selectDesktopView) : viewControl}</div>
+          desktopKitchen ? 'kitchen' : stockView, selectDesktopView) : viewControl}
+          {desktopKitchen && <div className="kitchen-top-filters">{inventoryFilters}</div>}
+        </div>
       </div>
 
       {stockView === 'stock' && (
@@ -451,10 +453,6 @@ export function InventoryView({
             temporary={Boolean(kitchenDraft)} persistent={Boolean(onSaveKitchenLayout)}
             groups={stockGroups} search={search} selectedLocationId={selectedLocation === 'all' ? null : selectedLocation.slice('location:'.length)}
             onSelectLocation={id => setLocationFilter(id === null ? 'all' : `location:${id}`)}>
-            {desktopKitchen && <details className="kitchen-product-filters" open={Boolean(search || statusFilter !== 'all') || undefined}>
-              <summary>Produkte suchen und filtern</summary>
-              {inventoryFilters}
-            </details>}
             {inventoryResults}
           </KitchenLayoutView>
         </div>
