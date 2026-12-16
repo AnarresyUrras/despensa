@@ -21,7 +21,11 @@
     "test:coverage": "vitest run --coverage",
     "lint": "eslint . --max-warnings 0",
     "test:ocr-assets": "node --test scripts/receipt-ocr-assets.test.mjs",
-    "test:lint": "node --test scripts/eslint/lint-contract.test.mjs"
+    "test:lint": "node --test scripts/eslint/lint-contract.test.mjs",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:headed": "playwright test --headed",
+    "test:e2e:report": "playwright show-report"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",
@@ -37,6 +41,7 @@
   "devDependencies": {
     "@eslint-react/eslint-plugin": "5.30.8",
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.0",
     "@testing-library/react": "^16.3.3",
     "@vitejs/plugin-react": "^6.3.1",
     "@vitest/coverage-v8": "^5.1.2",

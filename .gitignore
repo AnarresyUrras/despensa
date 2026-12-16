@@ -19,3 +19,11 @@ public/ocr/
 coverage/
 
 supabase/.temp/
+supabase/.branches/
+
+# Playwright browser tests
+dist-e2e/
+playwright-report/
+test-results/
+
+/dist-e2e-cloud/
