@@ -267,7 +267,15 @@ textarea {
     overflow-x: hidden;
     overflow-y: auto;
   }
-  .app > .app-navigation .app-nav-destination { width: 100%; }
+  .app > .app-navigation .app-nav-destination {
+    width: 100%;
+    min-height: 52px;
+    font-size: 1rem;
+  }
+  .app-navigation .app-nav-destination svg {
+    width: 22px;
+    height: 22px;
+  }
 }
 
 @media (min-width: 1200px) {

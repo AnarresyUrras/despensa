@@ -23,7 +23,7 @@ async function openLocation(page) {
 async function createProduct(page) {
   await button(page, 'Manuell hinzufügen').click();
   await page.getByLabel('Produkt', { exact: true }).fill(productName);
-  await page.getByRole('combobox', { name: 'Kategorie', exact: true }).selectOption({ label: locationName });
+  await page.getByRole('combobox', { name: 'Lagerort', exact: true }).selectOption({ label: locationName });
   await page.getByLabel('Geschlossene Packungen', { exact: true }).fill('2');
   await page.getByLabel('Geöffnete Packungen', { exact: true }).fill('1');
   await page.getByRole('combobox', { name: 'Einheit', exact: true }).selectOption({ label: 'Packungen' });

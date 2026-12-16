@@ -344,7 +344,7 @@
   width: 100%;
   max-width: 1440px;
   min-width: 0;
-  margin-inline: auto;
+  margin-inline: 0 auto;
 }
 .dashboard-page .stats.dashboard-summary { margin-block: var(--space-4); }
 .dashboard-layout {
