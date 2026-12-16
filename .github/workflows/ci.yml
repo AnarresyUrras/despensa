@@ -47,3 +47,27 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Validate cloud environment guard
+        run: node --test e2e/cloud/environment.test.mjs
+
+      - name: Install Playwright Chromium
+        timeout-minutes: 10
+        run: npx playwright install --with-deps chromium
+
+      - name: Playwright local browser tests
+        id: playwright
+        timeout-minutes: 10
+        shell: bash
+        run: time npm run test:e2e
+
+      - name: Upload Playwright failure artifacts
+        if: ${{ failure() && steps.playwright.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-local-failures
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+          if-no-files-found: warn

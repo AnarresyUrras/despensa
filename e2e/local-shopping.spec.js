@@ -1,0 +1,171 @@
+import { test, expect } from './local-fixtures.js';
+
+const demoKey = 'vorratsmanager:v2:demo';
+const stockId = 'e2e-shopping-stock';
+const productId = 'e2e-shopping-catalog';
+const productName = 'Fictional browser pasta';
+const requirementId = 'auto:' + stockId;
+const readDemo = page => page.evaluate(key => JSON.parse(localStorage.getItem(key)), demoKey);
+const button = (root, name) => root.getByRole('button', { name, exact: true });
+
+const fixture = {
+  stock: [{
+    id: stockId, productId, name: productName, location: 'Schrank 1',
+    unit: 'Packungen', closed: 1, opened: 0, min: 3,
+    packSize: 500, packUnit: 'g'
+  }],
+  catalog: [{
+    id: productId, name: productName, defaultLocation: 'Schrank 1',
+    packSize: 500, unit: 'g', usualPrice: 2.5, targetPrice: 2,
+    bestPrice: 1.5, priceHistory: [{ shop: 'Rewe', date: '2026-01-01', price: 1.5, size: 500 }]
+  }],
+  freezerMeals: [], freezerLayouts: [], freezerLog: [],
+  shopping: [], plan: [], purchases: [], cooks: [], kitchenLayouts: []
+};
+
+async function navigate(page, destination) {
+  const nav = page.getByRole('navigation', { name: 'Hauptnavigation' });
+  const target = button(nav, destination);
+  // Secondary destinations are in the More menu on mobile.
+  if (!await target.isVisible()) await button(nav, 'Mehr').click();
+  await target.click();
+}
+
+async function assertStock(page, closed) {
+  await expect.poll(async () => (await readDemo(page)).stock).toEqual([
+    expect.objectContaining({ id: stockId, productId, name: productName, closed, opened: 0, min: 3 })
+  ]);
+}
+
+async function assertPurchaseMovement(page, note) {
+  await expect.poll(async () => (await readDemo(page)).freezerLog).toEqual([
+    expect.objectContaining({
+      name: productName, scope: 'stock', type: 'in', qty: 2,
+      count: 1, unit: 'Packungen', note
+    })
+  ]);
+}
+
+async function respondToQuantityPrompt(page, trigger, quantity) {
+  const handled = page.waitForEvent('dialog').then(async dialog => {
+    const type = dialog.type();
+    const message = dialog.message();
+    // Always release the native dialog before asserting its content.
+    if (quantity === null) await dialog.dismiss();
+    else await dialog.accept(quantity);
+    expect(type).toBe('prompt');
+    expect(message).toContain(productName);
+    expect(message).toContain('Rewe');
+  });
+  await Promise.all([handled, trigger.click()]);
+}
+
+async function assertExpense(page) {
+  await navigate(page, 'Ausgaben');
+  const history = page.getByRole('table', { name: 'Erfasste Einkäufe', exact: true });
+  const row = history.getByRole('row').filter({ hasText: productName });
+  await expect(row).toHaveCount(1);
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('Rewe');
+  await expect(row).toContainText('3,00');
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText('Lokaler Modus', { exact: true })).toBeVisible();
+  await expect.poll(async () => (await readDemo(page)) !== null).toBe(true);
+  // Seed the fictional catalog and stock only once in the isolated context.
+  await page.evaluate(({ key, data }) => localStorage.setItem(key, JSON.stringify(data)),
+    { key: demoKey, data: fixture });
+  await page.reload();
+  await expect(page.getByText('Lokaler Modus', { exact: true })).toBeVisible();
+  await assertStock(page, 1);
+  await expect.poll(async () => (await readDemo(page)).shopping).toEqual([
+    expect.objectContaining({ id: requirementId, stockId, qty: 2, done: false, auto: true })
+  ]);
+});
+
+test('cancels a catalog purchase, then registers one expense and reconciles the stock requirement', async ({ page }) => {
+  await navigate(page, 'Einkaufsliste');
+  await expect(button(page, productName + ' abhaken')).toBeVisible();
+  await navigate(page, 'Angebote');
+  const detail = page.getByRole('region', { name: 'Details: ' + productName, exact: true });
+  const buy = button(detail, 'Gekauft: Rewe');
+  await expect(buy).toBeEnabled();
+  const before = await readDemo(page);
+
+  await respondToQuantityPrompt(page, buy, null);
+  expect(await readDemo(page)).toEqual(before);
+
+  await respondToQuantityPrompt(page, buy, '2');
+  await assertStock(page, 3);
+  await expect.poll(async () => (await readDemo(page)).purchases).toEqual([
+    expect.objectContaining({
+      productId, name: productName, shop: 'Rewe', qty: 2,
+      price: 1.5, usual: 2.5, saving: 2
+    })
+  ]);
+  await assertPurchaseMovement(page, 'Eingekauft bei Rewe');
+  await expect.poll(async () => (await readDemo(page)).shopping).toEqual([]);
+  await expect(detail.getByText('500 g · Vorrat: 3', { exact: true })).toBeVisible();
+
+  await navigate(page, 'Einkaufsliste');
+  await expect(page.getByText('Keine offenen Produkte.', { exact: true })).toBeVisible();
+  await expect(button(page, productName + ' abhaken')).toHaveCount(0);
+  await assertExpense(page);
+  const completed = await readDemo(page);
+
+  await page.reload();
+  await expect(page.getByText('Lokaler Modus', { exact: true })).toBeVisible();
+  await assertExpense(page);
+  await assertStock(page, 3);
+  const restored = await readDemo(page);
+  expect(restored.purchases).toEqual(completed.purchases);
+  expect(restored.freezerLog).toEqual(completed.freezerLog);
+  expect(restored.shopping).toEqual([]);
+});
+
+test('checking a shopping item does not change stock and confirming the purchase adds it only once', async ({ page }) => {
+  await navigate(page, 'Einkaufsliste');
+  const check = button(page, productName + ' abhaken');
+  await expect(check).toHaveAttribute('aria-pressed', 'false');
+  await check.click();
+  const checked = button(page, productName + ' abhaken aufheben');
+  await expect(checked).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('Kauf noch nicht bestätigt.', { exact: true })).toBeVisible();
+  await assertStock(page, 1);
+  await expect.poll(async () => (await readDemo(page)).shopping).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: requirementId, stockId, qty: 2, done: false }),
+      expect.objectContaining({ id: 'check:' + requirementId, checkedFor: requirementId, qty: 2 })
+    ])
+  );
+  expect((await readDemo(page)).freezerLog).toEqual([]);
+  expect((await readDemo(page)).purchases).toEqual([]);
+
+  await button(page, 'Einkauf bestätigen').click();
+  await assertStock(page, 3);
+  await assertPurchaseMovement(page, 'Eingekauft (Einkaufsliste)');
+  await expect.poll(async () => (await readDemo(page)).shopping).toEqual([
+    expect.objectContaining({
+      id: expect.stringMatching(/^bought:/), requirementId, stockId,
+      qty: 2, unit: 'Packungen', done: true
+    })
+  ]);
+  await expect(page.getByText('Gekauft', { exact: true })).toBeVisible();
+  await expect(checked).toBeDisabled();
+  await expect(button(page, 'Einkauf bestätigen')).toHaveCount(0);
+  expect((await readDemo(page)).purchases).toEqual([]);
+  const completed = await readDemo(page);
+
+  await page.reload();
+  await expect(page.getByText('Lokaler Modus', { exact: true })).toBeVisible();
+  await navigate(page, 'Einkaufsliste');
+  await expect(checked).toBeDisabled();
+  await expect(button(page, 'Einkauf bestätigen')).toHaveCount(0);
+  await assertStock(page, 3);
+  const restored = await readDemo(page);
+  expect(restored.shopping).toEqual(completed.shopping);
+  expect(restored.freezerLog).toEqual(completed.freezerLog);
+  expect(restored.purchases).toEqual([]);
+});
