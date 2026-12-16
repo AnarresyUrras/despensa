@@ -1,6 +1,11 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, beforeEach, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import { click, field, renderApp, state, type } from '../helpers.jsx';
+
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', query => ({ matches: query === '(max-width: 767px)',
+    addEventListener() {}, removeEventListener() {} }));
+});
 
 const view = name => within(screen.getByRole('group', { name: 'Produktansicht' })).getByRole('button', { name });
 const kitchen = () => screen.getByRole('region', { name: 'Meine Küche – Wandansicht' });

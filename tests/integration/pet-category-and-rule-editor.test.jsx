@@ -14,7 +14,7 @@ describe('PET-01 category and rule editor', () => {
     expect(screen.queryByRole('button', { name: 'Haustiere hinzufügen' })).toBeNull();
     click(screen.getByRole('button', { name: 'Manuell hinzufügen' }));
     type(field('Produkt'), 'Testfutter');
-    type(screen.getByRole('combobox', { name: 'Kategorie' }), 'Haustiere');
+    type(screen.getByRole('combobox', { name: 'Lagerort' }), 'Haustiere');
     click(screen.getByRole('button', { name: 'Im Bestand speichern' }));
     expect(state().stock.find(item => item.name === 'Testfutter')).toMatchObject({ location: 'Haustiere', closed: 1 });
   });

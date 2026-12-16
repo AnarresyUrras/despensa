@@ -40,12 +40,12 @@ export function InventoryLocationActions({ name, onScan, onDelete }) {
       </button>
       <div id={panelId} className="inventory-location-menu-panel" data-open={open}>
         <button type="button" className="secondary inventory-location-action"
-          title="Produkt in dieser Kategorie scannen" aria-label={`Produkt in ${name} scannen`}
+          title="Produkt an diesem Lagerort scannen" aria-label={`Produkt in ${name} scannen`}
           onClick={() => run(onScan)}>
           <Plus size={18} aria-hidden="true"/><span className="inventory-mobile-label">Produkt scannen</span>
         </button>
         <button type="button" className="danger-icon inventory-location-action"
-          title="Kategorie löschen" aria-label={`Lagerort ${name} löschen`}
+          title="Lagerort löschen" aria-label={`Lagerort ${name} löschen`}
           onClick={() => run(onDelete)}>
           <Trash2 size={18} aria-hidden="true"/><span className="inventory-mobile-label">Löschen</span>
         </button>

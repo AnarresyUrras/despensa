@@ -109,3 +109,76 @@
   .dashboard-meal-plan .plan-add { margin: 0; }
   .dashboard-plan-actions { grid-column: 1 / -1; margin: 0; }
 }
+
+/* UX-05E / #150: mobile meal plan rows. Do not change the desktop
+   container-query layout, even when the desktop sidebar is expanded. */
+.dashboard-plan-mobile-explanation { display: none; }
+
+@media (max-width: 767px) {
+  .dashboard-plan-desktop-explanation { display: none; }
+  .dashboard-plan-mobile-explanation { display: inline; }
+
+  .dashboard-meal-plan .dashboard-plan-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dashboard-meal-plan .plan-card {
+    display: grid;
+    grid-template-columns: minmax(0, 64px) minmax(0, 1fr) max-content;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-2);
+  }
+
+  .dashboard-meal-plan .plan-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+    font-size: 0.75rem;
+  }
+
+  .dashboard-meal-plan .dashboard-plan-entry { gap: var(--space-1); }
+  .dashboard-meal-plan .plan-photo {
+    width: clamp(24px, 11cqi, 40px);
+    aspect-ratio: 1;
+    height: auto;
+  }
+  .dashboard-meal-plan .dashboard-plan-details { gap: 2px; }
+  .dashboard-meal-plan .plan-name { overflow-wrap: anywhere; }
+  .dashboard-meal-plan .dashboard-plan-details small { overflow-wrap: anywhere; }
+
+  .dashboard-meal-plan .dashboard-plan-actions {
+    grid-column: auto;
+    margin: 0;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .dashboard-meal-plan .dashboard-plan-actions > .ui-button {
+    flex: none;
+    width: var(--touch-target);
+    height: var(--touch-target);
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+    padding: 0;
+    border: 1px solid var(--color-control-border);
+    background: var(--color-surface);
+  }
+
+  .dashboard-meal-plan .dashboard-plan-edit:enabled:hover { background: var(--color-hover); }
+  .dashboard-meal-plan .dashboard-plan-remove:enabled:hover { background: var(--color-danger-surface); }
+  .dashboard-plan-actions .dashboard-plan-edit-label { display: none; }
+
+  .dashboard-meal-plan .plan-add {
+    grid-column: 2 / -1;
+    margin: 0;
+  }
+}
+
+@media (max-width: 359px) {
+  .dashboard-meal-plan .plan-card {
+    grid-template-columns: minmax(0, 54px) minmax(0, 1fr) max-content;
+    padding: 6px;
+  }
+}

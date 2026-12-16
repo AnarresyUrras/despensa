@@ -295,7 +295,7 @@ describe('ARCH-08: Inventory actions', () => {
 
     expect(dependencies.setMessage)
       .toHaveBeenCalledWith(
-        'Diese Kategorie gibt es schon.'
+        'Diesen Lagerort gibt es schon.'
       );
 
     expect(dependencies.update)

@@ -40,28 +40,28 @@ describe('Vorrat: Kategorien und kleine Karten', () => {
   test('neue Kategorie anlegen; Duplikate (egal welche Schreibweise) werden abgelehnt', () => {
     openStock();
     answerPrompts('Keller');
-    click(screen.getByText('Kategorie hinzufügen'));
+    click(screen.getByText('Lagerort hinzufügen'));
     expect(h3('Keller')).toBeTruthy();
     expect(state().categories.map(c => c.name)).toContain('Keller');
 
     answerPrompts('keller');
-    click(screen.getByText('Kategorie hinzufügen'));
+    click(screen.getByText('Lagerort hinzufügen'));
     expect(state().categories.filter(c => /keller/i.test(c.name))).toHaveLength(1);
-    expect(screen.getByText('Diese Kategorie gibt es schon.')).toBeTruthy();
+    expect(screen.getByText('Diesen Lagerort gibt es schon.')).toBeTruthy();
   });
 
   test('abgebrochenes oder leeres Kategorie-Prompt legt nichts an', () => {
     openStock();
     answerPrompts(null);
-    click(screen.getByText('Kategorie hinzufügen'));
+    click(screen.getByText('Lagerort hinzufügen'));
     answerPrompts('   ');
-    click(screen.getByText('Kategorie hinzufügen'));
+    click(screen.getByText('Lagerort hinzufügen'));
     expect(state().categories).toHaveLength(3);
   });
 
   test('Kategorie mit Produkten kann nicht gelöscht werden, leere schon', () => {
     openStock();
-    const del = name => h3(name).closest('section').querySelector('[title="Kategorie löschen"]');
+    const del = name => h3(name).closest('section').querySelector('[title="Lagerort löschen"]');
 
     click(del('Schrank 1')); // enthält „Reis“
     expect(screen.getByText(/enthält noch Produkte/)).toBeTruthy();
@@ -317,7 +317,7 @@ describe('Vorrat: Mindestbestand und Ablaufdatum', () => {
   test('checking and unchecking a requirement does not change inventory', () => {
     openStock({ stock: [{ id: 's1', name: 'Reis', location: 'Schrank 1', closed: 0, opened: 0, min: 2, unit: 'Packungen' }] });
     answerPrompts('Keller');
-    click(screen.getByText('Kategorie hinzufügen')); // löst eine Aktualisierung aus
+    click(screen.getByText('Lagerort hinzufügen')); // löst eine Aktualisierung aus
     click(screen.getByText('Einkaufsliste', { selector: 'nav span' }));
     const before = structuredClone(state().stock);
     const movements = structuredClone(state().freezerLog);

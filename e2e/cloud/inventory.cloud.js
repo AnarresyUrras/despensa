@@ -38,7 +38,7 @@ async function navigateInventory(page) {
 async function createProduct(page, name = productName) {
   await button(page, 'Manuell hinzufügen').click();
   await page.getByLabel('Produkt', { exact: true }).fill(name);
-  await page.getByRole('combobox', { name: 'Kategorie', exact: true }).selectOption({ label: 'Schrank 1' });
+  await page.getByRole('combobox', { name: 'Lagerort', exact: true }).selectOption({ label: 'Schrank 1' });
   await page.getByLabel('Geschlossene Packungen', { exact: true }).fill('2');
   await page.getByLabel('Geöffnete Packungen', { exact: true }).fill('1');
   await page.getByRole('combobox', { name: 'Einheit', exact: true }).selectOption({ label: 'Packungen' });
