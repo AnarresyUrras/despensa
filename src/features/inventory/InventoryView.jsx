@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, useSyncExternalStore } from 'react';
 import { ScanLine, Plus, X, Minus, Archive, ChevronDown, ChevronUp, ChevronRight, FolderPlus, SlidersHorizontal, Package, PackageOpen, House } from 'lucide-react';
 import { STOCK_UNITS } from '../../constants/units.js';
 import { normName } from '../../utils/names.js';
@@ -19,8 +19,17 @@ import { buildProductConsumptionChange } from '../../domain/inventory/productCon
 import { today } from '../../utils/dates.js';
 import './inventory.css';
 
+const desktopQuery = '(min-width: 768px)';
+const isDesktop = () => globalThis.matchMedia?.(desktopQuery).matches ?? false;
+function subscribeDesktop(notify) {
+  const query = globalThis.matchMedia?.(desktopQuery);
+  query?.addEventListener?.('change', notify);
+  return () => query?.removeEventListener?.('change', notify);
+}
+const mobileSnapshot = () => false;
+
 export function InventoryView({
-  stockView, viewControl, onScan, showStockForm, setShowStockForm,
+  stockView, viewControl, renderDesktopViewControl, setStockView, onScan, showStockForm, setShowStockForm,
   effCat, setStockCat, catNames, scanned, saveScanned, scanQty, setScanQty, setScanned,
   stockForm, setStockForm, addStock, stockCount, search = '', searchBox, addCategory,
   stockGroups, deleteCategory, isEditing, fields, cancelEdit, saveStock,
@@ -28,6 +37,14 @@ export function InventoryView({
 }) {
   const [expandedLocations, setExpandedLocations] = useState([]);
   const [productView, setProductView] = useState('products');
+  const desktop = useSyncExternalStore(subscribeDesktop, isDesktop, mobileSnapshot);
+  const desktopKitchen = desktop && productView === 'kitchen' && stockView === 'stock';
+  const kitchenActive = productView === 'kitchen';
+
+  function selectDesktopView(view) {
+    setProductView(view === 'kitchen' ? 'kitchen' : 'products');
+    setStockView?.(view === 'kitchen' ? 'stock' : view);
+  }
   const [kitchenDraft, setKitchenDraft] = useState(null);
   const [locationFilter, setLocationFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -66,17 +83,195 @@ export function InventoryView({
       : [...previous, id]);
   }
 
+  const inventoryFilters = (
+    <div className="inventory-search-filters">
+      {searchBox('Produkt suchen…')}
+      <button ref={filterTriggerRef} type="button" className="secondary inventory-filter-toggle"
+        aria-label={activeFilterCount ? `Filter (${activeFilterCount} aktiv)` : 'Filter'}
+        aria-expanded={filtersOpen} aria-controls={filterPanelId}
+        data-active={activeFilterCount > 0}
+        onClick={() => setFiltersOpen(previous => !previous)}>
+        <SlidersHorizontal size={19} aria-hidden="true"/>
+        {activeFilterCount > 0 && <span className="inventory-filter-count" aria-hidden="true">{activeFilterCount}</span>}
+      </button>
+      <div id={filterPanelId} className="inventory-filter-panel" data-open={filtersOpen} onKeyDown={event => {
+        if (event.key === 'Escape' && filtersOpen && filterTriggerRef.current?.getClientRects().length) {
+          event.preventDefault();
+          setFiltersOpen(false);
+          filterTriggerRef.current.focus();
+        }
+      }}>
+        <div className="inventory-filter-controls">
+          <label>
+            Lagerort filtern
+            <select value={selectedLocation} onChange={event => setLocationFilter(event.target.value)}>
+              <option value="all">Alle Lagerorte</option>
+              {stockGroups.map(({ cat }) => (
+                <option key={cat.id} value={`location:${cat.id}`}>{cat.name}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Produktstatus
+            <select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
+              <option value="all">Alle Produkte</option>
+              <option value="opened">Geöffnet</option>
+              <option value="low">Unter Mindestbestand</option>
+              <option value="expiry">MHD beachten</option>
+            </select>
+          </label>
+        </div>
+        {(selectedLocation !== 'all' || statusFilter !== 'all') && (
+          <button type="button" className="secondary inventory-reset-filters" onClick={() => {
+            setLocationFilter('all');
+            setStatusFilter('all');
+          }}>Filter zurücksetzen</button>
+        )}
+      </div>
+      {filtering && (
+        <p className="muted inventory-match-count" role="status">{matchCount} von {stockCount} Produkten</p>
+      )}
+    </div>
+  );
+
+  const inventoryResults = (
+    <>
+      {filtering && matchCount === 0 && !visibleGroups.some(group => group.items.length === 0) && (
+        <p className="card inventory-no-matches">Keine passenden Produkte.</p>
+      )}
+
+      {filtering && visibleGroups.some(group => group.items.length > group.matchCount) && (
+        <p className="muted inventory-match-count">Aktive Bearbeitung bleibt sichtbar.</p>
+      )}
+
+      <div className="inventory-locations-grid">
+      {visibleGroups.map(({ cat, items, virtual }) => {
+        const editing = items.some(item => isEditing(item.id));
+        const expanded = filtering || editing || expandedLocations.includes(cat.id);
+        const contentId = `inventory-location-${encodeURIComponent(cat.id)}`;
+
+        return (
+          <section key={cat.id} className={`inventory-location card${expanded ? ' inventory-location--expanded' : ''}`} aria-labelledby={`${contentId}-heading`}>
+            <div className="inventory-location-header">
+              <Archive className="inventory-location-icon" size={20} aria-hidden="true"/>
+              <div className="inventory-location-title">
+                <h3 id={`${contentId}-heading`}>{cat.name}</h3>
+                <small className="muted">{items.length} {items.length === 1 ? 'Produkt' : 'Produkte'}</small>
+              </div>
+              <div className="inventory-location-actions">
+                <button
+                  type="button"
+                  className="secondary inventory-location-action inventory-location-toggle"
+                  aria-label={`Lagerort ${cat.name}`}
+                  aria-expanded={expanded}
+                  aria-controls={contentId}
+                  disabled={filtering || editing}
+                  title={filtering ? 'Filterergebnisse bleiben sichtbar' : editing ? 'Bearbeitung bleibt sichtbar' : expanded ? 'Einklappen' : 'Ausklappen'}
+                  onClick={() => toggleLocation(cat.id)}
+                >
+                  <span className="inventory-desktop-label">{expanded ? <ChevronUp size={18} aria-hidden="true"/> : <ChevronDown size={18} aria-hidden="true"/>}</span>
+                  <span className="inventory-mobile-label">{expanded ? <ChevronDown size={18} aria-hidden="true"/> : <ChevronRight size={18} aria-hidden="true"/>}</span>
+                </button>
+                {!virtual && (
+                  <InventoryLocationActions name={cat.name}
+                    onScan={() => { setStockCat(cat.name); onScan(); }}
+                    onDelete={() => deleteCategory(cat)}/>
+                )}
+              </div>
+            </div>
+            <div id={contentId} className="inventory-location-content" hidden={!expanded}>
+              {expanded && (
+                <>
+                  {!items.length ? (
+                    <p className="muted">Noch keine Produkte.</p>
+                  ) : (
+                    <div className="stock-grid inventory-product-layout inventory-product-layout--responsive">
+                      {items.map(x => {
+                        const { packSize, packUnit } = normalizePackageMetadata(x);
+                        const packageLabel = packSize === null
+                          ? ''
+                          : `${packSize.toLocaleString('de-DE', { useGrouping: false, maximumSignificantDigits: 17 })} ${packUnit}`;
+                        if (isEditing(x.id)) {
+                          return (
+                            <div key={x.id} style={{ gridColumn: '1 / -1' }}>
+                              <ProductEditForm fields={fields} product={x} connection={consumptionConnection}
+                                onCancel={cancelEdit} onSave={(f, change) => saveStock(x.id, f, change)}/>
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <div className="stock-card inventory-product" key={x.id}>
+                            <div className="inventory-product-details">
+                              <b className="sc-name">{x.name}</b>
+                              {virtual && <small className="muted">{x.location}</small>}
+                              {(x.unit || packageLabel) && <small className={`muted${x.unit === 'Packungen' && !packageLabel ? ' inventory-default-unit' : ''}`}>{[x.unit, packageLabel].filter(Boolean).join(' · ')}</small>}
+
+                              <InventoryProductStatus product={x}/>
+                            </div>
+
+                            <div className="inventory-product-quantities">
+                              <div className="sc-row inventory-quantity-closed">
+                                <span className="inventory-quantity-value" title="Geschlossen"><b>{x.closed}</b><Package className="inventory-quantity-icon" size={17} aria-hidden="true"/><span className="inventory-quantity-label">geschlossen</span></span>
+                                <button
+                                  type="button"
+                                  title="Geschlossene Packung verbrauchen"
+                                  aria-label={`Geschlossene Packung verbrauchen: ${x.name}`}
+                                  disabled={x.closed <= 0}
+                                  onClick={() => consumeStock(x.id, 'closed')}
+                                >
+                                  <Minus size={16} aria-hidden="true"/>
+                                </button>
+                              </div>
+
+                              <div className="sc-row inventory-quantity-opened">
+                                <span className="inventory-quantity-value" title="Geöffnet"><b>{x.opened}</b><PackageOpen className="inventory-quantity-icon" size={17} aria-hidden="true"/><span className="inventory-quantity-label">geöffnet</span></span>
+                                <button
+                                  type="button"
+                                  title="Geöffnete Packung verbrauchen"
+                                  aria-label={`Geöffnete Packung verbrauchen: ${x.name}`}
+                                  disabled={x.opened <= 0}
+                                  onClick={() => consumeStock(x.id, 'opened')}
+                                >
+                                  <Minus size={16} aria-hidden="true"/>
+                                </button>
+                              </div>
+                            </div>
+
+                            <InventoryProductActions
+                              name={x.name}
+                              onEdit={() => startEdit(x.id)}
+                              onDelete={() => deleteStock(x)}
+                            />
+                            {consumptionConnection && <ConnectedConsumptionRule key={`${x.id}:${x.unit}`}
+                              {...consumptionConnection} product={x} restockListed={isRestockListed?.(x)} onAddRestock={onAddRestock}/>}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+    </>
+  );
+
   return (
     <>
       <div className="inventory-screen-header" data-view={stockView}>
         <div className="page-title inventory-page-title">
           <h1>Vorrat</h1>
         </div>
-        <div className="inventory-section-nav">{viewControl}</div>
+        <div className="inventory-section-nav">{desktop && renderDesktopViewControl ? renderDesktopViewControl(
+          desktopKitchen ? 'kitchen' : stockView, selectDesktopView) : viewControl}</div>
       </div>
 
       {stockView === 'stock' && (
-        <div className="inventory-workspace">
+        <div className="inventory-workspace" data-desktop-kitchen={desktopKitchen}>
           <section className="card inventory-entry" aria-label="Produkt hinzufügen">
             <div className="inventory-entry-actions">
               <button
@@ -235,60 +430,13 @@ export function InventoryView({
                 <Plus size={16} aria-hidden="true"/> Haustiere hinzufügen
               </button>
             )}
-            <div className="inventory-search-filters">
-              {searchBox('Produkt suchen…')}
-              <button ref={filterTriggerRef} type="button" className="secondary inventory-filter-toggle"
-                aria-label={activeFilterCount ? `Filter (${activeFilterCount} aktiv)` : 'Filter'}
-                aria-expanded={filtersOpen} aria-controls={filterPanelId}
-                data-active={activeFilterCount > 0}
-                onClick={() => setFiltersOpen(previous => !previous)}>
-                <SlidersHorizontal size={19} aria-hidden="true"/>
-                {activeFilterCount > 0 && <span className="inventory-filter-count" aria-hidden="true">{activeFilterCount}</span>}
-              </button>
-              <div id={filterPanelId} className="inventory-filter-panel" data-open={filtersOpen} onKeyDown={event => {
-                if (event.key === 'Escape' && filtersOpen && filterTriggerRef.current?.getClientRects().length) {
-                  event.preventDefault();
-                  setFiltersOpen(false);
-                  filterTriggerRef.current.focus();
-                }
-              }}>
-                <div className="inventory-filter-controls">
-                  <label>
-                    Lagerort filtern
-                    <select value={selectedLocation} onChange={event => setLocationFilter(event.target.value)}>
-                      <option value="all">Alle Lagerorte</option>
-                      {stockGroups.map(({ cat }) => (
-                        <option key={cat.id} value={`location:${cat.id}`}>{cat.name}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Produktstatus
-                    <select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
-                      <option value="all">Alle Produkte</option>
-                      <option value="opened">Geöffnet</option>
-                      <option value="low">Unter Mindestbestand</option>
-                      <option value="expiry">MHD beachten</option>
-                    </select>
-                  </label>
-                </div>
-                {(selectedLocation !== 'all' || statusFilter !== 'all') && (
-                  <button type="button" className="secondary inventory-reset-filters" onClick={() => {
-                    setLocationFilter('all');
-                    setStatusFilter('all');
-                  }}>Filter zurücksetzen</button>
-                )}
-              </div>
-              {filtering && (
-                <p className="muted inventory-match-count" role="status">{matchCount} von {stockCount} Produkten</p>
-              )}
-            </div>
-            <div className="inventory-view-switch" role="group" aria-label="Produktansicht">
+            {!desktopKitchen && inventoryFilters}
+            {(!desktop || !renderDesktopViewControl) && <div className="inventory-view-switch" role="group" aria-label="Produktansicht">
 
               <button type="button" className="secondary" aria-label="Meine Küche" title="Meine Küche" aria-pressed={productView === 'kitchen'} onClick={() => setProductView(previous => previous === 'kitchen' ? 'products' : 'kitchen')}>
                 <House size={18} aria-hidden="true"/> <span className="inventory-desktop-label">Meine Küche</span>
               </button>
-            </div>
+            </div>}
           </div>
 
           {consumptionConnection?.available && snapshot.error && (
@@ -297,135 +445,18 @@ export function InventoryView({
             </div>
           )}
 
-          {productView === 'kitchen' && (
-            <KitchenLayoutView layout={kitchenDraft ?? kitchenLayout} isPreview={!kitchenDraft && !kitchenLayout}
-              onApplyLayout={onSaveKitchenLayout ?? (next => { setKitchenDraft(next); return true; })}
-              temporary={Boolean(kitchenDraft)} persistent={Boolean(onSaveKitchenLayout)}
-              groups={stockGroups} search={search} selectedLocationId={selectedLocation === 'all' ? null : selectedLocation.slice('location:'.length)}
-              onSelectLocation={id => setLocationFilter(id === null ? 'all' : `location:${id}`)}/>
-          )}
-
-          {filtering && matchCount === 0 && !visibleGroups.some(group => group.items.length === 0) && (
-            <p className="card inventory-no-matches">Keine passenden Produkte.</p>
-          )}
-
-          {filtering && visibleGroups.some(group => group.items.length > group.matchCount) && (
-            <p className="muted inventory-match-count">Aktive Bearbeitung bleibt sichtbar.</p>
-          )}
-
-          <div className="inventory-locations-grid">
-          {visibleGroups.map(({ cat, items, virtual }) => {
-            const editing = items.some(item => isEditing(item.id));
-            const expanded = filtering || editing || expandedLocations.includes(cat.id);
-            const contentId = `inventory-location-${encodeURIComponent(cat.id)}`;
-
-            return (
-              <section key={cat.id} className={`inventory-location card${expanded ? ' inventory-location--expanded' : ''}`} aria-labelledby={`${contentId}-heading`}>
-                <div className="inventory-location-header">
-                  <Archive className="inventory-location-icon" size={20} aria-hidden="true"/>
-                  <div className="inventory-location-title">
-                    <h3 id={`${contentId}-heading`}>{cat.name}</h3>
-                    <small className="muted">{items.length} {items.length === 1 ? 'Produkt' : 'Produkte'}</small>
-                  </div>
-                  <div className="inventory-location-actions">
-                    <button
-                      type="button"
-                      className="secondary inventory-location-action inventory-location-toggle"
-                      aria-label={`Lagerort ${cat.name}`}
-                      aria-expanded={expanded}
-                      aria-controls={contentId}
-                      disabled={filtering || editing}
-                      title={filtering ? 'Filterergebnisse bleiben sichtbar' : editing ? 'Bearbeitung bleibt sichtbar' : expanded ? 'Einklappen' : 'Ausklappen'}
-                      onClick={() => toggleLocation(cat.id)}
-                    >
-                      <span className="inventory-desktop-label">{expanded ? <ChevronUp size={18} aria-hidden="true"/> : <ChevronDown size={18} aria-hidden="true"/>}</span>
-                      <span className="inventory-mobile-label">{expanded ? <ChevronDown size={18} aria-hidden="true"/> : <ChevronRight size={18} aria-hidden="true"/>}</span>
-                    </button>
-                    {!virtual && (
-                      <InventoryLocationActions name={cat.name}
-                        onScan={() => { setStockCat(cat.name); onScan(); }}
-                        onDelete={() => deleteCategory(cat)}/>
-                    )}
-                  </div>
-                </div>
-                <div id={contentId} className="inventory-location-content" hidden={!expanded}>
-                  {expanded && (
-                    <>
-                      {!items.length ? (
-                        <p className="muted">Noch keine Produkte.</p>
-                      ) : (
-                        <div className="stock-grid inventory-product-layout inventory-product-layout--responsive">
-                          {items.map(x => {
-                            const { packSize, packUnit } = normalizePackageMetadata(x);
-                            const packageLabel = packSize === null
-                              ? ''
-                              : `${packSize.toLocaleString('de-DE', { useGrouping: false, maximumSignificantDigits: 17 })} ${packUnit}`;
-                            if (isEditing(x.id)) {
-                              return (
-                                <div key={x.id} style={{ gridColumn: '1 / -1' }}>
-                                  <ProductEditForm fields={fields} product={x} connection={consumptionConnection}
-                                    onCancel={cancelEdit} onSave={(f, change) => saveStock(x.id, f, change)}/>
-                                </div>
-                              );
-                            }
-
-                            return (
-                              <div className="stock-card inventory-product" key={x.id}>
-                                <div className="inventory-product-details">
-                                  <b className="sc-name">{x.name}</b>
-                                  {virtual && <small className="muted">{x.location}</small>}
-                                  {(x.unit || packageLabel) && <small className={`muted${x.unit === 'Packungen' && !packageLabel ? ' inventory-default-unit' : ''}`}>{[x.unit, packageLabel].filter(Boolean).join(' · ')}</small>}
-
-                                  <InventoryProductStatus product={x}/>
-                                </div>
-
-                                <div className="inventory-product-quantities">
-                                  <div className="sc-row inventory-quantity-closed">
-                                    <span className="inventory-quantity-value" title="Geschlossen"><b>{x.closed}</b><Package className="inventory-quantity-icon" size={17} aria-hidden="true"/><span className="inventory-quantity-label">geschlossen</span></span>
-                                    <button
-                                      type="button"
-                                      title="Geschlossene Packung verbrauchen"
-                                      aria-label={`Geschlossene Packung verbrauchen: ${x.name}`}
-                                      disabled={x.closed <= 0}
-                                      onClick={() => consumeStock(x.id, 'closed')}
-                                    >
-                                      <Minus size={16} aria-hidden="true"/>
-                                    </button>
-                                  </div>
-
-                                  <div className="sc-row inventory-quantity-opened">
-                                    <span className="inventory-quantity-value" title="Geöffnet"><b>{x.opened}</b><PackageOpen className="inventory-quantity-icon" size={17} aria-hidden="true"/><span className="inventory-quantity-label">geöffnet</span></span>
-                                    <button
-                                      type="button"
-                                      title="Geöffnete Packung verbrauchen"
-                                      aria-label={`Geöffnete Packung verbrauchen: ${x.name}`}
-                                      disabled={x.opened <= 0}
-                                      onClick={() => consumeStock(x.id, 'opened')}
-                                    >
-                                      <Minus size={16} aria-hidden="true"/>
-                                    </button>
-                                  </div>
-                                </div>
-
-                                <InventoryProductActions
-                                  name={x.name}
-                                  onEdit={() => startEdit(x.id)}
-                                  onDelete={() => deleteStock(x)}
-                                />
-                                {consumptionConnection && <ConnectedConsumptionRule key={`${x.id}:${x.unit}`}
-                                  {...consumptionConnection} product={x} restockListed={isRestockListed?.(x)} onAddRestock={onAddRestock}/>}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              </section>
-            );
-          })}
-        </div>
+          <KitchenLayoutView active={kitchenActive} desktop={desktopKitchen}
+            layout={kitchenDraft ?? kitchenLayout} isPreview={!kitchenDraft && !kitchenLayout}
+            onApplyLayout={onSaveKitchenLayout ?? (next => { setKitchenDraft(next); return true; })}
+            temporary={Boolean(kitchenDraft)} persistent={Boolean(onSaveKitchenLayout)}
+            groups={stockGroups} search={search} selectedLocationId={selectedLocation === 'all' ? null : selectedLocation.slice('location:'.length)}
+            onSelectLocation={id => setLocationFilter(id === null ? 'all' : `location:${id}`)}>
+            {desktopKitchen && <details className="kitchen-product-filters" open={Boolean(search || statusFilter !== 'all') || undefined}>
+              <summary>Produkte suchen und filtern</summary>
+              {inventoryFilters}
+            </details>}
+            {inventoryResults}
+          </KitchenLayoutView>
         </div>
       )}
 

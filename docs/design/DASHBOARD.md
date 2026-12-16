@@ -19,3 +19,7 @@ The overview uses a fluid, bounded container (maximum 1440 CSS px). At 880 CSS p
 Do not create duplicate inventory or planning operations, new notification infrastructure, shopping completion controls, recipe-import logic or cooking mode in this issue. Those belong to their respective roadmap issues. No new dependency or database migration is needed. Use fictional fixtures; never export real household data or signed recipe asset URLs to tests or docs.
 
 Run the full test suite, lint, lint contract, module-boundary audit and production build. Validate live mobile and desktop at 320, 390, 768, 1024, 1200 and 1440 CSS px, including sidebar collapse, empty/filled plans, long labels, keyboard focus, all summary and quick actions, and blocked states. Record actual results in the PR and verify the deployed application after merge. Static CSS checks supplement but do not replace these checks.
+
+## Compact mobile meal plan rows (#150)
+
+On mobile viewports, each planned day uses three aligned columns: date and today badge, existing meal image and details, and icon-only edit/remove actions with the original accessible names and 44 CSS px touch targets. Long recipe names wrap inside the information column. The single next-free-day action spans the remaining columns. The desktop container-query layout and plan operations remain unchanged. The deduction notice still identifies the freezer and midnight deduction time. Browser regressions exercise 320 and 393 CSS px mobile widths and the labeled desktop edit action.

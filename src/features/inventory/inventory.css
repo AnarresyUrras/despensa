@@ -990,3 +990,28 @@
     grid-column: 1 / -1;
   }
 }
+
+/* The desktop kitchen is a workspace, not a supplement below the stock list. */
+@media (min-width: 768px) {
+  .inventory-workspace[data-desktop-kitchen='true'] .inventory-entry-actions,
+  .inventory-workspace[data-desktop-kitchen='true'] .inventory-list-toolbar {
+    display: none;
+  }
+
+  .inventory-workspace[data-desktop-kitchen='true'] .inventory-entry:not(:has(.inventory-scan-review)) {
+    display: none;
+  }
+
+  .inventory-workspace [data-desktop-plan='true'] .inventory-locations-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .inventory-workspace [data-desktop-plan='true'] .inventory-product-layout--responsive {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .inventory-workspace [data-desktop-plan='true'] .inventory-search-filters {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+}
