@@ -93,6 +93,7 @@ const nodeTests = [
   'supabase-client',
   'ux02-design-tokens',
   'ux02-sync-status',
+  'ux12-brand-assets',
   'write-coordinator',
 ].map(name => `tests/unit/${name}.test.js`);
 

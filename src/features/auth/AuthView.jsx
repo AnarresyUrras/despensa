@@ -1,11 +1,9 @@
-import { Snowflake } from 'lucide-react';
-
 export function AuthView({ authMode, setAuthMode, email, setEmail, password, setPassword, busy, auth, message }) {
   return (
     <div className="auth-wrap">
       <div className="auth card">
         <div className="brand">
-          <Snowflake/> Vorratsmanager
+          <img className="brand-wordmark" src="/brand/squiroo-logo.svg" alt="Squiroo"/>
         </div>
 
         <h1>{authMode === 'login' ? 'Anmelden' : 'Konto erstellen'}</h1>

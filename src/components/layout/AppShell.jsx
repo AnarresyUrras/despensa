@@ -23,12 +23,8 @@ export function AppHeader({ signedIn, busy, logout, ...syncState }) {
   return (
     <header>
       <div className="brand">
-        <span className="brand-icon">
-          <Snowflake size={20} aria-hidden="true"/>
-        </span>
-
         <div>
-          <b>despensa.</b>
+          <img className="brand-wordmark" src="/brand/squiroo-logo.svg" alt="Squiroo"/>
           <small>Bestand und Sparen im Haushalt</small>
         </div>
       </div>
