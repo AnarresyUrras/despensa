@@ -421,3 +421,10 @@ textarea {
 .app-sync-status--error { background: var(--color-danger-surface); color: var(--color-danger); }
 .app > header .header-right { min-width: 0; max-width: 100%; }
 .app > header .header-right > button { flex-shrink: 0; }
+
+/* Approved Squiroo wordmark (UX-12). */
+.brand-wordmark { display: block; width: 168px; max-width: 100%; height: auto; }
+.auth .brand-wordmark { width: 220px; }
+@media (max-width: 767px) {
+  .app > header .brand-wordmark { width: 136px; }
+}
