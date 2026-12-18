@@ -110,6 +110,30 @@ describe('BUG-143 complete row transformation (no writes)', () => {
     for (const original of historical) expect(outputRow(plan, original.id)).toEqual(original);
   });
 
+  test('preserves split portions and legacy freezer locations', async () => {
+    const box = 'freezer-box:fictional';
+    const layout = row('freezer_layout', 'freezer', { compartments: [{ id: box }] });
+    const meal = row('meal', 'split-meal', {
+      portions: 5, small: 1, location: 'Freezer A', box,
+      portionLocations: [
+        { location: 'Freezer A', box, medium: 2, small: 1 },
+        { location: 'Legacy freezer', box: '', medium: 2, small: 0 }
+      ]
+    });
+    const result = await planStorageTransformation(input([layout, meal]));
+    expect(result.status).toBe('planned');
+    expect(outputRow(result, meal.id)).toEqual(meal);
+    for (const [rows, reason] of [
+      [[meal], 'unknown-freezer-compartment'],
+      [[layout, replace(meal, { portions: 6 })], 'invalid-meal-portions']
+    ]) {
+      const blocked = await planStorageTransformation(input(rows));
+      expect(blocked.status).toBe('review-required');
+      expect(blocked.issues).toContainEqual({ kind: 'meal', id: meal.id, reason });
+      expect(blocked.rows).toBeUndefined();
+    }
+  });
+
   test('proposes only the stock counting unit change for existing pet rules', async () => {
     const plan = await planStorageTransformation(input([location, stock, catalog], {
       consumptionRules: [{ stockId: stock.id, stockUnit: 'Dosen' }],
@@ -163,14 +187,14 @@ describe('BUG-143 complete row transformation (no writes)', () => {
   });
 
   test('blocks unhandled live location or catalogue references without changing historical labels', async () => {
-    const extra = row('meal', 'meal', { name: 'Recipe', experimental: { product: catalog.id } });
+    const extra = row('meal', 'meal', { portions: 0, name: 'Recipe', experimental: { product: catalog.id } });
     const result = await planStorageTransformation(input([location, stock, catalog, extra]));
     expect(result.status).toBe('review-required');
     expect(result.issues).toContainEqual({ kind: 'meal', id: 'meal', reason: 'unmapped-live-reference' });
   });
 
   test('blocks a conflicting explicit recipe product reference', async () => {
-    const meal = row('meal', 'meal', { ingredients: [{ stockId: stock.id, productId: 'unexpected', qty: 1 }] });
+    const meal = row('meal', 'meal', { portions: 0, ingredients: [{ stockId: stock.id, productId: 'unexpected', qty: 1 }] });
     const result = await planStorageTransformation(input([location, stock, catalog, meal]));
     expect(result.status).toBe('review-required');
     expect(result.rows).toBeUndefined();
