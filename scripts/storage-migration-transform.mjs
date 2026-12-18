@@ -48,7 +48,16 @@ function normalizedStock(data, binding, product) {
   const newQuantity = getAvailableQuantity({
     ...normalized, packSize: product.packSize, packUnit: product.packUnit === 'pieces' ? 'Stk' : product.packUnit
   });
-  if (originalQuantity.status === 'invalid' || !isDeepStrictEqual(originalQuantity, newQuantity)) return null;
+  if (originalQuantity.status === 'invalid' ||
+      originalQuantity.status !== newQuantity.status ||
+      originalQuantity.unit !== newQuantity.unit ||
+      originalQuantity.estimated !== newQuantity.estimated) return null;
+  const physical = ['g', 'ml'].includes(originalQuantity.unit);
+  const sameQuantity = originalQuantity.quantity === newQuantity.quantity ||
+    (physical && typeof originalQuantity.quantity === 'number' &&
+      typeof newQuantity.quantity === 'number' &&
+      Math.abs(originalQuantity.quantity - newQuantity.quantity) <= 0.01);
+  if (!sameQuantity) return null;
   return normalized;
 }
 
