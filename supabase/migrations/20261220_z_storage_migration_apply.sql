@@ -57,6 +57,8 @@ BEGIN
     WHERE r.household_id = p_household_id
       AND r.stock_unit IS DISTINCT FROM p_rule_units->>r.stock_id;
 
+  -- Execute deferred integrity checks before comparing the target and dependencies.
+  SET CONSTRAINTS ALL IMMEDIATE;
   after_dependencies := public._storage_migration_dependency_snapshot(p_household_id);
   IF (before_dependencies - 'ruleUnits') IS DISTINCT FROM (after_dependencies - 'ruleUnits')
     OR after_dependencies->'ruleUnits' IS DISTINCT FROM p_rule_units THEN
