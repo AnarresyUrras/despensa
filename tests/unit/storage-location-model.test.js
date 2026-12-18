@@ -196,13 +196,16 @@ describe('BUG-143: read-only migration planning', () => {
     ]);
   });
 
-  test('does not create new locations when the legacy location list is empty', async () => {
+  test('recovers the exact stock label when the legacy location list is empty', async () => {
     const plan = await planStorageLocationMigration(snapshot({
       categories: [], stock: [{ id: 's1', location: 'Schrank 1' }]
     }));
-    expect(plan.locations).toEqual([]);
-    expect(plan.stockBindings).toEqual([]);
-    expect(plan.unresolved).toEqual([expect.objectContaining({ id: 's1', reason: 'unknown-name' })]);
+    expect(plan.locations).toEqual([{
+      id: expect.stringMatching(/^loc-/u), type: 'custom', customName: 'Schrank 1'
+    }]);
+    expect(plan.stockBindings).toEqual([{ id: 's1', locationId: plan.locations[0].id }]);
+    expect(plan.locationMappings).toEqual([]);
+    expect(plan.unresolved).toEqual([]);
   });
 
   test('rejects incomplete or inconsistent snapshots instead of fabricating record identities', async () => {
