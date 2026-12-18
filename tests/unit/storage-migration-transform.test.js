@@ -134,6 +134,27 @@ describe('BUG-143 complete row transformation (no writes)', () => {
     }
   });
 
+  test('plans historical expense headers without inventing purchase lines or merging equal amounts', async () => {
+    const first = row('purchase', 'expense-1', {
+      name: 'Groceries', shop: 'Test store', date: '2026-12-01',
+      qty: 1, price: 63.52, usual: 0, saving: 0
+    });
+    const second = row('purchase', 'expense-2', { ...first.data, id: 'expense-2' });
+    const result = await planStorageTransformation(input([first, second]), { expenseCurrency: 'EUR' });
+    expect(result.status).toBe('planned');
+    expect(result.expenseHeaders).toEqual([first, second].map(record => ({
+      id: record.id, date: record.data.date, store: record.data.shop,
+      description: record.data.name, currency: 'EUR', totalCents: 6352, lines: []
+    })));
+    expect(result.expenseHeaders.reduce((sum, expense) => sum + expense.totalCents, 0)).toBe(12704);
+    expect(outputRow(result, first.id)).toEqual(first);
+    expect(outputRow(result, second.id)).toEqual(second);
+    const blocked = await planStorageTransformation(input([replace(first, { price: 1.001 })]), { expenseCurrency: 'EUR' });
+    expect(blocked.status).toBe('review-required');
+    expect(blocked.issues).toContainEqual({ kind: 'purchase', id: first.id, reason: 'unsupported-legacy-expense' });
+    expect(blocked.rows).toBeUndefined();
+  });
+
   test('proposes only the stock counting unit change for existing pet rules', async () => {
     const plan = await planStorageTransformation(input([location, stock, catalog], {
       consumptionRules: [{ stockId: stock.id, stockUnit: 'Dosen' }],
