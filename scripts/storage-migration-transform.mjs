@@ -1,3 +1,4 @@
+import { convertLegacyExpense } from './storage-migration-expenses.mjs';
 import { readMealLocations } from '../src/features/freezer/mealLocationRules.js';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
@@ -82,7 +83,7 @@ function bindProduct(record, stockProducts, catalogProducts, recipe = false) {
 
 // Full source rows only. A v3 projected preflight intentionally omits
 // quantities and all kinds of dependent payloads. Nothing here writes a DB.
-export async function planStorageTransformation(input) {
+export async function planStorageTransformation(input, { expenseCurrency } = {}) {
   if (!input || input.schemaVersion !== 4 || !Array.isArray(input.rows) ||
       input.rows.some(row => row?.household_id !== input.householdId)) {
     throw new TypeError('Expected a complete household-scoped version-4 export');
@@ -102,6 +103,7 @@ export async function planStorageTransformation(input) {
   const rows = [];
   const changes = { insertIds: [], updateIds: [], deleteIds: [] };
   const retiredCatalogRows = [];
+  const expenseHeaders = [];
   const discardedSeeds = new Set(plan.discardedCatalogIds);
   const retiredIds = new Set([...legacyLocations.keys(), ...snapshot.catalog.map(record => record.id)]);
 
@@ -117,6 +119,13 @@ export async function planStorageTransformation(input) {
     }
     let data = original.data;
     const issue = reason => issues.push({ kind: original.kind, id: original.id, reason });
+    if (original.kind === 'purchase' && expenseCurrency !== undefined) {
+      try {
+        expenseHeaders.push(convertLegacyExpense(data, expenseCurrency));
+      } catch {
+        issue('unsupported-legacy-expense');
+      }
+    }
     if (original.kind === 'stock') {
       const binding = stockBindings.get(original.id);
       data = normalizedStock(data, binding, products.get(binding.productId));
@@ -196,7 +205,7 @@ export async function planStorageTransformation(input) {
     rows: rows.sort(byId),
     mappings: { locations: plan.locationMappings, catalog: plan.catalogBindings, stock: plan.stockBindings },
     changes: Object.fromEntries(Object.entries(changes).map(([key, ids]) => [key, ids.sort()])),
-    consumptionRuleUpdates, retiredCatalogRows,
+    consumptionRuleUpdates, retiredCatalogRows, expenseHeaders,
     discardedSeedIds: [...discardedSeeds].sort()
   };
 }
