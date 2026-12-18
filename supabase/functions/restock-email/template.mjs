@@ -34,12 +34,12 @@ export function renderRestockEmail(items, appUrl) {
 <table ${table} bgcolor="${colors.canvas}" style="background:${colors.canvas};font:16px/1.5 ${bodyFont}"><tr><td align="center" style="padding:24px 12px">
 <table ${table} style="max-width:600px;background:${colors.surface};border:1px solid ${colors.divider};border-radius:22px;text-align:left">
 <tr><td bgcolor="${colors.selected}" style="padding:20px;border-radius:22px 22px 0 0;background:${colors.selected}">
-<table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr><td style="padding-right:12px"><img src="${logo}" alt="" width="44" height="44" style="display:block;border:0;border-radius:10px"></td><td style="font:800 22px/1.2 ${headingFont};color:${colors.primary}">Vorratsmanager</td></tr></table>
+<table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr><td style="padding-right:12px"><img src="${logo}" alt="" width="44" height="44" style="display:block;border:0;border-radius:10px"></td><td style="font:800 22px/1.2 ${headingFont};color:${colors.primary}">Squiroo</td></tr></table>
 </td></tr><tr><td style="padding:24px 16px">
 <h1 style="margin:0 0 12px;font:800 30px/1.2 ${headingFont};color:${colors.primary}">Nachkaufhinweis</h1>
 <p style="margin:0 0 20px;color:${colors.text}">${intro}</p>
 <table ${table}>${cards}</table>
-<table ${table} style="margin:8px 0 20px"><tr><td align="center" bgcolor="${colors.primary}" style="background:${colors.primary};border-radius:10px"><a href="${link}" style="display:block;padding:14px 12px;color:#ffffff;font:700 16px/1.5 ${bodyFont};text-decoration:none">Vorratsmanager öffnen</a></td></tr></table>
+<table ${table} style="margin:8px 0 20px"><tr><td align="center" bgcolor="${colors.primary}" style="background:${colors.primary};border-radius:10px"><a href="${link}" style="display:block;padding:14px 12px;color:#ffffff;font:700 16px/1.5 ${bodyFont};text-decoration:none">Squiroo öffnen</a></td></tr></table>
 <p style="border-top:1px solid ${colors.divider};margin:0;padding:16px 0 0;color:${colors.muted};font-size:13px;line-height:1.5">E-Mail-Hinweise kannst du in den Einstellungen deaktivieren.</p>
 </td></tr></table></td></tr></table></body></html>`;
 }

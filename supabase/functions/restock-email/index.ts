@@ -17,5 +17,7 @@ const rpc = base && key ? async (name: string, args: Record<string, unknown>) =>
 Deno.serve(createRestockEmailHandler({
   token: Deno.env.get('RESTOCK_WORKER_TOKEN'),
   appUrl: Deno.env.get('RESTOCK_APP_URL'),
+  provider: Deno.env.get('RESTOCK_PROVIDER'),
+  apiKey: Deno.env.get('RESEND_API_KEY'),
   rpc
 }));

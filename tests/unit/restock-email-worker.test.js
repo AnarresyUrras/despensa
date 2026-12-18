@@ -188,3 +188,95 @@ test('lost acknowledgement does not cause a second send', () => {
   const r = relay({ finishError: true }); assert.throws(r.run, /review delivery ledger/); r.run();
   assert.equal(r.sent, 1); assert.equal(r.released, 2);
 });
+
+function resendFixture(send, reserve = () => digest) {
+  const receipts = [];
+  const run = handler((name, args) => {
+    if (name === 'list_restock_email_candidates') return [{ household_id: household, user_id: user }];
+    if (name === 'reserve_restock_email') return reserve(args);
+    assert.equal(name, 'finish_resend_restock');
+    receipts.push(args);
+    return 1;
+  }, { provider: 'resend', apiKey: 'fixture', send, sleep: async () => {} });
+  return { receipts, invoke: async (action = 'dispatch') => (await run(request({ action }))).json() };
+}
+
+test('Resend retries a lost acceptance with identical content and one persisted reservation', async () => {
+  const calls = [];
+  const fixture = resendFixture(async (url, options) => {
+    calls.push([url, options]);
+    if (calls.length === 1) throw new Error('timeout');
+    return Response.json({ id: user });
+  });
+  assert.equal((await fixture.invoke('claim')).error, 'invalid');
+  assert.equal((await fixture.invoke()).status, 'accepted');
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0][0], 'https://api.resend.com/emails');
+  for (const [, options] of calls) {
+    assert.equal(options.headers['Idempotency-Key'], reservationId);
+    assert.equal(options.body, calls[0][1].body);
+    const mail = JSON.parse(options.body);
+    assert.equal(mail.from, 'Squiroo <notifications@squiroo.app>');
+    assert.deepEqual(mail.to, [digest.email]);
+    for (const part of [mail.html, mail.text]) {
+      assert.ok(part.includes('https://www.squiroo.app'));
+      assert.ok(part.includes('12 Dosen'));
+    }
+  }
+  assert.deepEqual(fixture.receipts, [{ p_reservation_id: reservationId, p_outcome: 'accepted', p_provider_id: user }]);
+});
+
+test('Resend bounds retries and never hides an ambiguous attempt behind a rejection', async () => {
+  for (const [statuses, expected] of [[[429, 200], 'accepted'], [[422], 'rejected'], [[503, 400], 'uncertain'],
+    [[408, 408, 408], 'uncertain'], [[429, 429, 429], 'rejected'], [[409], 'uncertain']]) {
+    let calls = 0;
+    const fixture = resendFixture(async () => Response.json({ id: user }, { status: statuses[calls++] }));
+    assert.equal((await fixture.invoke()).status, expected);
+    assert.equal(calls, statuses.length);
+    assert.equal(fixture.receipts[0].p_outcome, expected);
+  }
+});
+
+test('concurrent dispatchers respect the single database winner', async () => {
+  let claimed = false;
+  let sent = 0;
+  const fixture = resendFixture(async () => { sent++; return Response.json({ id: user }); }, args => {
+    assert.deepEqual(args, { p_household_id: household, p_user_id: user });
+    if (claimed) return null;
+    claimed = true;
+    return digest;
+  });
+  const results = await Promise.all([fixture.invoke(), fixture.invoke()]);
+  assert.deepEqual(results.map(r => r.status).sort(), ['accepted', 'empty']);
+  assert.equal(sent, 1);
+});
+
+test('long rate limits stop immediately and lost receipts never trigger another send', async () => {
+  let sends = 0;
+  const limited = resendFixture(async () => {
+    sends++;
+    return Response.json({}, { status: 429, headers: { 'Retry-After': '60' } });
+  });
+  assert.equal((await limited.invoke()).status, 'rejected');
+  assert.equal(sends, 1);
+  const run = handler(name => {
+    if (name === 'list_restock_email_candidates') return [{ household_id: household, user_id: user }];
+    if (name === 'reserve_restock_email') return digest;
+    throw new Error('receipt unavailable');
+  }, { provider: 'resend', apiKey: 'fixture', send: async () => { sends++; return Response.json({ id: user }); } });
+  assert.equal((await run(request({ action: 'dispatch' }))).status, 503);
+  assert.equal(sends, 2);
+});
+
+test('missing configuration and relay commands cannot claim Resend reservations', async () => {
+  let calls = 0;
+  for (const [options, command, status] of [
+    [{ provider: 'resend' }, { action: 'dispatch' }, 503],
+    [{ provider: 'resend', apiKey: 'fixture' }, { action: 'finish', reservationId, outcome: 'sent' }, 400],
+    [{ provider: 'relay' }, { action: 'dispatch' }, 400],
+    [{ provider: 'resend', apiKey: 'fixture' }, { action: 'dispatch', email: digest.email }, 400]
+  ]) {
+    assert.equal((await handler(() => calls++, options)(request(command))).status, status);
+  }
+  assert.equal(calls, 0);
+});

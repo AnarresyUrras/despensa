@@ -3,6 +3,7 @@ BEGIN;
 SET LOCAL lock_timeout='5s';
 DO $$
 DECLARE
+  other_house uuid := gen_random_uuid();
   actor uuid := gen_random_uuid();
   member_id uuid := gen_random_uuid();
   unverified uuid := gen_random_uuid();
@@ -14,7 +15,9 @@ DECLARE
   address text := actor::text||'@example.invalid';
   episode uuid;
 BEGIN
-  IF has_function_privilege('authenticated','public.reserve_restock_email(uuid,uuid)','EXECUTE')
+  IF has_function_privilege('authenticated','public.finish_resend_restock(uuid,text,text)','EXECUTE')
+    OR has_function_privilege('anon','public.finish_resend_restock(uuid,text,text)','EXECUTE')
+    OR has_function_privilege('authenticated','public.reserve_restock_email(uuid,uuid)','EXECUTE')
     OR has_function_privilege('anon','public.list_restock_email_candidates(integer)','EXECUTE')
     OR has_function_privilege('authenticated','public.finish_restock_email(uuid,text)','EXECUTE')
     OR has_table_privilege('authenticated','public.inventory_restock_email_deliveries','SELECT,INSERT,UPDATE,DELETE')
@@ -60,6 +63,11 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub',actor::text,true);
   PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',actor,'role','authenticated')::text,true);
   receipt := public.reserve_restock_email(hid,actor);
+  INSERT INTO public.households(id,name,join_code,created_by)
+    VALUES(other_house,'Other fixture',upper(substr(replace(gen_random_uuid()::text,'-',''),1,10)),outsider);
+  INSERT INTO public.household_members(household_id,user_id,role) VALUES(other_house,outsider,'owner');
+  IF public.reserve_restock_email(hid,outsider) IS NOT NULL OR public.reserve_restock_email(other_house,actor) IS NOT NULL
+    THEN RAISE EXCEPTION 'Cross-household reservation'; END IF;
   reservation := (receipt->>'reservationId')::uuid;
   IF reservation IS NULL OR receipt->>'email' IS DISTINCT FROM address
     OR receipt->'items' IS DISTINCT FROM '[{"name":"Fictional food","stock":12,"unit":"Dosen","remainingDays":6,"reason":"threshold"}]'::jsonb THEN
@@ -76,7 +84,12 @@ BEGIN
   PERFORM public.set_restock_email_preference(hid,true);
   receipt := public.reserve_restock_email(hid,actor);
   IF receipt IS NULL THEN RAISE EXCEPTION 'New episode not deliverable'; END IF;
-  PERFORM public.finish_restock_email((receipt->>'reservationId')::uuid,'sent');
+  IF reservation=(receipt->>'reservationId')::uuid THEN RAISE EXCEPTION 'Key reused'; END IF;
+  reservation := (receipt->>'reservationId')::uuid;
+  IF public.finish_resend_restock(reservation,'accepted','synthetic')<>1 THEN RAISE EXCEPTION 'Missing acceptance'; END IF;
+  IF public.finish_restock_email(reservation,'sent')<>0 OR public.finish_resend_restock(reservation,'uncertain',NULL)<>0
+    OR NOT EXISTS (SELECT FROM public.inventory_restock_email_deliveries WHERE reservation_id=reservation
+      AND outcome='accepted' AND resend_id='synthetic') THEN RAISE EXCEPTION 'Receipt overwritten'; END IF;
   PERFORM set_config('request.jwt.claim.sub',member_id::text,true);
   PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',member_id,'role','authenticated')::text,true);
   PERFORM public.set_restock_email_preference(hid,true);
