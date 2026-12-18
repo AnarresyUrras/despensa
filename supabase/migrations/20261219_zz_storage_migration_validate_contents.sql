@@ -21,8 +21,8 @@ BEGIN
     JOIN jsonb_array_elements(p_target) AS t(r)
       ON s.r->>'id' = t.r->>'id'
     WHERE s.r->>'kind' = 'meal'
-      AND (s.r->'data' - ARRAY['ingredients','recipeIngredients'])
-        IS DISTINCT FROM (t.r->'data' - ARRAY['ingredients','recipeIngredients'])
+      AND ((s.r->'data') - ARRAY['ingredients','recipeIngredients'])
+        IS DISTINCT FROM ((t.r->'data') - ARRAY['ingredients','recipeIngredients'])
   ) THEN
     RAISE EXCEPTION 'Protected meal payload changed';
   END IF;
