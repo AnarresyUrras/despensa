@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { legacyLocationId } from '../../domain/legacyLocationSelection.js';
 import { StockPackageFields } from './StockPackageFields.jsx';
 import { stockPackageFormValues } from './stockPackageForm.js';
 import { EditForm } from '../../components/ui/EditForm.jsx';
@@ -41,7 +42,8 @@ export function ProductEditForm({ product, fields, onCancel, onSave, connection 
     onSave(values, change);
   }
 
-  return <EditForm fields={fields} initial={{ ...product, ...stockPackageFormValues(product) }}
+  const locations = fields.find(([key]) => key === 'locationId')?.[3] ?? [];
+  return <EditForm fields={fields} initial={{ ...product, locationId: legacyLocationId(locations, product.location), ...stockPackageFormValues(product) }}
     renderField={(key, values, setValues) => {
       if (key === 'packSize') return <StockPackageFields key="package-fields" values={values} onChange={setValues}/>;
       if (key === 'packUnit' || key === 'remainingPercent') return null;

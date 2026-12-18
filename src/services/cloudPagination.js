@@ -1,12 +1,17 @@
+import { NORMALIZED_KEY_BY_KIND, fromNormalizedRows, isNormalizedStorageRow } from '../domain/normalizedHousehold.js';
+
 const kinds = new Set(['stock', 'meal', 'log', 'catalog', 'shopping', 'plan', 'purchase', 'cook', 'cat', 'freezer_layout', 'kitchen_layout']);
 export const CLOUD_PAGE_SIZE = 500;
 
 // The household/id primary key provides a unique, stable cursor. Keep requesting
 // pages until an empty response, including when the server caps a page below our limit.
 export async function loadHouseholdPages(client, householdId, {
-  pageSize = CLOUD_PAGE_SIZE, isCurrent = () => true
+  pageSize = CLOUD_PAGE_SIZE, isCurrent = () => true, storageVersion = 1
 } = {}) {
   if (!Number.isSafeInteger(pageSize) || pageSize <= 0) throw new Error('Invalid page size');
+  if (![1, 2].includes(storageVersion)) throw new Error('Unsupported storage version');
+  const acceptsKind = row => storageVersion === 2 ? Object.hasOwn(NORMALIZED_KEY_BY_KIND, row.kind)
+    : kinds.has(row.kind) && !isNormalizedStorageRow(row);
   const records = new Map();
   let cursor = null;
   for (;;) {
@@ -17,7 +22,7 @@ export async function loadHouseholdPages(client, householdId, {
     if (!isCurrent()) return null;
     if (error) throw error;
     if (!Array.isArray(data) || data.some(row => !row || typeof row.id !== 'string' || !row.id ||
-      !kinds.has(row.kind) || row.data?.id !== row.id || !Number.isSafeInteger(row.seq))) {
+      !acceptsKind(row) || row.data?.id !== row.id || !Number.isSafeInteger(row.seq))) {
       throw new Error('Ungültige Cloud-Antwort.');
     }
     if (!data.length) break;
@@ -27,7 +32,9 @@ export async function loadHouseholdPages(client, householdId, {
     cursor = lastId;
   }
   // Preserve the previous insertion order (seq); use the ID as a deterministic tie-breaker.
-  return [...records.values()].sort((a, b) => a.seq - b.seq || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const rows = [...records.values()].sort((a, b) => a.seq - b.seq || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  if (storageVersion === 2) fromNormalizedRows(rows, householdId);
+  return rows;
 }
 
 // Wait for the Realtime subscription before the first page. A failed or cancelled

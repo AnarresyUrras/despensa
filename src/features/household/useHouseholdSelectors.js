@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { effectiveLocationId } from '../../domain/legacyLocationSelection.js';
 import { groupLog } from '../activity/movementRules.js';
 import { computeNeeds } from '../shopping/shoppingRequirements.js';
 import {
@@ -16,8 +17,6 @@ import {
   selectPlanByDate,
   selectPlannedByMeal,
   selectCookBySlot,
-  selectCategoryNames,
-  selectEffectiveCategory,
   selectStockGroups
 } from '../../domain/householdSelectors.js';
 
@@ -29,7 +28,7 @@ export function useHouseholdSelectors({
   mealStatus,
   todayStr,
   spendMonth,
-  stockCat
+  scanLocationId
 }) {
   const q = search.toLowerCase();
 
@@ -91,13 +90,13 @@ export function useHouseholdSelectors({
     monthPurchases, data.purchases, spendMonth
   );
 
-  const catNames = selectCategoryNames(data.categories);
-  const effCat = selectEffectiveCategory(stockCat, catNames);
+  const locations = data.categories; // legacy physical storage records
+  const effectiveScanLocationId = effectiveLocationId(scanLocationId, locations);
   const needs = computeNeeds(data);
   const cookBySlot = selectCookBySlot(data.cooks);
 
   const stockGroups = selectStockGroups(
-    data.categories, data.stock, catNames, ''
+    locations, data.stock, ''
   );
 
   return {
@@ -114,8 +113,8 @@ export function useHouseholdSelectors({
     plannedByMeal,
     monthPurchases,
     ...spending,
-    catNames,
-    effCat,
+    locations,
+    effectiveScanLocationId,
     needs,
     cookBySlot,
     stockGroups

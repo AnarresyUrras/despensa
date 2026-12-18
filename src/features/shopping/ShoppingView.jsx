@@ -5,15 +5,19 @@ import { isShoppingCompleted } from './shoppingRequirements.js';
 import { ShoppingProgress } from './ShoppingProgress.jsx';
 import { ShoppingReceiptEntry } from './ShoppingReceiptEntry.jsx';
 import { ShoppingRowMenu } from './ShoppingRowMenu.jsx';
+import { ReviewedPurchaseForm } from './ReviewedPurchaseForm.jsx';
+import { canReviewShoppingPurchase } from '../../domain/reviewedShoppingPurchase.js';
 import './shopping.css';
 
 export function ShoppingView({
   items, shoppingName, setShoppingName, mutationBusy, addShopping, doneCount,
   clearDone, isEditing, fields, cancelEdit, saveShopping, toggleShopping,
-  changeQty, startEdit, deleteItem, dismissedItems = [], restoreItem, registerShoppingPurchase,
-  onScanReceipt, receiptDisabled, physicalShortages = []
+  changeQty, startEdit, deleteItem, dismissedItems = [], restoreItem,
+  onScanReceipt, receiptDisabled, physicalShortages = [], stock = [], locations = [], purchaseData,
+  registerReviewedShoppingPurchase, reviewDisabled = false
 }) {
   const [query, setQuery] = useState('');
+  const [reviewItem, setReviewItem] = useState(null);
   const searchRef = useRef(null);
   const searchTerm = query.trim().toLocaleLowerCase('de-DE');
   // An active editor stays mounted, even if its original name does not match.
@@ -94,7 +98,7 @@ export function ShoppingView({
               </span>
             </small>
             {x.auto && x.note && <span className="shopping-reason">{x.note}</span>}
-            {completed && x.stockId && !x.done && (
+            {completed && ((x.stockId && !x.done) || (registerReviewedShoppingPurchase && canReviewShoppingPurchase(x))) && (
               <small className="shopping-confirmation-hint">Kauf noch nicht bestätigt.</small>
             )}
           </div>
@@ -112,18 +116,10 @@ export function ShoppingView({
           </div>
         )}
 
-        {x.stockId && !x.done && (
-          <button
-            type="button"
-            className="secondary shopping-row-purchase"
-            disabled={mutationBusy || x.purchaseReady === false}
-            title={x.purchaseReady === false
-              ? 'Bitte Eintrag aktualisieren.'
-              : undefined}
-            onClick={() => registerShoppingPurchase(x.id)}
-          >
-            Einkauf bestätigen
-          </button>
+        {registerReviewedShoppingPurchase && canReviewShoppingPurchase(x) && (
+          <button type="button" className="secondary shopping-row-purchase" disabled={mutationBusy || reviewDisabled || !!reviewItem || (x.stockId && x.purchaseReady === false)}
+            title={x.stockId && x.purchaseReady === false ? 'Bitte Eintrag und Bestandseinheit prüfen.' : undefined}
+            onClick={() => setReviewItem(x)}>Kauf erfassen</button>
         )}
 
         <ShoppingRowMenu
@@ -149,10 +145,13 @@ export function ShoppingView({
       <div className="shopping-page">
         <div className="shopping-layout">
           <ShoppingProgress totalCount={items.length} doneCount={doneCount}/>
+          {reviewItem && <ReviewedPurchaseForm key={reviewItem.id} item={reviewItem} stock={stock} locations={locations}
+            purchaseData={purchaseData} disabled={reviewDisabled || mutationBusy} onCancel={() => setReviewItem(null)}
+            onConfirm={(payload, operationId) => registerReviewedShoppingPurchase(payload, operationId, () => setReviewItem(null))}/>}
           {physicalShortages.length > 0 && (
             <section className="card" aria-label="Fehlende Rezeptzutaten">
               <h2 className="shopping-group-heading">Fehlende Rezeptzutaten</h2>
-              <p className="muted">Berechneter Bedarf. Noch nicht mit den Einkaufsaktionen verbunden.</p>
+              <p className="muted">Berechneter Bedarf, der noch nicht auf die Einkaufsliste übernommen wurde.</p>
               <ul>
                 {physicalShortages.map(item => (
                   <li key={JSON.stringify([item.name, item.unit])}>
@@ -258,7 +257,7 @@ export function ShoppingView({
               </details>
             )}
           </div>
-          <ShoppingReceiptEntry disabled={mutationBusy || receiptDisabled} onScanReceipt={onScanReceipt}/>
+          <ShoppingReceiptEntry disabled={mutationBusy || receiptDisabled || !!reviewItem} onScanReceipt={onScanReceipt}/>
         </div>
       </div>
     </>

@@ -1,18 +1,23 @@
 import { useState } from 'react';
+import { LocationSelect } from '../../components/ui/LocationSelect.jsx';
+import { legacyLocationId } from '../../domain/legacyLocationSelection.js';
 import { createReceiptReview, hasUnconfirmedQuantityConflicts, reviewAmount, reviewTotals } from '../../domain/receipts/receiptReview.js';
 import { parseReceiptOcr } from '../../domain/receipts/receiptOcrSelection.js';
 import { supportedReceiptParsers } from '../../domain/receipts/parsers/registry.js';
+import { createReviewedReceiptDraft, prepareReviewedReceiptPurchase } from '../../domain/receipts/reviewedReceiptPurchase.js';
+import { ReviewedReceiptLine } from './ReviewedReceiptLine.jsx';
 import { prepareReceiptPurchase } from '../../domain/receipts/receiptPurchase.js';
 
 const alternativeLabel = alternative => alternative.mode === 'fast' ? 'Schneller Entwurf' : alternative.mode === 'regions' ? 'Regionen' : `PSM ${alternative.mode}`;
 const displayAmount = cents => Number.isSafeInteger(cents) ? `${(cents / 100).toFixed(2).replace('.', ',')} €` : 'nicht erkannt';
 
-export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternatives = [], catalog, locations, onConfirm, canConfirm = true, locked = false, canReparse = true }) {
+export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternatives = [], catalog, locations, purchaseData, onConfirm, canConfirm = true, locked = false, canReparse = true }) {
   const [receipt, setReceipt] = useState(initialReceipt);
   const [retailerOverride, setRetailerOverride] = useState('');
   const [selectedAlternative, setSelectedAlternative] = useState(null);
   const activeOcrResult = selectedAlternative?.result ?? ocrResult;
-  const [review, setReview] = useState(() => createReceiptReview(receipt, catalog));
+  const createDraft = source => purchaseData ? createReviewedReceiptDraft(source, purchaseData) : createReceiptReview(source, catalog, locations);
+  const [review, setReview] = useState(() => createDraft(receipt));
   const [nextId, setNextId] = useState(receipt.items.length);
   const totals = reviewTotals(review);
   const pendingQuantityConflicts = hasUnconfirmedQuantityConflicts(review);
@@ -32,12 +37,12 @@ export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternati
 
   function replaceDraft(result) {
     if (!result || locked || !canReparse) return false;
-    const initialReview = createReceiptReview(receipt, catalog);
+    const initialReview = createDraft(receipt);
     if (JSON.stringify(review) !== JSON.stringify(initialReview) &&
         !window.confirm('Die erneute Auswertung ersetzt deine Änderungen. Möchtest du fortfahren?')) return false;
     const next = parseReceiptOcr(result, { retailerOverride: retailerOverride || null });
     setReceipt(next);
-    setReview(createReceiptReview(next, catalog));
+    setReview(createDraft(next));
     setNextId(next.items.length);
     setValidationError('');
     return true;
@@ -54,9 +59,9 @@ export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternati
   function confirmPurchase() {
     let payload;
     try {
-      payload = prepareReceiptPurchase(review, catalog, locations);
+      payload = purchaseData ? prepareReviewedReceiptPurchase(review, purchaseData) : prepareReceiptPurchase(review, catalog, locations);
     } catch (error) {
-      setValidationError(error.message);
+      setValidationError(error.reason ? 'Bitte Zuordnung, Lagerort, Packungsgröße und Menge prüfen. Die Einkaufsliste könnte sich geändert haben.' : error.message);
       return;
     }
     setValidationError('');
@@ -72,7 +77,7 @@ export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternati
       ...previous,
       items: previous.items.map(item => item.id === id ? {
         ...item,
-        ...(item.quantityConflict && ['description', 'kind', 'amount', 'quantity', 'unit', 'destination', 'productId']
+        ...(item.quantityConflict && ['description', 'kind', 'amount', 'quantity', 'unit', 'destination', 'productId', 'shopping', 'target', 'packages']
           .some(key => Object.hasOwn(changes, key) && changes[key] !== item[key]) ? { quantityConfirmed: false } : {}),
         ...changes
       } : item)
@@ -82,16 +87,16 @@ export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternati
   function selectProduct(item, value) {
     const product = catalog.find(entry => entry.id === value);
     if (product) {
-      updateItem(item.id, { destination: 'existing', productId: product.id, location: product.defaultLocation ?? '' });
+      updateItem(item.id, { destination: 'existing', productId: product.id, locationId: legacyLocationId(locations, product.defaultLocation) });
     } else {
-      updateItem(item.id, { destination: value, productId: '', location: '' });
+      updateItem(item.id, { destination: value, productId: '', locationId: '' });
     }
   }
 
   function addLine() {
     setReview(previous => ({ ...previous, items: [...previous.items, {
       id: nextId, description: '', kind: 'product', amount: '', quantity: '', unit: '',
-      destination: '', productId: '', location: ''
+      destination: '', productId: '', locationId: '', ...(purchaseData ? { shopping: null, packages: '' } : {})
     }] }));
     setNextId(value => value + 1);
   }
@@ -99,6 +104,7 @@ export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternati
   return (
     <section aria-label="Kassenbon prüfen">
       <h3>Kassenbon prüfen</h3>
+      <p>Falls du diesen Einkauf bereits manuell erfasst hast, brich den Import ab, damit der Bestand nicht doppelt gebucht wird.</p>
       <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       {activeOcrResult && (
         <div className="form-grid">
@@ -166,7 +172,7 @@ export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternati
           <div className="form-grid">
             <label>Bezeichnung<input value={item.description} onChange={event => updateItem(item.id, { description: event.target.value })}/></label>
             <label>Art<select value={item.kind} onChange={event => updateItem(item.id, {
-              kind: event.target.value, destination: event.target.value === 'product' ? '' : 'expense', productId: '', location: ''
+              kind: event.target.value, destination: event.target.value === 'product' ? '' : 'expense', productId: '', locationId: '', ...(purchaseData ? { shopping: null, target: null, packages: '' } : {})
             })}>
               <option value="product">Produkt</option>
               <option value="deposit">Pfand</option>
@@ -175,7 +181,8 @@ export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternati
               <option value="other">Sonstiges</option>
             </select></label>
             <label>Betrag (€)<input inputMode="decimal" value={item.amount} onChange={event => updateItem(item.id, { amount: event.target.value })}/></label>
-            {item.kind === 'product' && (
+            {item.kind === 'product' && purchaseData && <ReviewedReceiptLine item={item} items={review.items} data={purchaseData} onChange={changes => updateItem(item.id, changes)}/>}
+            {item.kind === 'product' && !purchaseData && (
               <>
                 <label>Zuordnung<select value={item.destination === 'existing' ? item.productId : item.destination} onChange={event => selectProduct(item, event.target.value)}>
                   <option value="">Bitte auswählen</option>
@@ -187,10 +194,7 @@ export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternati
                   <>
                     <label>Menge<input inputMode="decimal" value={item.quantity} onChange={event => updateItem(item.id, { quantity: event.target.value })}/></label>
                     <label>Einheit<input value={item.unit} onChange={event => updateItem(item.id, { unit: event.target.value })}/></label>
-                    <label>Lagerort<select value={item.location} onChange={event => updateItem(item.id, { location: event.target.value })}>
-                      <option value="">Bitte auswählen</option>
-                      {[...new Set([...locations, ...(item.location ? [item.location] : [])])].map(location => <option key={location}>{location}</option>)}
-                    </select></label>
+                    <label>Lagerort<LocationSelect locations={locations} value={item.locationId} onChange={event => updateItem(item.id, { locationId: event.target.value })}/></label>
                   </>
                 )}
               </>

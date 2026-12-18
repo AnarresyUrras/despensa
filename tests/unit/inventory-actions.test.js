@@ -35,7 +35,7 @@ function setup(over = {}) {
     scanTarget: 'stock',
     setScanTarget: vi.fn(),
     setMessage: vi.fn(),
-    stockCat: '',
+    scanLocationId: '',
     scanned: null,
     scanQty: '1',
     setScanned: vi.fn(),
@@ -45,7 +45,7 @@ function setup(over = {}) {
     setCatalogForm: vi.fn(),
     stockForm: {
       name: 'Fictional rice',
-      location: 'Schrank 1',
+      locationId: 'cat-1',
       closed: '2',
       opened: '1',
       unit: 'Packungen',
@@ -282,6 +282,28 @@ describe('ARCH-08: Inventory actions', () => {
 
     expect(dependencies.runInventoryWorkflow)
       .not.toHaveBeenCalled();
+  });
+
+  test('resolves a renamed location by ID when adding stock', () => {
+    const { data, inventory } = setup();
+    data.categories[0].name = 'Rice and pasta';
+    inventory.addStock({ preventDefault: vi.fn() });
+    expect(data.stock[0].location).toBe('Rice and pasta');
+    expect(data.stock[0]).not.toHaveProperty('locationId');
+  });
+
+  test('does not redirect a stock form or new barcode to another location after deletion', () => {
+    const { data, inventory, barcode, dependencies } = setup({
+      supabase: {},
+      scanLocationId: 'cat-1',
+      scanned: { name: 'Fictional rice', ean: '1234567890123', packSize: 500, packUnit: 'g' }
+    });
+    data.categories = [{ id: 'cat-2', name: 'Other cupboard' }];
+    expect(inventory.addStock({ preventDefault: vi.fn() })).toBe(false);
+    expect(barcode.saveScanned()).toBe(false);
+    expect(dependencies.runInventoryWorkflow).not.toHaveBeenCalled();
+    expect(dependencies.update).not.toHaveBeenCalled();
+    expect(dependencies.setMessage).toHaveBeenLastCalledWith(expect.stringContaining('Lagerort'));
   });
 
   test('rejects duplicate categories and deletion of categories containing stock', () => {

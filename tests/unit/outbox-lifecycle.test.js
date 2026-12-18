@@ -164,6 +164,20 @@ describe('DB-02: Retry policy', () => {
   );
 });
 
+describe('BUG-143 compatibility gate outbox preservation', () => {
+  test.each([
+    ['PT423', 'STORAGE_WRITES_PAUSED'], ['PT426', 'STORAGE_SCHEMA_UNSUPPORTED']
+  ])('retains the original operation and retries without treating %s as a discardable conflict', (code, failureCode) => {
+    const original = processing();
+    const rejected = transition(original, 'reject', { error: { code } });
+    expect(rejected.status).toBe('retry_wait');
+    expect(rejected.failure).toMatchObject({ kind: 'unknown', code: failureCode });
+    expect(rejected.operationId).toBe(original.operationId);
+    expect(rejected.payload).toEqual(original.payload);
+    expect(rejected.receipt).toBeNull();
+  });
+});
+
 describe('DB-02: Operation lifecycle', () => {
   test('starts a pending operation without changing its identity', () => {
     const original = pending();

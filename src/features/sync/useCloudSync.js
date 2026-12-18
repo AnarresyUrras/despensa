@@ -11,6 +11,8 @@ import {
 } from '../../services/outbox/offlineSnapshot.js';
 import { getHouseholdCacheKey, readCache } from '../../services/localCache.js';
 import { loadHouseholdPages, waitForCloudSubscription } from '../../services/cloudPagination.js';
+import { fetchHouseholdStorageContract } from '../../services/storageContract.js';
+import { isNormalizedStorageRow } from '../../domain/normalizedHousehold.js';
 
 export function useCloudSync({
   activeUserRef,
@@ -31,6 +33,7 @@ export function useCloudSync({
   KEY_BY_KIND,
   CLIENT_ID,
   offlineSnapshotsEnabled = false,
+  storageContractGateEnabled = false,
   canReloadOutbox = () => true,
   reconnectVersion = 0
 }) {
@@ -40,6 +43,7 @@ export function useCloudSync({
   const cancelLoadSubscriptionRef = useRef(null);
   const readyRef = useRef(false);
   const offlineSnapshotRef = useRef(null);
+  const gatedOfflineScopeRef = useRef(null);
   const [offlineReady, setOfflineReady] = useState(false);
 
   function isOfflineScope(scope) {
@@ -94,6 +98,7 @@ export function useCloudSync({
   function isCurrentScope(scope) {
     return !supabase || (
       !!scope.userId && !!scope.hid && readyRef.current &&
+      (!storageContractGateEnabled || navigator.onLine !== false) &&
       isCurrentSession(scope.userId, scope.epoch) &&
       hidRef.current === scope.hid && loadEpochRef.current === scope.loadEpoch
     );
@@ -101,6 +106,7 @@ export function useCloudSync({
 
   function removeRealtimeChannel() {
     offlineSnapshotRef.current = null;
+    gatedOfflineScopeRef.current = null;
     setOfflineReady(false);
     setRealtimeConfirmed(false);
     realtimeRevisionRef.current = null;
@@ -111,8 +117,21 @@ export function useCloudSync({
     if (channel) supabase?.removeChannel(channel);
   }
 
+  function suspendLegacySync(message) {
+    readyRef.current = false;
+    cacheKeyRef.current = null;
+    removeRealtimeChannel();
+    setCloudReady(false);
+    setMessage(message);
+  }
+
   function applyRemote(row) {
-    if (!row || row.client === CLIENT_ID) return;
+    if (!row) return;
+    if (isNormalizedStorageRow(row)) {
+      suspendLegacySync('Der Haushalt verwendet ein neueres Speicherformat. Bitte die App aktualisieren.');
+      return;
+    }
+    if (row.client === CLIENT_ID) return;
     const key = KEY_BY_KIND[row.kind];
     if (!key || !row.data) return;
     if (adjustmentReadRef.current?.ids.has(row.id)) adjustmentReadRef.current.changed = true;
@@ -232,6 +251,39 @@ export function useCloudSync({
     setCloudLoading(true);
     setMessage('');
     const key = getHouseholdCacheKey(userId, hid);
+
+    async function verifyStorageContract() {
+      if (!storageContractGateEnabled) return isCurrentLoad();
+      const contract = await fetchHouseholdStorageContract(supabase, hid);
+      if (!isCurrentLoad()) return false;
+      if (contract.status === 'ready' && navigator.onLine !== false) return true;
+      if (contract.status === 'paused') throw new Error('Der Haushalt wird gerade gewartet. Lokale Vorgänge bleiben gespeichert.');
+      if (contract.status === 'unsupported') throw new Error('Der Haushalt verwendet ein neueres Speicherformat. Bitte die App aktualisieren.');
+      throw new Error('Das Speicherformat konnte nicht bestätigt werden. Lokale Vorgänge bleiben gespeichert.');
+    }
+
+    // Enabled only after the additive database gate has been deployed.
+    // Do not display another scope or make a historical snapshot writable
+    // while the version check is pending. The disk copies stay untouched.
+    if (storageContractGateEnabled) {
+      commit(emptyData());
+      if (navigator.onLine === false) {
+        gatedOfflineScopeRef.current = captureScope();
+        setMessage('Offline-Modus: Änderungen sind erst nach Prüfung des Speicherformats möglich.');
+        setCloudLoading(false);
+        return;
+      }
+      try {
+        if (!await verifyStorageContract()) return;
+      } catch (error) {
+        if (isCurrentLoad()) {
+          setMessage(error.message);
+          setCloudLoading(false);
+        }
+        return;
+      }
+    }
+
     // Read-only fallback: never upload a cached snapshot or infer legacy ownership.
     let cached = readCache(key, normalize);
     let offlineOwner = null;
@@ -249,12 +301,11 @@ export function useCloudSync({
           offlineOwner
         );
 
-        offlineSnapshot = snapshot;
-
         if (!isCurrentLoad()) return;
 
         if (snapshot) {
           cached = fromRows(snapshot.rows);
+          offlineSnapshot = snapshot;
         }
       } catch {
         // Fall back to the existing isolated read-only cache.
@@ -271,7 +322,7 @@ export function useCloudSync({
       offlineSnapshotsEnabled &&
       navigator.onLine === false
     ) {
-      if (offlineSnapshot) {
+      if (offlineSnapshot && !storageContractGateEnabled) {
         offlineSnapshotRef.current = {
           ...captureScope(),
           rows: structuredClone(
@@ -285,9 +336,9 @@ export function useCloudSync({
           'Offline-Modus. \u00c4nderungen werden lokal gespeichert.'
         );
       } else {
-        setMessage(
-          'Keine vollst\u00e4ndige Offline-Kopie vorhanden.'
-        );
+        setMessage(storageContractGateEnabled
+          ? 'Offline-Modus: Neue Änderungen sind erst nach Prüfung des Speicherformats möglich.'
+          : 'Keine vollst\u00e4ndige Offline-Kopie vorhanden.');
       }
 
       setCloudLoading(false);
@@ -296,6 +347,7 @@ export function useCloudSync({
 
     let revision = 0;
     let connected = false;
+    let revalidateOnReconnect = false;
 
     function advanceRevision() {
       revision += 1;
@@ -334,10 +386,21 @@ export function useCloudSync({
           connected = true;
 
           if (reconnected) advanceRevision();
+          if (revalidateOnReconnect && storageContractGateEnabled) {
+            revalidateOnReconnect = false;
+            if (canReloadOutbox()) void loadCloud(hid, userId);
+            else setMessage('Bitte den Haushalt erneut laden. Lokale Vorgänge bleiben gespeichert.');
+          }
         } else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) {
           connected = false;
           setRealtimeConfirmed(false);
           advanceRevision();
+          if (storageContractGateEnabled && readyRef.current) {
+            readyRef.current = false;
+            cacheKeyRef.current = null;
+            setCloudReady(false);
+            revalidateOnReconnect = true;
+          }
         }
       });
       cancelLoadSubscriptionRef.current = subscription.cancel;
@@ -354,6 +417,9 @@ export function useCloudSync({
         if (!isCurrentLoad()) return;
         if (!rows || !connected) throw new Error('Realtime-Verbindung unterbrochen.');
         if (revision !== initialRevision) continue;
+        if (storageContractGateEnabled && !await verifyStorageContract()) return;
+        if (!connected) throw new Error('Realtime-Verbindung unterbrochen.');
+        if (revision !== initialRevision) continue;
         if (!rows.length && cached && Object.keys(KINDS).some(kind => kind !== 'categories' && cached[kind].length > 0)) {
           throw new Error('Der Cloud-Bestand ist unerwartet leer. Lokale Daten bleiben erhalten. Bitte Verbindung und Haushalt prüfen.');
         }
@@ -367,6 +433,9 @@ export function useCloudSync({
             .select('data').eq('household_id', hid).maybeSingle();
           if (!isCurrentLoad()) return;
           if (oldError) throw oldError;
+          if (!connected) throw new Error('Realtime-Verbindung unterbrochen.');
+          if (revision !== initialRevision) continue;
+          if (storageContractGateEnabled && !await verifyStorageContract()) return;
           if (!connected) throw new Error('Realtime-Verbindung unterbrochen.');
           if (revision !== initialRevision) continue;
           const od = old?.data && Object.keys(old.data).length ? old.data : null;
@@ -422,6 +491,9 @@ export function useCloudSync({
           if (revision !== initialRevision) continue;
         }
 
+        if (storageContractGateEnabled && !await verifyStorageContract()) return;
+        if (!connected) throw new Error('Realtime-Verbindung unterbrochen.');
+        if (revision !== initialRevision) continue;
         cacheKeyRef.current = key;
         commit(next, {
           replaceRows: rows
@@ -445,13 +517,39 @@ export function useCloudSync({
 
   // A browser offline event may precede the channel status callback.
   // Returning online alone cannot confirm a fresh server snapshot.
+  const gateBrowserOffline = useEffectEvent(() => {
+    setRealtimeConfirmed(false);
+    if (!storageContractGateEnabled) return;
+    if (readyRef.current) {
+      gatedOfflineScopeRef.current = captureScope();
+      readyRef.current = false;
+      cacheKeyRef.current = null;
+      setCloudReady(false);
+      setMessage('Offline-Modus: Änderungen sind erst nach Prüfung des Speicherformats möglich.');
+    }
+  });
+
+  const gateBrowserOnline = useEffectEvent(() => {
+    if (!storageContractGateEnabled) return;
+    const saved = gatedOfflineScopeRef.current;
+    gatedOfflineScopeRef.current = null;
+    if (saved && isCurrentSession(saved.userId, saved.epoch) &&
+        saved.hid === hidRef.current && saved.loadEpoch === loadEpochRef.current) {
+      if (canReloadOutbox()) void loadCloud(saved.hid, saved.userId);
+      else setMessage('Bitte den Haushalt erneut laden. Lokale Vorgänge bleiben gespeichert.');
+    }
+  });
+
   useEffect(() => {
     if (!supabase) return undefined;
-    function invalidateConfirmation() {
-      setRealtimeConfirmed(false);
-    }
-    window.addEventListener('offline', invalidateConfirmation);
-    return () => window.removeEventListener('offline', invalidateConfirmation);
+    const offline = () => gateBrowserOffline();
+    const online = () => gateBrowserOnline();
+    window.addEventListener('offline', offline);
+    window.addEventListener('online', online);
+    return () => {
+      window.removeEventListener('offline', offline);
+      window.removeEventListener('online', online);
+    };
   }, []);
 
   const reconnectOffline = useEffectEvent(() => {

@@ -1,4 +1,4 @@
-﻿import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createBarcodeActions } from '../../src/features/inventory/barcodeActions.js';
 
 const lookupEan = vi.fn();
@@ -17,7 +17,7 @@ function setup({
 } = {}) {
   const data = {
     stock: structuredClone(stock),
-    categories: [{ name: 'Vorrat' }]
+    categories: [{ id: 'pantry', name: 'Vorrat' }]
   };
 
   const dependencies = {
@@ -28,7 +28,7 @@ function setup({
     setScanTarget: vi.fn(),
     setMessage: vi.fn(),
     dataRef: { current: data },
-    stockCat: 'Vorrat',
+    scanLocationId: 'pantry',
     setScanned: vi.fn(),
     setScanQty: vi.fn(),
     setShowStockForm: vi.fn(),

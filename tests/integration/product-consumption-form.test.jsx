@@ -10,7 +10,8 @@ const product = { id: 'food', name: 'Testfutter', unit: 'Dosen', location: 'Haus
 const row = { household_id: 'home', stock_id: 'food', revision: 'r1', stock_unit: 'Dosen', processed_occurrences: 0,
   start_date: '2026-01-01', quantity: 2, interval_count: 1, interval_unit: 'day', minimum_stock: 12, enabled: true, notifications_enabled: true };
 const expectedRule = { startDate: '2026-01-01', quantity: 2, interval: 1, intervalUnit: 'day', minimumStock: 12, enabled: true, notificationsEnabled: true };
-const fields = stockFields(['Haustiere']);
+const locations = [{ id: 'pets', name: 'Haustiere' }];
+const fields = stockFields(locations);
 const check = () => screen.getByRole('checkbox', { name: 'Verbrauchsregel hinzufügen' });
 const save = () => fireEvent.click(screen.getByRole('button', { name: 'Speichern', exact: true }));
 const change = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -25,8 +26,8 @@ function edit(data = row, error = null, available = true) {
   return { onSave, onCancel, cloud };
 }
 function ManualForm({ addStock, cloud }) {
-  const [stockForm, setStockForm] = useState({ name: 'Testfutter', location: 'Haustiere', closed: '48', opened: '0', unit: 'Dosen', expiry: '', min: '0' });
-  return <InventoryView stockView="stock" stockGroups={[]} stockCount={0} catNames={['Haustiere']} searchBox={() => null}
+  const [stockForm, setStockForm] = useState({ name: 'Testfutter', locationId: 'pets', closed: '48', opened: '0', unit: 'Dosen', expiry: '', min: '0' });
+  return <InventoryView stockView="stock" stockGroups={[]} stockCount={0} locations={locations} searchBox={() => null}
     isEditing={() => false} showStockForm stockForm={stockForm} setStockForm={setStockForm} addStock={addStock} consumptionConnection={cloud}/>;
 }
 
@@ -154,7 +155,7 @@ describe('PET-01 product form consumption configuration', () => {
   });
   test('new scanned products can include a rule, known products only replenish', () => {
     const saveScanned = vi.fn();
-    const props = { effCat: 'Haustiere', setStockCat: vi.fn(), catNames: ['Haustiere'], scanQty: '3', setScanQty: vi.fn(), saveScanned, connection: connection(null) };
+    const props = { effectiveScanLocationId: 'pets', setScanLocationId: vi.fn(), locations, scanQty: '3', setScanQty: vi.fn(), saveScanned, connection: connection(null) };
     const draft = { unit: 'Packungen', ...expectedRule, quantity: '2', interval: '1', minimumStock: '12' };
     const { rerender } = render(<ScannedStockReview {...props} scanned={{ ean: '123', name: 'Testfutter', consumptionDraft: draft }} setScanned={vi.fn()}/>);
     fireEvent.click(screen.getByRole('button', { name: 'Im Bestand speichern' }));

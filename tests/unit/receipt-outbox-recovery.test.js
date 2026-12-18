@@ -48,3 +48,30 @@ describe('RECEIPT-01: safe recovery after rejection', () => {
     expect(canDiscardRejectedQueue([{ ...rejected, receipt: { action: 'register_receipt_purchase' } }])).toBe(false);
   });
 });
+
+describe('BUG-143: reviewed purchase recovery', () => {
+  for (const rpc of ['confirm_reviewed_shopping_purchase', 'register_reviewed_receipt_purchase']) {
+    it('can discard a first definite rejection of ' + rpc, () => {
+      const rejected = reject(record(rpc), { code: '22023', status: 400 });
+      expect(canDiscardRejectedQueue([rejected])).toBe(true);
+      expect(manualRetryEvent(rejected)).toBe('retry');
+    });
+
+    it('only treats a structured first conflict as discardable for ' + rpc, () => {
+      expect(canDiscardRejectedQueue([reject(record(rpc), { code: 'PT409' })])).toBe(true);
+      expect(canDiscardRejectedQueue([reject(record(rpc), { status: 409 })])).toBe(false);
+      const uncertain = reject(record(rpc), {});
+      const failed = reject(step(uncertain, 'retry'), { code: 'PT409' });
+      expect(canDiscardRejectedQueue([failed])).toBe(false);
+      expect(manualRetryEvent(failed)).toBe('retry');
+    });
+
+    it('preserves an uncertain earlier submission of ' + rpc, () => {
+      const uncertain = reject(record(rpc), {});
+      const failed = reject(step(uncertain, 'retry'), { code: '22023' });
+      expect(canDiscardRejectedQueue([failed])).toBe(false);
+      expect(manualRetryEvent(failed)).toBe('retry');
+      expect(step(failed, 'retry').payload).toEqual(failed.payload);
+    });
+  }
+});

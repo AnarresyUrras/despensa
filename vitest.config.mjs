@@ -24,6 +24,17 @@ const nodeTests = [
   'logic',
   'node-engine',
   'normalize',
+  'normalized-household',
+  'legacy-location-selection',
+  'storage-location-characterization',
+  'storage-location-model',
+  'product-normalization',
+  'purchase-planning',
+  'reviewed-shopping-purchase',
+  'reviewed-shopping-receipt',
+  'storage-migration-preflight',
+  'storage-migration-transform',
+  'storage-contract',
   'outbox-admission',
   'outbox-attachments',
   'outbox-confirmed-rows',
@@ -101,7 +112,8 @@ const nodeTests = [
 const testEnv = {
   VITE_SUPABASE_URL: '',
   VITE_SUPABASE_ANON_KEY: '',
-  VITE_OUTBOX_ENABLED: 'false'
+  VITE_OUTBOX_ENABLED: 'false',
+  VITE_STORAGE_CONTRACT_GATE_ENABLED: 'false'
 };
 
 export default defineConfig({

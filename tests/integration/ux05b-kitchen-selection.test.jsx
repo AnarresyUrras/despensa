@@ -39,7 +39,7 @@ function openKitchen(kitchenLayout = layout) {
   const consumeStock = vi.fn();
   const saveStock = vi.fn();
   const deleteStock = vi.fn();
-  render(<InventoryView stockView="stock" viewControl={null} catNames={categories.map(cat => cat.name)}
+  render(<InventoryView stockView="stock" viewControl={null} locations={categories}
     stockGroups={groups} stockCount={stock.length} searchBox={() => null} isEditing={() => false}
     kitchenLayout={kitchenLayout} consumeStock={consumeStock} saveStock={saveStock} deleteStock={deleteStock}/>);
   fireEvent.click(screen.getByRole('button', { name: 'Meine Küche', exact: true }));
@@ -127,7 +127,7 @@ describe('UX-05B: kitchen search highlighting', () => {
 
   function openSearch(initialSearch) {
     const consumeStock = vi.fn();
-    const props = { stockView: 'stock', viewControl: null, catNames: categories.map(cat => cat.name),
+    const props = { stockView: 'stock', viewControl: null, locations: categories,
       stockGroups: groups, stockCount: stock.length, searchBox: () => null, isEditing: () => false,
       kitchenLayout: twoWalls, consumeStock };
     const { rerender } = render(<InventoryView {...props} search={initialSearch}/>);

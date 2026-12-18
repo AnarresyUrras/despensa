@@ -287,9 +287,9 @@ describe('BUG-01: Live dismissal expiration', () => {
       // Expiration alone must not modify persisted data.
       expect(state()).toEqual(before);
 
-      click(screen.getByRole('button', {
-        name: 'Einkauf best\u00e4tigen'
-      }));
+      click(screen.getByRole('button', { name: 'Kauf erfassen' }));
+    type(screen.getByLabelText(/Gekaufte Einheiten/), '2');
+    click(screen.getByRole('button', { name: 'Einkauf bestätigen' }));
 
       expect(state().stock[0].closed).toBe(2);
 

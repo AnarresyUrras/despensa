@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { effectiveLocationId } from './domain/legacyLocationSelection.js';
 import { supabase } from './services/supabaseClient.js';
 import { useAuthSession } from './features/auth/useAuthSession.js';
 import { useLogout } from './features/auth/useLogout.js';
@@ -173,7 +174,7 @@ function App() {
   const {
     stockView, setStockView, stockForm, setStockForm,
     showStockForm, setShowStockForm, scanned, setScanned,
-    scanQty, setScanQty, stockCat, setStockCat,
+    scanQty, setScanQty, scanLocationId, setScanLocationId,
     resetInventoryUi
   } = useInventoryUi();
 
@@ -323,6 +324,7 @@ function App() {
     loadCloud
   } = useCloudSync({
     offlineSnapshotsEnabled: OUTBOX_ENABLED,
+    storageContractGateEnabled: import.meta.env.VITE_STORAGE_CONTRACT_GATE_ENABLED === 'true',
     reconnectVersion: outboxWakeVersion,
     canReloadOutbox: () =>
       !mutationRef.current &&
@@ -561,7 +563,7 @@ function App() {
     setScanTarget,
     setMessage,
     dataRef: actionDataRef,
-    stockCat,
+    scanLocationId,
     setScanned,
     setScanQty,
     setShowStockForm,
@@ -606,7 +608,7 @@ function App() {
     addShopping,
     addMissingRecipeIngredients,
     toggleShopping,
-    registerShoppingPurchase,
+    registerReviewedShoppingPurchase,
     changeQty,
     saveShopping,
     clearDone,
@@ -624,7 +626,6 @@ function App() {
     setMessage,
     runInventoryWorkflow,
     update,
-    logMove,
     formRetry
   });
 
@@ -696,6 +697,8 @@ function App() {
     deleteCatalog
   } = createCatalogActions({
     supabase,
+    dataRef: actionDataRef,
+    setMessage,
     catalogForm,
     setCatalogForm,
     offerPrice,
@@ -799,10 +802,10 @@ function App() {
     days, planByDate, plannedByMeal, monthPurchases,
     spendTotal, saveTotal, spendByShop,
     last6, maxMonth, legendShops,
-    catNames, effCat, needs, cookBySlot, stockGroups
+    locations, effectiveScanLocationId, needs, cookBySlot, stockGroups
   } = useHouseholdSelectors({
     data, search, mealSort, mealCat, mealStatus,
-    todayStr, spendMonth, stockCat
+    todayStr, spendMonth, scanLocationId
   });
 
   const shoppingNow = useShoppingClock(data.shopping);
@@ -819,7 +822,8 @@ function App() {
   const shoppingItems = selectShoppingItems(shoppingProjection)
     .map(item => ({
       ...item,
-      purchaseReady: (!item.id.startsWith('restock:') || data.stock.some(stock => stock.id === item.stockId && stock.unit === item.unit)) && (
+      purchaseReady: (!item.stockId || data.stock.some(stock => stock.id === item.stockId &&
+        (item.auto || (!item.id.startsWith('restock:') && !storedShopping.get(item.id)?.unit) || storedShopping.get(item.id)?.unit === stock.unit))) && (
         !supabase || (item.auto && !!item.stockId && item.id === 'auto:' + item.stockId) ||
         matchesShoppingPurchase(storedShopping.get(item.id), item)
       )
@@ -1137,13 +1141,13 @@ function App() {
               if (next !== 'kitchen') setSearch('');
             }} logCount={stockLogAll.length} resetSearch={false} showKitchen/>}
             setStockView={setStockView}
-            onScan={() => setScanTarget('stock')} showStockForm={showStockForm} setShowStockForm={setShowStockForm}
-            effCat={effCat} setStockCat={setStockCat} catNames={catNames}
+            onScan={() => { setScanLocationId(previous => effectiveLocationId(previous, locations)); setScanTarget('stock'); }} showStockForm={showStockForm} setShowStockForm={setShowStockForm}
+            effectiveScanLocationId={effectiveScanLocationId} setScanLocationId={setScanLocationId} locations={locations}
             scanned={scanned} saveScanned={saveScanned} scanQty={scanQty} setScanQty={setScanQty} setScanned={setScanned}
             stockForm={stockForm} setStockForm={setStockForm} addStock={addStock}
             stockCount={data.stock.length} search={search} searchBox={searchBox} addCategory={addCategory}
             stockGroups={stockGroups} deleteCategory={deleteCategory}
-            isEditing={id => isEditing('stock', id)} fields={stockFields(catNames)}
+            isEditing={id => isEditing('stock', id)} fields={stockFields(locations)}
             cancelEdit={cancelEdit} saveStock={saveStock} consumeStock={consumeStock}
             startEdit={id => startEdit('stock', id)} deleteStock={deleteStock} stockLog={stockLog}
             kitchenLayout={data.kitchenLayouts?.[0]} onSaveKitchenLayout={saveKitchenLayout}
@@ -1189,10 +1193,10 @@ function App() {
         {/* ANGEBOTE */}
         {tab === 'offers' && (
           <OffersView
-            catalogForm={catalogForm} setCatalogForm={setCatalogForm} catNames={catNames}
+            catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={locations}
             addCatalog={addCatalog} onScan={() => setScanTarget('catalog')}
             catalogCount={data.catalog.length} searchBox={searchBox} catalogView={catalogView}
-            isEditing={id => isEditing('catalog', id)} fields={catalogFields(catNames)}
+            isEditing={id => isEditing('catalog', id)} fields={catalogFields(locations)}
             cancelEdit={cancelEdit} saveCatalog={saveCatalog}
             shopsOf={shopsOf} lastPrice={lastPrice} offerStock={getOfferStock} addToStock={addToStock}
             openHistory={openHistory} setOpenHistory={setOpenHistory}
@@ -1219,6 +1223,7 @@ function App() {
         {/* EINKAUFSLISTE */}
         {tab === 'shopping' && (
           <ShoppingView
+            key={supabase ? session?.user?.id + ":" + household?.id : "local"}
             physicalShortages={unlistedRecipeShortages(data)}
             onScanReceipt={openReceipt} receiptDisabled={!canOpenReceipt}
             items={shoppingItems} shoppingName={shoppingName} setShoppingName={setShoppingName}
@@ -1226,7 +1231,9 @@ function App() {
             clearDone={clearDone} isEditing={id => isEditing('shopping', id)}
             fields={SHOPPING_FIELDS} cancelEdit={cancelEdit} saveShopping={saveShopping}
             toggleShopping={toggleShopping} changeQty={changeQty}
-            registerShoppingPurchase={registerShoppingPurchase}
+            registerReviewedShoppingPurchase={registerReviewedShoppingPurchase}
+            stock={data.stock} locations={locations} purchaseData={data}
+            reviewDisabled={editingDisabled || adjustmentPending || (!!supabase && (!cloudReady || navigator.onLine === false))}
             startEdit={id => startEdit('shopping', id)}
             deleteItem={deleteItem}
             dismissedItems={shoppingProjection.shopping.filter(isShoppingDismissal)}
@@ -1245,9 +1252,9 @@ function App() {
       {receiptOpen && (!supabase || household) && (
         <ReceiptScanSession
           key={supabase ? session.user.id + ':' + household.id : 'local'}
-          catalog={data.catalog} locations={catNames} purchases={data.purchases}
+          catalog={data.catalog} locations={locations} purchases={data.purchases} purchaseData={data}
           onConfirm={supabase ? (payload, operationId, onSaved) =>
-            runInventoryWorkflow('register_receipt_purchase', payload, onSaved, [], operationId) : undefined}
+            runInventoryWorkflow('register_reviewed_receipt_purchase', payload, onSaved, [], operationId) : undefined}
           canConfirm={Boolean(supabase && cloudReady && !editingDisabled && !adjustmentPending)}
           pending={adjustmentPending} busy={mutationBusy || busy} message={message}
           onRetry={outboxEnabled ? undefined : retryInventoryAdjustment}
@@ -1316,7 +1323,7 @@ function App() {
           onClose={() => {
             // Scanner abgebrochen -> Formular zum manuellen Eintragen anbieten
             if (scanTarget === 'stock') {
-              setStockForm(f => ({ ...f, location: effCat }));
+              setStockForm(f => ({ ...f, locationId: effectiveScanLocationId }));
               setShowStockForm(true);
             }
             setScanTarget(null);

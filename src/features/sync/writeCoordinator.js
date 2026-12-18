@@ -203,7 +203,7 @@ export function createWriteCoordinator({
       setMessage('Bitte warten, bis der aktuelle Vorgang beendet ist.');
       return false;
     }
-    const operation = { ...createOperation(scope.hid), scope, onSuccess };
+    const operation = { ...createOperation(scope.hid), scope, onSuccess, submissionAttempts: 0 };
     pendingAdjustmentRef.current = operation;
     setAdjustmentPending(true);
     return retryInventoryAdjustment();
@@ -224,6 +224,7 @@ export function createWriteCoordinator({
     const run = async () => {
       try {
         if (!current()) return false;
+        if (!operation.confirmed) operation.submissionAttempts += 1;
         if (operation.workflow) await confirmInventoryWorkflow(supabase, operation, current);
         else await confirmInventoryAdjustment(supabase, operation, current);
         if (!current()) return false;
@@ -255,8 +256,12 @@ export function createWriteCoordinator({
         clearPending();
       } catch (error) {
         if (current()) {
-          if (!operation.confirmed && (isRejectedAdjustment(error) ||
-              (['register_receipt_purchase', 'save_kitchen_layout'].includes(operation.workflow) && error?.code === 'PT409'))) {
+          const reviewedPurchase = ['register_receipt_purchase', 'register_reviewed_receipt_purchase', 'confirm_reviewed_shopping_purchase'].includes(operation.workflow);
+          // A definite first rejection permits correction; a rejection after
+          // an uncertain submission must not release its immutable UUID.
+          if (!operation.confirmed && (!reviewedPurchase || operation.submissionAttempts === 1) &&
+              (isRejectedAdjustment(error) ||
+                ((reviewedPurchase || operation.workflow === 'save_kitchen_layout') && error?.code === 'PT409'))) {
             clearPending();
             setMessage('Bestandsänderung abgelehnt: ' + (error.message || error));
           } else {

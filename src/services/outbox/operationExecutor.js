@@ -16,7 +16,9 @@ import {
 import {
   confirmInventoryWorkflow,
   validateProductConsumptionReceipt,
-  validateRestockShoppingReceipt
+  validateRestockShoppingReceipt,
+  validateReviewedShoppingReceipt,
+  validateReviewedReceiptPurchase
 } from '../inventoryWorkflows.js';
 
 import {
@@ -161,6 +163,8 @@ function expectedReceiptRecords(record, operation, receipt) {
   const actual = validateRecords(receipt);
   validateProductConsumptionReceipt(operation, receipt);
   validateRestockShoppingReceipt(operation, receipt);
+  if (operation.workflow === 'confirm_reviewed_shopping_purchase') validateReviewedShoppingReceipt(operation, receipt);
+  if (operation.workflow === 'register_reviewed_receipt_purchase') validateReviewedReceiptPurchase(operation, receipt);
 
   if (record.type === OPERATION_TYPES.INVENTORY_ADJUSTMENT) {
     requireExactRecords(

@@ -47,8 +47,8 @@ test('a changed unit requires reentered quantities and disables the old rule by 
 });
 function actions() {
   const calls = [];
-  const deps = { supabase: {}, stockForm: stock, editing: { original: stock }, scanned: { ean: '123', name: 'Testfutter' }, scanQty: '3', stockCat: 'Haustiere',
-    dataRef: { current: { categories: [{ name: 'Haustiere' }] } }, runInventoryWorkflow: (...args) => { calls.push(args); return true; },
+  const deps = { supabase: {}, stockForm: { ...stock, locationId: 'pets' }, editing: { original: stock }, scanned: { ean: '123', name: 'Testfutter' }, scanQty: '3', scanLocationId: 'pets',
+    dataRef: { current: { categories: [{ id: 'pets', name: 'Haustiere' }] } }, runInventoryWorkflow: (...args) => { calls.push(args); return true; },
     setStockForm: () => {}, setShowStockForm: () => {}, setScanned: () => {}, setMessage: () => {}, setEditing: () => {} };
   return { calls, inventory: createInventoryActions(deps), barcode: createBarcodeActions(deps) };
 }
@@ -59,12 +59,12 @@ test('manual create and edit use the existing inventory workflow, not a second R
   assert.equal(calls[0][0], 'create_stock');
   assert.deepEqual(calls[0][1].consumptionRuleChange, change);
   assert.equal(Object.hasOwn(calls[0][1].stock, 'consumptionRuleChange'), false);
-  inventory.saveStock(stock.id, stock, { ...change, expectedRevision: 'r1', rule: null });
+  inventory.saveStock(stock.id, { ...stock, locationId: 'pets' }, { ...change, expectedRevision: 'r1', rule: null });
   assert.equal(calls.length, 2);
   assert.equal(calls[1][0], 'edit_inventory_item');
   assert.equal(calls[1][1].id, stock.id);
   assert.deepEqual(calls[1][1].consumptionRuleChange, { ...change, expectedRevision: 'r1', rule: null });
-  inventory.saveStock(stock.id, stock);
+  inventory.saveStock(stock.id, { ...stock, locationId: 'pets' });
   assert.equal(Object.hasOwn(calls[2][1], 'consumptionRuleChange'), false);
 });
 test('new scanned products use the same atomic create contract', () => {

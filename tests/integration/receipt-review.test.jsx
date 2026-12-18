@@ -5,7 +5,7 @@ import { ReceiptReview } from '../../src/features/receipts/ReceiptReview.jsx';
 
 const catalog = [{ id: 'milk', name: 'Milch', defaultLocation: 'Kühlschrank' }];
 const receipt = parseReceipt('REWE\n12.12.2026\nMILCH 1,49\nBROT 2,00\nSUMME 3,49');
-const open = () => render(<ReceiptReview receipt={receipt} catalog={catalog} locations={['Kühlschrank', 'Schrank 1']}/>);
+const open = () => render(<ReceiptReview receipt={receipt} catalog={catalog} locations={[{ id: 'fridge', name: 'Kühlschrank' }, { id: 'pantry', name: 'Schrank 1' }]}/>);
 const row = index => within(screen.getByRole('group', { name: `Position ${index}` }));
 const change = (element, value) => fireEvent.change(element, { target: { value } });
 
@@ -25,8 +25,8 @@ describe('receipt review UI', () => {
   it('allows new products and expense-only lines without changing receipt totals', () => {
     open();
     change(row(2).getByLabelText('Zuordnung'), 'new');
-    change(row(2).getByLabelText('Lagerort'), 'Schrank 1');
-    expect(row(2).getByLabelText('Lagerort').value).toBe('Schrank 1');
+    change(row(2).getByLabelText('Lagerort'), 'pantry');
+    expect(row(2).getByLabelText('Lagerort').value).toBe('pantry');
     change(row(2).getByLabelText('Zuordnung'), 'expense');
     expect(row(2).queryByLabelText('Menge')).toBeNull();
     expect(screen.getByText('Kassenbonsumme stimmt überein.')).toBeTruthy();

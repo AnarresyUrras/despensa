@@ -98,7 +98,7 @@ describe('PET-01 household consumption synchronization', () => {
   });
   test('retains the locally edited draft and blocks overwriting a remote rule revision', () => {
     const onSave = vi.fn();
-    const fields = stockFields(['Haustiere']);
+    const fields = stockFields([{ id: 'pets', name: 'Haustiere' }]);
     const connection = { available: true, snapshot: snapshot(rule) };
     const { rerender } = render(<ProductEditForm product={product} fields={fields} connection={connection} onSave={onSave}/>);
     fireEvent.change(screen.getByLabelText('Verbrauchsmenge (Dosen)'), { target: { value: '4' } });

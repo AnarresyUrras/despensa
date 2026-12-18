@@ -1,3 +1,4 @@
+import { legacyLocationName } from '../legacyLocationSelection.js';
 import { hasUnconfirmedQuantityConflicts, reviewAmount, reviewTotals } from './receiptReview.js';
 
 const kinds = new Set(['product', 'deposit', 'discount', 'return', 'other']);
@@ -54,8 +55,8 @@ export function prepareReceiptPurchase(review, catalog, locations) {
     if (item.kind !== 'product' || !['existing', 'new'].includes(item.destination)) {
       throw new RangeError('Bitte Produkt zuordnen.');
     }
-    const location = requiredText(item.location, 'Bitte Lagerort angeben.');
-    if (!locations.includes(location)) throw new RangeError('Bitte vorhandenen Lagerort auswählen.');
+    // The existing receipt RPC still accepts a legacy location name.
+    const location = legacyLocationName(locations, item.locationId);
     const quantity = confirmedQuantity(item.quantity, item.unit);
     if (item.destination === 'new') return { ...base, ...quantity, location };
     if (!catalog.some(product => product.id === item.productId)) {

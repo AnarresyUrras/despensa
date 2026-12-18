@@ -16,7 +16,7 @@ function canSharePhoto(photo) {
 }
 
 export function ReceiptPreparation({
-  photo, onRetake, onClose, catalog = [], locations = [], purchases = [],
+  photo, onRetake, onClose, catalog = [], locations = [], purchases = [], purchaseData,
   onConfirm, canConfirm = true, pending = false, busy = false, message = '', onRetry, syncControls
 }) {
   const closeRef = useRef(null);
@@ -63,7 +63,7 @@ export function ReceiptPreparation({
     setSaveError('');
     try {
       await onConfirm(possibleDuplicate ? { ...payload, allowDuplicate: true } : payload, id, receipt => {
-        if (receipt?.action === 'register_receipt_purchase' && receipt.records?.some(record =>
+        if (['register_receipt_purchase', 'register_reviewed_receipt_purchase'].includes(receipt?.action) && receipt.records?.some(record =>
           record.kind === 'purchase' && record.id === 'receipt:' + id
         )) setSaved(true);
       });
@@ -313,7 +313,7 @@ export function ReceiptPreparation({
         ) : (
           <>
             {result && <ReceiptReview
-              receipt={receipt} ocrResult={result} ocrAlternatives={comparison?.photo === photo ? comparison.alternatives : []} canReparse={operationId === null} catalog={catalog} locations={locations}
+              receipt={receipt} ocrResult={result} ocrAlternatives={comparison?.photo === photo ? comparison.alternatives : []} canReparse={operationId === null} catalog={catalog} locations={locations} purchaseData={purchaseData}
               onConfirm={onConfirm ? submit : undefined} canConfirm={canConfirm} locked={locked}
             />}
             {operationId === null ? <p>Noch kein Einkauf gespeichert.</p> :
