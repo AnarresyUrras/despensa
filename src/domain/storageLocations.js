@@ -130,13 +130,33 @@ export async function planStorageLocationMigration(snapshot) {
   }
   const byLegacyId = new Map(locationMappings.map(mapping => [mapping.legacyId, mapping.locationId]));
   const unresolved = [];
+  const recoveredByName = new Map();
+  // Older households may have stock but no persisted category definitions.
+  // Recover exact labels only; never guess an explicit ID or merge aliases.
+  if (snapshot.categories.length === 0) {
+    const names = [...new Set(snapshot.stock
+      .filter(record => record.locationId == null && isNonEmptyString(record.location))
+      .map(record => record.location))].sort();
+    for (const name of names) {
+      const id = await deriveMigrationId('loc', 'recovered-stock-name', name);
+      if (legacyIds.has(id) || byId.has(id)) {
+        throw new TypeError('Recovered storage location ID collision');
+      }
+      const location = { id, type: 'custom', customName: name };
+      locations.push(location);
+      byId.set(id, location);
+      recoveredByName.set(name, id);
+    }
+  }
 
   function planBindings(records, kind, nameKey, idKey) {
     const bindings = [];
     for (const record of records) {
       const result = resolveReference(record, nameKey, idKey, byId, byLegacyId, snapshot.categories);
-      if (result.locationId) {
-        bindings.push({ id: record.id, [idKey]: result.locationId });
+      const recovered = kind === 'stock' && record[idKey] == null && result.reason === 'unknown-name'
+        ? recoveredByName.get(record[nameKey]) : undefined;
+      if (result.locationId || recovered) {
+        bindings.push({ id: record.id, [idKey]: result.locationId ?? recovered });
       } else {
         unresolved.push({
           kind, id: record.id, field: idKey,
