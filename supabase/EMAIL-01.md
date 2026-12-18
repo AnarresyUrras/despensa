@@ -22,6 +22,18 @@
    replay. Restock above threshold, cross again and check a new reservation.
    Test disabled alerts. Stop if provider or inbox results disagree.
 
+## Cron prerequisites
+
+Before configuring scheduled dispatch, verify that the pg_cron,
+pg_net and Vault extensions are available and installed.
+
+If pg_net is missing, install it using the SQL statement
+`CREATE EXTENSION IF NOT EXISTS pg_net;`.
+
+Verify both the Cron execution status and the HTTP response.
+A successful Cron execution alone does not confirm that the
+Edge Function request succeeded.
+
 ## Ownership and rollout
 
 After green CI, review and production approval, disable the Apps Script
