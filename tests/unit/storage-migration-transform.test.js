@@ -234,6 +234,29 @@ describe('BUG-143 complete row transformation (no writes)', () => {
     expect(outputRow(result, stock.id).data).toMatchObject({ opened: 1, openedRemaining: null, remainingEstimated: false });
   });
 
+  test.each([
+    { packSize: 400, packUnit: 'g', openedRemaining: null, remainingEstimated: false },
+    { packSize: 0.4, packUnit: 'kg', openedRemaining: 150.125, remainingEstimated: true },
+    { packSize: 0.5, packUnit: 'l', openedRemaining: 0, remainingEstimated: false },
+    { packSize: 500, packUnit: 'ml', openedRemaining: 123.456, remainingEstimated: false }
+  ])('preserves physical quantities and uncertainty across unit normalization: %j', async fields => {
+    const original = replace(stock, { productId: null, ...fields });
+    const result = await planStorageTransformation(input([location, original]));
+    expect(result.status).toBe('planned');
+    const migrated = outputRow(result, stock.id).data;
+    expect(migrated).toMatchObject({
+      closed: original.data.closed, opened: original.data.opened,
+      openedRemaining: fields.openedRemaining, remainingEstimated: fields.remainingEstimated
+    });
+  });
+
+  test('rejects fractional piece quantities rather than applying a physical tolerance', async () => {
+    const original = replace(stock, { productId: null, packSize: 10, packUnit: 'Stk', openedRemaining: 2.001 });
+    const result = await planStorageTransformation(input([location, original]));
+    expect(result.status).toBe('review-required');
+    expect(result.rows).toBeUndefined();
+  });
+
   test('keeps the original source isolated from mutable output rows', async () => {
     const source = input([location, stock, catalog]);
     const plan = await planStorageTransformation(source);
