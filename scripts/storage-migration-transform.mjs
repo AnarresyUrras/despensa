@@ -1,3 +1,4 @@
+import { readMealLocations } from '../src/features/freezer/mealLocationRules.js';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -133,6 +134,18 @@ export async function planStorageTransformation(input) {
       }));
       data = { ...data, walls };
     } else if (original.kind === 'meal') {
+      try {
+        const allocations = readMealLocations(data);
+        const compartments = new Set(source.rows
+          .filter(row => row.kind === 'freezer_layout')
+          .flatMap(row => (row.data.compartments ?? []).map(box => box.id)));
+        if (allocations.some(entry => entry.box.startsWith('freezer-box:') &&
+            !compartments.has(entry.box))) {
+          issue('unknown-freezer-compartment');
+        }
+      } catch {
+        issue('invalid-meal-portions');
+      }
       data = { ...data };
       for (const field of ['ingredients', 'recipeIngredients']) {
         if (!Array.isArray(data[field])) continue;
