@@ -193,7 +193,7 @@ describe('BUG-143 normalized runtime storage boundary', () => {
     const legacy = [
       row('cat', 'old-location', { name: 'Shelf' }),
       row('stock', 'old-stock', { name: 'Beans', ean: '001', location: 'Shelf', unit: 'Dosen', closed: 1, opened: 0, packSize: 400, packUnit: 'g' }),
-      row('meal', 'old-meal', { recipeIngredients: [{ name: 'Beans', stockId: 'old-stock', qty: 100, unit: 'g' }] })
+      row('meal', 'old-meal', { portions: 0, small: 0, recipeIngredients: [{ name: 'Beans', stockId: 'old-stock', qty: 100, unit: 'g' }] })
     ];
     const result = await planStorageTransformation({
       schemaVersion: 4, householdId, rowCount: legacy.length, rows: legacy, catalogReferenceIds: [],
