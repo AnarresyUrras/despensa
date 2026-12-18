@@ -1,3 +1,4 @@
+import { dispatch } from './resend.mjs';
 import { renderRestockEmail } from './template.mjs';
 
 // Server-only delivery protocol. No caller-supplied recipient or message.
@@ -22,7 +23,7 @@ async function authorized(expected, provided) {
 const clean = (value, limit) => String(value ?? '').replace(/[\r\n\t]/g, ' ').trim().slice(0, limit);
 const number = value => new Intl.NumberFormat('de-DE', { maximumFractionDigits: 3 }).format(value);
 
-function formatDigest(digest, appUrl) {
+function formatDigest(digest, appUrl, fullHtml = false) {
   if (!digest || typeof digest.reservationId !== 'string' || !uuid.test(digest.reservationId) || typeof digest.email !== 'string' ||
       digest.email.length > 254 || !emailPattern.test(digest.email) ||
       !Array.isArray(digest.items) || !digest.items.length || digest.items.length > 100) throw new Error('Invalid digest');
@@ -41,22 +42,24 @@ function formatDigest(digest, appUrl) {
   // digest if an unusually large HTML digest exceeds the conservative budget.
   const htmlFits = new TextEncoder().encode(htmlBody).length <= 80000;
   return { reservationId: digest.reservationId, email: digest.email,
-    subject: 'Vorratsmanager – Nachkaufhinweise',
+    subject: 'Squiroo – Nachkaufhinweise',
     body: ['Diese Produkte sollten nachgekauft werden:', '', ...lines, '',
-      `Vorratsmanager öffnen: ${appUrl}`, '',
+      `Squiroo öffnen: ${appUrl}`, '',
       'E-Mail-Hinweise kannst du in den Einstellungen deaktivieren.'].join('\n'),
-    ...(htmlFits ? { htmlBody } : {}) };
+    ...(fullHtml || htmlFits ? { htmlBody } : {}) };
 }
 
 // rpc is injected to keep tests entirely local and independent of credentials.
-export function createRestockEmailHandler({ token, appUrl, rpc }) {
+export function createRestockEmailHandler({ token, appUrl, rpc, provider = 'relay', apiKey, send, sleep }) {
+  const resend = provider === 'resend';
+  if (resend) appUrl = 'https://www.squiroo.app/';
   let link;
   try { const url = new URL(appUrl); if (url.protocol === 'https:' && !url.username && !url.password) link = url.href; } catch { /* fail closed */ }
   return async request => {
     try {
       if (request.method !== 'POST') return json({ error: 'method' }, 405);
       if (!(await authorized(token, request.headers.get('x-restock-worker-token')))) return json({ error: 'unauthorized' }, 401);
-      if (!link || typeof rpc !== 'function') return json({ error: 'configuration' }, 503);
+      if ((resend ? !apiKey?.trim() : provider !== 'relay') || !link || typeof rpc !== 'function') return json({ error: 'configuration' }, 503);
       // A tiny authenticated command, not a generic RPC proxy.
       const raw = await request.text();
       if (raw.length > 1024) return json({ error: 'invalid' }, 400);
@@ -64,7 +67,7 @@ export function createRestockEmailHandler({ token, appUrl, rpc }) {
       try { body = JSON.parse(raw); } catch { return json({ error: 'invalid' }, 400); }
       if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'invalid' }, 400);
       if (body.action === 'health' && Object.keys(body).length === 1) return json({ status: 'ready' });
-      if (body.action === 'claim' && Object.keys(body).length === 1) {
+      if (body.action === (resend ? 'dispatch' : 'claim') && Object.keys(body).length === 1) {
         const candidates = await rpc('list_restock_email_candidates', { p_limit: 50 });
         if (!Array.isArray(candidates) || candidates.length > 50) throw new Error('Invalid candidate list');
         for (const candidate of candidates) {
@@ -75,11 +78,15 @@ export function createRestockEmailHandler({ token, appUrl, rpc }) {
             p_household_id: candidate.household_id, p_user_id: candidate.user_id
           });
           if (digest === null) continue;
+          if (resend) {
+            const status = await dispatch(formatDigest(digest, link, true), { apiKey, send, sleep, rpc });
+            return json({ status }, status === 'accepted' ? 200 : 502);
+          }
           return json({ status: 'reserved', digest: formatDigest(digest, link) });
         }
         return json({ status: 'empty' });
       }
-      if (body.action === 'finish' && Object.keys(body).length === 3 &&
+      if (!resend && body.action === 'finish' && Object.keys(body).length === 3 &&
           typeof body.reservationId === 'string' && uuid.test(body.reservationId) && outcomes.has(body.outcome)) {
         const changed = await rpc('finish_restock_email', { p_reservation_id: body.reservationId, p_outcome: body.outcome });
         if (!Number.isSafeInteger(changed) || changed < 0) throw new Error('Invalid receipt');

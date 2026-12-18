@@ -393,6 +393,8 @@ mail smoke test remain required before production acceptance.
 
 ## PET-01 (#32): Email worker and Gmail relay
 
+For the Resend migration and rollback, follow [EMAIL-01](EMAIL-01.md). The following instructions cover legacy relay mode only.
+
 The daily database job remains unchanged. A dedicated Gmail account runs a
 standalone Apps Script time-driven trigger once per day. It pulls a single
 reserved digest at a time from the `restock-email` Edge Function and sends via
