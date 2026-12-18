@@ -11,6 +11,8 @@ DECLARE
   before_dependencies jsonb;
   after_dependencies jsonb;
   actual_rows jsonb;
+  source_full_rows jsonb;
+  target_full_rows jsonb;
 BEGIN
   SELECT * INTO STRICT contract FROM public.household_storage_contracts
     WHERE household_id = p_household_id FOR UPDATE;
@@ -50,6 +52,8 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Consumption rule unit differs from normalized product';
   END IF;
+  SELECT coalesce(jsonb_agg(to_jsonb(i) ORDER BY i.id), '[]'::jsonb)
+    INTO source_full_rows FROM public.household_items i WHERE i.household_id = p_household_id;
   INSERT INTO public.household_storage_migration_transactions(household_id, transaction_id)
     VALUES (p_household_id, pg_current_xact_id());
 
@@ -89,9 +93,13 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Target rows differ from plan';
   END IF;
+  SELECT coalesce(jsonb_agg(to_jsonb(i) ORDER BY i.id), '[]'::jsonb)
+    INTO target_full_rows FROM public.household_items i WHERE i.household_id = p_household_id;
   INSERT INTO public.household_storage_migration_journal(
     household_id,source_version,target_version,source_rows,target_rows,dependency_snapshot,mappings
-  ) VALUES (p_household_id,1,2,p_source->'rows',p_target,before_dependencies,p_mappings);
+  ) VALUES (p_household_id,1,2,p_source->'rows',p_target,before_dependencies,
+    jsonb_build_object('plan',p_mappings,'sourceFullRows',source_full_rows,
+      'targetFullRows',target_full_rows,'targetDependencies',after_dependencies));
   DELETE FROM public.household_storage_migration_transactions WHERE household_id = p_household_id;
   UPDATE public.household_storage_contracts SET version = 2
     WHERE household_id = p_household_id AND version = 1 AND writes_paused;
