@@ -107,7 +107,7 @@ CREATE FUNCTION public._stage_storage_migration(
   p_household_id uuid, p_source jsonb, p_target jsonb, p_mappings jsonb,
   p_rule_units jsonb
 ) RETURNS void LANGUAGE plpgsql
-SET search_path = pg_catalog, pg_temp AS $
+SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   PERFORM public._apply_storage_migration_paused(p_household_id, p_source, p_target, p_mappings, p_rule_units);
   IF NOT EXISTS (SELECT 1 FROM public.household_storage_contracts
@@ -116,7 +116,7 @@ BEGIN
   END IF;
   RAISE EXCEPTION 'Migration staging completed; intentional rollback pending v2 cutover';
 END;
-$;
+$$;
 REVOKE ALL ON FUNCTION public._stage_storage_migration(uuid,jsonb,jsonb,jsonb,jsonb)
   FROM PUBLIC, anon, authenticated, service_role;
 COMMIT;
