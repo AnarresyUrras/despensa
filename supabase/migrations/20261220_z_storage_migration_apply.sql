@@ -34,6 +34,22 @@ BEGIN
     ) THEN
     RAISE EXCEPTION 'Invalid consumption rule plan';
   END IF;
+  -- Rule units must agree with the normalized product of the same stock row.
+  IF EXISTS (
+    SELECT 1 FROM jsonb_each_text(p_rule_units) AS u(stock_id, unit_name)
+    LEFT JOIN LATERAL (
+      SELECT r->'data' AS data FROM jsonb_array_elements(p_target) AS t(r)
+      WHERE r->>'kind' = 'stock' AND r->>'id' = u.stock_id
+    ) s ON true
+    LEFT JOIN LATERAL (
+      SELECT r->'data' AS data FROM jsonb_array_elements(p_target) AS t(r)
+      WHERE r->>'kind' = 'product' AND r->>'id' = s.data->>'productId'
+    ) p ON true
+    WHERE p.data IS NULL OR u.unit_name IS NULL
+      OR u.unit_name IS DISTINCT FROM p.data->>'stockUnit'
+  ) THEN
+    RAISE EXCEPTION 'Consumption rule unit differs from normalized product';
+  END IF;
   INSERT INTO public.household_storage_migration_transactions(household_id, transaction_id)
     VALUES (p_household_id, pg_current_xact_id());
 
