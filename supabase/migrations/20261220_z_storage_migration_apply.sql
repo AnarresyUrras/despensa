@@ -1,7 +1,7 @@
--- Private staging function. Deliberately rolls back on any mismatch.
--- Does not promote the storage contract or enable v2 clients.
+-- Private migration implementation and rollback-only staging entry point.
+-- Promotion retains the maintenance pause; no v2 clients are enabled.
 BEGIN;
-CREATE FUNCTION public._stage_storage_migration(
+CREATE FUNCTION public._apply_storage_migration_paused(
   p_household_id uuid, p_source jsonb, p_target jsonb, p_mappings jsonb,
   p_rule_units jsonb
 ) RETURNS void LANGUAGE plpgsql
@@ -93,10 +93,30 @@ BEGIN
     household_id,source_version,target_version,source_rows,target_rows,dependency_snapshot,mappings
   ) VALUES (p_household_id,1,2,p_source->'rows',p_target,before_dependencies,p_mappings);
   DELETE FROM public.household_storage_migration_transactions WHERE household_id = p_household_id;
-  -- Until v2 writers and rollback are implemented, staging must never commit.
-  RAISE EXCEPTION 'Migration staging completed; intentional rollback pending v2 cutover';
+  UPDATE public.household_storage_contracts SET version = 2
+    WHERE household_id = p_household_id AND version = 1 AND writes_paused;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Storage contract promotion failed';
+  END IF;
 END;
 $$;
+REVOKE ALL ON FUNCTION public._apply_storage_migration_paused(uuid,jsonb,jsonb,jsonb,jsonb)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE FUNCTION public._stage_storage_migration(
+  p_household_id uuid, p_source jsonb, p_target jsonb, p_mappings jsonb,
+  p_rule_units jsonb
+) RETURNS void LANGUAGE plpgsql
+SET search_path = pg_catalog, pg_temp AS $
+BEGIN
+  PERFORM public._apply_storage_migration_paused(p_household_id, p_source, p_target, p_mappings, p_rule_units);
+  IF NOT EXISTS (SELECT 1 FROM public.household_storage_contracts
+    WHERE household_id = p_household_id AND version = 2 AND writes_paused) THEN
+    RAISE EXCEPTION 'Expected paused version-2 contract';
+  END IF;
+  RAISE EXCEPTION 'Migration staging completed; intentional rollback pending v2 cutover';
+END;
+$;
 REVOKE ALL ON FUNCTION public._stage_storage_migration(uuid,jsonb,jsonb,jsonb,jsonb)
   FROM PUBLIC, anon, authenticated, service_role;
 COMMIT;
