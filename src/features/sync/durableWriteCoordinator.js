@@ -702,6 +702,7 @@ export function createDurableWriteCoordinator({
     automatic = false,
     attachments = []
   ) {
+    if (dataRef.current.storageVersion === 2) return Promise.resolve(false);
     return start(
       runtime => attachFilesToDraft(
         runtime.prepareMutation(
@@ -716,6 +717,7 @@ export function createDurableWriteCoordinator({
   }
 
   function adjustInventory(id, quantity, delta, onSuccess) {
+    if (dataRef.current.storageVersion === 2) return Promise.resolve(false);
     return start(
       (runtime, scope) => runtime.prepareInventory(
         createInventoryAdjustment(
@@ -736,6 +738,10 @@ export function createDurableWriteCoordinator({
     attachments = [],
     operationId
   ) {
+    if ((dataRef.current.storageVersion === 2) !== (action === 'register_normalized_purchase')) {
+      setMessage('Der Vorgang ist mit dem Speicherformat nicht kompatibel.');
+      return Promise.resolve(false);
+    }
     return start(
       (runtime, scope) => attachFilesToDraft(
         runtime.prepareInventory(
@@ -750,6 +756,11 @@ export function createDurableWriteCoordinator({
       ),
       onSuccess
     );
+  }
+
+  function registerNormalizedPurchase(request, onSuccess) {
+    // The purchase identity is stable across explicit form retries.
+    return runInventoryWorkflow('register_normalized_purchase', request, onSuccess, [], request.id);
   }
 
   async function readReviewRecords() {
@@ -939,6 +950,7 @@ export function createDurableWriteCoordinator({
     update,
     adjustInventory,
     runInventoryWorkflow,
+    registerNormalizedPurchase,
     retryInventoryAdjustment,
     resumeOutbox,
     requestOutboxRefresh,
