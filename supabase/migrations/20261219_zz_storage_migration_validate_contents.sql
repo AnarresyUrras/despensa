@@ -5,9 +5,39 @@ CREATE FUNCTION public._validate_storage_migration_contents(
 SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   PERFORM public._validate_storage_migration_rows(p_household_id, p_source, p_target);
-  -- Historical purchases remain immutable until the normalized purchase
-  -- conversion is explicitly enabled. Retailer proposals must not change
-  -- the original expense payload or silently remove any purchase.
+  -- Validate converted expense-only records against their exact source.
+  -- Unchanged legacy purchases remain supported during staging.
+  IF EXISTS (
+    SELECT 1 FROM jsonb_array_elements(p_source) AS s(r)
+    JOIN jsonb_array_elements(p_target) AS t(r)
+      ON s.r->>'id' = t.r->>'id'
+    CROSS JOIN LATERAL (SELECT s.r->'data' AS old, t.r->'data' AS new) AS d
+    WHERE s.r->>'kind' = 'purchase' AND d.old IS DISTINCT FROM d.new
+      AND CASE
+        WHEN jsonb_typeof(d.old->'price') IS DISTINCT FROM 'number' THEN true
+        ELSE (
+          d.old->'qty' IS DISTINCT FROM '1'::jsonb
+          OR d.old->'usual' IS DISTINCT FROM '0'::jsonb
+          OR d.old->'saving' IS DISTINCT FROM '0'::jsonb
+          OR jsonb_typeof(d.old->'name') IS DISTINCT FROM 'string'
+          OR jsonb_typeof(d.old->'shop') IS DISTINCT FROM 'string'
+          OR jsonb_typeof(d.old->'date') IS DISTINCT FROM 'string'
+          OR btrim(d.old->>'date') = ''
+          OR (d.old->>'price')::numeric < 0
+          OR (d.old->>'price')::numeric * 100 > 9007199254740991
+          OR trunc((d.old->>'price')::numeric * 100) <> (d.old->>'price')::numeric * 100
+          OR d.new - 'retailerId' IS DISTINCT FROM jsonb_build_object(
+            'id', d.old->'id', 'date', d.old->'date', 'store', d.old->'shop',
+            'description', d.old->'name', 'currency', 'EUR',
+            'totalCents', (d.old->>'price')::numeric * 100, 'lines', '[]'::jsonb
+          )
+          OR NOT (d.new ? 'retailerId')
+          OR (d.old - ARRAY['id','date','shop','name','qty','usual','saving','price']) <> '{}'::jsonb
+        )
+      END
+  ) THEN
+    RAISE EXCEPTION 'Invalid historical expense conversion';
+  END IF;
   IF EXISTS (
     SELECT 1 FROM jsonb_array_elements(p_target) AS t(r)
     WHERE t.r->>'kind' = 'retailer'
@@ -16,7 +46,7 @@ BEGIN
     JOIN jsonb_array_elements(p_target) AS t(r)
       ON s.r->>'id' = t.r->>'id'
     WHERE (
-      s.r->>'kind' IN ('log', 'purchase', 'cook', 'freezer_layout', 'plan')
+      s.r->>'kind' IN ('log', 'cook', 'freezer_layout', 'plan')
       OR (s.r->>'kind' = 'shopping' AND s.r->'data'->'done' = 'true'::jsonb)
     ) AND s.r->'data' IS DISTINCT FROM t.r->'data'
   ) THEN
