@@ -12,6 +12,7 @@ import {
 import { getHouseholdCacheKey, readCache } from '../../services/localCache.js';
 import { loadHouseholdPages, waitForCloudSubscription } from '../../services/cloudPagination.js';
 import { fetchHouseholdStorageContract } from '../../services/storageContract.js';
+import { readStorageSnapshot } from '../../domain/storageSnapshot.js';
 import { isNormalizedStorageRow } from '../../domain/normalizedHousehold.js';
 
 export function useCloudSync({
@@ -34,6 +35,7 @@ export function useCloudSync({
   CLIENT_ID,
   offlineSnapshotsEnabled = false,
   storageContractGateEnabled = false,
+  normalizedStorageEnabled = false,
   canReloadOutbox = () => true,
   reconnectVersion = 0
 }) {
@@ -254,8 +256,11 @@ export function useCloudSync({
 
     let verifiedStorageVersion = null;
     async function verifyStorageContract() {
-      if (!storageContractGateEnabled) return isCurrentLoad();
-      const contract = await fetchHouseholdStorageContract(supabase, hid);
+      if (!storageContractGateEnabled) {
+        if (normalizedStorageEnabled) throw new Error('Normalized storage requires the contract gate');
+        return isCurrentLoad();
+      }
+      const contract = await fetchHouseholdStorageContract(supabase, hid, normalizedStorageEnabled ? [2] : [1]);
       if (!isCurrentLoad()) return false;
       if (contract.status === 'ready' && navigator.onLine !== false) {
         if (verifiedStorageVersion !== null && verifiedStorageVersion !== contract.version) {
@@ -292,7 +297,7 @@ export function useCloudSync({
     }
 
     // Read-only fallback: never upload a cached snapshot or infer legacy ownership.
-    let cached = readCache(key, normalize);
+    let cached = normalizedStorageEnabled ? null : readCache(key, normalize);
     let offlineOwner = null;
     let offlineSnapshot = null;
 
@@ -310,7 +315,7 @@ export function useCloudSync({
 
         if (!isCurrentLoad()) return;
 
-        if (snapshot) {
+        if (snapshot && !normalizedStorageEnabled) {
           cached = fromRows(snapshot.rows);
           offlineSnapshot = snapshot;
         }
@@ -371,7 +376,14 @@ export function useCloudSync({
           if (!isCurrentLoad() || p.eventType === 'DELETE' || p.new?.household_id !== hid) return;
           advanceRevision();
 
-          if (readyRef.current) {
+          if (readyRef.current && normalizedStorageEnabled) {
+            readyRef.current = false;
+            cacheKeyRef.current = null;
+            setCloudReady(false);
+            setRealtimeConfirmed(false);
+            if (canReloadOutbox()) void loadCloud(hid, userId);
+            else setMessage('Bitte den Haushalt erneut laden. Lokale Vorgänge bleiben gespeichert.');
+          } else if (readyRef.current) {
             applyRemote(p.new);
           }
         })
@@ -381,7 +393,14 @@ export function useCloudSync({
           if (!isCurrentLoad() || p.old?.household_id !== hid) return;
           advanceRevision();
 
-          if (readyRef.current) {
+          if (readyRef.current && normalizedStorageEnabled) {
+            readyRef.current = false;
+            cacheKeyRef.current = null;
+            setCloudReady(false);
+            setRealtimeConfirmed(false);
+            if (canReloadOutbox()) void loadCloud(hid, userId);
+            else setMessage('Bitte den Haushalt erneut laden. Lokale Vorgänge bleiben gespeichert.');
+          } else if (readyRef.current) {
             applyRemoteDelete(p.old);
           }
         });
@@ -432,7 +451,9 @@ export function useCloudSync({
         }
 
         let next;
-        if (rows.length) {
+        if (normalizedStorageEnabled) {
+          next = readStorageSnapshot(rows, hid, verifiedStorageVersion);
+        } else if (rows.length) {
           next = fromRows(rows);
         } else {
           // Only a successful, complete, unchanged empty scan may initialize or migrate.
@@ -464,7 +485,7 @@ export function useCloudSync({
           continue;
         }
 
-        if (!next.categories.length) {
+        if (!normalizedStorageEnabled && !next.categories.length) {
           const { error: catError } = await supabase.from('household_items')
             .upsert(defaultCategories().map(c => ({ household_id: hid, id: c.id, kind: 'cat', data: c, client: CLIENT_ID })),
               { onConflict: 'household_id,id', ignoreDuplicates: true });
@@ -501,7 +522,7 @@ export function useCloudSync({
         if (storageContractGateEnabled && !await verifyStorageContract()) return;
         if (!connected) throw new Error('Realtime-Verbindung unterbrochen.');
         if (revision !== initialRevision) continue;
-        cacheKeyRef.current = key;
+        cacheKeyRef.current = normalizedStorageEnabled ? null : key;
         commit(next, {
           replaceRows: rows
         });
