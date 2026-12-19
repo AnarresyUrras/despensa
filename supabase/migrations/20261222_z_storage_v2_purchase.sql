@@ -68,7 +68,7 @@ BEGIN
      AND existing.data->>'date'=p_purchase->>'date'
      AND existing.data->'totalCents'=to_jsonb(total)
      AND existing.data->>'retailerId' IS NOT DISTINCT FROM retailer
-     AND lower(regexp_replace(btrim(normalize(existing.data->>'store',NFC)), '[[:space:]]+', ' ', 'g'))=store_key
+     AND (retailer IS NOT NULL OR lower(regexp_replace(btrim(normalize(existing.data->>'store',NFC)), '[[:space:]]+', ' ', 'g'))=store_key)
      AND (
        SELECT jsonb_agg(jsonb_build_array(lower(btrim(x->>'description')),x->'amountCents')
          ORDER BY lower(btrim(x->>'description')),x->'amountCents')
