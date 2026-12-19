@@ -50,8 +50,8 @@ BEGIN
    lines:=lines||jsonb_build_array(line);
  END LOOP;
  IF subtotal<>total+coupon THEN RAISE EXCEPTION 'Purchase total mismatch' USING ERRCODE='22023'; END IF;
- INSERT INTO public.inventory_operations(household_id,operation_id,actor_id,request) VALUES(p_household_id,p_operation_id,actor,p_purchase);
  INSERT INTO public.household_storage_v2_transactions(household_id,transaction_id) VALUES(p_household_id,pg_current_xact_id());
+ INSERT INTO public.inventory_operations(household_id,operation_id,actor_id,request) VALUES(p_household_id,p_operation_id,actor,p_purchase);
  FOR line IN SELECT value FROM jsonb_array_elements(lines) LOOP
    stock_id:=public._storage_v2_purchase_stock(p_household_id,line);
    stock_ids:=stock_ids||jsonb_build_array(stock_id);
@@ -59,9 +59,10 @@ BEGIN
  header:=jsonb_build_object('id',purchase_id,'date',p_purchase->>'date','store',p_purchase->>'store','description',coalesce(p_purchase->>'description',''),'retailerId',retailer,'currency','EUR','totalCents',total,'couponCents',coupon,'lines',lines);
  INSERT INTO public.household_items(household_id,id,kind,data) VALUES(p_household_id,purchase_id,'purchase',header);
  SET CONSTRAINTS ALL IMMEDIATE;
- DELETE FROM public.household_storage_v2_transactions WHERE household_id=p_household_id;
+
  result:=jsonb_build_object('purchase',header,'stockIds',stock_ids);
  UPDATE public.inventory_operations SET result=register_normalized_purchase.result WHERE household_id=p_household_id AND operation_id=p_operation_id;
+ DELETE FROM public.household_storage_v2_transactions WHERE household_id=p_household_id;
  RETURN result;
 END;
 $$;
