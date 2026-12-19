@@ -184,6 +184,17 @@ function expectedReceiptRecords(record, operation, receipt) {
   }
 
   const actual = validateRecords(receipt);
+  if (operation.workflow === 'adjust_normalized_closed_stock') {
+    const { p_payload, p_operation_id } = operation.request;
+    if (typeof receipt.replayed !== 'boolean' || !Number.isSafeInteger(receipt.closed) || receipt.closed < 0) {
+      throw new Error('Invalid normalized adjustment receipt');
+    }
+    requireExactRecords(actual, new Map([
+      [p_payload.stockId, 'stock'],
+      ['op:' + p_operation_id, 'log']
+    ]));
+    return actual;
+  }
   validateProductConsumptionReceipt(operation, receipt);
   validateRestockShoppingReceipt(operation, receipt);
   if (operation.workflow === 'confirm_reviewed_shopping_purchase') validateReviewedShoppingReceipt(operation, receipt);
@@ -279,7 +290,7 @@ export async function submitOutboxOperation(context, record) {
       break;
 
     case OPERATION_TYPES.INVENTORY_WORKFLOW:
-      if (operation.workflow === 'register_normalized_purchase') {
+      if (operation.workflow === 'register_normalized_purchase' || operation.workflow === 'adjust_normalized_closed_stock') {
         const { data, error, status } = await client.rpc(operation.workflow, operation.request);
         if (error) throw { code: error.code, status: error.status ?? status };
         receipt = data;

@@ -601,3 +601,40 @@ describe('normalized purchase outbox', () => {
     }
   );
 });
+
+describe('v2 closed pantry package adjustment', () => {
+  const action = 'adjust_normalized_closed_stock';
+
+  function draft(delta = -1) {
+    return createInventoryOutboxDraft(scope, {
+      confirmed: false, workflow: action,
+      request: { p_household_id: HOUSEHOLD, p_operation_id: OPERATION,
+        p_payload: { stockId: 'stock-a', delta } }
+    }, NOW);
+  }
+
+  const receipt = {
+    action, replayed: false, closed: 3,
+    records: [{ id: 'stock-a', kind: 'stock' }, { id: 'op:' + OPERATION, kind: 'log' }]
+  };
+
+  test('submits the v2 RPC and accepts only its exact stock and movement IDs', async () => {
+    const { context, rpc } = setup();
+    rpc.mockResolvedValueOnce({ data: receipt, error: null })
+      .mockResolvedValueOnce({ data: { ...receipt, records: [
+        { id: 'stock-other', kind: 'stock' }, receipt.records[1]
+      ] }, error: null });
+    const operation = processing(draft());
+    await expect(submitOutboxOperation(context, operation)).resolves.toEqual(receipt);
+    expect(rpc).toHaveBeenNthCalledWith(1, action, {
+      p_household_id: HOUSEHOLD, p_operation_id: OPERATION,
+      p_payload: { stockId: 'stock-a', delta: -1 }
+    });
+    await expect(submitOutboxOperation(context, operation)).rejects.toThrow('Receipt records do not match request');
+  });
+
+  test('rejects invalid deltas before admitting an outbox operation', () => {
+    expect(() => draft(0)).toThrow('Invalid inventory delta');
+    expect(() => draft(1.5)).toThrow('Invalid inventory delta');
+  });
+});

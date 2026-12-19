@@ -10,6 +10,7 @@ const workflowActions = new Set([
   'complete_cooking',
   'register_purchase',
   'register_normalized_purchase',
+  'adjust_normalized_closed_stock',
   'register_receipt_purchase', 'register_reviewed_receipt_purchase',
   'confirm_shopping_purchase', 'confirm_reviewed_shopping_purchase', 'complete_outbox_meal_plan',
   'set_shopping_done',
@@ -354,6 +355,15 @@ export function createInventoryOutboxDraft(
     ]);
 
     requireObject(request[payloadKey], 'workflow payload');
+    if (operation.workflow === 'adjust_normalized_closed_stock') {
+      const payload = request[payloadKey];
+      requireExactKeys(payload, ['stockId', 'delta']);
+      requireNonEmptyString(payload.stockId, 'stockId');
+      if (!Number.isInteger(payload.delta) || payload.delta === 0 ||
+          payload.delta < -2147483648 || payload.delta > 2147483647) {
+        throw new TypeError('Invalid inventory delta');
+      }
+    }
 
     if (operation.workflow === 'apply_household_mutation') {
       validateHouseholdChanges(request.p_payload);

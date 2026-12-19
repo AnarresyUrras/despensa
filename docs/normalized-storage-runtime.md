@@ -124,3 +124,19 @@ The legacy UI is not turned into a v2 viewer by this phase.
 - Verify the gate and migration against a disposable PostgreSQL database,
   including concurrency, rollback, scoped grants, outbox version changes
   and E2E tests, before production changes.
+
+## Closed package adjustments
+
+For active normalized households, the durable writer sends adjustments of
+existing closed pantry packages to `adjust_normalized_closed_stock`.
+The database validates the delta and current stock, updates only the closed
+count, and writes one movement in the same transaction. An identical
+operation retry returns the saved result without applying the delta again.
+The outbox checks that the receipt identifies the exact stock and movement
+before refreshing authoritative rows. Opened packs, meal portions, generic
+writes, and direct shopping reconciliation are not enabled by this step.
+
+On a disposable PostgreSQL test database, run
+`supabase/tests/normalized_closed_stock_adjustment.sql` after applying the
+migration. It creates a fictional household, verifies the stock and movement
+after retry, checks rejection of an insufficient balance, and rolls back.

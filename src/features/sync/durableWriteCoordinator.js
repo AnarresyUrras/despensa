@@ -718,7 +718,13 @@ export function createDurableWriteCoordinator({
   }
 
   function adjustInventory(id, quantity, delta, onSuccess) {
-    if (dataRef.current.storageVersion === 2) return Promise.resolve(false);
+    if (dataRef.current.storageVersion === 2) {
+      if (quantity !== 'closed') {
+        setMessage('Im neuen Speicherformat können hier nur geschlossene Packungen geändert werden.');
+        return Promise.resolve(false);
+      }
+      return runInventoryWorkflow('adjust_normalized_closed_stock', { stockId: id, delta }, onSuccess);
+    }
     return start(
       (runtime, scope) => runtime.prepareInventory(
         createInventoryAdjustment(
@@ -739,7 +745,8 @@ export function createDurableWriteCoordinator({
     attachments = [],
     operationId
   ) {
-    if ((dataRef.current.storageVersion === 2) !== (action === 'register_normalized_purchase')) {
+    const normalized = action === 'register_normalized_purchase' || action === 'adjust_normalized_closed_stock';
+    if ((dataRef.current.storageVersion === 2) !== normalized) {
       setMessage('Der Vorgang ist mit dem Speicherformat nicht kompatibel.');
       return Promise.resolve(false);
     }
