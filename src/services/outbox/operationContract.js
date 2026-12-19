@@ -9,6 +9,7 @@ export const OPERATION_TYPES = Object.freeze({
 const workflowActions = new Set([
   'complete_cooking',
   'register_purchase',
+  'register_normalized_purchase',
   'register_receipt_purchase', 'register_reviewed_receipt_purchase',
   'confirm_shopping_purchase', 'confirm_reviewed_shopping_purchase', 'complete_outbox_meal_plan',
   'set_shopping_done',
@@ -345,13 +346,14 @@ export function createInventoryOutboxDraft(
       throw new TypeError('Unsupported inventory workflow');
     }
 
+    const payloadKey = operation.workflow === 'register_normalized_purchase' ? 'p_purchase' : 'p_payload';
     requireExactKeys(request, [
       'p_household_id',
       'p_operation_id',
-      'p_payload'
+      payloadKey
     ]);
 
-    requireObject(request.p_payload, 'workflow payload');
+    requireObject(request[payloadKey], 'workflow payload');
 
     if (operation.workflow === 'apply_household_mutation') {
       validateHouseholdChanges(request.p_payload);
