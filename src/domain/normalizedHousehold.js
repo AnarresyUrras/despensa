@@ -1,3 +1,4 @@
+import { createPurchaseHeader } from './purchaseHeader.js';
 import { normalizeRetailerName } from './retailerAliases.js';
 import { getStorageLocationLabel } from './storageLocations.js';
 import { getAvailableQuantity } from './stockPackageRules.js';
@@ -86,6 +87,21 @@ function validateExpenseHeaders(purchases, retailers) {
       typeof purchase.description === 'string' && purchase.currency === 'EUR' &&
       count(purchase.totalCents) && Array.isArray(purchase.lines) &&
       validOptionalLink(purchase.retailerId, retailers), 'purchase header');
+    if (purchase.lines.length > 0) {
+      const canonical = createPurchaseHeader(purchase);
+      requireValid(onlyFields(purchase, Object.keys(canonical)) &&
+        Object.keys(canonical).every(key => Object.hasOwn(purchase, key)), 'purchase fields');
+      for (const [i, line] of canonical.lines.entries()) {
+        const original = purchase.lines[i];
+        requireValid(onlyFields(original, Object.keys(line)) &&
+          Object.keys(line).every(key => Object.hasOwn(original, key) && original[key] === line[key]),
+        'noncanonical purchase line');
+      }
+      // Historical line identities and package metadata are snapshots.
+      // Removing a stock placement must not invalidate purchase history.
+      requireValid(purchase.retailerId === null ||
+        retailers.get(purchase.retailerId)?.aliases.includes(purchase.store), 'purchase retailer alias');
+    }
     if (purchase.lines.length === 0) {
       requireValid(onlyFields(purchase, ['id', 'date', 'store', 'description', 'currency',
         'totalCents', 'lines', 'retailerId']), 'expense header fields');
