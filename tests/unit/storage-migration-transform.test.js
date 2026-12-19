@@ -165,6 +165,42 @@ describe('BUG-143 complete row transformation (no writes)', () => {
     expect(blocked.rows).toBeUndefined();
   });
 
+  test('includes converted expenses and household retailers in explicit cutover rows', async () => {
+    const first = row('purchase', 'expense-1', {
+      name: 'Groceries', shop: 'Rewe', date: '2026-12-01',
+      qty: 1, price: 63.52, usual: 0, saving: 0
+    });
+    const second = row('purchase', 'expense-2', { ...first.data, id: 'expense-2', shop: ' REWE ' });
+    const generic = row('purchase', 'expense-3', { ...first.data, id: 'expense-3', shop: 'Andere', price: 0.01 });
+    const source = input([first, second, generic]);
+    const options = { expenseCurrency: 'EUR', persistExpenses: true };
+    const result = await planStorageTransformation(source, options);
+    expect(result.status).toBe('planned');
+    expect(result.safeToApply).toBe(false);
+    const retailers = result.rows.filter(record => record.kind === 'retailer');
+    expect(retailers).toHaveLength(1);
+    expect(retailers[0].household_id).toBe(first.household_id);
+    expect(retailers[0].data.aliases).toEqual([' REWE ', 'Rewe']);
+    expect(result.changes.insertIds).toContain(retailers[0].id);
+    expect(result.changes.updateIds).toEqual(['expense-1', 'expense-2', 'expense-3']);
+    expect(result.changes.deleteIds).toEqual([]);
+    expect(outputRow(result, first.id).data).toEqual({
+      id: first.id, date: first.data.date, store: 'Rewe', description: 'Groceries',
+      currency: 'EUR', totalCents: 6352, lines: [], retailerId: retailers[0].id
+    });
+    expect(outputRow(result, second.id).data).toMatchObject({ store: ' REWE ', retailerId: retailers[0].id, totalCents: 6352 });
+    expect(outputRow(result, generic.id).data).toMatchObject({ retailerId: null, totalCents: 1 });
+    expect(result.rows.filter(record => record.kind === 'purchase')
+      .reduce((sum, record) => sum + record.data.totalCents, 0)).toBe(12705);
+    expect(source.rows).toEqual([first, second, generic]);
+    expect(await planStorageTransformation(input([generic, second, first]), options)).toEqual(result);
+    for (const invalid of [{ persistExpenses: true }, { ...options, expenseCurrency: 'USD' }]) {
+      const blocked = await planStorageTransformation(source, invalid);
+      expect(blocked.status).toBe('review-required');
+      expect(blocked.rows).toBeUndefined();
+    }
+  });
+
   test('proposes only the stock counting unit change for existing pet rules', async () => {
     const plan = await planStorageTransformation(input([location, stock, catalog], {
       consumptionRules: [{ stockId: stock.id, stockUnit: 'Dosen' }],
