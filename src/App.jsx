@@ -324,8 +324,11 @@ function App() {
     getOfflineRows,
     loadCloud
   } = useCloudSync({
-    offlineSnapshotsEnabled: OUTBOX_ENABLED,
-    storageContractGateEnabled: import.meta.env.VITE_STORAGE_CONTRACT_GATE_ENABLED === 'true',
+    // Normalized storage is an explicit test-only opt-in until cutover.
+    normalizedStorageEnabled: OUTBOX_ENABLED && import.meta.env.VITE_NORMALIZED_STORAGE_ENABLED === 'true',
+    offlineSnapshotsEnabled: OUTBOX_ENABLED && import.meta.env.VITE_NORMALIZED_STORAGE_ENABLED !== 'true',
+    storageContractGateEnabled: import.meta.env.VITE_STORAGE_CONTRACT_GATE_ENABLED === 'true' ||
+      import.meta.env.VITE_NORMALIZED_STORAGE_ENABLED === 'true',
     reconnectVersion: outboxWakeVersion,
     canReloadOutbox: () =>
       !mutationRef.current &&
