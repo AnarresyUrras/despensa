@@ -1,3 +1,4 @@
+import { normalizeRetailerName } from './retailerAliases.js';
 import { getStorageLocationLabel } from './storageLocations.js';
 import { getAvailableQuantity } from './stockPackageRules.js';
 import { translateStockUnitGerman } from '../constants/stockUnitLabels.js';
@@ -9,7 +10,7 @@ export const NORMALIZED_STORAGE_VERSION = 2;
 export const NORMALIZED_KINDS = Object.freeze({
   locations: 'location', categories: 'category', products: 'product', stock: 'stock',
   freezerMeals: 'meal', freezerLog: 'log', shopping: 'shopping', plan: 'plan',
-  purchases: 'purchase', cooks: 'cook', freezerLayouts: 'freezer_layout', kitchenLayouts: 'kitchen_layout'
+  retailers: 'retailer', purchases: 'purchase', cooks: 'cook', freezerLayouts: 'freezer_layout', kitchenLayouts: 'kitchen_layout'
 });
 export const NORMALIZED_KEY_BY_KIND = Object.freeze(Object.fromEntries(
   Object.entries(NORMALIZED_KINDS).map(([key, kind]) => [kind, key])
@@ -57,6 +58,21 @@ function validateCategories(categories, locations) {
     requireValid(typedId(category.id, 'cat') && identifier(category.name) &&
       validOptionalLink(category.defaultLocationId, locations) &&
       onlyFields(category, ['id', 'name', 'defaultLocationId']), 'category');
+  }
+}
+
+function validateRetailers(retailers) {
+  const names = new Map();
+  for (const retailer of retailers.values()) {
+    requireValid(typedId(retailer.id, 'retailer') && identifier(retailer.name) &&
+      Array.isArray(retailer.aliases) && retailer.aliases.every(identifier) &&
+      onlyFields(retailer, ['id', 'name', 'aliases']), 'retailer');
+    for (const name of [retailer.name, ...retailer.aliases]) {
+      const normalized = normalizeRetailerName(name);
+      requireValid(!names.has(normalized) || names.get(normalized) === retailer.id,
+        'ambiguous retailer alias');
+      names.set(normalized, retailer.id);
+    }
   }
 }
 
@@ -159,6 +175,7 @@ function validateSnapshot(data) {
   const categories = index(data.categories);
   const products = index(data.products);
   const stocks = index(data.stock);
+  validateRetailers(index(data.retailers));
   validateLocations(locations);
   validateCategories(categories, locations);
   validateProducts(products, categories, locations);
@@ -249,7 +266,7 @@ export function selectNormalizedStockGroups(data, options = {}) {
 // A legacy reader must never silently discard the new master rows or parse
 // v2 stock as a partly filled old stock row.
 export function isNormalizedStorageRow(row) {
-  return ['location', 'product', 'category'].includes(row?.kind) ||
+  return ['location', 'product', 'category', 'retailer'].includes(row?.kind) ||
     (row?.kind === 'stock' && isRecord(row.data) && Object.hasOwn(row.data, 'locationId') &&
       Object.hasOwn(row.data, 'productId') && !Object.hasOwn(row.data, 'name'));
 }
