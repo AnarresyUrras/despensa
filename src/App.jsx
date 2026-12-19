@@ -218,7 +218,7 @@ function App() {
     setEditPdfFile, setEditPdfRemove
   });
 
-  function resetHouseholdUi() {
+  function resetHouseholdUi({ preserveTab = false } = {}) {
     clearConfirmedRows();
     outboxCycleRef.current = null;
     outboxRefreshRef.current = null;
@@ -247,7 +247,7 @@ function App() {
     cookingDestinationRef.current = null;
     setCookingDestination(null);
     setCookingSelection(null);
-    resetNavigationUi();
+    resetNavigationUi({ preserveTab });
     resetInventoryUi();
     resetFreezerUi();
     resetCatalogUi();

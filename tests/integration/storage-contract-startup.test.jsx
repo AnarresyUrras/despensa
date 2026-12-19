@@ -15,7 +15,7 @@ const upgraded = { data: { version: 2, writesPaused: false }, error: null };
 const categories = defaultCategories();
 let pageRead, itemUpsert, legacyUpsert, legacyRead, callbacks, statusCallback;
 
-function setup(gate = true) {
+function setup(gate = true, normalizedStorageEnabled = false) {
   const ref = current => ({ current });
   const deps = {
     activeUserRef: ref(userId), sessionEpochRef: ref(1),
@@ -23,8 +23,8 @@ function setup(gate = true) {
     cacheKeyRef: ref(null), dataRef: ref(emptyData()), adjustmentReadRef: ref(null),
     resetHouseholdUi: vi.fn(), setMessage: vi.fn(),
     normalize, emptyData, defaultCategories, toRows, fromRows, KINDS, KEY_BY_KIND, CLIENT_ID: 'fictional-client',
-    storageContractGateEnabled: gate,
-    commit: vi.fn(data => { deps.dataRef.current = data; })
+    storageContractGateEnabled: gate, normalizedStorageEnabled,
+    commit: vi.fn(data => { deps.dataRef.current = data; return true; })
   };
   const hook = renderHook(() => useCloudSync(deps));
   return { ...hook, deps, load: () => act(async () => { await hook.result.current.loadCloud(householdId, userId); }) };
@@ -122,6 +122,23 @@ describe('BUG-143 gated cloud bootstrap and compatibility', () => {
     expect(deps.cacheKeyRef.current).toBeNull();
     expect(deps.commit.mock.calls.length).toBe(commits);
     expect(deps.setMessage).toHaveBeenLastCalledWith(expect.stringContaining('neueres Speicherformat'));
+  });
+
+  test.each(['UPDATE', 'DELETE'])('keeps the active tab when a normalized remote %s reloads the household', async eventType => {
+    client.rpc.mockResolvedValue(upgraded);
+    pageRead.mockResolvedValue({ data: [], error: null });
+    const { result, deps, load } = setup(true, true);
+    await load();
+    expect(result.current.cloudReady).toBe(true);
+    expect(deps.resetHouseholdUi).toHaveBeenLastCalledWith({ preserveTab: false });
+    await act(async () => {
+      const row = { household_id: householdId, id: 'stock-1' };
+      if (eventType === 'DELETE') callbacks.DELETE({ eventType, old: row });
+      else callbacks['*']({ eventType, new: row });
+    });
+    await waitFor(() => expect(result.current.cloudReady).toBe(true));
+    expect(deps.resetHouseholdUi).toHaveBeenLastCalledWith({ preserveTab: true });
+    expect(client.rpc.mock.calls.length).toBeGreaterThan(3);
   });
 
   test('losing and regaining realtime connectivity requires a new storage check', async () => {

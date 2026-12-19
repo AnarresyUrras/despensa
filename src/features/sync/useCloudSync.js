@@ -168,7 +168,7 @@ export function useCloudSync({
     }
   }
 
-  async function loadCloud(hid, userId) {
+  async function loadCloud(hid, userId, { preserveTab = false } = {}) {
     if (!hid || !userId || activeUserRef.current !== userId) return;
 
     // Historical membership must be checked again before
@@ -248,7 +248,7 @@ export function useCloudSync({
     hidRef.current = hid;
     readyRef.current = false;
     removeRealtimeChannel();
-    resetHouseholdUi();
+    resetHouseholdUi({ preserveTab });
     setCloudReady(false);
     setCloudLoading(true);
     setMessage('');
@@ -379,7 +379,8 @@ export function useCloudSync({
           if (readyRef.current && normalizedStorageEnabled) {
             // An active durable operation performs its own full reconciliation.
             // Keep its scope and revision available until that operation completes.
-            if (canReloadOutbox()) void loadCloud(hid, userId);
+            // A peer update should not send the user back to the dashboard.
+            if (canReloadOutbox()) void loadCloud(hid, userId, { preserveTab: true });
           } else if (readyRef.current) {
             applyRemote(p.new);
           }
@@ -393,7 +394,8 @@ export function useCloudSync({
           if (readyRef.current && normalizedStorageEnabled) {
             // An active durable operation performs its own full reconciliation.
             // Keep its scope and revision available until that operation completes.
-            if (canReloadOutbox()) void loadCloud(hid, userId);
+            // A peer update should not send the user back to the dashboard.
+            if (canReloadOutbox()) void loadCloud(hid, userId, { preserveTab: true });
           } else if (readyRef.current) {
             applyRemoteDelete(p.old);
           }

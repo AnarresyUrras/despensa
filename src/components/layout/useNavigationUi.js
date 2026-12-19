@@ -7,8 +7,8 @@ export function useNavigationUi() {
 
 
 
-  function resetNavigationUi() {
-    setTab('home');
+  function resetNavigationUi({ preserveTab = false } = {}) {
+    if (!preserveTab) setTab('home');
     setSearch('');
     setScanTarget(null);
   }
