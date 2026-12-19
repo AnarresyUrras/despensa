@@ -46,7 +46,7 @@ BEGIN
         OR jsonb_typeof(t.r->'data'->'name') IS DISTINCT FROM 'string'
         OR btrim(coalesce(t.r->'data'->>'name', '')) = ''
         OR jsonb_typeof(t.r->'data'->'aliases') IS DISTINCT FROM 'array'
-        OR (t.r->'data' - ARRAY['id','name','aliases']) <> '{}'::jsonb
+        OR ((t.r->'data') - ARRAY['id','name','aliases']) <> '{}'::jsonb
       )
   ) THEN
     RAISE EXCEPTION 'Invalid migration retailer payload';
