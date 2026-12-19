@@ -154,3 +154,20 @@ On a disposable database, run
 `supabase/tests/normalized_recipe_shortages.sql` after applying the
 migration. The fixture verifies inserts, updates, replay and the rollback
 of a batch containing a stale shopping entry.
+
+### Confirm a normalized recipe shortage purchase
+
+For an open physical recipe shortage, choose an existing pantry placement
+and enter the actual number of full packages acquired. The database checks
+the shopping row, placement and package snapshot, then updates stock, the
+remaining shopping quantity and one movement together. The recipe
+recalculates from refreshed stock; do not also register the same purchase
+through receipt import. No expense is inferred. Adding a product from the
+review form or confirming an automatic shopping row remains outside this
+v2 path.
+
+On a disposable database, run
+`supabase/tests/normalized_recipe_purchase.sql` after applying the
+migration. The fixture buys 800 g of a 2,000 g requirement and then the
+remaining 1,200 g, verifies stale quantity and package rejection, and proves
+that retrying the first purchase does not add stock or restore the list row.

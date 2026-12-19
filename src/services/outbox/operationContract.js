@@ -12,6 +12,7 @@ const workflowActions = new Set([
   'register_normalized_purchase',
   'adjust_normalized_closed_stock',
   'add_normalized_recipe_shortages',
+  'confirm_normalized_recipe_purchase',
   'register_receipt_purchase', 'register_reviewed_receipt_purchase',
   'confirm_shopping_purchase', 'confirm_reviewed_shopping_purchase', 'complete_outbox_meal_plan',
   'set_shopping_done',
@@ -385,6 +386,19 @@ export function createInventoryOutboxDraft(
         }
         if (entry.expected !== null) requireObject(entry.expected, 'expected shopping row');
         ids.add(entry.id);
+      }
+    }
+
+    if (operation.workflow === 'confirm_normalized_recipe_purchase') {
+      const payload = request[payloadKey];
+      requireExactKeys(payload, ['shopping', 'target', 'packages']);
+      requireObject(payload.shopping, 'expected shopping row');
+      requireObject(payload.target, 'expected stock target');
+      requireNonEmptyString(payload.shopping.id, 'shopping ID');
+      requireNonEmptyString(payload.target.stockId, 'stock ID');
+      if (!Number.isSafeInteger(payload.packages) || payload.packages <= 0 ||
+          !payload.shopping.id.startsWith('physical-manual:')) {
+        throw new TypeError('Invalid reviewed normalized purchase');
       }
     }
 

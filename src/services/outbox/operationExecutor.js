@@ -1,3 +1,5 @@
+import { normalizedRecipePurchaseRemaining } from '../../domain/normalizedRecipePurchase.js';
+
 import {
   uploadOutboxAttachments
 } from './durableAttachments.js';
@@ -199,6 +201,20 @@ function expectedReceiptRecords(record, operation, receipt) {
   if (operation.workflow === 'add_normalized_recipe_shortages') {
     if (typeof receipt.replayed !== 'boolean') throw new Error('Invalid normalized shortage receipt');
     requireExactRecords(actual, new Map(operation.request.p_payload.entries.map(entry => [entry.id, 'shopping'])));
+    return actual;
+  }
+  if (operation.workflow === 'confirm_normalized_recipe_purchase') {
+    const { p_payload: { shopping, target, packages }, p_operation_id } = operation.request;
+    if (typeof receipt.replayed !== 'boolean' || receipt.remainingQuantity !==
+      normalizedRecipePurchaseRemaining(shopping, target, packages)) {
+      throw new Error('Invalid normalized recipe purchase receipt');
+    }
+    const expected = new Map([
+      [shopping.id, 'shopping'], [target.stockId, 'stock'], ['workflow:' + p_operation_id + ':1', 'log']
+    ]);
+    const checkId = 'check:' + shopping.id;
+    if (actual.has(checkId)) expected.set(checkId, 'shopping');
+    requireExactRecords(actual, expected);
     return actual;
   }
   validateProductConsumptionReceipt(operation, receipt);

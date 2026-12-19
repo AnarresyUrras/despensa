@@ -655,3 +655,23 @@ test('v2 shortage outbox requires every requested shopping ID in the receipt', a
   expect(rpc).toHaveBeenNthCalledWith(1, action, request);
   await expect(submitOutboxOperation(context, processing(draft))).rejects.toThrow('Receipt records do not match request');
 });
+
+test('v2 reviewed recipe purchase validates the remainder and affected stock/list/movement IDs', async () => {
+  const { context, rpc } = setup();
+  const action = 'confirm_normalized_recipe_purchase';
+  const shopping = { id: 'physical-manual:["beans","g"]', name: 'Beans', qty: 2000, unit: 'g', done: false };
+  const target = { stockId: 'stock-a', productId: 'product-a', locationId: 'location-a',
+    stockUnit: 'cans', packSize: 400, packUnit: 'g' };
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION,
+    p_payload: { shopping, target, packages: 2 } };
+  const draft = createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW);
+  const receipt = { action, replayed: false, remainingQuantity: 1200, records: [
+    { id: shopping.id, kind: 'shopping' }, { id: target.stockId, kind: 'stock' },
+    { id: 'workflow:' + OPERATION + ':1', kind: 'log' }
+  ] };
+  rpc.mockResolvedValueOnce({ data: receipt, error: null })
+    .mockResolvedValueOnce({ data: { ...receipt, remainingQuantity: 0 }, error: null });
+  await expect(submitOutboxOperation(context, processing(draft))).resolves.toEqual(receipt);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, request);
+  await expect(submitOutboxOperation(context, processing(draft))).rejects.toThrow('Invalid normalized recipe purchase receipt');
+});

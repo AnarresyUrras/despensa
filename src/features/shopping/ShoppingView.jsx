@@ -1,3 +1,4 @@
+import { canConfirmNormalizedRecipePurchase } from '../../domain/normalizedRecipePurchase.js';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Plus, Trash2, Check, Minus, Search, X, Sparkles, EyeOff, Undo2 } from 'lucide-react';
 import { EditForm } from '../../components/ui/EditForm.jsx';
@@ -17,6 +18,8 @@ export function ShoppingView({
   registerReviewedShoppingPurchase, reviewDisabled = false
 }) {
   const [query, setQuery] = useState('');
+  const canReviewPurchase = purchaseData?.storageVersion === 2
+    ? canConfirmNormalizedRecipePurchase : canReviewShoppingPurchase;
   const [reviewItem, setReviewItem] = useState(null);
   const searchRef = useRef(null);
   const searchTerm = query.trim().toLocaleLowerCase('de-DE');
@@ -98,7 +101,7 @@ export function ShoppingView({
               </span>
             </small>
             {x.auto && x.note && <span className="shopping-reason">{x.note}</span>}
-            {completed && ((x.stockId && !x.done) || (registerReviewedShoppingPurchase && canReviewShoppingPurchase(x))) && (
+            {completed && ((x.stockId && !x.done) || (registerReviewedShoppingPurchase && canReviewPurchase(x))) && (
               <small className="shopping-confirmation-hint">Kauf noch nicht bestätigt.</small>
             )}
           </div>
@@ -116,7 +119,7 @@ export function ShoppingView({
           </div>
         )}
 
-        {registerReviewedShoppingPurchase && canReviewShoppingPurchase(x) && (
+        {registerReviewedShoppingPurchase && canReviewPurchase(x) && (
           <button type="button" className="secondary shopping-row-purchase" disabled={mutationBusy || reviewDisabled || !!reviewItem || (x.stockId && x.purchaseReady === false)}
             title={x.stockId && x.purchaseReady === false ? 'Bitte Eintrag und Bestandseinheit prüfen.' : undefined}
             onClick={() => setReviewItem(x)}>Kauf erfassen</button>

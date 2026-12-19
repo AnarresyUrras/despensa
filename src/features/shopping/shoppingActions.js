@@ -1,3 +1,4 @@
+import { normalizedRecipePurchaseRemaining, prepareNormalizedRecipePurchase } from '../../domain/normalizedRecipePurchase.js';
 import { applyReviewedShoppingPurchase, prepareReviewedShoppingPurchase, reviewedPurchaseRemaining } from '../../domain/reviewedShoppingPurchase.js';
 import { assertFormUnchanged } from '../../services/outbox/outboxReview.js';
 import { addPlannedShortages, planNormalizedRecipeShortages } from './recipeShortageShopping.js';
@@ -130,6 +131,21 @@ export function createShoppingActions({
   };
 
   const registerReviewedShoppingPurchase = (payload, operationId, onSaved) => {
+    if (dataRef.current.storageVersion === 2) {
+      let reviewed;
+      try {
+        reviewed = prepareNormalizedRecipePurchase(dataRef.current, payload);
+      } catch {
+        setMessage('Einkaufsdaten wurden geändert. Bitte prüfe die Angaben erneut.');
+        return false;
+      }
+      return runInventoryWorkflow('confirm_normalized_recipe_purchase', reviewed, () => {
+        const remaining = normalizedRecipePurchaseRemaining(reviewed.shopping, reviewed.target, reviewed.packages);
+        setMessage(remaining > 0 ? `Einkauf erfasst. Noch benötigt: ${remaining} ${reviewed.shopping.unit}.` :
+          'Einkauf erfasst. Listeneintrag entfernt.');
+        onSaved?.();
+      }, [], operationId);
+    }
     let reviewed;
     try {
       reviewed = prepareReviewedShoppingPurchase(dataRef.current,
