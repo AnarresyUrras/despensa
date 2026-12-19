@@ -1,3 +1,9 @@
+// Blank store names and the reserved "Andere" label have no retailer master record.
+export function isGenericRetailerName(value) {
+  const name = value.trim().toLowerCase();
+  return name === '' || name === 'andere';
+}
+
 export function normalizeRetailerName(value) {
   if (typeof value !== 'string' || !value.trim()) {
     throw new TypeError('Retailer name is required');

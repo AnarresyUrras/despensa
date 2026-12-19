@@ -1,11 +1,11 @@
 import { createPurchaseHeader } from '../purchaseHeader.js';
-import { resolveRetailer } from '../retailerAliases.js';
+import { isGenericRetailerName, resolveRetailer } from '../retailerAliases.js';
 
 // Shared boundary for manual and scanned purchases. IDs are assigned by the
 // caller once and retained across retries; no persistence happens here.
 export function prepareNormalizedPurchase(draft, data) {
   const store = draft.store.trim();
-  const generic = !store || store.toLowerCase() === 'andere';
+  const generic = isGenericRetailerName(store);
   const retailer = generic ? null : resolveRetailer(data.retailers, store);
   const retailerId = generic ? null : retailer?.id ?? draft.retailerId;
   const selectedRetailer = data.retailers.find(record => record.id === retailerId);

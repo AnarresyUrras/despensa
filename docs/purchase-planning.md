@@ -122,3 +122,9 @@ purchase. A discount applied to a stocked product reduces its stored line
 price and marks it as an offer; a basket coupon affects only the purchase
 header. A deleted position must be reassigned. A discount larger than its
 position, or a mismatch with the reviewed receipt total, blocks submission.
+
+An unrecognized retailer may be left blank or set to the reserved
+`Andere` entry. Both record a generic purchase without creating a
+retailer. Named retailers still require matching or explicit confirmation.
+New retailer and product identities use the storage contract's prefixed
+UUIDs and are stable when retrying the same form.

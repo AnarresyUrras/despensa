@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Button } from '../../components/ui/Button.jsx';
 import { prepareNormalizedPurchase } from '../../domain/receipts/normalizedPurchaseInput.js';
 import { selectNormalizedLocationOptions } from '../../domain/normalizedHousehold.js';
-import { resolveRetailer } from '../../domain/retailerAliases.js';
+import { isGenericRetailerName, resolveRetailer } from '../../domain/retailerAliases.js';
 
 const newLine = () => ({ id: crypto.randomUUID(), description: '', amount: '', destination: 'expense', productId: '', locationId: '', packageCount: '1', packSize: '', packUnit: '', stockUnit: 'packages', ean: '', onOffer: '' });
 function cents(value) {
@@ -18,7 +18,7 @@ export function NormalizedPurchaseForm({ data, initialDraft, onSubmit, onCancel 
   const [id] = useState(() => initialDraft?.id ?? crypto.randomUUID());
   const [date, setDate] = useState(initialDraft?.date ?? new Date().toLocaleDateString('sv-SE'));
   const [store, setStore] = useState(initialDraft?.store ?? '');
-  const [retailerId] = useState(() => crypto.randomUUID());
+  const [retailerId] = useState(() => `retailer-${crypto.randomUUID()}`);
   const [selectedRetailerId, setSelectedRetailerId] = useState('');
   const [allowDuplicate, setAllowDuplicate] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
@@ -44,7 +44,8 @@ export function NormalizedPurchaseForm({ data, initialDraft, onSubmit, onCancel 
         if (!['expense', 'existing', 'new'].includes(line.destination)) throw new Error('Bitte jede Position zuordnen.');
         const base = { id: line.id, description: line.description, amountCents: cents(line.amount) };
         if (line.destination === 'expense') return base;
-        const productId = line.destination === 'new' ? line.id : line.productId;
+        // The line UUID also gives the new master record a stable identity across retries.
+        const productId = line.destination === 'new' ? `product-${line.id}` : line.productId;
         if (line.destination === 'new') newProducts.push({ id: productId, name: line.description.trim(), ean: line.ean.trim(), categoryId: null, stockUnit: line.stockUnit });
         return { ...base, productId, locationId: line.locationId || null, packageCount: Number(line.packageCount), packSize: line.packSize ? Number(line.packSize) : null, packUnit: line.packUnit || null, onOffer: line.onOffer === '' ? null : line.onOffer === 'yes' };
       });
@@ -66,7 +67,7 @@ export function NormalizedPurchaseForm({ data, initialDraft, onSubmit, onCancel 
       }
       const totalCents = prepared.reduce((sum, line) => sum + line.amountCents, 0) - couponCents;
       if (initialDraft && cents(expectedTotal) !== totalCents) throw new Error('Die Positionen stimmen nicht mit dem Kassenbon-Gesamtbetrag überein.');
-      const known = resolveRetailer(data.retailers, store);
+      const known = isGenericRetailerName(store) ? null : resolveRetailer(data.retailers, store);
       const request = prepareNormalizedPurchase({ id, date, store, retailerId: known?.id ?? (selectedRetailerId || retailerId), allowDuplicate, createRetailer: confirmed, confirmRetailerAlias: confirmed, couponCents, totalCents, lines: prepared, newProducts }, data);
       await onSubmit(request);
     } catch (failure) {
