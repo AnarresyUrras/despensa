@@ -1,4 +1,5 @@
 import { createPurchaseHeader } from './purchaseHeader.js';
+import { snapshotPurchaseSavings } from './purchasePriceHistory.js';
 import { applyNormalizedChanges } from './normalizedHousehold.js';
 
 // IDs are supplied by the caller so retrying the same operation can retain
@@ -6,7 +7,13 @@ import { applyNormalizedChanges } from './normalizedHousehold.js';
 export function planNormalizedPurchase(data, purchase, {
   newProducts = [], newRetailers = [], createStockId
 } = {}) {
-  const header = createPurchaseHeader(purchase);
+  const validated = createPurchaseHeader(purchase);
+  // All lines use the same pre-purchase history. A regular line in this
+  // receipt must not establish a reference for another line in that receipt.
+  const header = createPurchaseHeader({
+    ...validated,
+    lines: validated.lines.map(line => snapshotPurchaseSavings(data.purchases, validated.retailerId, line))
+  });
   if (data.purchases.some(entry => entry.id === header.id)) {
     throw new TypeError('Purchase identity already exists');
   }
