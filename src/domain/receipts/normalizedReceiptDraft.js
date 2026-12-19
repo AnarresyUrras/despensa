@@ -7,6 +7,11 @@ export function createNormalizedReceiptDraft(receipt, createId = () => crypto.ra
   let couponCents = 0;
   for (const item of receipt.items) {
     if (item.kind === 'discount' && Number.isSafeInteger(item.amountCents) && item.amountCents < 0) {
+      // Only explicitly identified global coupons may be classified automatically.
+      // Item discounts require a reviewed net line amount and offer status.
+      if (!/^(?:coupon|gutschein|gesamtgutschein|warenkorbrabatt)$/i.test(item.description?.trim() ?? '')) {
+        throw new RangeError('Rabatt bitte als Positionsrabatt oder Gesamtgutschein prüfen.');
+      }
       couponCents += -item.amountCents;
       continue;
     }
