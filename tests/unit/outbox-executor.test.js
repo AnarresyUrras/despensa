@@ -547,3 +547,57 @@ describe('DB-02: Outbox reconciliation', () => {
       .not.toHaveBeenCalled();
   });
 });
+
+describe('normalized purchase outbox', () => {
+  function normalizedDraft() {
+    return createInventoryOutboxDraft(scope, {
+      confirmed: false,
+      workflow: 'register_normalized_purchase',
+      request: {
+        p_household_id: HOUSEHOLD,
+        p_operation_id: OPERATION,
+        p_purchase: {
+          id: 'purchase-a',
+          retailerId: 'retailer-a',
+          lines: [{ productId: 'product-a' }, { productId: null }]
+        }
+      }
+    }, NOW);
+  }
+
+  function receipt() {
+    return {
+      purchase: { id: 'purchase-a' },
+      stockIds: ['stock-a', null],
+      records: [
+        { id: 'purchase-a', kind: 'purchase' },
+        { id: 'retailer-a', kind: 'retailer' },
+        { id: 'product-a', kind: 'product' },
+        { id: 'stock-a', kind: 'stock' },
+        { id: 'receipt:' + OPERATION + ':1', kind: 'log' }
+      ]
+    };
+  }
+
+  test('submits the immutable normalized purchase request and accepts its records', async () => {
+    const record = processing(normalizedDraft());
+    const { context } = setup();
+    context.client.rpc.mockResolvedValue({ data: receipt(), error: null });
+    expect(await submitOutboxOperation(context, record)).toEqual(receipt());
+    expect(context.client.rpc).toHaveBeenCalledWith('register_normalized_purchase', record.payload.request);
+  });
+
+  test.each(['missing product', 'expense stock', 'foreign record', 'wrong purchase'])(
+    'rejects a malformed receipt: %s', async fault => {
+      const record = processing(normalizedDraft());
+      const { context } = setup();
+      const data = receipt();
+      if (fault === 'missing product') data.records = data.records.filter(row => row.kind !== 'product');
+      if (fault === 'expense stock') data.stockIds[1] = 'stock-b';
+      if (fault === 'foreign record') data.records.push({ id: 'other', kind: 'stock' });
+      if (fault === 'wrong purchase') data.purchase.id = 'other';
+      context.client.rpc.mockResolvedValue({ data, error: null });
+      await expect(submitOutboxOperation(context, record)).rejects.toThrow();
+    }
+  );
+});
