@@ -7,6 +7,7 @@ DECLARE
  contract public.household_storage_contracts%ROWTYPE;
  prior public.inventory_operations%ROWTYPE;
  new_product jsonb; first_line jsonb;
+ retailer_row public.household_items%ROWTYPE; store_name text; store_key text;
  line jsonb; lines jsonb:='[]'; stock_ids jsonb:='[]';
  subtotal numeric:=0; coupon numeric; total numeric;
  purchase_id text:=p_purchase->>'id';
@@ -38,10 +39,19 @@ BEGIN
    RAISE EXCEPTION 'Invalid purchase header' USING ERRCODE='22023';
  END IF;
  IF jsonb_array_length(p_purchase->'lines') NOT BETWEEN 1 AND 500 THEN RAISE EXCEPTION 'Invalid line count' USING ERRCODE='22023'; END IF;
- IF retailer IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.household_items WHERE household_id=p_household_id AND id=retailer AND kind='retailer' AND data->'aliases' ? (p_purchase->>'store')) THEN
-   RAISE EXCEPTION 'Unknown retailer or alias' USING ERRCODE='22023';
+ store_name:=p_purchase->>'store';
+ store_key:=lower(regexp_replace(btrim(normalize(store_name,NFC)), '[[:space:]]+', ' ', 'g'));
+ IF retailer IS NULL AND store_key NOT IN ('','andere') THEN RAISE EXCEPTION 'Retailer required' USING ERRCODE='22023'; END IF;
+ IF retailer IS NOT NULL THEN
+   IF retailer !~ '^retailer-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+     OR store_key IN ('','andere') THEN RAISE EXCEPTION 'Invalid retailer' USING ERRCODE='22023'; END IF;
+   IF EXISTS (
+     SELECT 1 FROM public.household_items r
+     CROSS JOIN LATERAL jsonb_array_elements_text(r.data->'aliases'||jsonb_build_array(r.data->>'name')) a(alias)
+     WHERE r.household_id=p_household_id AND r.kind='retailer' AND r.id<>retailer
+       AND lower(regexp_replace(btrim(normalize(a.alias,NFC)), '[[:space:]]+', ' ', 'g'))=store_key
+   ) THEN RAISE EXCEPTION 'Retailer alias belongs to another retailer' USING ERRCODE='22023'; END IF;
  END IF;
- IF retailer IS NULL AND lower(btrim(p_purchase->>'store')) NOT IN ('','andere') THEN RAISE EXCEPTION 'Retailer required' USING ERRCODE='22023'; END IF;
  total:=(p_purchase->>'totalCents')::numeric; coupon:=(p_purchase->>'couponCents')::numeric;
  IF total<0 OR coupon<0 OR total<>trunc(total) OR coupon<>trunc(coupon) OR total+coupon>9007199254740991 THEN RAISE EXCEPTION 'Invalid purchase total' USING ERRCODE='22023'; END IF;
  FOR line IN SELECT value FROM jsonb_array_elements(p_purchase->'lines') LOOP
@@ -53,6 +63,24 @@ BEGIN
  IF subtotal<>total+coupon THEN RAISE EXCEPTION 'Purchase total mismatch' USING ERRCODE='22023'; END IF;
  INSERT INTO public.household_storage_v2_transactions(household_id,transaction_id) VALUES(p_household_id,pg_current_xact_id());
  INSERT INTO public.inventory_operations(household_id,operation_id,actor_id,request) VALUES(p_household_id,p_operation_id,actor,p_purchase);
+ IF retailer IS NOT NULL THEN
+   SELECT * INTO retailer_row FROM public.household_items
+     WHERE household_id=p_household_id AND id=retailer AND kind='retailer' FOR UPDATE;
+   IF NOT FOUND THEN
+     IF p_purchase->'createRetailer' IS DISTINCT FROM 'true'::jsonb THEN
+       RAISE EXCEPTION 'Unknown retailer' USING ERRCODE='22023';
+     END IF;
+     INSERT INTO public.household_items(household_id,id,kind,data)
+       VALUES(p_household_id,retailer,'retailer',jsonb_build_object(
+         'id',retailer,'name',btrim(store_name),'aliases',jsonb_build_array(store_name)));
+   ELSIF NOT (retailer_row.data->'aliases' ? store_name) THEN
+     IF p_purchase->'confirmRetailerAlias' IS DISTINCT FROM 'true'::jsonb THEN
+       RAISE EXCEPTION 'Retailer alias confirmation required' USING ERRCODE='22023';
+     END IF;
+     UPDATE public.household_items SET data=jsonb_set(data,'{aliases}',data->'aliases'||jsonb_build_array(store_name))
+       WHERE household_id=p_household_id AND id=retailer;
+   END IF;
+ END IF;
  IF coalesce(jsonb_typeof(p_purchase->'newProducts'),'array') <> 'array' THEN
    RAISE EXCEPTION 'Invalid new products' USING ERRCODE='22023';
  END IF;
