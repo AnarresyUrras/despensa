@@ -95,7 +95,7 @@ export function useHouseholdSelectors({
   );
 
   const spending = summarizeSpending(
-    monthPurchases, data.purchases, spendMonth
+    monthPurchases, data.purchases, spendMonth, data.retailers
   );
 
   const effectiveScanLocationId = effectiveLocationId(scanLocationId, locations);
