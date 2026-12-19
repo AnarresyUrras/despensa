@@ -150,7 +150,21 @@ BEGIN
  INSERT INTO public.household_items(household_id,id,kind,data) VALUES(p_household_id,purchase_id,'purchase',header);
  SET CONSTRAINTS ALL IMMEDIATE;
 
- purchase_result:=jsonb_build_object('purchase',header,'stockIds',stock_ids);
+ -- Include all directly affected rows, including product metadata filled by
+ -- the stock helper and retailer aliases. Deduplicate repeated stock lines.
+ purchase_result:=jsonb_build_object('purchase',header,'stockIds',stock_ids,'records',(
+   SELECT jsonb_agg(jsonb_build_object('id',i.id,'kind',i.kind) ORDER BY i.kind,i.id)
+   FROM public.household_items i
+   WHERE i.household_id=p_household_id AND (
+     (i.kind='purchase' AND i.id=purchase_id)
+     OR (i.kind='retailer' AND i.id=retailer)
+     OR (i.kind='product' AND EXISTS(SELECT 1 FROM jsonb_array_elements(lines) x WHERE x->>'productId'=i.id))
+     OR (i.kind='stock' AND stock_ids ? i.id)
+     OR (i.kind='log' AND EXISTS(
+       SELECT 1 FROM jsonb_array_elements(lines) WITH ORDINALITY AS x(value,n)
+       WHERE x.value->>'productId' IS NOT NULL AND i.id='receipt:'||p_operation_id::text||':'||x.n))
+   )
+ ));
  UPDATE public.inventory_operations SET result=purchase_result WHERE household_id=p_household_id AND operation_id=p_operation_id;
  DELETE FROM public.household_storage_v2_transactions WHERE household_id=p_household_id;
  RETURN purchase_result;
