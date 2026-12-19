@@ -147,6 +147,16 @@ describe('BUG-143 complete row transformation (no writes)', () => {
       description: record.data.name, currency: 'EUR', totalCents: 6352, lines: []
     })));
     expect(result.expenseHeaders.reduce((sum, expense) => sum + expense.totalCents, 0)).toBe(12704);
+    expect(result.retailerPlan.retailers).toEqual([{
+      id: expect.stringMatching(/^retailer-/), name: 'Test store', aliases: ['Test store']
+    }]);
+    const retailerId = result.retailerPlan.retailers[0].id;
+    expect(result.retailerPlan.expenseHeaders).toEqual(
+      result.expenseHeaders.map(expense => ({ ...expense, retailerId }))
+    );
+    expect(result.retailerPlan.expenseHeaders.reduce((sum, expense) => sum + expense.totalCents, 0)).toBe(12704);
+    expect(result.rows.some(record => record.kind === 'retailer')).toBe(false);
+    expect(await planStorageTransformation(input([second, first]), { expenseCurrency: 'EUR' })).toEqual(result);
     expect(outputRow(result, first.id)).toEqual(first);
     expect(outputRow(result, second.id)).toEqual(second);
     const blocked = await planStorageTransformation(input([replace(first, { price: 1.001 })]), { expenseCurrency: 'EUR' });
