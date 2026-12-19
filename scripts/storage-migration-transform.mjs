@@ -93,7 +93,7 @@ function bindProduct(record, stockProducts, catalogProducts, recipe = false) {
 
 // Full source rows only. A v3 projected preflight intentionally omits
 // quantities and all kinds of dependent payloads. Nothing here writes a DB.
-export async function planStorageTransformation(input, { expenseCurrency } = {}) {
+export async function planStorageTransformation(input, { expenseCurrency, persistExpenses = false } = {}) {
   if (!input || input.schemaVersion !== 4 || !Array.isArray(input.rows) ||
       input.rows.some(row => row?.household_id !== input.householdId)) {
     throw new TypeError('Expected a complete household-scoped version-4 export');
@@ -197,9 +197,8 @@ export async function planStorageTransformation(input, { expenseCurrency } = {})
       changes.insertIds.push(data.id);
     }
   }
-  // Keep the historical purchase rows unchanged until the SQL purchase
-  // conversion contract is installed. Expose the proposed retailer rows
-  // and linked headers for review without making this plan deployable.
+  // Build retailer proposals before optionally incorporating them into
+  // the target snapshot. The planner never authorizes database writes.
   let retailerPlan;
   try {
     retailerPlan = await planLegacyRetailers(expenseHeaders, [
@@ -207,6 +206,25 @@ export async function planStorageTransformation(input, { expenseCurrency } = {})
     ]);
   } catch {
     return blocked([{ kind: 'household', id: source.householdId, reason: 'invalid-retailer-migration' }]);
+  }
+  // Opt in to converted purchase rows only for the explicit cutover plan.
+  if (persistExpenses) {
+    if (expenseCurrency !== 'EUR') {
+      return blocked([{ kind: 'household', id: source.householdId, reason: 'unsupported-expense-currency' }]);
+    }
+    const headers = new Map(retailerPlan.expenseHeaders.map(header => [header.id, header]));
+    for (const record of rows) {
+      if (record.kind !== 'purchase') continue;
+      if (!headers.has(record.id)) {
+        return blocked([{ kind: 'purchase', id: record.id, reason: 'missing-expense-header' }]);
+      }
+      record.data = headers.get(record.id);
+      if (!changes.updateIds.includes(record.id)) changes.updateIds.push(record.id);
+    }
+    for (const data of retailerPlan.retailers) {
+      rows.push({ household_id: source.householdId, kind: 'retailer', id: data.id, data });
+      changes.insertIds.push(data.id);
+    }
   }
   const consumptionRuleUpdates = source.consumptionRules.map(rule => ({
     stockId: rule.stockId, fromStockUnit: rule.stockUnit,
