@@ -86,6 +86,27 @@ COMMIT;
   ) THEN
     RAISE EXCEPTION 'Invalid migration retailer alias';
   END IF;
+  -- Converted expenses must reference a retailer in this same target
+  -- snapshot, and the original store spelling must be retained as an alias.
+  IF EXISTS (
+    SELECT 1 FROM jsonb_array_elements(p_source) AS s(r)
+    JOIN jsonb_array_elements(p_target) AS t(r)
+      ON s.r->>'id' = t.r->>'id'
+    WHERE s.r->>'kind' = 'purchase'
+      AND s.r->'data' IS DISTINCT FROM t.r->'data'
+      AND CASE
+        WHEN lower(btrim(s.r->'data'->>'shop')) IN ('', 'andere')
+          THEN t.r->'data'->'retailerId' IS DISTINCT FROM 'null'::jsonb
+        ELSE NOT EXISTS (
+          SELECT 1 FROM jsonb_array_elements(p_target) AS retailer(r)
+          WHERE retailer.r->>'kind' = 'retailer'
+            AND retailer.r->>'id' = t.r->'data'->>'retailerId'
+            AND retailer.r->'data'->'aliases' @> jsonb_build_array(s.r->'data'->'shop')
+        )
+      END
+  ) THEN
+    RAISE EXCEPTION 'Invalid historical expense retailer reference';
+  END IF;
   IF EXISTS (
     SELECT 1 FROM jsonb_array_elements(p_source) AS s(r)
     JOIN jsonb_array_elements(p_target) AS t(r)
