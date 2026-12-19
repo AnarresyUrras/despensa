@@ -83,12 +83,13 @@ function SpendingByShop({ spendByShop }) {
   </section>;
 }
 
-function PurchaseHistory({ monthPurchases, spendMonth, deletePurchase }) {
+function PurchaseHistory({ monthPurchases, spendMonth, deletePurchase, retailers: retailerRecords = [] }) {
   const [retailer, setRetailer] = useState('');
+  const retailerNames = new Map(retailerRecords.map(record => [record.id, record.name]));
   monthPurchases = monthPurchases.map(purchase => Number.isSafeInteger(purchase.totalCents) ? {
     ...purchase,
     normalized: true,
-    shop: purchase.store || 'Andere',
+    shop: retailerNames.get(purchase.retailerId) ?? (purchase.store || 'Andere'),
     name: purchase.description || 'Einkauf',
     qty: 1,
     price: purchase.totalCents / 100,
@@ -116,7 +117,8 @@ function PurchaseHistory({ monthPurchases, spendMonth, deletePurchase }) {
 
 export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal, monthPurchases, purchases,
   last6, maxMonth, legendShops, spendByShop, purchaseForm, setPurchaseForm,
-  addPurchaseFree, deletePurchase, onScanReceipt, receiptDisabled }) {
+  addPurchaseFree, deletePurchase, onScanReceipt, receiptDisabled, retailers = [], onNormalizedPurchase }) {
+  const normalized = Boolean(onNormalizedPurchase) || purchases.some(purchase => Number.isSafeInteger(purchase.totalCents));
   const [formOpen, setFormOpen] = useState(() => Boolean(purchaseForm.amount || purchaseForm.note));
   const { previousTotal, comparison, year, days, weeklyAverage, yearTotal } = spendingOverview({ spendMonth, spendTotal, last6, purchases, currentDate: today() });
   return (
@@ -124,11 +126,11 @@ export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal,
       <div className="page-title ux07-spending-title">
         <div><p className="eyebrow">AUSGABEN IM BLICK</p><h1>Ausgaben</h1><p>Einkäufe erfassen, Ausgaben analysieren und Sparpotenziale erkennen.</p></div>
         <div className="ux07-spending-actions">
-          <Button aria-expanded={formOpen} onClick={() => setFormOpen(!formOpen)}><Plus size={16}/> Einkauf erfassen</Button>
+          <Button aria-expanded={!normalized && formOpen} disabled={normalized && !onNormalizedPurchase} onClick={() => normalized ? onNormalizedPurchase?.() : setFormOpen(!formOpen)}><Plus size={16}/> Einkauf erfassen</Button>
           <Button variant="outline" disabled={receiptDisabled} onClick={onScanReceipt}><Camera size={17}/> Kassenbon scannen</Button>
         </div>
       </div>
-      {formOpen && <PurchaseForm purchaseForm={purchaseForm} setPurchaseForm={setPurchaseForm} addPurchaseFree={addPurchaseFree}/>}
+      {!normalized && formOpen && <PurchaseForm purchaseForm={purchaseForm} setPurchaseForm={setPurchaseForm} addPurchaseFree={addPurchaseFree}/>}
       <div className="ux07-month">
         <IconButton label="Vorheriger Monat" onClick={() => setSpendMonth(shiftMonth(spendMonth, -1))}><ChevronLeft size={18}/></IconButton>
         <b aria-live="polite">{monthLabel(spendMonth)}</b>
@@ -148,7 +150,7 @@ export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal,
         <SpendingTrend last6={last6} maxMonth={maxMonth} legendShops={legendShops} spendMonth={spendMonth}/>
         <SpendingByShop spendByShop={spendByShop}/>
       </div>
-      <PurchaseHistory monthPurchases={monthPurchases} spendMonth={spendMonth} deletePurchase={deletePurchase}/>
+      <PurchaseHistory monthPurchases={monthPurchases} spendMonth={spendMonth} deletePurchase={deletePurchase} retailers={retailers}/>
     </div>
   );
 }
