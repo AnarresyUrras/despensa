@@ -252,11 +252,18 @@ export function useCloudSync({
     setMessage('');
     const key = getHouseholdCacheKey(userId, hid);
 
+    let verifiedStorageVersion = null;
     async function verifyStorageContract() {
       if (!storageContractGateEnabled) return isCurrentLoad();
       const contract = await fetchHouseholdStorageContract(supabase, hid);
       if (!isCurrentLoad()) return false;
-      if (contract.status === 'ready' && navigator.onLine !== false) return true;
+      if (contract.status === 'ready' && navigator.onLine !== false) {
+        if (verifiedStorageVersion !== null && verifiedStorageVersion !== contract.version) {
+          throw new Error('Das Speicherformat wurde während des Ladens geändert. Bitte erneut laden.');
+        }
+        verifiedStorageVersion = contract.version;
+        return true;
+      }
       if (contract.status === 'paused') throw new Error('Der Haushalt wird gerade gewartet. Lokale Vorgänge bleiben gespeichert.');
       if (contract.status === 'unsupported') throw new Error('Der Haushalt verwendet ein neueres Speicherformat. Bitte die App aktualisieren.');
       throw new Error('Das Speicherformat konnte nicht bestätigt werden. Lokale Vorgänge bleiben gespeichert.');
