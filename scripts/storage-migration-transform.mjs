@@ -1,3 +1,4 @@
+import { planLegacyRetailers } from './storage-migration-retailers.mjs';
 import { convertLegacyExpense } from './storage-migration-expenses.mjs';
 import { readMealLocations } from '../src/features/freezer/mealLocationRules.js';
 import { readFile } from 'node:fs/promises';
@@ -196,6 +197,17 @@ export async function planStorageTransformation(input, { expenseCurrency } = {})
       changes.insertIds.push(data.id);
     }
   }
+  // Keep the historical purchase rows unchanged until the SQL purchase
+  // conversion contract is installed. Expose the proposed retailer rows
+  // and linked headers for review without making this plan deployable.
+  let retailerPlan;
+  try {
+    retailerPlan = await planLegacyRetailers(expenseHeaders, [
+      ...source.rows.map(row => row.id), ...rows.map(row => row.id)
+    ]);
+  } catch {
+    return blocked([{ kind: 'household', id: source.householdId, reason: 'invalid-retailer-migration' }]);
+  }
   const consumptionRuleUpdates = source.consumptionRules.map(rule => ({
     stockId: rule.stockId, fromStockUnit: rule.stockUnit,
     toStockUnit: products.get(stockProducts.get(rule.stockId)).stockUnit
@@ -215,6 +227,7 @@ export async function planStorageTransformation(input, { expenseCurrency } = {})
     mappings: { locations: plan.locationMappings, catalog: plan.catalogBindings, stock: plan.stockBindings },
     changes: Object.fromEntries(Object.entries(changes).map(([key, ids]) => [key, ids.sort()])),
     consumptionRuleUpdates, retiredCatalogRows, expenseHeaders,
+    retailerPlan,
     discardedSeedIds: [...discardedSeeds].sort()
   };
 }
