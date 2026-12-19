@@ -111,3 +111,14 @@ This planner models normalized pantry stock, not independent freezer
 compartment allocation, variable-weight batches, partial-move rule
 redistribution or refunds. Keep existing cooking, freezer and pet-rule
 contracts; no production writes or migration are part of this phase.
+
+## Normalized receipt discount review
+
+A scanned receipt may have discount lines whose scope is not clear. The
+normalized purchase form requires an explicit assignment for each such line:
+a receipt position or a basket coupon. The form keeps the original editable
+amounts unchanged and applies each assignment once when preparing the
+purchase. A discount applied to a stocked product reduces its stored line
+price and marks it as an offer; a basket coupon affects only the purchase
+header. A deleted position must be reassigned. A discount larger than its
+position, or a mismatch with the reviewed receipt total, blocks submission.

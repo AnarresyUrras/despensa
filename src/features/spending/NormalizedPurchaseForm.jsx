@@ -24,6 +24,8 @@ export function NormalizedPurchaseForm({ data, initialDraft, onSubmit, onCancel 
   const [confirmed, setConfirmed] = useState(false);
   const [coupon, setCoupon] = useState(initialDraft?.coupon ?? '0');
   const [lines, setLines] = useState(() => initialDraft?.lines ?? [newLine()]);
+  const discounts = initialDraft?.discounts ?? [];
+  const [discountTargets, setDiscountTargets] = useState(() => new Map());
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
@@ -46,7 +48,22 @@ export function NormalizedPurchaseForm({ data, initialDraft, onSubmit, onCancel 
         if (line.destination === 'new') newProducts.push({ id: productId, name: line.description.trim(), ean: line.ean.trim(), categoryId: null, stockUnit: line.stockUnit });
         return { ...base, productId, locationId: line.locationId || null, packageCount: Number(line.packageCount), packSize: line.packSize ? Number(line.packSize) : null, packUnit: line.packUnit || null, onOffer: line.onOffer === '' ? null : line.onOffer === 'yes' };
       });
-      const couponCents = cents(coupon);
+      let couponCents = cents(coupon);
+      const positions = new Map(prepared.map(line => [`line:${line.id}`, line]));
+      for (const discount of discounts) {
+        const target = discountTargets.get(discount.id);
+        const amountCents = cents(discount.amount);
+        if (target === 'coupon') {
+          couponCents += amountCents;
+          continue;
+        }
+        const position = positions.get(target);
+        if (!position) throw new Error('Bitte jeden erkannten Rabatt zuordnen.');
+        if (amountCents > position.amountCents) throw new Error('Der Rabatt übersteigt den Betrag der Position.');
+        // Apply to a fresh copy at submit, never to the editable receipt evidence.
+        position.amountCents -= amountCents;
+        if (position.productId) position.onOffer = true;
+      }
       const totalCents = prepared.reduce((sum, line) => sum + line.amountCents, 0) - couponCents;
       if (initialDraft && cents(expectedTotal) !== totalCents) throw new Error('Die Positionen stimmen nicht mit dem Kassenbon-Gesamtbetrag überein.');
       const known = resolveRetailer(data.retailers, store);
@@ -85,6 +102,27 @@ export function NormalizedPurchaseForm({ data, initialDraft, onSubmit, onCancel 
         <Button type="button" disabled={lines.length === 1} onClick={() => setLines(previous => previous.filter(item => item.id !== line.id))}>Position entfernen</Button>
       </fieldset>)}
       <Button type="button" onClick={() => setLines(previous => [...previous, newLine()])}>Position hinzufügen</Button>
+      {discounts.length > 0 && <fieldset>
+        <legend>Erkannte Rabatte zuordnen</legend>
+        <p>Trage die Positionsbeträge vor diesen Rabatten ein. Zugeordnete Rabatte werden beim Speichern einmal abgezogen.</p>
+        {discounts.map((discount, index) => {
+          const value = discountTargets.get(discount.id) ?? '';
+          const targetExists = value === 'coupon' || lines.some(line => value === `line:${line.id}`);
+          return <label key={discount.id}>
+            Rabatt {index + 1}: {discount.description || 'Ohne Bezeichnung'} ({discount.amount} €)
+            <select required value={targetExists ? value : ''} onChange={event => {
+              const target = event.target.value;
+              setDiscountTargets(previous => new Map(previous).set(discount.id, target));
+            }}>
+              <option value="">Auswählen</option>
+              <option value="coupon">Gesamtgutschein</option>
+              {lines.map((line, position) => <option key={line.id} value={`line:${line.id}`}>
+                Position {position + 1}: {line.description || 'Ohne Bezeichnung'}
+              </option>)}
+            </select>
+          </label>;
+        })}
+      </fieldset>}
       {initialDraft && <label>Gesamtbetrag laut Kassenbon (€)<input required inputMode="decimal" value={expectedTotal} onChange={event => setExpectedTotal(event.target.value)}/></label>}
       <label>Gesamtgutschein (€)<input required inputMode="decimal" value={coupon} onChange={event => setCoupon(event.target.value)}/></label>
       <label><input type="checkbox" checked={allowDuplicate} onChange={event => setAllowDuplicate(event.target.checked)}/> Auch bei identischem Einkauf speichern</label>
