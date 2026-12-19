@@ -10,7 +10,7 @@ DECLARE
  subtotal numeric:=0; coupon numeric; total numeric;
  purchase_id text:=p_purchase->>'id';
  retailer text:=p_purchase->>'retailerId';
- result jsonb; header jsonb; stock_id text;
+ purchase_result jsonb; header jsonb; stock_id text;
 BEGIN
  IF actor IS NULL OR p_operation_id IS NULL THEN RAISE EXCEPTION 'Authentication and operation ID required' USING ERRCODE='42501'; END IF;
  PERFORM 1 FROM public.household_members WHERE household_id=p_household_id AND user_id=actor FOR KEY SHARE;
@@ -60,10 +60,10 @@ BEGIN
  INSERT INTO public.household_items(household_id,id,kind,data) VALUES(p_household_id,purchase_id,'purchase',header);
  SET CONSTRAINTS ALL IMMEDIATE;
 
- result:=jsonb_build_object('purchase',header,'stockIds',stock_ids);
- UPDATE public.inventory_operations SET result=register_normalized_purchase.result WHERE household_id=p_household_id AND operation_id=p_operation_id;
+ purchase_result:=jsonb_build_object('purchase',header,'stockIds',stock_ids);
+ UPDATE public.inventory_operations SET result=purchase_result WHERE household_id=p_household_id AND operation_id=p_operation_id;
  DELETE FROM public.household_storage_v2_transactions WHERE household_id=p_household_id;
- RETURN result;
+ RETURN purchase_result;
 END;
 $$;
 REVOKE ALL ON FUNCTION public.register_normalized_purchase(uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
