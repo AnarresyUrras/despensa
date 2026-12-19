@@ -72,6 +72,37 @@ describe('normalized purchase changes', () => {
     }
   );
 
+  test('captures savings from previous purchases without changing historical records', () => {
+    const regular = planNormalizedPurchase(fixture(), {
+      ...purchase, lines: [{ ...line, onOffer: false }, snack]
+    }).snapshot;
+    const before = structuredClone(regular);
+    const promotional = planNormalizedPurchase(regular, {
+      ...purchase, id: 'purchase-2', totalCents: 300,
+      lines: [{ ...line, amountCents: 300, onOffer: true, referenceAmountCents: 9999 }]
+    }).snapshot;
+    expect(promotional.purchases[1].lines[0]).toMatchObject({
+      referenceAmountCents: 450, savingsCents: 150
+    });
+    expect(promotional.purchases[0]).toEqual(before.purchases[0]);
+    expect(promotional.stock[0].closed).toBe(8);
+    expect(regular).toEqual(before);
+  });
+
+  test('does not use regular lines from the current receipt as price history', () => {
+    const regular = { ...line, onOffer: false };
+    const promotional = { ...line, id: 'promo', amountCents: 300, onOffer: true };
+    for (const lines of [[regular, promotional], [promotional, regular]]) {
+      const result = planNormalizedPurchase(fixture(), {
+        ...purchase, lines, totalCents: 750
+      }).snapshot;
+      expect(result.purchases[0].lines.find(entry => entry.id === 'promo')).toMatchObject({
+        referenceAmountCents: null, savingsCents: null
+      });
+      expect(result.stock[0].closed).toBe(8);
+    }
+  });
+
   test('rejects duplicate purchase identity', () => {
     const { snapshot } = planNormalizedPurchase(fixture(), purchase);
     expect(() => planNormalizedPurchase(snapshot, purchase)).toThrow('Purchase identity already exists');
