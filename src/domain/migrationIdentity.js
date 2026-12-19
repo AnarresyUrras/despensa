@@ -2,13 +2,13 @@
 // outer scope of household_items; the same legacy ID may exist in two households.
 // A server migration must reproduce this exact namespace/encoding and verify collisions.
 export async function deriveMigrationId(prefix, sourceKind, legacyId) {
-  if (!['loc', 'product'].includes(prefix) ||
+  if (!['loc', 'product', 'retailer'].includes(prefix) ||
       typeof sourceKind !== 'string' || !sourceKind.trim() ||
       typeof legacyId !== 'string' || !legacyId.trim()) {
     throw new TypeError('Invalid migration identity');
   }
   const bytes = new TextEncoder().encode(JSON.stringify([
-    'despensa-migration-v1', prefix === 'loc' ? 'location' : 'product', sourceKind, legacyId
+    'despensa-migration-v1', prefix === 'loc' ? 'location' : prefix, sourceKind, legacyId
   ]));
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)).slice(0, 16);
   digest[6] = (digest[6] & 15) | 128;
