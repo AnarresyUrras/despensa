@@ -22,6 +22,12 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.household_items WHERE household_id=h AND id=sid AND data->'closed'='4'::jsonb AND NOT(data ? 'unit' OR data ? 'name' OR data ? 'location')) THEN RAISE EXCEPTION 'Incorrect normalized stock'; END IF;
  IF NOT EXISTS(SELECT 1 FROM public.inventory_restock_episodes WHERE household_id=h AND stock_id=sid AND resolved_on IS NULL) THEN RAISE EXCEPTION 'Missing restock episode'; END IF;
  IF EXISTS(SELECT 1 FROM public.household_storage_v2_transactions WHERE household_id=h) THEN RAISE EXCEPTION 'Leaked authorization'; END IF;
+ -- Rule edits must preserve the processed cursor when only the threshold changes.
+ saved:=public.save_inventory_consumption_rule(h,sid,(saved->>'revision')::uuid,jsonb_build_object('startDate',today::text,'quantity',2,'interval',1,'intervalUnit','day','minimumStock',6,'enabled',true,'notificationsEnabled',true));
+ IF saved->'processed_occurrences' IS DISTINCT FROM actual->'processedOccurrences' THEN RAISE EXCEPTION 'Threshold edit reset cursor'; END IF;
+ IF NOT public.delete_inventory_consumption_rule(h,sid,(saved->>'revision')::uuid) THEN RAISE EXCEPTION 'Rule deletion failed'; END IF;
+ IF EXISTS(SELECT 1 FROM public.inventory_consumption_rules WHERE household_id=h AND stock_id=sid) THEN RAISE EXCEPTION 'Rule persisted after deletion'; END IF;
+ IF EXISTS(SELECT 1 FROM public.household_storage_v2_transactions WHERE household_id=h) THEN RAISE EXCEPTION 'Leaked rule authorization'; END IF;
 END $test$;
 ROLLBACK;
 SELECT 'PASS: normalized consumption and replay' AS result;
