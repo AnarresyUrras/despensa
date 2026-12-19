@@ -44,7 +44,7 @@ test('partially buys a planned shortage into an explicitly chosen v2 stock place
     locations={[{ id: location, name: 'Shelf' }]} purchaseData={data}
     onConfirm={(request, operationId) => actions.registerReviewedShoppingPurchase(request, operationId, onSaved)}/>);
   const placement = screen.getByLabelText('Produkt im Vorrat');
-  expect(screen.queryByRole('option', { name: 'Neues Produkt' })).toBeNull();
+  expect(screen.getByRole('option', { name: 'Neues Produkt' })).toBeTruthy();
   fireEvent.change(placement, { target: { value: target.stockId } });
   fireEvent.change(screen.getByLabelText('Gekaufte Einheiten (Dosen)'), { target: { value: '2' } });
   expect(screen.getByRole('status').textContent).toContain('1200 g');
@@ -63,4 +63,34 @@ test('rejects a stale shopping quantity or package snapshot before queuing the p
   expect(actions.registerReviewedShoppingPurchase({ target, packages: 2, shopping: snapshot(0, 2000).shopping[0] })).toBe(false);
   expect(actions.registerReviewedShoppingPurchase({ target: { ...target, packSize: 500 }, packages: 2, shopping: data.shopping[0] })).toBe(false);
   expect(runInventoryWorkflow).not.toHaveBeenCalled();
+});
+
+test('explicitly creates an unmatched product with canonical packaging and a chosen location', () => {
+  const snapshotWithBeans = snapshot(0, 2000);
+  const item = { id: 'physical-manual:["chickpeas","g"]', name: 'Chickpeas', unit: 'g', qty: 1000, done: false };
+  const data = { ...snapshotWithBeans, shopping: [item] };
+  const dataRef = { current: data };
+  const setMessage = vi.fn();
+  const runInventoryWorkflow = vi.fn();
+  const actions = createShoppingActions({ dataRef, setMessage, runInventoryWorkflow });
+  render(<ReviewedPurchaseForm item={item} stock={selectResolvedStock(data)}
+    locations={[{ id: location, name: 'Shelf' }]} purchaseData={data}
+    onConfirm={(request, operationId) => actions.registerReviewedShoppingPurchase(request, operationId)}/>);
+  fireEvent.change(screen.getByLabelText('Produkt im Vorrat'), { target: { value: 'new' } });
+  expect(screen.getByLabelText('Produktname').value).toBe('Chickpeas');
+  fireEvent.change(screen.getByLabelText('Lagerort'), { target: { value: location } });
+  fireEvent.change(screen.getByLabelText('Bestandseinheit'), { target: { value: 'Dosen' } });
+  fireEvent.change(screen.getByLabelText('Füllmenge je Einheit'), { target: { value: '400' } });
+  fireEvent.change(screen.getByLabelText('Füllmengeneinheit'), { target: { value: 'g' } });
+  fireEvent.change(screen.getByLabelText('Gekaufte Einheiten (Dosen)'), { target: { value: '1' } });
+  expect(screen.getByRole('status').textContent).toContain('600 g');
+  fireEvent.click(screen.getByRole('button', { name: 'Einkauf bestätigen' }));
+  expect(runInventoryWorkflow).toHaveBeenCalledWith('confirm_normalized_recipe_purchase', {
+    shopping: item, packages: 1,
+    target: { newProduct: true, name: 'Chickpeas', locationId: location, stockUnit: 'cans', packSize: 400, packUnit: 'g' }
+  }, expect.any(Function), [], expect.any(String));
+  fireEvent.change(screen.getByLabelText('Produktname'), { target: { value: 'Beans' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Einkauf bestätigen' }));
+  expect(runInventoryWorkflow).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('alert').textContent).toContain('bereits');
 });

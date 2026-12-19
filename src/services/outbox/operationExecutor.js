@@ -209,9 +209,19 @@ function expectedReceiptRecords(record, operation, receipt) {
       normalizedRecipePurchaseRemaining(shopping, target, packages)) {
       throw new Error('Invalid normalized recipe purchase receipt');
     }
+    const newProduct = target.newProduct === true;
+    const stockId = newProduct ? receipt.stockId : target.stockId;
     const expected = new Map([
-      [shopping.id, 'shopping'], [target.stockId, 'stock'], ['workflow:' + p_operation_id + ':1', 'log']
+      [shopping.id, 'shopping'], [stockId, 'stock'], ['workflow:' + p_operation_id + ':1', 'log']
     ]);
+    if (newProduct) {
+      const productId = 'product-' + p_operation_id;
+      if (receipt.productId !== productId || typeof stockId !== 'string' ||
+          !/^stock-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(stockId)) {
+        throw new Error('Invalid new recipe purchase product or placement');
+      }
+      expected.set(productId, 'product');
+    }
     const checkId = 'check:' + shopping.id;
     if (actual.has(checkId)) expected.set(checkId, 'shopping');
     requireExactRecords(actual, expected);

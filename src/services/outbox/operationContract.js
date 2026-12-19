@@ -395,7 +395,13 @@ export function createInventoryOutboxDraft(
       requireObject(payload.shopping, 'expected shopping row');
       requireObject(payload.target, 'expected stock target');
       requireNonEmptyString(payload.shopping.id, 'shopping ID');
-      requireNonEmptyString(payload.target.stockId, 'stock ID');
+      if (payload.target.newProduct === true) {
+        requireExactKeys(payload.target, ['newProduct','name','locationId','stockUnit','packSize','packUnit']);
+        requireNonEmptyString(payload.target.name, 'product name');
+        requireNonEmptyString(payload.target.locationId, 'location ID');
+      } else {
+        requireNonEmptyString(payload.target.stockId, 'stock ID');
+      }
       if (!Number.isSafeInteger(payload.packages) || payload.packages <= 0 ||
           !payload.shopping.id.startsWith('physical-manual:')) {
         throw new TypeError('Invalid reviewed normalized purchase');

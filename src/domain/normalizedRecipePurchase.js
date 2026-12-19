@@ -16,6 +16,17 @@ export function normalizedRecipePurchaseTarget(data, stockId) {
     stockUnit: product.stockUnit, packSize: product.packSize, packUnit: product.packUnit };
 }
 
+const stockUnits = new Map(
+  ['packages','cans','jars','bags','pieces','cartons'].map(unit => [translateStockUnitGerman(unit), unit])
+);
+const ingredientName = value => value.trim().toLowerCase().normalize('NFC').replace(/\s+/gu, ' ');
+
+export function normalizedRecipeNewProductTarget(form) {
+  return { newProduct: true, name: form.name.trim(), locationId: form.locationId,
+    stockUnit: stockUnits.get(form.unit), packSize: Number(form.packSize),
+    packUnit: form.packUnit === 'Stk' ? 'pieces' : form.packUnit };
+}
+
 export function normalizedRecipePurchaseRemaining(shopping, target, packages) {
   return reviewedPurchaseRemaining(shopping, {
     unit: translateStockUnitGerman(target.stockUnit),
@@ -28,9 +39,20 @@ export function prepareNormalizedRecipePurchase(data, draft) {
   const shopping = data.shopping.find(item => item.id === draft.shopping?.id);
   requirePurchase(data.storageVersion === 2 && canConfirmNormalizedRecipePurchase(shopping) &&
     JSON.stringify(shopping) === JSON.stringify(draft.shopping), 'shopping-changed');
-  const target = normalizedRecipePurchaseTarget(data, draft.target?.stockId);
-  requirePurchase(target && Object.keys(target).length === Object.keys(draft.target ?? {}).length &&
-    Object.keys(target).every(key => target[key] === draft.target[key]), 'stock-target-conflict');
+  let target;
+  if (draft.target?.newProduct === true) {
+    const { name, locationId, stockUnit, packSize, packUnit } = draft.target;
+    requirePurchase(typeof name === 'string' && name.trim() && name.trim().length <= 300 &&
+      data.locations.some(location => location.id === locationId), 'invalid-product');
+    const trimmed = name.trim();
+    requirePurchase(!data.products.some(product => ingredientName(product.name) === ingredientName(trimmed)),
+      'duplicate-product');
+    target = { newProduct: true, name: trimmed, locationId, stockUnit, packSize, packUnit };
+  } else {
+    target = normalizedRecipePurchaseTarget(data, draft.target?.stockId);
+    requirePurchase(target && Object.keys(target).length === Object.keys(draft.target ?? {}).length &&
+      Object.keys(target).every(key => target[key] === draft.target[key]), 'stock-target-conflict');
+  }
   const packages = Number(draft.packages);
   normalizedRecipePurchaseRemaining(shopping, target, packages);
   return { shopping: structuredClone(shopping), target, packages };

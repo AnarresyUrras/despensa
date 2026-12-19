@@ -675,3 +675,24 @@ test('v2 reviewed recipe purchase validates the remainder and affected stock/lis
   expect(rpc).toHaveBeenNthCalledWith(1, action, request);
   await expect(submitOutboxOperation(context, processing(draft))).rejects.toThrow('Invalid normalized recipe purchase receipt');
 });
+
+test('v2 new-product recipe purchase accepts only the operation-derived product identity', async () => {
+  const { context, rpc } = setup();
+  const action = 'confirm_normalized_recipe_purchase';
+  const shopping = { id: 'physical-manual:["beans","g"]', name: 'Beans', qty: 1000, unit: 'g', done: false };
+  const target = { newProduct: true, name: 'Beans', locationId: 'location-a',
+    stockUnit: 'cans', packSize: 400, packUnit: 'g' };
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION,
+    p_payload: { shopping, target, packages: 1 } };
+  const draft = createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW);
+  const productId = 'product-' + OPERATION;
+  const stockId = 'stock-00000000-0000-4000-8000-000000000004';
+  const receipt = { action, replayed: false, remainingQuantity: 600, productId, stockId, records: [
+    { id: shopping.id, kind: 'shopping' }, { id: stockId, kind: 'stock' },
+    { id: 'workflow:' + OPERATION + ':1', kind: 'log' }, { id: productId, kind: 'product' }
+  ] };
+  rpc.mockResolvedValueOnce({ data: receipt, error: null })
+    .mockResolvedValueOnce({ data: { ...receipt, productId: 'other-product' }, error: null });
+  await expect(submitOutboxOperation(context, processing(draft))).resolves.toEqual(receipt);
+  await expect(submitOutboxOperation(context, processing(draft))).rejects.toThrow('Invalid new recipe purchase product or placement');
+});

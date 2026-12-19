@@ -93,6 +93,57 @@ BEGIN
   END IF;
 END;
 $test$;
+DO $new_product$
+DECLARE
+  household uuid := current_setting('normalized_recipe_purchase.hid')::uuid;
+  location text := current_setting('normalized_recipe_purchase.target')::jsonb->>'locationId';
+  shopping_id text := 'physical-manual:["chickpeas","g"]';
+  operation uuid := gen_random_uuid();
+  product_id text := 'product-'||operation;
+  target jsonb := jsonb_build_object('newProduct',true,'name','Chickpeas','locationId',location,
+    'stockUnit','cans','packSize',400,'packUnit','g');
+  shopping jsonb;
+  request jsonb;
+  receipt jsonb;
+BEGIN
+  PERFORM public.add_normalized_recipe_shortages(household,gen_random_uuid(),
+    jsonb_build_object('entries',jsonb_build_array(
+      jsonb_build_object('id',shopping_id,'name','Chickpeas','qty',1000,'unit','g','expected',NULL))));
+  SELECT data INTO STRICT shopping FROM public.household_items WHERE household_id=household AND id=shopping_id;
+  request := jsonb_build_object('shopping',shopping,'target',target,'packages',1);
+  receipt := public.confirm_normalized_recipe_purchase(household,operation,request);
+  IF receipt->>'productId' IS DISTINCT FROM product_id
+    OR receipt->'remainingQuantity' IS DISTINCT FROM '600'::jsonb
+    OR public.confirm_normalized_recipe_purchase(household,operation,request)
+      IS DISTINCT FROM (receipt || '{"replayed":true}'::jsonb) THEN
+    RAISE EXCEPTION 'Unexpected new-product receipt or replay: %',receipt;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.household_items i WHERE i.household_id=household
+       AND i.kind='product' AND i.id=product_id AND i.data->>'defaultLocationId'=location
+       AND i.data->'packSize'='400'::jsonb AND i.data->>'name'='Chickpeas')
+    OR NOT EXISTS (SELECT 1 FROM public.household_items i WHERE i.household_id=household
+       AND i.kind='stock' AND i.id=receipt->>'stockId' AND i.data->>'productId'=product_id
+       AND i.data->>'locationId'=location AND i.data->'closed'='1'::jsonb)
+    OR (SELECT data->'qty' FROM public.household_items WHERE household_id=household AND id=shopping_id)
+       IS DISTINCT FROM '600'::jsonb THEN
+    RAISE EXCEPTION 'New product, stock or remainder diverged';
+  END IF;
+
+  SELECT data INTO STRICT shopping FROM public.household_items WHERE household_id=household AND id=shopping_id;
+  BEGIN
+    PERFORM public.confirm_normalized_recipe_purchase(household,gen_random_uuid(),
+      jsonb_build_object('shopping',shopping,'target',jsonb_set(target,'{name}','" cHiCkPeAs "'),'packages',1));
+    RAISE EXCEPTION 'Expected duplicate product rejection';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL;
+  END;
+  IF (SELECT count(*) FROM public.household_items WHERE household_id=household AND kind='product')<>2
+    OR (SELECT count(*) FROM public.household_items WHERE household_id=household AND kind='stock')<>2
+    OR (SELECT count(*) FROM public.household_items WHERE household_id=household AND kind='log')<>3
+    OR EXISTS (SELECT 1 FROM public.household_items WHERE household_id=household AND kind='purchase') THEN
+    RAISE EXCEPTION 'Replay or duplicate made unexpected changes';
+  END IF;
+END;
+$new_product$;
 RESET ROLE;
 
 ROLLBACK;
