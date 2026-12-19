@@ -8,13 +8,21 @@ export function prepareNormalizedPurchase(draft, data) {
   const generic = !store || store.toLowerCase() === 'andere';
   const retailer = generic ? null : resolveRetailer(data.retailers, store);
   const retailerId = generic ? null : retailer?.id ?? draft.retailerId;
-  if (!generic && !retailer && (!draft.createRetailer || !retailerId)) {
+  const selectedRetailer = data.retailers.find(record => record.id === retailerId);
+  if (!generic && !retailer && (!retailerId ||
+      (selectedRetailer ? draft.confirmRetailerAlias !== true : draft.createRetailer !== true))) {
     throw new RangeError('Retailer confirmation required');
   }
   if (retailer && draft.retailerId && draft.retailerId !== retailer.id) {
     throw new RangeError('Retailer identity changed');
   }
   const newProducts = draft.newProducts ?? [];
+  const existingIds = new Set(data.products.map(product => product.id));
+  for (const product of newProducts) {
+    if (existingIds.has(product.id)) throw new RangeError('Duplicate product identity');
+    existingIds.add(product.id);
+    if (!draft.lines.some(line => line.productId === product.id)) throw new RangeError('Unused new product');
+  }
   const products = new Map([...data.products, ...newProducts].map(product => [product.id, product]));
   const locations = new Set(data.locations.map(location => location.id));
   const header = createPurchaseHeader({
@@ -29,6 +37,7 @@ export function prepareNormalizedPurchase(draft, data) {
         packUnit: line.packUnit ?? product.packUnit, referenceAmountCents: null };
     })
   });
-  return { ...header, newProducts, createRetailer: !generic && !retailer,
+  return { ...header, newProducts, createRetailer: !generic && !retailer && !selectedRetailer,
+    allowDuplicate: draft.allowDuplicate === true,
     confirmRetailerAlias: draft.confirmRetailerAlias === true };
 }
