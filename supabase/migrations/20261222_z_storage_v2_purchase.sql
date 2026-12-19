@@ -61,6 +61,24 @@ BEGIN
    lines:=lines||jsonb_build_array(line);
  END LOOP;
  IF subtotal<>total+coupon THEN RAISE EXCEPTION 'Purchase total mismatch' USING ERRCODE='22023'; END IF;
+ -- Compare the receipt content independently of line order and inventory assignments.
+ IF p_purchase->'allowDuplicate' IS DISTINCT FROM 'true'::jsonb AND EXISTS (
+   SELECT 1 FROM public.household_items existing
+   WHERE existing.household_id=p_household_id AND existing.kind='purchase'
+     AND existing.data->>'date'=p_purchase->>'date'
+     AND existing.data->'totalCents'=to_jsonb(total)
+     AND existing.data->>'retailerId' IS NOT DISTINCT FROM retailer
+     AND lower(regexp_replace(btrim(normalize(existing.data->>'store',NFC)), '[[:space:]]+', ' ', 'g'))=store_key
+     AND (
+       SELECT jsonb_agg(jsonb_build_array(lower(btrim(x->>'description')),x->'amountCents')
+         ORDER BY lower(btrim(x->>'description')),x->'amountCents')
+       FROM jsonb_array_elements(existing.data->'lines') x
+     ) = (
+       SELECT jsonb_agg(jsonb_build_array(lower(btrim(x->>'description')),x->'amountCents')
+         ORDER BY lower(btrim(x->>'description')),x->'amountCents')
+       FROM jsonb_array_elements(lines) x
+     )
+ ) THEN RAISE EXCEPTION 'Possible duplicate purchase; explicit confirmation required' USING ERRCODE='PT409'; END IF;
  INSERT INTO public.household_storage_v2_transactions(household_id,transaction_id) VALUES(p_household_id,pg_current_xact_id());
  INSERT INTO public.inventory_operations(household_id,operation_id,actor_id,request) VALUES(p_household_id,p_operation_id,actor,p_purchase);
  IF retailer IS NOT NULL THEN
