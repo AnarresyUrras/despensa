@@ -6,6 +6,7 @@ DECLARE
  actor uuid:=auth.uid();
  contract public.household_storage_contracts%ROWTYPE;
  prior public.inventory_operations%ROWTYPE;
+ new_product jsonb; first_line jsonb;
  line jsonb; lines jsonb:='[]'; stock_ids jsonb:='[]';
  subtotal numeric:=0; coupon numeric; total numeric;
  purchase_id text:=p_purchase->>'id';
@@ -52,6 +53,30 @@ BEGIN
  IF subtotal<>total+coupon THEN RAISE EXCEPTION 'Purchase total mismatch' USING ERRCODE='22023'; END IF;
  INSERT INTO public.household_storage_v2_transactions(household_id,transaction_id) VALUES(p_household_id,pg_current_xact_id());
  INSERT INTO public.inventory_operations(household_id,operation_id,actor_id,request) VALUES(p_household_id,p_operation_id,actor,p_purchase);
+ IF coalesce(jsonb_typeof(p_purchase->'newProducts'),'array') <> 'array' THEN
+   RAISE EXCEPTION 'Invalid new products' USING ERRCODE='22023';
+ END IF;
+ FOR new_product IN SELECT value FROM jsonb_array_elements(coalesce(p_purchase->'newProducts','[]'::jsonb)) LOOP
+   SELECT value INTO first_line FROM jsonb_array_elements(lines)
+     WHERE value->>'productId'=new_product->>'id' LIMIT 1;
+   IF NOT FOUND OR jsonb_typeof(new_product) IS DISTINCT FROM 'object'
+     OR coalesce(new_product->>'id','') !~ '^product-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+     OR jsonb_typeof(new_product->'name') IS DISTINCT FROM 'string'
+     OR nullif(btrim(new_product->>'name'),'') IS NULL
+     OR coalesce(new_product->>'stockUnit','') NOT IN ('packages','cans','jars','bags','pieces','cartons')
+     OR jsonb_typeof(new_product->'ean') IS DISTINCT FROM 'string'
+     OR (new_product->>'ean'<>'' AND new_product->>'ean' !~ '^[0-9]+$')
+     OR (new_product->>'categoryId' IS NOT NULL AND NOT EXISTS (
+       SELECT 1 FROM public.household_items WHERE household_id=p_household_id AND kind='category' AND id=new_product->>'categoryId'))
+     OR EXISTS (SELECT 1 FROM public.household_items WHERE household_id=p_household_id AND kind='product'
+       AND data->>'ean'=new_product->>'ean' AND new_product->>'ean'<>'')
+   THEN RAISE EXCEPTION 'Invalid new purchase product' USING ERRCODE='22023'; END IF;
+   INSERT INTO public.household_items(household_id,id,kind,data)
+     VALUES(p_household_id,new_product->>'id','product',jsonb_build_object(
+       'id',new_product->>'id','name',btrim(new_product->>'name'),'ean',new_product->>'ean',
+       'categoryId',new_product->>'categoryId','defaultLocationId',first_line->>'locationId',
+       'stockUnit',new_product->>'stockUnit','packSize',first_line->'packSize','packUnit',first_line->'packUnit'));
+ END LOOP;
  FOR line IN SELECT value FROM jsonb_array_elements(lines) LOOP
    stock_id:=public._storage_v2_purchase_stock(p_household_id,line);
    stock_ids:=stock_ids||jsonb_build_array(stock_id);
