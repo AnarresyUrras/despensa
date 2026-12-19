@@ -185,3 +185,15 @@ fields are still empty. A concurrent change is not overwritten. The
 existing opened quantity and its recorded or unknown remainder are
 preserved. The database regression verifies both this initialization and
 rejection of a stale attempt to replace it.
+
+### Validate normalized recipe links
+
+A recipe in normalized storage can refer to its product without depending
+on a particular stock placement. The legacy structured-recipe validator
+continues to apply to v1. The authorized normalized writer or migration can
+use canonical product IDs; a deferred check verifies same-household
+references after the related rows have been written.
+
+Run `supabase/tests/normalized_recipe_references.sql` on a disposable
+database to verify migration ordering, active v2 references, a rejected
+missing product, and unchanged legacy validation.
