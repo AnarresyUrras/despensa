@@ -364,7 +364,8 @@ export function createDurableWriteCoordinator({
         },
         getRealtimeRevision,
         commitConfirmedRows,
-        persistSnapshot: (scope, rows, observedAt) =>
+        storageVersion: dataRef.current.storageVersion ?? 1,
+        persistSnapshot: dataRef.current.storageVersion === 2 ? undefined : (scope, rows, observedAt) =>
           saveOfflineSnapshot(
             scope,
             rows,
