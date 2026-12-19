@@ -154,6 +154,29 @@ function requireExactRecords(actual, expected) {
 }
 
 function expectedReceiptRecords(record, operation, receipt) {
+  if (operation.workflow === 'register_normalized_purchase') {
+    const actual = validateRecords(receipt);
+    const request = operation.request.p_purchase;
+    if (receipt.purchase?.id !== request.id || !Array.isArray(receipt.stockIds) ||
+        receipt.stockIds.length !== request.lines.length) {
+      throw new Error('Invalid normalized purchase receipt');
+    }
+    const expected = new Map([[request.id, 'purchase']]);
+    if (request.retailerId) expected.set(request.retailerId, 'retailer');
+    request.lines.forEach((line, index) => {
+      const stockId = receipt.stockIds[index];
+      if (line.productId == null) {
+        if (stockId !== null) throw new Error('Unexpected expense stock');
+        return;
+      }
+      if (typeof stockId !== 'string' || !stockId) throw new Error('Missing purchase stock');
+      expected.set(stockId, 'stock');
+      expected.set(line.productId, 'product');
+      expected.set('receipt:' + operation.request.p_operation_id + ':' + (index + 1), 'log');
+    });
+    requireExactRecords(actual, expected);
+    return actual;
+  }
   if (
     receipt?.action !== record.payload.rpc
   ) {
@@ -256,8 +279,14 @@ export async function submitOutboxOperation(context, record) {
       break;
 
     case OPERATION_TYPES.INVENTORY_WORKFLOW:
-      await confirmInventoryWorkflow(client, operation, () => context.isCurrent());
-      receipt = operation.receipt;
+      if (operation.workflow === 'register_normalized_purchase') {
+        const { data, error, status } = await client.rpc(operation.workflow, operation.request);
+        if (error) throw { code: error.code, status: error.status ?? status };
+        receipt = data;
+      } else {
+        await confirmInventoryWorkflow(client, operation, () => context.isCurrent());
+        receipt = operation.receipt;
+      }
       break;
 
     case OPERATION_TYPES.HOUSEHOLD_MUTATION: {
