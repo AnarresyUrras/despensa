@@ -3,6 +3,8 @@ import { recognizeReceipt } from '../../services/receipts/ocrService.js';
 import { createReceiptOcrPreparation } from '../../services/receipts/receiptImagePreprocessing.js';
 import { runReceiptBenchmark } from '../../services/receipts/receiptOcrBenchmark.js';
 import { parseReceiptOcr } from '../../domain/receipts/receiptOcrSelection.js';
+import { NormalizedPurchaseForm } from '../spending/NormalizedPurchaseForm.jsx';
+import { createNormalizedReceiptDraft } from '../../domain/receipts/normalizedReceiptDraft.js';
 import { ReceiptReview } from './ReceiptReview.jsx';
 import { ReceiptOcrDiagnostics, ReceiptOcrBenchmarkReport } from './ReceiptOcrReport.jsx';
 
@@ -17,7 +19,7 @@ function canSharePhoto(photo) {
 
 export function ReceiptPreparation({
   photo, onRetake, onClose, catalog = [], locations = [], purchases = [], purchaseData,
-  onConfirm, canConfirm = true, pending = false, busy = false, message = '', onRetry, syncControls
+  onConfirm, canConfirm = true, pending = false, busy = false, message = '', onRetry, syncControls, onNormalizedPurchase
 }) {
   const closeRef = useRef(null);
   const prepare = useMemo(() => createReceiptOcrPreparation(photo), [photo]);
@@ -34,6 +36,7 @@ export function ReceiptPreparation({
   const [comparisonRunning, setComparisonRunning] = useState(false);
   const [comparisonMessage, setComparisonMessage] = useState('');
   const [comparison, setComparison] = useState(null);
+  const [normalizedDraft, setNormalizedDraft] = useState(null);
   const [operationId, setOperationId] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -42,7 +45,8 @@ export function ReceiptPreparation({
   const shareRef = useRef(false);
   const [sharing, setSharing] = useState(false);
   const [shareError, setShareError] = useState('');
-  const confirmed = saved || (operationId !== null && purchases.some(purchase =>
+  const normalized = purchaseData?.storageVersion === 2;
+  const confirmed = saved || (normalizedDraft && purchases.some(purchase => purchase.id === normalizedDraft.id)) || (operationId !== null && purchases.some(purchase =>
     purchase.id === 'receipt:' + operationId && typeof purchase.receiptFingerprint === 'string'
   ));
   const locked = submitting || pending || busy || benchmarkRunning || comparisonRunning;
@@ -312,13 +316,30 @@ export function ReceiptPreparation({
           </>
         ) : (
           <>
-            {result && <ReceiptReview
+            {result && normalized && !normalizedDraft && <button type="button" disabled={locked || !onNormalizedPurchase} onClick={() => {
+              try {
+                setNormalizedDraft(createNormalizedReceiptDraft(receipt));
+                setSaveError('');
+              } catch (failure) {
+                setSaveError(failure.message);
+              }
+            }}>Einkauf prüfen</button>}
+            {normalized && normalizedDraft && <NormalizedPurchaseForm
+              data={purchaseData} initialDraft={normalizedDraft}
+              onCancel={() => { if (!pending) setNormalizedDraft(null); }}
+              onSubmit={async request => {
+                if (!canConfirm || locked || !onNormalizedPurchase) throw new Error('Synchronisierung nicht verfügbar.');
+                const accepted = await onNormalizedPurchase(request);
+                if (accepted !== true) throw new Error('Speicherung noch nicht bestätigt. Bitte Synchronisierung prüfen.');
+                setSaved(true);
+              }}/>}
+            {result && !normalized && <ReceiptReview
               receipt={receipt} ocrResult={result} ocrAlternatives={comparison?.photo === photo ? comparison.alternatives : []} canReparse={operationId === null} catalog={catalog} locations={locations} purchaseData={purchaseData}
               onConfirm={onConfirm ? submit : undefined} canConfirm={canConfirm} locked={locked}
             />}
             {operationId === null ? <p>Noch kein Einkauf gespeichert.</p> :
               <p role="status">{locked ? 'Speicherung oder Synchronisierung läuft…' : 'Speicherung noch nicht bestätigt.'}</p>}
-            {result && !onConfirm && <p>Kassenbon speichern ist nur im Cloud-Modus verfügbar.</p>}
+            {result && !(normalized ? onNormalizedPurchase : onConfirm) && <p>Kassenbon speichern ist nur im Cloud-Modus verfügbar.</p>}
             {saveError && <p role="alert">{saveError}</p>}
             {message && operationId !== null && <p className="notice">{message}</p>}
             {pending && syncControls?.(() => {
@@ -326,7 +347,7 @@ export function ReceiptPreparation({
               setSaveError('');
             })}
             {pending && onRetry && <button type="button" className="secondary" disabled={busy || submitting} onClick={() => void onRetry()}>Jetzt synchronisieren</button>}
-            <button type="button" className="secondary" disabled={locked || operationId !== null} onClick={onRetake}>Foto neu aufnehmen</button>
+            <button type="button" className="secondary" disabled={locked || operationId !== null || Boolean(normalizedDraft)} onClick={onRetake}>Foto neu aufnehmen</button>
           </>
         )}
         <button ref={closeRef} type="button" className="secondary" disabled={submitting || busy || sharing} onClick={close}>Foto verwerfen</button>
