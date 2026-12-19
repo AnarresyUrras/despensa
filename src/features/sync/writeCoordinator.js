@@ -193,6 +193,10 @@ export function createWriteCoordinator({
   }
 
   function runInventoryWorkflow(action, payload, onSuccess, _attachments, operationId) {
+    if (action === 'register_normalized_purchase') {
+      setMessage('Für diesen Einkauf muss die persistente Warteschlange aktiviert sein.');
+      return false;
+    }
     return startInventoryOperation(hid => createInventoryWorkflow(hid, action, payload, operationId), onSuccess);
   }
 
