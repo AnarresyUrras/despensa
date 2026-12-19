@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { selectResolvedStock, selectNormalizedLocationOptions, selectNormalizedStockGroups } from '../../domain/normalizedHousehold.js';
 import { effectiveLocationId } from '../../domain/legacyLocationSelection.js';
 import { groupLog } from '../activity/movementRules.js';
 import { computeNeeds } from '../shopping/shoppingRequirements.js';
@@ -31,6 +32,13 @@ export function useHouseholdSelectors({
   scanLocationId
 }) {
   const q = search.toLowerCase();
+  const normalized = data.storageVersion === 2;
+  const stock = useMemo(() => normalized ? selectResolvedStock(data) : data.stock, [data, normalized]);
+  const locations = useMemo(() => normalized ? selectNormalizedLocationOptions(data) : data.categories, [data, normalized]);
+  const catalog = normalized ? data.products : data.catalog;
+  const calculationData = useMemo(() => normalized
+    ? { ...data, stock, categories: locations, catalog }
+    : data, [data, normalized, stock, locations, catalog]);
 
   const mealsView = useMemo(
     () => selectMeals(data.freezerMeals, q, mealSort, mealCat, mealStatus),
@@ -58,16 +66,16 @@ export function useHouseholdSelectors({
   );
 
   const catalogView = useMemo(
-    () => selectCatalog(data.catalog, q),
-    [data.catalog, q]
+    () => selectCatalog(catalog, q),
+    [catalog, q]
   );
 
   const expiring = useMemo(
-    () => selectExpiring(data.stock),
-    [data.stock]
+    () => selectExpiring(stock),
+    [stock]
   );
 
-  const totals = selectHouseholdTotals(data);
+  const totals = selectHouseholdTotals(calculationData);
 
   const planByDate = useMemo(
     () => selectPlanByDate(data.plan),
@@ -90,14 +98,13 @@ export function useHouseholdSelectors({
     monthPurchases, data.purchases, spendMonth
   );
 
-  const locations = data.categories; // legacy physical storage records
   const effectiveScanLocationId = effectiveLocationId(scanLocationId, locations);
-  const needs = computeNeeds(data);
+  const needs = computeNeeds(calculationData);
   const cookBySlot = selectCookBySlot(data.cooks);
 
-  const stockGroups = selectStockGroups(
-    locations, data.stock, ''
-  );
+  const stockGroups = normalized
+    ? selectNormalizedStockGroups(data).map(({ location, items }) => ({ cat: location, items }))
+    : selectStockGroups(locations, stock, '');
 
   return {
     mealsView,
