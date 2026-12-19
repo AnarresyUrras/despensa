@@ -24,6 +24,7 @@ import { usePersistence } from './features/sync/usePersistence.js';
 import { createWriteCoordinator } from './features/sync/writeCoordinator.js';
 import { createFileStorage } from './features/sync/fileStorage.js';
 import { useSignedFileUrls } from './features/sync/useSignedFileUrls.js';
+import { readStorageSnapshot } from './domain/storageSnapshot.js';
 import { useCloudSync } from './features/sync/useCloudSync.js';
 import { createDurableWriteCoordinator, readPendingOutbox } from './features/sync/durableWriteCoordinator.js';
 import { OutboxReview } from './features/sync/OutboxReview.jsx';
@@ -468,7 +469,9 @@ function App() {
             version => version + 1
           ),
           commitConfirmedRows: rows => commit(
-            fromRows(structuredClone(rows)),
+            dataRef.current.storageVersion === 2
+              ? readStorageSnapshot(rows, dataRef.current.householdId, 2)
+              : fromRows(structuredClone(rows)),
             { replaceRows: rows }
           )
         })
@@ -1210,7 +1213,10 @@ function App() {
         {/* AUSGABEN */}
         {tab === 'spending' && (
           <SpendingView
-            onScanReceipt={openReceipt} receiptDisabled={!canOpenReceipt}
+            normalizedData={data.storageVersion === 2 ? data : undefined}
+            retailers={data.retailers ?? []}
+            onNormalizedPurchase={data.storageVersion === 2 && cloudReady ? coordinator.registerNormalizedPurchase : undefined}
+            onScanReceipt={openReceipt} receiptDisabled={!canOpenReceipt || data.storageVersion === 2}
             spendMonth={spendMonth} setSpendMonth={setSpendMonth}
             spendTotal={spendTotal} saveTotal={saveTotal} monthPurchases={monthPurchases} purchases={data.purchases}
             last6={last6} maxMonth={maxMonth} legendShops={legendShops} spendByShop={spendByShop}
