@@ -76,6 +76,26 @@ function validateRetailers(retailers) {
   }
 }
 
+// Legacy staging snapshots may still contain unconverted purchases.
+// Converted expense headers must satisfy the canonical monetary and retailer contract.
+function validateExpenseHeaders(purchases, retailers) {
+  for (const purchase of purchases) {
+    if (!Object.hasOwn(purchase, 'totalCents') && !Object.hasOwn(purchase, 'retailerId') &&
+        !Object.hasOwn(purchase, 'lines')) continue;
+    requireValid(identifier(purchase.date) && typeof purchase.store === 'string' &&
+      typeof purchase.description === 'string' && purchase.currency === 'EUR' &&
+      count(purchase.totalCents) && Array.isArray(purchase.lines) &&
+      validOptionalLink(purchase.retailerId, retailers), 'purchase header');
+    if (purchase.lines.length === 0) {
+      requireValid(onlyFields(purchase, ['id', 'date', 'store', 'description', 'currency',
+        'totalCents', 'lines', 'retailerId']), 'expense header fields');
+      const generic = !purchase.store.trim() || normalizeRetailerName(purchase.store) === 'andere';
+      requireValid(generic ? purchase.retailerId === null :
+        retailers.get(purchase.retailerId)?.aliases.includes(purchase.store), 'expense retailer alias');
+    }
+  }
+}
+
 function validateProducts(products, categories, locations) {
   const barcodes = new Set();
   for (const product of products.values()) {
@@ -175,7 +195,9 @@ function validateSnapshot(data) {
   const categories = index(data.categories);
   const products = index(data.products);
   const stocks = index(data.stock);
-  validateRetailers(index(data.retailers));
+  const retailers = index(data.retailers);
+  validateRetailers(retailers);
+  validateExpenseHeaders(data.purchases, retailers);
   validateLocations(locations);
   validateCategories(categories, locations);
   validateProducts(products, categories, locations);
