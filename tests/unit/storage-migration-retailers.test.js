@@ -20,7 +20,7 @@ describe('historical retailer migration', () => {
     expect([d, e, f].map(expense => expense.retailerId)).toEqual([null, null, null]);
     expect(result.retailers.find(retailer => retailer.id === a.retailerId).aliases)
       .toEqual([' REWE ', 'Rewe']);
-    expect(result.expenseHeaders.map(({ retailerId, ...expense }) => expense)).toEqual(expenses);
+    expect(result.expenseHeaders.map(({ retailerId: _retailerId, ...expense }) => expense)).toEqual(expenses);
   });
 
   it('produces stable retailer identities independently of expense order', async () => {
