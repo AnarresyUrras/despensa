@@ -16,13 +16,13 @@ export async function loadHouseholdPages(client, householdId, {
   let cursor = null;
   for (;;) {
     if (!isCurrent()) return null;
-    let query = client.from('household_items').select('id,kind,data,seq').eq('household_id', householdId);
+    let query = client.from('household_items').select(storageVersion === 2 ? 'household_id,id,kind,data,seq' : 'id,kind,data,seq').eq('household_id', householdId);
     if (cursor !== null) query = query.gt('id', cursor);
     const { data, error } = await query.limit(pageSize).order('id', { ascending: true });
     if (!isCurrent()) return null;
     if (error) throw error;
     if (!Array.isArray(data) || data.some(row => !row || typeof row.id !== 'string' || !row.id ||
-      !acceptsKind(row) || row.data?.id !== row.id || !Number.isSafeInteger(row.seq))) {
+      (storageVersion === 2 && row.household_id !== householdId) || !acceptsKind(row) || row.data?.id !== row.id || !Number.isSafeInteger(row.seq))) {
       throw new Error('Ungültige Cloud-Antwort.');
     }
     if (!data.length) break;
