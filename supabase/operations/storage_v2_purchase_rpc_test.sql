@@ -2,7 +2,7 @@ BEGIN;
 -- Disposable Test database only: obsolete experimental guard.
 ALTER TABLE public.household_items DISABLE TRIGGER domain01_guard_write;
 DO $test$
-DECLARE h uuid; actor uuid; op uuid:=gen_random_uuid(); p text:='product-'||gen_random_uuid(); l text:='loc-'||gen_random_uuid(); purchase jsonb; actual jsonb; replay jsonb; bad jsonb; rejected boolean:=false;
+DECLARE h uuid; actor uuid; op uuid:=gen_random_uuid(); p text:='product-'||gen_random_uuid(); l text:='loc-'||gen_random_uuid(); purchase jsonb; actual jsonb; replay jsonb; bad jsonb; bad_op uuid:=gen_random_uuid(); rejected boolean:=false;
 BEGIN
 SELECT c.household_id,m.user_id INTO STRICT h,actor FROM public.household_storage_contracts c JOIN public.household_members m USING(household_id) WHERE c.version=1 AND NOT c.writes_paused LIMIT 1;
 UPDATE public.household_storage_contracts SET version=2 WHERE household_id=h;
@@ -18,12 +18,15 @@ replay:=public.register_normalized_purchase(h,op,purchase);
 IF actual IS DISTINCT FROM replay THEN RAISE EXCEPTION 'Replay differs'; END IF;
 bad:=jsonb_set(jsonb_set(purchase,'{id}',to_jsonb('purchase-'||gen_random_uuid())),'{lines}',(purchase->'lines')||jsonb_build_array((purchase->'lines'->0)||'{"id":"bad","locationId":"missing","amountCents":0}'::jsonb));
 BEGIN
- PERFORM public.register_normalized_purchase(h,gen_random_uuid(),bad);
+ PERFORM public.register_normalized_purchase(h,bad_op,bad);
 EXCEPTION WHEN invalid_parameter_value THEN rejected:=true;
 END;
 IF NOT rejected THEN RAISE EXCEPTION 'Invalid purchase accepted'; END IF;
 IF (SELECT data->>'closed' FROM public.household_items WHERE household_id=h AND kind='stock' AND data->>'productId'=p) IS DISTINCT FROM '2' THEN RAISE EXCEPTION 'Duplicate or partial replenishment'; END IF;
 IF EXISTS(SELECT 1 FROM public.household_items WHERE household_id=h AND id=bad->>'id') THEN RAISE EXCEPTION 'Failed purchase persisted'; END IF;
+IF (SELECT count(*) FROM public.household_items WHERE household_id=h AND kind='log' AND id LIKE 'receipt:'||op::text||':%')<>1 THEN RAISE EXCEPTION 'Duplicate or missing movement'; END IF;
+IF NOT EXISTS(SELECT 1 FROM public.household_items WHERE household_id=h AND kind='log' AND id='receipt:'||op::text||':1' AND data->>'name'='Test rice' AND data->>'unit'='Packungen' AND data->>'location'='Test' AND data->'qty'='2'::jsonb AND data->>'type'='in') THEN RAISE EXCEPTION 'Incorrect movement'; END IF;
+IF EXISTS(SELECT 1 FROM public.household_items WHERE household_id=h AND kind='log' AND id LIKE 'receipt:'||bad_op::text||':%') THEN RAISE EXCEPTION 'Failed purchase movement persisted'; END IF;
 END $test$;
 ROLLBACK;
 SELECT 'PASS: purchase atomicity and replay' AS result;
