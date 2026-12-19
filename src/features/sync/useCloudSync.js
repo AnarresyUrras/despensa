@@ -439,11 +439,11 @@ export function useCloudSync({
         if (!connected) throw new Error('Realtime-Verbindung unterbrochen.');
         const initialRevision = revision;
         const observedAt = Date.now();
-        const rows = await loadHouseholdPages(supabase, hid, { isCurrent: () => isCurrentLoad() && connected });
+        const rows = await loadHouseholdPages(supabase, hid, { isCurrent: () => isCurrentLoad() && connected, ...(normalizedStorageEnabled ? { storageVersion: 2 } : {}) });
         if (!isCurrentLoad()) return;
         if (!rows || !connected) throw new Error('Realtime-Verbindung unterbrochen.');
         if (revision !== initialRevision) continue;
-        if (storageContractGateEnabled && !await verifyStorageContract()) return;
+        if ((storageContractGateEnabled || normalizedStorageEnabled) && !await verifyStorageContract()) return;
         if (!connected) throw new Error('Realtime-Verbindung unterbrochen.');
         if (revision !== initialRevision) continue;
         if (!rows.length && cached && Object.keys(KINDS).some(kind => kind !== 'categories' && cached[kind].length > 0)) {
