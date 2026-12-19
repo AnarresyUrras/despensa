@@ -13,6 +13,7 @@ DECLARE
  purchase_id text:=p_purchase->>'id';
  retailer text:=p_purchase->>'retailerId';
  purchase_result jsonb; header jsonb; stock_id text;
+ movement_item jsonb; line_no integer:=0;
 BEGIN
  IF actor IS NULL OR p_operation_id IS NULL THEN RAISE EXCEPTION 'Authentication and operation ID required' USING ERRCODE='42501'; END IF;
  PERFORM 1 FROM public.household_members WHERE household_id=p_household_id AND user_id=actor FOR KEY SHARE;
@@ -126,6 +127,24 @@ BEGIN
  FOR line IN SELECT value FROM jsonb_array_elements(lines) LOOP
    stock_id:=public._storage_v2_purchase_stock(p_household_id,line);
    stock_ids:=stock_ids||jsonb_build_array(stock_id);
+   line_no:=line_no+1;
+   IF stock_id IS NOT NULL THEN
+     SELECT jsonb_build_object('name',p.data->>'name',
+       'unit',CASE p.data->>'stockUnit'
+         WHEN 'packages' THEN 'Packungen' WHEN 'cans' THEN 'Dosen'
+         WHEN 'jars' THEN 'Gläser' WHEN 'bags' THEN 'Beutel'
+         WHEN 'pieces' THEN 'Stück' WHEN 'cartons' THEN 'Kartons' END,
+       'location',coalesce(l.data->>'customName',CASE l.data->>'type'
+         WHEN 'cabinet1' THEN 'Schrank 1' WHEN 'cabinet2' THEN 'Schrank 2'
+         WHEN 'refrigerator' THEN 'Kühlschrank' ELSE l.data->>'type' END))
+       INTO STRICT movement_item
+       FROM public.household_items p JOIN public.household_items l ON l.household_id=p.household_id
+       WHERE p.household_id=p_household_id AND p.kind='product' AND p.id=line->>'productId'
+         AND l.kind='location' AND l.id=line->>'locationId';
+     PERFORM public._inventory_workflow_movement(p_household_id,
+       'receipt:'||p_operation_id::text||':'||line_no,movement_item,'stock',
+       (line->>'packageCount')::numeric,'in','Kassenbon: '||store_name);
+   END IF;
  END LOOP;
  header:=jsonb_build_object('id',purchase_id,'date',p_purchase->>'date','store',p_purchase->>'store','description',coalesce(p_purchase->>'description',''),'retailerId',retailer,'currency','EUR','totalCents',total,'couponCents',coupon,'lines',lines);
  INSERT INTO public.household_items(household_id,id,kind,data) VALUES(p_household_id,purchase_id,'purchase',header);
