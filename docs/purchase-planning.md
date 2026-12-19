@@ -138,3 +138,19 @@ checks creation of canonical retailer and product records, the reviewed
 line prices and coupon, and an identical retry that leaves one purchase,
 one stock increment, and one movement. It does not activate or verify v2
 for an existing household.
+
+### Copy planned shortages in normalized storage
+
+The dashboard calculates physical shortages using resolved product
+metadata, not raw pantry rows. Selecting shortages adds unlinked shopping
+rows in grams, millilitres or pieces through a dedicated durable workflow.
+The database compares an existing row against the snapshot used by the
+caller before changing its quantity. A stale change rejects the entire
+batch, and an identical retry does not append entries. This action records
+a shopping request only; it does not change stock, confirm a purchase or
+turn physical units into package counts.
+
+On a disposable database, run
+`supabase/tests/normalized_recipe_shortages.sql` after applying the
+migration. The fixture verifies inserts, updates, replay and the rollback
+of a batch containing a stale shopping entry.

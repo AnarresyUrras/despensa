@@ -3,7 +3,12 @@ import { reviewedPurchaseRemaining } from '../domain/reviewedShoppingPurchase.js
 import { readPlanCompletion } from './mealPlanOperations.js';
 import { rpcWithConsumptionReconciliation } from './consumptionReconciliation.js';
 
-const actions = new Set(['complete_cooking', 'register_purchase', 'register_normalized_purchase', 'adjust_normalized_closed_stock', 'register_receipt_purchase', 'register_reviewed_receipt_purchase', 'confirm_shopping_purchase', 'confirm_reviewed_shopping_purchase', 'complete_outbox_meal_plan', 'set_shopping_done', 'recook_meal', 'create_cooked_meal', 'edit_inventory_item', 'delete_inventory_item', 'create_stock', 'add_catalog_stock', 'transfer_meal_portions', 'save_kitchen_layout', 'add_restock_shopping_item']);
+const actions = new Set(['complete_cooking', 'register_purchase', 'register_normalized_purchase', 'adjust_normalized_closed_stock', 'add_normalized_recipe_shortages', 'register_receipt_purchase', 'register_reviewed_receipt_purchase', 'confirm_shopping_purchase', 'confirm_reviewed_shopping_purchase', 'complete_outbox_meal_plan', 'set_shopping_done', 'recook_meal', 'create_cooked_meal', 'edit_inventory_item', 'delete_inventory_item', 'create_stock', 'add_catalog_stock', 'transfer_meal_portions', 'save_kitchen_layout', 'add_restock_shopping_item']);
+const normalizedWorkflows = new Set([
+  'register_normalized_purchase', 'adjust_normalized_closed_stock', 'add_normalized_recipe_shortages'
+]);
+export const isNormalizedInventoryWorkflow = action => normalizedWorkflows.has(action);
+
 const kinds = new Set(['stock', 'meal', 'log', 'cook', 'purchase', 'shopping']);
 
 export function createInventoryWorkflow(householdId, action, payload, operationId = crypto.randomUUID()) {
@@ -17,7 +22,7 @@ export function createInventoryWorkflow(householdId, action, payload, operationI
 
 export async function confirmInventoryWorkflow(client, operation, isCurrent) {
   if (operation.confirmed) return;
-  if (operation.workflow === 'register_normalized_purchase' || operation.workflow === 'adjust_normalized_closed_stock') {
+  if (isNormalizedInventoryWorkflow(operation.workflow)) {
     throw new Error('Normalized inventory workflows require the durable outbox');
   }
   // A new RPC name fails closed on a pre-migration DB instead of silently ignoring the yield.

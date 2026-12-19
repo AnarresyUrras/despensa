@@ -1,6 +1,6 @@
 import { applyReviewedShoppingPurchase, prepareReviewedShoppingPurchase, reviewedPurchaseRemaining } from '../../domain/reviewedShoppingPurchase.js';
 import { assertFormUnchanged } from '../../services/outbox/outboxReview.js';
-import { addPlannedShortages } from './recipeShortageShopping.js';
+import { addPlannedShortages, planNormalizedRecipeShortages } from './recipeShortageShopping.js';
 import { num } from '../../utils/numbers.js';
 import {
   dismissShoppingRequirement,
@@ -236,8 +236,16 @@ export function createShoppingActions({
     restoreShoppingRequirement(d, id);
   });
 
-  const addMissingRecipeIngredients = selectedKeys => update(d => addPlannedShortages(d, selectedKeys),
-    () => setMessage('Fehlende Zutaten wurden übernommen.'));
+  const addMissingRecipeIngredients = selectedKeys => {
+    const onSuccess = () => setMessage('Fehlende Zutaten wurden übernommen.');
+    const data = dataRef.current;
+    if (data.storageVersion === 2) {
+      const entries = planNormalizedRecipeShortages(data, selectedKeys);
+      if (!entries.length) return Promise.resolve(false);
+      return runInventoryWorkflow('add_normalized_recipe_shortages', { entries }, onSuccess);
+    }
+    return update(d => addPlannedShortages(d, selectedKeys), onSuccess);
+  };
 
   return {
     addMissingRecipeIngredients,

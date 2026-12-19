@@ -7,7 +7,8 @@ import {
 } from '../../services/inventoryOperations.js';
 
 import {
-  createInventoryWorkflow
+  createInventoryWorkflow,
+  isNormalizedInventoryWorkflow
 } from '../../services/inventoryWorkflows.js';
 
 import {
@@ -745,8 +746,7 @@ export function createDurableWriteCoordinator({
     attachments = [],
     operationId
   ) {
-    const normalized = action === 'register_normalized_purchase' || action === 'adjust_normalized_closed_stock';
-    if ((dataRef.current.storageVersion === 2) !== normalized) {
+    if ((dataRef.current.storageVersion === 2) !== isNormalizedInventoryWorkflow(action)) {
       setMessage('Der Vorgang ist mit dem Speicherformat nicht kompatibel.');
       return Promise.resolve(false);
     }

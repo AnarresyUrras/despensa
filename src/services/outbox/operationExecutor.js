@@ -15,6 +15,7 @@ import {
 
 import {
   confirmInventoryWorkflow,
+  isNormalizedInventoryWorkflow,
   validateProductConsumptionReceipt,
   validateRestockShoppingReceipt,
   validateReviewedShoppingReceipt,
@@ -195,6 +196,11 @@ function expectedReceiptRecords(record, operation, receipt) {
     ]));
     return actual;
   }
+  if (operation.workflow === 'add_normalized_recipe_shortages') {
+    if (typeof receipt.replayed !== 'boolean') throw new Error('Invalid normalized shortage receipt');
+    requireExactRecords(actual, new Map(operation.request.p_payload.entries.map(entry => [entry.id, 'shopping'])));
+    return actual;
+  }
   validateProductConsumptionReceipt(operation, receipt);
   validateRestockShoppingReceipt(operation, receipt);
   if (operation.workflow === 'confirm_reviewed_shopping_purchase') validateReviewedShoppingReceipt(operation, receipt);
@@ -290,7 +296,7 @@ export async function submitOutboxOperation(context, record) {
       break;
 
     case OPERATION_TYPES.INVENTORY_WORKFLOW:
-      if (operation.workflow === 'register_normalized_purchase' || operation.workflow === 'adjust_normalized_closed_stock') {
+      if (isNormalizedInventoryWorkflow(operation.workflow)) {
         const { data, error, status } = await client.rpc(operation.workflow, operation.request);
         if (error) throw { code: error.code, status: error.status ?? status };
         receipt = data;

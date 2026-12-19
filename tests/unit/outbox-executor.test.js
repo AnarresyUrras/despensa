@@ -638,3 +638,20 @@ describe('v2 closed pantry package adjustment', () => {
     expect(() => draft(1.5)).toThrow('Invalid inventory delta');
   });
 });
+
+test('v2 shortage outbox requires every requested shopping ID in the receipt', async () => {
+  const { context, rpc } = setup();
+  const action = 'add_normalized_recipe_shortages';
+  const entries = [
+    { id: 'physical-manual:["beans","g"]', name: 'Beans', qty: 1000, unit: 'g', expected: null },
+    { id: 'physical-manual:["milk","ml"]', name: 'Milk', qty: 250, unit: 'ml', expected: null }
+  ];
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION, p_payload: { entries } };
+  const draft = createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW);
+  const receipt = { action, replayed: false, records: entries.map(entry => ({ id: entry.id, kind: 'shopping' })) };
+  rpc.mockResolvedValueOnce({ data: receipt, error: null })
+    .mockResolvedValueOnce({ data: { ...receipt, records: receipt.records.slice(0, 1) }, error: null });
+  await expect(submitOutboxOperation(context, processing(draft))).resolves.toEqual(receipt);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, request);
+  await expect(submitOutboxOperation(context, processing(draft))).rejects.toThrow('Receipt records do not match request');
+});

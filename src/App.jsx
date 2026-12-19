@@ -803,7 +803,7 @@ function App() {
 
   const {
     mealsView, freezerLogAll, stockLogAll,
-    freezerLog, stockLog, catalogView, expiring,
+    freezerLog, stockLog, catalogView, expiring, resolvedStock,
     lowCount, totalPortions, totalStockUnits,
     days, planByDate, plannedByMeal, monthPurchases,
     spendTotal, saveTotal, spendByShop,
@@ -818,7 +818,7 @@ function App() {
 
   const shoppingProjection =
     supabase || hasExpiredShoppingDismissal(data, shoppingNow)
-      ? projectShoppingState(data, shoppingNow)
+      ? projectShoppingState({ ...data, stock: resolvedStock }, shoppingNow)
       : data;
 
   const storedShopping = new Map(
@@ -1116,10 +1116,10 @@ function App() {
             quickActionsDisabled={dashboardActionsDisabled}
             stockCount={data.stock.length} totalStockUnits={totalStockUnits} lowCount={lowCount}
             totalPortions={totalPortions} availableMealCount={data.freezerMeals.filter(m => m.portions > 0).length} mealCount={data.freezerMeals.length}
-            catalogCount={data.catalog.length} shopping={shoppingItems.map(x => ({ ...x, done: isShoppingCompleted(x) }))} expiring={expiring}
+            catalogCount={(data.storageVersion === 2 ? data.products : data.catalog).length} shopping={shoppingItems.map(x => ({ ...x, done: isShoppingCompleted(x) }))} expiring={expiring}
             days={days} todayDate={todayStr} planByDate={planByDate} meals={data.freezerMeals}
             fileUrls={fileUrls} fillPlan={fillPlan} setPickerDay={setPickerDay}
-            removePlan={removePlan} stock={data.stock} cookBySlot={cookBySlot} resolveIngredientStock={ing => resolveStock(data.stock, ing)}
+            removePlan={removePlan} stock={resolvedStock} cookBySlot={cookBySlot} resolveIngredientStock={ing => resolveStock(resolvedStock, ing)}
             needs={needs} editRecipeIngredients={editRecipeIngredients} cookDone={openPlannedCookingCompletion}
             setCookPicker={setCookPicker} removeCook={removeCook}
             addMissingRecipeIngredients={addMissingRecipeIngredients}
@@ -1201,7 +1201,7 @@ function App() {
           <OffersView
             catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={locations}
             addCatalog={addCatalog} onScan={() => setScanTarget('catalog')}
-            catalogCount={data.catalog.length} searchBox={searchBox} catalogView={catalogView}
+            catalogCount={(data.storageVersion === 2 ? data.products : data.catalog).length} searchBox={searchBox} catalogView={catalogView}
             isEditing={id => isEditing('catalog', id)} fields={catalogFields(locations)}
             cancelEdit={cancelEdit} saveCatalog={saveCatalog}
             shopsOf={shopsOf} lastPrice={lastPrice} offerStock={getOfferStock} addToStock={addToStock}
@@ -1241,7 +1241,7 @@ function App() {
             fields={SHOPPING_FIELDS} cancelEdit={cancelEdit} saveShopping={saveShopping}
             toggleShopping={toggleShopping} changeQty={changeQty}
             registerReviewedShoppingPurchase={registerReviewedShoppingPurchase}
-            stock={data.stock} locations={locations} purchaseData={data}
+            stock={resolvedStock} locations={locations} purchaseData={data}
             reviewDisabled={editingDisabled || adjustmentPending || (!!supabase && (!cloudReady || navigator.onLine === false))}
             startEdit={id => startEdit('shopping', id)}
             deleteItem={deleteItem}

@@ -11,6 +11,7 @@ const workflowActions = new Set([
   'register_purchase',
   'register_normalized_purchase',
   'adjust_normalized_closed_stock',
+  'add_normalized_recipe_shortages',
   'register_receipt_purchase', 'register_reviewed_receipt_purchase',
   'confirm_shopping_purchase', 'confirm_reviewed_shopping_purchase', 'complete_outbox_meal_plan',
   'set_shopping_done',
@@ -362,6 +363,28 @@ export function createInventoryOutboxDraft(
       if (!Number.isInteger(payload.delta) || payload.delta === 0 ||
           payload.delta < -2147483648 || payload.delta > 2147483647) {
         throw new TypeError('Invalid inventory delta');
+      }
+    }
+
+    if (operation.workflow === 'add_normalized_recipe_shortages') {
+      const payload = request[payloadKey];
+      requireExactKeys(payload, ['entries']);
+      if (!Array.isArray(payload.entries) || !payload.entries.length || payload.entries.length > 500) {
+        throw new TypeError('Invalid recipe shortage entries');
+      }
+      const ids = new Set();
+      for (const entry of payload.entries) {
+        requireObject(entry, 'recipe shortage entry');
+        requireExactKeys(entry, ['id', 'name', 'qty', 'unit', 'expected']);
+        requireNonEmptyString(entry.id, 'shortage ID');
+        requireNonEmptyString(entry.name, 'ingredient name');
+        if (!entry.id.startsWith('physical-manual:') || ids.has(entry.id) ||
+            !['g', 'ml', 'Stk'].includes(entry.unit) || !Number.isFinite(entry.qty) ||
+            entry.qty <= 0 || entry.qty > Number.MAX_SAFE_INTEGER) {
+          throw new TypeError('Invalid recipe shortage entry');
+        }
+        if (entry.expected !== null) requireObject(entry.expected, 'expected shopping row');
+        ids.add(entry.id);
       }
     }
 

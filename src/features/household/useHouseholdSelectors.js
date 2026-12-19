@@ -113,6 +113,7 @@ export function useHouseholdSelectors({
     freezerLog,
     stockLog,
     catalogView,
+    resolvedStock: stock,
     expiring,
     ...totals,
     days,
