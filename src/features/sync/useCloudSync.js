@@ -377,12 +377,9 @@ export function useCloudSync({
           advanceRevision();
 
           if (readyRef.current && normalizedStorageEnabled) {
-            readyRef.current = false;
-            cacheKeyRef.current = null;
-            setCloudReady(false);
-            setRealtimeConfirmed(false);
+            // An active durable operation performs its own full reconciliation.
+            // Keep its scope and revision available until that operation completes.
             if (canReloadOutbox()) void loadCloud(hid, userId);
-            else setMessage('Bitte den Haushalt erneut laden. Lokale Vorgänge bleiben gespeichert.');
           } else if (readyRef.current) {
             applyRemote(p.new);
           }
@@ -394,12 +391,9 @@ export function useCloudSync({
           advanceRevision();
 
           if (readyRef.current && normalizedStorageEnabled) {
-            readyRef.current = false;
-            cacheKeyRef.current = null;
-            setCloudReady(false);
-            setRealtimeConfirmed(false);
+            // An active durable operation performs its own full reconciliation.
+            // Keep its scope and revision available until that operation completes.
             if (canReloadOutbox()) void loadCloud(hid, userId);
-            else setMessage('Bitte den Haushalt erneut laden. Lokale Vorgänge bleiben gespeichert.');
           } else if (readyRef.current) {
             applyRemoteDelete(p.old);
           }
@@ -523,9 +517,12 @@ export function useCloudSync({
         if (!connected) throw new Error('Realtime-Verbindung unterbrochen.');
         if (revision !== initialRevision) continue;
         cacheKeyRef.current = normalizedStorageEnabled ? null : key;
-        commit(next, {
+        const committed = commit(next, {
           replaceRows: rows
         });
+        if (normalizedStorageEnabled && committed !== true) {
+          throw new Error('Normalisierter Cloud-Bestand konnte nicht übernommen werden.');
+        }
         readyRef.current = true;
         setRealtimeConfirmed(true);
         setCloudReady(true);
