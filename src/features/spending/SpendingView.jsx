@@ -85,6 +85,15 @@ function SpendingByShop({ spendByShop }) {
 
 function PurchaseHistory({ monthPurchases, spendMonth, deletePurchase }) {
   const [retailer, setRetailer] = useState('');
+  monthPurchases = monthPurchases.map(purchase => Number.isSafeInteger(purchase.totalCents) ? {
+    ...purchase,
+    normalized: true,
+    shop: purchase.store || 'Andere',
+    name: purchase.description || 'Einkauf',
+    qty: 1,
+    price: purchase.totalCents / 100,
+    saving: (purchase.lines ?? []).reduce((sum, line) => sum + (line.savingsCents ?? 0), 0) / 100
+  } : purchase);
   const retailers = [...new Set(monthPurchases.map(p => p.shop))];
   const selectedRetailer = retailers.includes(retailer) ? retailer : '';
   const visible = selectedRetailer ? monthPurchases.filter(p => p.shop === selectedRetailer) : monthPurchases;
@@ -99,7 +108,7 @@ function PurchaseHistory({ monthPurchases, spendMonth, deletePurchase }) {
         <th scope="row"><div className="ux07-purchase-name"><Wallet size={19} aria-hidden="true"/><span>{x.qty > 1 ? `${x.qty}× ` : ''}{x.name}{x.saving > 0 && <small style={badgeStyle('info')}>spart {euro(x.saving)}</small>}</span></div></th>
         <td data-label="Markt"><span className="ux07-retailer-tag"><span style={{ background: shopColor(x.shop) }}/>{x.shop}</span></td>
         <td data-label="Betrag"><b>{euro(x.price * x.qty)}</b></td>
-        <td><IconButton label="Löschen" onClick={() => deletePurchase(x.id)}><Trash2 size={16}/></IconButton></td>
+        <td>{!x.normalized && <IconButton label="Löschen" onClick={() => deletePurchase(x.id)}><Trash2 size={16}/></IconButton>}</td>
       </tr>)}</tbody>
     </table>}
   </section>;
