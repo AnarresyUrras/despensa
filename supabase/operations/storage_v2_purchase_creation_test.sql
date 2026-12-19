@@ -15,7 +15,7 @@ purchase:=jsonb_build_object('id','purchase-'||gen_random_uuid(),'date','2026-12
 PERFORM public.register_normalized_purchase(h,gen_random_uuid(),purchase);
 IF NOT EXISTS(SELECT 1 FROM public.household_items WHERE household_id=h AND id=p AND kind='product' AND data->>'defaultLocationId'=l) THEN RAISE EXCEPTION 'Product missing'; END IF;
 IF NOT EXISTS(SELECT 1 FROM public.household_items WHERE household_id=h AND id=r AND kind='retailer' AND data->'aliases' ? shop) THEN RAISE EXCEPTION 'Retailer missing'; END IF;
-purchase:=(purchase-'newProducts'-'createRetailer')||jsonb_build_object('id','purchase-'||gen_random_uuid(),'store',upper(shop),'confirmRetailerAlias',true);
+purchase:=(purchase-'newProducts'-'createRetailer')||jsonb_build_object('id','purchase-'||gen_random_uuid(),'store',upper(shop),'confirmRetailerAlias',true,'allowDuplicate',true);
 PERFORM public.register_normalized_purchase(h,gen_random_uuid(),purchase);
 IF NOT EXISTS(SELECT 1 FROM public.household_items WHERE household_id=h AND id=r AND data->'aliases' ? upper(shop)) THEN RAISE EXCEPTION 'Alias missing'; END IF;
 BEGIN
