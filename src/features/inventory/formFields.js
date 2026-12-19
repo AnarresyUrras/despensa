@@ -1,8 +1,8 @@
 import { STOCK_UNITS } from '../../constants/units.js';
 
-export const stockFields = cats => [
+export const stockFields = locations => [
   ['name', 'Produkt', 'text'],
-  ['location', 'Lagerort', 'select', cats],
+  ['locationId', 'Lagerort', 'location', locations],
   ['closed', 'Geschlossene Packungen', 'number'],
   ['opened', 'Geöffnete Packungen', 'number'],
   ['unit', 'Einheit', 'select', STOCK_UNITS],

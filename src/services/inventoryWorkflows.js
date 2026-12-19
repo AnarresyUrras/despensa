@@ -1,20 +1,30 @@
+import { reviewedReceiptCredits } from '../domain/receipts/reviewedReceiptPurchase.js';
+import { reviewedPurchaseRemaining } from '../domain/reviewedShoppingPurchase.js';
 import { readPlanCompletion } from './mealPlanOperations.js';
 import { rpcWithConsumptionReconciliation } from './consumptionReconciliation.js';
 
-const actions = new Set(['complete_cooking', 'register_purchase', 'register_receipt_purchase', 'confirm_shopping_purchase', 'complete_outbox_meal_plan', 'set_shopping_done', 'recook_meal', 'create_cooked_meal', 'edit_inventory_item', 'delete_inventory_item', 'create_stock', 'add_catalog_stock', 'transfer_meal_portions', 'save_kitchen_layout', 'add_restock_shopping_item']);
+const actions = new Set(['complete_cooking', 'register_purchase', 'register_normalized_purchase', 'adjust_normalized_closed_stock', 'add_normalized_recipe_shortages', 'confirm_normalized_recipe_purchase', 'register_receipt_purchase', 'register_reviewed_receipt_purchase', 'confirm_shopping_purchase', 'confirm_reviewed_shopping_purchase', 'complete_outbox_meal_plan', 'set_shopping_done', 'recook_meal', 'create_cooked_meal', 'edit_inventory_item', 'delete_inventory_item', 'create_stock', 'add_catalog_stock', 'transfer_meal_portions', 'save_kitchen_layout', 'add_restock_shopping_item']);
+const normalizedWorkflows = new Set([
+  'register_normalized_purchase', 'adjust_normalized_closed_stock', 'add_normalized_recipe_shortages', 'confirm_normalized_recipe_purchase'
+]);
+export const isNormalizedInventoryWorkflow = action => normalizedWorkflows.has(action);
+
 const kinds = new Set(['stock', 'meal', 'log', 'cook', 'purchase', 'shopping']);
 
 export function createInventoryWorkflow(householdId, action, payload, operationId = crypto.randomUUID()) {
   if (!actions.has(action)) throw new Error('Unsupported inventory workflow');
   return {
     workflow: action,
-    request: { p_household_id: householdId, p_operation_id: operationId, p_payload: structuredClone(payload) },
+    request: { p_household_id: householdId, p_operation_id: operationId, [action === 'register_normalized_purchase' ? 'p_purchase' : 'p_payload']: structuredClone(payload) },
     confirmed: false
   };
 }
 
 export async function confirmInventoryWorkflow(client, operation, isCurrent) {
   if (operation.confirmed) return;
+  if (isNormalizedInventoryWorkflow(operation.workflow)) {
+    throw new Error('Normalized inventory workflows require the durable outbox');
+  }
   // A new RPC name fails closed on a pre-migration DB instead of silently ignoring the yield.
   const scaledCooking = ['complete_cooking', 'recook_meal'].includes(operation.workflow) &&
     Object.hasOwn(operation.request.p_payload, 'cookedServings');
@@ -127,6 +137,12 @@ export async function confirmInventoryWorkflow(client, operation, isCurrent) {
     }
   }
 
+  if (operation.workflow === 'confirm_reviewed_shopping_purchase') {
+    validateReviewedShoppingReceipt(operation, data);
+  }
+
+  if (operation.workflow === 'register_reviewed_receipt_purchase') validateReviewedReceiptPurchase(operation, data);
+
   if (operation.workflow === 'register_receipt_purchase') {
     const purchaseId = 'receipt:' + operation.request.p_operation_id;
     if (!/^[a-f0-9]{32}$/.test(data.receiptFingerprint ?? '') ||
@@ -211,4 +227,48 @@ export function inventoryEditPayload(kind, original, values = {}) {
     }
   }
   return { kind, id: original.id, expected, changes };
+}
+
+export function validateReviewedShoppingReceipt(operation, receipt) {
+  const { p_operation_id: id, p_payload: payload } = operation.request;
+  const expected = new Map([
+    [payload.target.stockId || 'reviewed-stock:' + id, 'stock'],
+    [payload.shopping.id, 'shopping'],
+    ['workflow:' + id + ':1', 'log']
+  ]);
+  if (payload.shopping.stockId) expected.set('check:' + payload.shopping.id, 'shopping');
+  const actual = new Map(receipt.records.map(record => [record.id, record.kind]));
+  if (actual.size !== expected.size || [...expected].some(([key, kind]) => actual.get(key) !== kind) ||
+      receipt.used?.length !== 0 || receipt.missing?.length !== 0 ||
+      receipt.addedPackages !== payload.packages || !Number.isFinite(receipt.remainingQuantity) || receipt.remainingQuantity < 0 ||
+      receipt.remainingQuantity !== reviewedPurchaseRemaining(payload.shopping, payload.target, payload.packages)) throw new Error('Invalid reviewed shopping purchase receipt');
+}
+
+export function validateReviewedReceiptPurchase(operation, receipt) {
+  const { p_operation_id: id, p_payload: payload } = operation.request;
+  const expected = new Map([['receipt:' + id, 'purchase']]);
+  const results = new Map();
+  reviewedReceiptCredits(payload.items).forEach(item => {
+    const { line } = item;
+    expected.set(item.target.stockId || 'reviewed-stock:' + id + ':' + line, 'stock');
+    expected.set('workflow:' + id + ':' + line, 'log');
+    if (item.shopping) {
+      expected.set(item.shopping.id, 'shopping');
+      if (item.shopping.stockId) expected.set('check:' + item.shopping.id, 'shopping');
+    }
+    results.set(line, { addedPackages: item.packages, remainingQuantity: item.shopping
+      ? reviewedPurchaseRemaining(item.shopping, item.target, item.packages) : null });
+  });
+  const actual = new Map(receipt.records.map(record => [record.id, record.kind]));
+  if (!/^[a-f0-9]{32}$/.test(receipt.receiptFingerprint ?? '') ||
+      receipt.used?.length !== 0 || receipt.missing?.length !== 0 ||
+      actual.size !== expected.size || actual.size !== receipt.records.length ||
+      [...expected].some(([key, kind]) => actual.get(key) !== kind) ||
+      !Array.isArray(receipt.lineResults) || receipt.lineResults.length !== results.size ||
+      new Set(receipt.lineResults.map(result => result?.line)).size !== results.size ||
+      receipt.lineResults.some(result => !result || !results.has(result.line) ||
+        result.addedPackages !== results.get(result.line).addedPackages ||
+        result.remainingQuantity !== results.get(result.line).remainingQuantity)) {
+    throw new Error('Invalid reviewed receipt purchase confirmation');
+  }
 }

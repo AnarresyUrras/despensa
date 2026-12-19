@@ -1,5 +1,5 @@
 import { describe, test, expect, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { renderExpandedInventoryApp as renderApp, state, click, type, field, answerPrompts, isoDay } from '../helpers.jsx';
 
 const openStock = extra => renderApp(extra, 'Vorrat');
@@ -35,6 +35,20 @@ describe('Vorrat: Kategorien und kleine Karten', () => {
     const group = h3('Sonstige').closest('section');
     expect(group.textContent).toContain('Eis');
     expect(group.textContent).not.toContain('Reis');
+  });
+
+  test('selects manual stock locations by ID while showing the label', () => {
+    openStock({ categories: [{ id: 'shelf-a', name: 'Schrank 1' }, { id: 'shelf-b', name: 'Cans shelf' }] });
+    click(screen.getByRole('button', { name: 'Manuell hinzufügen' }));
+    type(field('Produkt'), 'Beans');
+    const select = screen.getByRole('combobox', { name: 'Lagerort' });
+    expect(select.value).toBe('shelf-a');
+    expect(within(select).getByRole('option', { name: 'Cans shelf' }).value).toBe('shelf-b');
+    type(select, 'shelf-b');
+    click(screen.getByRole('button', { name: 'Im Bestand speichern' }));
+    const saved = state().stock.find(item => item.name === 'Beans');
+    expect(saved.location).toBe('Cans shelf');
+    expect(saved).not.toHaveProperty('locationId');
   });
 
   test('neue Kategorie anlegen; Duplikate (egal welche Schreibweise) werden abgelehnt', () => {
@@ -201,7 +215,7 @@ describe('Vorrat: Hinzufügen per Barcode', () => {
 
     const review = await screen.findByRole('group', { name: 'Gescanntes Produkt' });
     expect(review.textContent).toContain('Test Bohnen');
-    type(screen.getByRole('combobox', { name: 'Lagerort' }), 'Schrank 2');
+    type(screen.getByRole('combobox', { name: 'Lagerort' }), 'cat:schrank-2');
     type(field('Anzahl'), '3');
     click(screen.getByRole('button', { name: 'Im Bestand speichern' }));
 
@@ -220,7 +234,7 @@ describe('Vorrat: Hinzufügen per Barcode', () => {
     type(screen.getByPlaceholderText(/EAN/), '4001234567890');
     click(screen.getByText('OK'));
     await screen.findByRole('group', { name: 'Gescanntes Produkt' });
-    expect(screen.getByRole('combobox', { name: 'Lagerort' }).value).toBe('Schrank 2');
+    expect(screen.getByRole('combobox', { name: 'Lagerort' }).value).toBe('cat:schrank-2');
     click(screen.getByRole('button', { name: 'Im Bestand speichern' }));
     expect(state().stock.find(x => x.name === 'Test Bohnen').location).toBe('Schrank 2');
   });
@@ -309,6 +323,8 @@ describe('Vorrat: Mindestbestand und Ablaufdatum', () => {
     expect(state().stock[0].opened).toBe(1);
 
     // Explicit purchase confirmation increases closed stock.
+    click(screen.getByRole('button', { name: 'Kauf erfassen' }));
+    type(screen.getByLabelText(/Gekaufte Einheiten/), '2');
     click(screen.getByRole('button', { name: 'Einkauf bestätigen' }));
     expect(state().stock[0].closed).toBe(4);
     expect(state().stock[0].opened).toBe(1);

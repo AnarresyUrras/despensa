@@ -1,3 +1,4 @@
+import { effectiveLocationId, legacyLocationName } from '../../domain/legacyLocationSelection.js';
 import { assertFormUnchanged } from '../../services/outbox/outboxReview.js';
 import { num } from '../../utils/numbers.js';
 import { parsePrice } from '../../utils/prices.js';
@@ -13,6 +14,8 @@ import { recordPrice, removePrice } from './priceRules.js';
 
 export function createCatalogActions({
   supabase,
+  dataRef,
+  setMessage,
   catalogForm,
   setCatalogForm,
   offerPrice,
@@ -29,6 +32,14 @@ export function createCatalogActions({
     e.preventDefault();
 
     if (!catalogForm.name.trim() || !(+catalogForm.usual > 0)) return;
+    let defaultLocation;
+    try {
+      const locations = dataRef.current.categories;
+      defaultLocation = legacyLocationName(locations, effectiveLocationId(catalogForm.defaultLocationId, locations));
+    } catch (error) {
+      setMessage(error.message);
+      return false;
+    }
 
     update(d => d.catalog.push({
       id: crypto.randomUUID(),
@@ -38,7 +49,7 @@ export function createCatalogActions({
       bestPrice: +catalogForm.usual,
       targetPrice: +catalogForm.target || +catalogForm.usual * 0.8,
       bought8Weeks: 0,
-      defaultLocation: catalogForm.location,
+      defaultLocation,
       priceHistory: [],
       ean: catalogForm.ean
     }), () => {
@@ -50,6 +61,13 @@ export function createCatalogActions({
   };
 
   const saveCatalog = (id, f) => {
+    let defaultLocation;
+    try {
+      defaultLocation = legacyLocationName(dataRef.current.categories, f.defaultLocationId);
+    } catch (error) {
+      setMessage(error.message);
+      return false;
+    }
     update(d => {
       const c = d.catalog.find(x => x.id === id);
 
@@ -63,7 +81,7 @@ export function createCatalogActions({
       c.usualPrice = num(f.usualPrice);
       c.bestPrice = num(f.bestPrice);
       c.targetPrice = num(f.targetPrice);
-      c.defaultLocation = f.defaultLocation;
+      c.defaultLocation = defaultLocation;
     }, () => setEditing(null), formRetry('edit-catalog-' + id, f));
   };
 

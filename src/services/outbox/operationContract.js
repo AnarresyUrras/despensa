@@ -9,8 +9,12 @@ export const OPERATION_TYPES = Object.freeze({
 const workflowActions = new Set([
   'complete_cooking',
   'register_purchase',
-  'register_receipt_purchase',
-  'confirm_shopping_purchase', 'complete_outbox_meal_plan',
+  'register_normalized_purchase',
+  'adjust_normalized_closed_stock',
+  'add_normalized_recipe_shortages',
+  'confirm_normalized_recipe_purchase',
+  'register_receipt_purchase', 'register_reviewed_receipt_purchase',
+  'confirm_shopping_purchase', 'confirm_reviewed_shopping_purchase', 'complete_outbox_meal_plan',
   'set_shopping_done',
   'recook_meal',
   'create_cooked_meal',
@@ -345,13 +349,79 @@ export function createInventoryOutboxDraft(
       throw new TypeError('Unsupported inventory workflow');
     }
 
+    const payloadKey = operation.workflow === 'register_normalized_purchase' ? 'p_purchase' : 'p_payload';
     requireExactKeys(request, [
       'p_household_id',
       'p_operation_id',
-      'p_payload'
+      payloadKey
     ]);
 
-    requireObject(request.p_payload, 'workflow payload');
+    requireObject(request[payloadKey], 'workflow payload');
+    if (operation.workflow === 'adjust_normalized_closed_stock') {
+      const payload = request[payloadKey];
+      requireExactKeys(payload, ['stockId', 'delta']);
+      requireNonEmptyString(payload.stockId, 'stockId');
+      if (!Number.isInteger(payload.delta) || payload.delta === 0 ||
+          payload.delta < -2147483648 || payload.delta > 2147483647) {
+        throw new TypeError('Invalid inventory delta');
+      }
+    }
+
+    if (operation.workflow === 'add_normalized_recipe_shortages') {
+      const payload = request[payloadKey];
+      requireExactKeys(payload, ['entries']);
+      if (!Array.isArray(payload.entries) || !payload.entries.length || payload.entries.length > 500) {
+        throw new TypeError('Invalid recipe shortage entries');
+      }
+      const ids = new Set();
+      for (const entry of payload.entries) {
+        requireObject(entry, 'recipe shortage entry');
+        requireExactKeys(entry, ['id', 'name', 'qty', 'unit', 'expected']);
+        requireNonEmptyString(entry.id, 'shortage ID');
+        requireNonEmptyString(entry.name, 'ingredient name');
+        if (!entry.id.startsWith('physical-manual:') || ids.has(entry.id) ||
+            !['g', 'ml', 'Stk'].includes(entry.unit) || !Number.isFinite(entry.qty) ||
+            entry.qty <= 0 || entry.qty > Number.MAX_SAFE_INTEGER) {
+          throw new TypeError('Invalid recipe shortage entry');
+        }
+        if (entry.expected !== null) requireObject(entry.expected, 'expected shopping row');
+        ids.add(entry.id);
+      }
+    }
+
+    if (operation.workflow === 'confirm_normalized_recipe_purchase') {
+      const payload = request[payloadKey];
+      const learnsPackaging = Object.hasOwn(payload, 'packageDetails');
+      requireExactKeys(payload, learnsPackaging
+        ? ['shopping', 'target', 'packages', 'packageDetails'] : ['shopping', 'target', 'packages']);
+      requireObject(payload.shopping, 'expected shopping row');
+      requireObject(payload.target, 'expected stock target');
+      requireNonEmptyString(payload.shopping.id, 'shopping ID');
+      if (learnsPackaging) {
+        const details = requireObject(payload.packageDetails, 'explicit package details');
+        requireExactKeys(details, ['packSize', 'packUnit']);
+        if (payload.target.newProduct === true || payload.target.packSize !== null ||
+            payload.target.packUnit !== null || !Number.isFinite(details.packSize) ||
+            details.packSize <= 0 || !['g','ml','pieces'].includes(details.packUnit)) {
+          throw new TypeError('Invalid explicit package details');
+        }
+      }
+      if (payload.target.newProduct === true) {
+        requireExactKeys(payload.target, ['newProduct','name','locationId','stockUnit','packSize','packUnit']);
+        requireNonEmptyString(payload.target.name, 'product name');
+        requireNonEmptyString(payload.target.locationId, 'location ID');
+      } else if (payload.target.existingProduct === true) {
+        requireExactKeys(payload.target, ['existingProduct','productId','locationId','stockUnit','packSize','packUnit']);
+        requireNonEmptyString(payload.target.productId, 'product ID');
+        requireNonEmptyString(payload.target.locationId, 'location ID');
+      } else {
+        requireNonEmptyString(payload.target.stockId, 'stock ID');
+      }
+      if (!Number.isSafeInteger(payload.packages) || payload.packages <= 0 ||
+          !payload.shopping.id.startsWith('physical-manual:')) {
+        throw new TypeError('Invalid reviewed normalized purchase');
+      }
+    }
 
     if (operation.workflow === 'apply_household_mutation') {
       validateHouseholdChanges(request.p_payload);

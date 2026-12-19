@@ -7,18 +7,31 @@ export const selectMonthPurchases = (purchases, spendMonth) =>
   .sort((a, b) => b.date.localeCompare(a.date))
 ;
 
-export function summarizeSpending(monthPurchases, purchases, spendMonth) {
+export function summarizeSpending(monthPurchases, purchases, spendMonth, retailers = []) {
+  const retailerNames = new Map(retailers.map(retailer => [retailer.id, retailer.name]));
+  const project = purchase => {
+    if (!Number.isSafeInteger(purchase.totalCents)) return purchase;
+    return {
+      ...purchase,
+      shop: retailerNames.get(purchase.retailerId) ?? (purchase.store || 'Andere'),
+      price: purchase.totalCents / 100,
+      qty: 1,
+      saving: (purchase.lines ?? []).reduce((sum, line) => sum + (line.savingsCents ?? 0), 0) / 100
+    };
+  };
+  monthPurchases = monthPurchases.map(project);
+  purchases = purchases.map(project);
   const spendTotal = monthPurchases.reduce((a, x) => a + x.price * x.qty, 0);
   const saveTotal = monthPurchases.reduce((a, x) => a + (x.saving || 0), 0);
   const spendByShop = Object.entries(
     monthPurchases.reduce((acc, x) => {
       acc[x.shop] = (acc[x.shop] || 0) + x.price * x.qty;
       return acc;
-    }, {})
+    }, Object.create(null))
   ).sort((a, b) => b[1] - a[1]);
   const last6 = Array.from({ length: 6 }, (_, i) => {
     const ym = shiftMonth(spendMonth, i - 5);
-    const byShop = {};
+    const byShop = Object.create(null);
     purchases
       .filter(x => x.date.slice(0, 7) === ym)
       .forEach(x => {

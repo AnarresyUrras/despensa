@@ -73,7 +73,7 @@ test('applies a temporary kitchen draft to the pantry without writing stock', ()
   const consumeStock = vi.fn();
   const saveStock = vi.fn();
   const deleteStock = vi.fn();
-  render(<InventoryView stockView="stock" viewControl={null} catNames={[category.name]} stockGroups={stockGroups}
+  render(<InventoryView stockView="stock" viewControl={null} locations={[category]} stockGroups={stockGroups}
     stockCount={1} searchBox={() => null} isEditing={() => false} kitchenLayout={layout}
     consumeStock={consumeStock} saveStock={saveStock} deleteStock={deleteStock}/>);
   fireEvent.click(button('Meine Küche'));

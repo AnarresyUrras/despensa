@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { LocationSelect } from '../../components/ui/LocationSelect.jsx';
+import { effectiveLocationId, legacyLocationId } from '../../domain/legacyLocationSelection.js';
 import { Plus, ScanLine, History, Pencil, Trash2, Check, ShoppingCart, Package, ChevronRight, Tag, Info } from 'lucide-react';
 import { CATALOG_UNITS } from '../../constants/units.js';
 import { euro, fmtUnitPrice, parsePrice } from '../../utils/prices.js';
@@ -13,7 +15,7 @@ const filters = [
   { id: 'target', label: 'Niedriger Preis' }
 ];
 
-function CatalogForm({ catalogForm, setCatalogForm, catNames, addCatalog }) {
+function CatalogForm({ catalogForm, setCatalogForm, locations, addCatalog }) {
   const change = key => e => setCatalogForm({ ...catalogForm, [key]: e.target.value });
   return (
     <form className="form-card card" onSubmit={addCatalog}>
@@ -26,9 +28,7 @@ function CatalogForm({ catalogForm, setCatalogForm, catNames, addCatalog }) {
         </select></label>
         <label>Üblicher Preis (€)<input type="number" step="0.01" min="0.01" value={catalogForm.usual} onChange={change('usual')}/></label>
         <label>Zielpreis (€)<input type="number" step="0.01" value={catalogForm.target} onChange={change('target')} placeholder="Automatisch: −20 %"/></label>
-        <label>Üblicher Lagerort<select value={catalogForm.location} onChange={change('location')}>
-          {catNames.map(l => <option key={l}>{l}</option>)}
-        </select></label>
+        <label>Üblicher Lagerort<LocationSelect locations={locations} value={effectiveLocationId(catalogForm.defaultLocationId, locations)} onChange={change('defaultLocationId')}/></label>
       </div>
       <Button type="submit"><Plus size={16}/> Zur Beobachtung hinzufügen</Button>
       {catalogForm.ean && <small className="muted ux07-barcode">Barcode: {catalogForm.ean}</small>}
@@ -156,7 +156,7 @@ function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, 
   );
 }
 
-export function OffersView({ catalogForm, setCatalogForm, catNames, addCatalog, onScan, catalogCount,
+export function OffersView({ catalogForm, setCatalogForm, locations, addCatalog, onScan, catalogCount,
   searchBox, catalogView, isEditing, fields, cancelEdit, saveCatalog, shopsOf, lastPrice, offerStock,
   addToStock, openHistory, setOpenHistory, startEdit, deleteCatalog, verdictFor, offerPrice, setOfferPrice,
   savePrice, buyProduct, deletePrice }) {
@@ -170,16 +170,20 @@ export function OffersView({ catalogForm, setCatalogForm, catNames, addCatalog, 
   const visible = entries.filter(e => filter === 'all' || e[filter]);
   const selected = visible.find(e => e.product.id === selectedId) ?? visible[0];
   const formVisible = formOpen;
+  const openForm = () => {
+    setCatalogForm(previous => ({ ...previous, defaultLocationId: effectiveLocationId(previous.defaultLocationId, locations) }));
+    setFormOpen(true);
+  };
   return (
     <div className="ux07-offers">
       <div className="page-title ux07-title">
         <div><p className="eyebrow">BESSER EINKAUFEN</p><h1>Angebote und Preise</h1><p>Preise vergleichen, gute Angebote festhalten und Einkäufe günstig planen.</p></div>
         <div className="ux07-actions">
-          <Button aria-expanded={formVisible} onClick={() => setFormOpen(!formOpen)}><Plus size={16}/> Produkt</Button>
-          <Button variant="outline" onClick={() => { setFormOpen(true); onScan(); }}><ScanLine size={16}/> Barcode scannen</Button>
+          <Button aria-expanded={formVisible} onClick={() => formOpen ? setFormOpen(false) : openForm()}><Plus size={16}/> Produkt</Button>
+          <Button variant="outline" onClick={() => { openForm(); onScan(); }}><ScanLine size={16}/> Barcode scannen</Button>
         </div>
       </div>
-      {formVisible && <CatalogForm catalogForm={catalogForm} setCatalogForm={setCatalogForm} catNames={catNames} addCatalog={addCatalog}/>}
+      {formVisible && <CatalogForm catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={locations} addCatalog={addCatalog}/>}
       <div className="ux07-offers-grid">
         <section className="card ux07-catalog" aria-label="Produktkatalog">
           <h2>Beobachtete Produkte ({catalogCount})</h2>
@@ -196,7 +200,7 @@ export function OffersView({ catalogForm, setCatalogForm, catNames, addCatalog, 
             </button>)}
           </div>
         </section>
-        {selected && (isEditing(selected.product.id) ? <EditForm key={selected.product.id} fields={fields} initial={{ ...selected.product, packSize: selected.product.packSizeKnown === false ? '' : selected.product.packSize }} onCancel={cancelEdit} onSave={f => saveCatalog(selected.product.id, f)}/> :
+        {selected && (isEditing(selected.product.id) ? <EditForm key={selected.product.id} fields={fields} initial={{ ...selected.product, defaultLocationId: legacyLocationId(locations, selected.product.defaultLocation), packSize: selected.product.packSizeKnown === false ? '' : selected.product.packSize }} onCancel={cancelEdit} onSave={f => saveCatalog(selected.product.id, f)}/> :
           <ProductDetail key={selected.product.id} product={selected.product} rows={selected.rows} offerStock={offerStock} addToStock={addToStock} openHistory={openHistory} setOpenHistory={setOpenHistory} startEdit={startEdit} deleteCatalog={deleteCatalog} verdictFor={verdictFor} offerPrice={offerPrice} setOfferPrice={setOfferPrice} savePrice={savePrice} buyProduct={buyProduct} deletePrice={deletePrice}/>)}
       </div>
     </div>

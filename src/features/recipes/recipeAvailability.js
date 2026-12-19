@@ -1,6 +1,6 @@
 import { convertIngredientQuantity } from './ingredientConversion.js';
 import { normalizeIngredientName } from './ingredientMatching.js';
-import { collectRecipeEquivalences, matchesProductReference } from './recipeEquivalences.js';
+import { collectRecipeEquivalences, ingredientCandidates } from './recipeEquivalences.js';
 import { getAvailableQuantity } from '../inventory/stockPackageRules.js';
 
 function physicalRequirement(ingredient) {
@@ -21,10 +21,7 @@ export function recipeAvailability(plannedMeals = [], stock = [], savedMeals = p
     const { required, unit } = physicalRequirement(ingredient);
     const base = { name: ingredient.name, required, unit, available: 0, missing: null, estimated: false, status: 'review' };
     if (!name || required === null) return base;
-    const references = equivalences.filter(item => normalizeIngredientName(item.ingredientName) === name);
-    if (ingredient.stockId) references.push(ingredient);
-    const candidates = stock.filter(item => item?.id && (references.some(ref => matchesProductReference(ref, item)) ||
-      (!ingredient.stockId && normalizeIngredientName(item.name) === name)));
+    const candidates = ingredientCandidates(ingredient, stock, equivalences, name, normalizeIngredientName);
     let need = required;
     let available = 0;
     let uncertain = false;

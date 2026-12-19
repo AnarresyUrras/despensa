@@ -99,6 +99,10 @@ export function createWriteCoordinator({
   // Demo operations remain synchronous. Cloud operations are committed only after acknowledgement.
   // Retain the exact failed form payload in memory for an explicit retry, never auto-replay it.
   function update(mutator, onSuccess, retry, automatic = false) {
+    if (dataRef.current.storageVersion === 2) {
+      setMessage('Diese Änderung benötigt einen kompatiblen Speichervorgang.');
+      return false;
+    }
     if (!supabase) {
       const next = structuredClone(dataRef.current);
       mutator(next);
@@ -193,17 +197,25 @@ export function createWriteCoordinator({
   }
 
   function runInventoryWorkflow(action, payload, onSuccess, _attachments, operationId) {
+    if (action === 'register_normalized_purchase') {
+      setMessage('Für diesen Einkauf muss die persistente Warteschlange aktiviert sein.');
+      return false;
+    }
     return startInventoryOperation(hid => createInventoryWorkflow(hid, action, payload, operationId), onSuccess);
   }
 
   function startInventoryOperation(createOperation, onSuccess) {
+    if (dataRef.current.storageVersion === 2) {
+      setMessage('Diese Änderung benötigt die persistente Warteschlange und das neue Speicherformat.');
+      return false;
+    }
     if (pendingAdjustmentRef.current) return false;
     const scope = captureScope();
     if (!isCurrentScope(scope) || mutationRef.current || fileActionRef.current || processingRef.current || logoutPendingRef.current) {
       setMessage('Bitte warten, bis der aktuelle Vorgang beendet ist.');
       return false;
     }
-    const operation = { ...createOperation(scope.hid), scope, onSuccess };
+    const operation = { ...createOperation(scope.hid), scope, onSuccess, submissionAttempts: 0 };
     pendingAdjustmentRef.current = operation;
     setAdjustmentPending(true);
     return retryInventoryAdjustment();
@@ -224,6 +236,7 @@ export function createWriteCoordinator({
     const run = async () => {
       try {
         if (!current()) return false;
+        if (!operation.confirmed) operation.submissionAttempts += 1;
         if (operation.workflow) await confirmInventoryWorkflow(supabase, operation, current);
         else await confirmInventoryAdjustment(supabase, operation, current);
         if (!current()) return false;
@@ -255,8 +268,12 @@ export function createWriteCoordinator({
         clearPending();
       } catch (error) {
         if (current()) {
-          if (!operation.confirmed && (isRejectedAdjustment(error) ||
-              (['register_receipt_purchase', 'save_kitchen_layout'].includes(operation.workflow) && error?.code === 'PT409'))) {
+          const reviewedPurchase = ['register_receipt_purchase', 'register_reviewed_receipt_purchase', 'confirm_reviewed_shopping_purchase'].includes(operation.workflow);
+          // A definite first rejection permits correction; a rejection after
+          // an uncertain submission must not release its immutable UUID.
+          if (!operation.confirmed && (!reviewedPurchase || operation.submissionAttempts === 1) &&
+              (isRejectedAdjustment(error) ||
+                ((reviewedPurchase || operation.workflow === 'save_kitchen_layout') && error?.code === 'PT409'))) {
             clearPending();
             setMessage('Bestandsänderung abgelehnt: ' + (error.message || error));
           } else {

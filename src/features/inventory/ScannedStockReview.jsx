@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LocationSelect } from '../../components/ui/LocationSelect.jsx';
 import { StockPackageFields } from './StockPackageFields.jsx';
 import { Plus, X } from 'lucide-react';
 import { badgeStyle } from '../../components/ui/presentation.js';
@@ -6,7 +7,7 @@ import { today } from '../../utils/dates.js';
 import { buildProductConsumptionChange } from '../../domain/inventory/productConsumptionChange.js';
 import { ConsumptionRuleFields } from './ConsumptionRuleEditor.jsx';
 
-export function ScannedStockReview({ scanned, effCat, setStockCat, catNames, scanQty, setScanQty, setScanned, saveScanned, connection }) {
+export function ScannedStockReview({ scanned, effectiveScanLocationId, setScanLocationId, locations, scanQty, setScanQty, setScanned, saveScanned, connection }) {
   const draft = scanned.consumptionDraft ?? null;
   const [error, setError] = useState('');
   function submit(event) {
@@ -36,9 +37,7 @@ export function ScannedStockReview({ scanned, effCat, setStockCat, catNames, sca
       ) : (
         <label className="inventory-scan-category">
           Lagerort
-          <select value={effCat} onChange={e => setStockCat(e.target.value)}>
-            {catNames.map(n => <option key={n}>{n}</option>)}
-          </select>
+          <LocationSelect locations={locations} value={effectiveScanLocationId} onChange={event => setScanLocationId(event.target.value)}/>
         </label>
       )}
 

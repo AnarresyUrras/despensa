@@ -4,6 +4,13 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 
 const { createClient } = vi.hoisted(() => ({ createClient: vi.fn() }));
 vi.mock('@supabase/supabase-js', () => ({ createClient }));
+// Keep the real review/preparation and App wiring; replace only hardware/OCR.
+vi.mock('../../src/features/receipts/ReceiptCapture.jsx', () => ({
+  ReceiptCapture: ({ onComplete }) => <button onClick={() => onComplete(new File(['fixture'], 'receipt.jpg', { type: 'image/jpeg' }))}>Test receipt photo</button>
+}));
+vi.mock('../../src/services/receipts/ocrService.js', () => ({
+  recognizeReceipt: vi.fn(async () => ({ text: 'REWE\n17.12.2026\n2 Stk x BOHNEN 2,98\nREIS 1,99\nSUMME 4,97', confidence: 90 }))
+}));
 
 const navigationButton = name => within(
   screen.getByRole('navigation', { name: 'Hauptnavigation' })
@@ -102,8 +109,9 @@ beforeEach(() => {
 });
 
 async function openTab(name) {
+  let view;
   await act(async () => {
-    render(<App />);
+    view = render(<App />);
   });
 
   await screen.findByText('Synchronisiert', { selector: 'header span' });
@@ -111,6 +119,7 @@ async function openTab(name) {
   for (const toggle of document.querySelectorAll('.inventory-location-toggle[aria-expanded="false"]:not(:disabled)')) fireEvent.click(toggle);
   for (const summary of document.querySelectorAll('.freezer-inventory-section > details:not([open]) > summary')) fireEvent.click(summary);
   for (const summary of document.querySelectorAll('.freezer-inventory-column[data-empty="false"] > details:not([open]) > summary')) fireEvent.click(summary);
+  return view;
 }
 
 const retryButton = () => screen.findByRole('button', { name: 'Bestandsänderung erneut versuchen' });
@@ -420,29 +429,20 @@ function prepareShoppingShortage() {
       closed: 4
     });
 
-    const completed = row('shopping', {
-      id: 'bought:' + request.p_operation_id,
-      requirementId: 'auto:' + stock.id,
-      stockId: stock.id,
-      name: stock.name,
-      qty: 2,
-      unit: stock.unit,
-      done: true,
-      auto: true,
-      purchasedAt: new Date().toISOString()
-    });
-
-    const movement = workflowMovement(
-      request, stock, 'stock', 2
-    );
-
+    const movement = workflowMovement(request, stock, 'stock', request.p_payload.packages);
     rows = rows.filter(record => record.id !== stock.id)
-      .concat(updatedStock, completed, movement);
+      .concat(updatedStock, movement);
+    return {
+      ...workflowReceipt('confirm_reviewed_shopping_purchase', [updatedStock,
+        { id: 'auto:' + stock.id, kind: 'shopping' }, { id: 'check:auto:' + stock.id, kind: 'shopping' }, movement]),
+      addedPackages: 2, remainingQuantity: 0
+    };
+  }
 
-    return workflowReceipt(
-      'confirm_shopping_purchase',
-      [updatedStock, completed, movement]
-    );
+  function confirmReviewedPurchase() {
+    fireEvent.click(screen.getByRole('button', { name: 'Kauf erfassen' }));
+    fireEvent.change(screen.getByLabelText(/Gekaufte Einheiten/), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Einkauf bestätigen' }));
   }
 
   test('confirms a derived requirement without materializing a shopping row', async () => {
@@ -457,38 +457,26 @@ function prepareShoppingShortage() {
 
     expect(cache().shopping).toEqual([]);
 
-    fireEvent.click(screen.getByRole('button', {
-      name: 'Einkauf best\u00e4tigen'
-    }));
+    confirmReviewedPurchase();
 
     await waitFor(() => {
       expect(cache().stock[0].closed).toBe(4);
-      expect(cache().shopping).toHaveLength(1);
-    });
-
-    expect(cache().shopping[0]).toMatchObject({
-      id: expect.stringMatching(/^bought:/),
-      requirementId: 'auto:' + stock.id,
-      qty: 2,
-      done: true
+      expect(cache().shopping).toEqual([]);
     });
 
     expect(cache().freezerLog).toHaveLength(1);
 
     expect(rpc).toHaveBeenCalledExactlyOnceWith(
-      'confirm_shopping_purchase',
+      'confirm_reviewed_shopping_purchase',
       {
         p_household_id: household.id,
         p_operation_id: expect.any(String),
         p_payload: {
-          stockId: stock.id,
-          quantity: 2,
-          expected: {
-            closed: 2,
-            opened: 0,
-            min: 4,
-            unit: 'Packungen'
-          }
+          shopping: { id: 'auto:' + stock.id, name: stock.name, qty: 2, unit: 'Packungen', done: false,
+            automatic: true, stockId: stock.id },
+          target: { stockId: stock.id, name: stock.name, locationId: 'cat:schrank-1', unit: 'Packungen',
+            packSize: null, packUnit: null, expiry: '' },
+          packages: 2
         }
       }
     );
@@ -496,7 +484,7 @@ function prepareShoppingShortage() {
     expect(itemUpsert).not.toHaveBeenCalled();
 
     expect(screen.queryByRole('button', {
-      name: 'Einkauf best\u00e4tigen'
+      name: 'Kauf erfassen'
     })).toBeNull();
   });
 
@@ -521,9 +509,7 @@ function prepareShoppingShortage() {
 
     await openTab('Einkaufsliste');
 
-    fireEvent.click(screen.getByRole('button', {
-      name: 'Einkauf best\u00e4tigen'
-    }));
+    confirmReviewedPurchase();
 
     const retry = await retryButton();
 
@@ -542,7 +528,7 @@ function prepareShoppingShortage() {
 
     await waitFor(() => {
       expect(cache().stock[0].closed).toBe(3);
-      expect(cache().shopping).toHaveLength(1);
+      expect(cache().shopping).toEqual([]);
     });
 
     expect(cache().freezerLog).toHaveLength(1);
@@ -554,8 +540,22 @@ function prepareShoppingShortage() {
 
     // The remaining shortage is calculated from current stock.
     expect(screen.getByRole('button', {
-      name: 'Einkauf best\u00e4tigen'
+      name: 'Kauf erfassen'
     })).toBeTruthy();
+  });
+
+  test('preserves the original purchase UUID after an uncertain submission followed by a rejection', async () => {
+    prepareShoppingShortage();
+    rpc.mockResolvedValueOnce({ data: null, error: { message: 'Response unavailable' } });
+    rpc.mockResolvedValueOnce({ data: null, error: { code: 'PT409', message: 'Conflict after uncertain response' } });
+    await openTab('Einkaufsliste');
+    confirmReviewedPurchase();
+    fireEvent.click(await retryButton());
+    await screen.findByText(/Conflict after uncertain response/);
+    expect(await retryButton()).toBeTruthy();
+    expect(rpc.mock.calls[0]).toEqual(rpc.mock.calls[1]);
+    expect(cache().stock[0].closed).toBe(2);
+    expect(cache().freezerLog).toEqual([]);
   });
 
   test('rejects a stale shopping purchase without changing the confirmed snapshot', async () => {
@@ -564,16 +564,14 @@ function prepareShoppingShortage() {
     rpc.mockResolvedValueOnce({
       data: null,
       error: {
-        code: '22023',
+        code: 'PT409',
         message: 'Stock changed; review the shopping requirement'
       }
     });
 
     await openTab('Einkaufsliste');
 
-    fireEvent.click(screen.getByRole('button', {
-      name: 'Einkauf best\u00e4tigen'
-    }));
+    confirmReviewedPurchase();
 
     await screen.findByText(/Stock changed; review the shopping requirement/);
 
@@ -675,4 +673,170 @@ describe('DB-03: remaining inventory entry points', () => {
       p_operation_id: expect.any(String), p_payload: { productId: product.id } });
     expect(itemUpsert).not.toHaveBeenCalled();
   });
+});
+
+describe('BUG-143: reviewed receipt checkout through App and confirmed cloud rows', () => {
+  const beans = { id: 'beans', name: 'BOHNEN', location: 'Schrank 1', unit: 'Dosen', closed: 1, opened: 0, min: 0, packSize: 400, packUnit: 'g' };
+  const request = { id: 'physical-manual:["bohnen","g"]', name: 'BOHNEN', qty: 1600, unit: 'g', done: false };
+  function prepareFixture() {
+    rows = [...categories.map(c => row('cat', c)), row('stock', beans),
+      row('meal', { ...meal, name: 'Bean stew', portions: 0, recipeIngredients: [{ name: 'BOHNEN', qty: 2000, unit: 'g' }] }),
+      row('cook', { id: 'cook:1', slot: 1, mealId: meal.id }), row('shopping', request)];
+  }
+
+  async function reviewReceipt() {
+    const view = await openTab('Übersicht');
+    expect(screen.getByRole('button', { name: 'Fehlende Zutaten (1)' })).toBeTruthy();
+    fireEvent.click(navigationButton('Einkaufsliste'));
+    fireEvent.click(screen.getByRole('button', { name: 'Kassenbon scannen' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Test receipt photo' }));
+    await screen.findByRole('heading', { name: 'Kassenbon prüfen' });
+    const first = within(screen.getByRole('group', { name: 'Position 1' }));
+    const second = within(screen.getByRole('group', { name: 'Position 2' }));
+    expect(first.getByLabelText('Einkaufsliste').value).toBe(request.id);
+    expect(first.getByLabelText('Produkt im Vorrat').value).toBe(beans.id);
+    fireEvent.change(first.getByLabelText('Erfassen als'), { target: { value: 'stock' } });
+    fireEvent.change(first.getByLabelText('Gekaufte Bestandseinheiten (Dosen)'), { target: { value: '4' } });
+    fireEvent.change(second.getByLabelText('Erfassen als'), { target: { value: 'stock' } });
+    fireEvent.change(second.getByLabelText('Lagerort'), { target: { value: categories[0].id } });
+    fireEvent.change(second.getByLabelText('Gekaufte Bestandseinheiten (Packungen)'), { target: { value: '1' } });
+    return { confirm: screen.getByRole('button', { name: 'Einkauf bestätigen' }), view };
+  }
+
+  // Model only the authoritative rows returned by the DB; the real mutation,
+  // transaction and permissions are separately covered by the SQL fixture.
+  function applyReceipt(input) {
+    const id = input.p_operation_id;
+    const updated = row('stock', { ...beans, closed: 5 });
+    const rice = row('stock', { id: 'reviewed-stock:' + id + ':2', name: 'REIS', location: 'Schrank 1', unit: 'Packungen',
+      closed: 1, opened: 0, packSize: null, packUnit: null, min: 0 });
+    const purchase = row('purchase', { id: 'receipt:' + id, date: '2026-12-17', shop: 'REWE', name: 'Kassenbon', qty: 1, price: 4.97, receiptFingerprint: 'a'.repeat(32) });
+    const newRows = [updated, rice, purchase, workflowMovement(input, updated.data, 'stock', 4),
+      workflowMovement(input, rice.data, 'stock', 1, 2)];
+    rows = rows.filter(r => r.id !== beans.id && r.id !== request.id).concat(newRows);
+    return { ...workflowReceipt('register_reviewed_receipt_purchase', [...newRows, { id: request.id, kind: 'shopping' }]),
+      receiptFingerprint: 'a'.repeat(32), lineResults: [{ line: 1, addedPackages: 4, remainingQuantity: 0 }, { line: 2, addedPackages: 1, remainingQuantity: null }] };
+  }
+
+  test('confirms receipt, removes only the bought request, resolves recipe availability and reloads confirmed inventory', async () => {
+    prepareFixture();
+    rpc.mockImplementationOnce(async (action, input) => {
+      expect(action).toBe('register_reviewed_receipt_purchase');
+      expect(input.p_payload.items).toMatchObject([
+        { destination: 'stock', target: { stockId: beans.id }, shopping: { id: request.id }, packages: 4 },
+        { destination: 'stock', target: { stockId: null, locationId: categories[0].id }, shopping: null, packages: 1 }
+      ]);
+      return { data: applyReceipt(input), error: null };
+    });
+    const { confirm, view } = await reviewReceipt();
+    fireEvent.click(confirm);
+    await screen.findByText('Einkauf erfolgreich erfasst!');
+    expect(cache().stock.find(item => item.id === beans.id).closed).toBe(5);
+    expect(cache().stock.find(item => item.name === 'REIS').closed).toBe(1);
+    expect(cache().shopping).toEqual([]);
+    expect(cache().purchases).toHaveLength(1);
+    expect(cache().freezerLog).toHaveLength(2);
+    expect(cache().catalog).toEqual([]);
+    expect(itemUpsert).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Foto verwerfen' }));
+    fireEvent.click(navigationButton('Übersicht'));
+    expect(screen.queryByRole('button', { name: 'Fehlende Zutaten (1)' })).toBeNull();
+    view.unmount();
+    await openTab('Übersicht');
+    expect(cache().stock.find(item => item.id === beans.id).closed).toBe(5);
+    expect(cache().purchases).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Fehlende Zutaten (1)' })).toBeNull();
+  });
+
+  test('after a lost receipt response, retries the immutable operation then reconciles current stock', async () => {
+    prepareFixture();
+    let result;
+    rpc.mockImplementationOnce(async (_action, input) => {
+      result = applyReceipt(input);
+      return { data: null, error: { message: 'Simulated lost receipt response' } };
+    });
+    rpc.mockImplementationOnce(async () => ({ data: { ...result, replayed: true }, error: null }));
+    fireEvent.click((await reviewReceipt()).confirm);
+    await within(screen.getByRole('dialog')).findByText(/Simulated lost receipt response/);
+    expect(cache().stock.find(item => item.id === beans.id).closed).toBe(1);
+    expect(cache().purchases).toEqual([]);
+    expect(screen.queryByText('Einkauf erfolgreich erfasst!')).toBeNull();
+    rows = rows.map(r => r.id === beans.id ? row('stock', { ...r.data, closed: 4 }) : r);
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt synchronisieren' }));
+    await screen.findByText('Einkauf erfolgreich erfasst!');
+    expect(rpc.mock.calls[0]).toEqual(rpc.mock.calls[1]);
+    expect(cache().stock.find(item => item.id === beans.id).closed).toBe(4);
+    expect(cache().purchases).toHaveLength(1);
+    expect(cache().freezerLog).toHaveLength(2);
+    expect(itemUpsert).not.toHaveBeenCalled();
+  });
+});
+
+test('BUG-143: a cloud recipe shortage becomes actual stock by two reviewed manual purchases', async () => {
+  const entry = { id: 'physical-manual:["beans","g"]', name: 'Beans', qty: 2000, unit: 'g', done: false };
+  rows = [...categories.map(c => row('cat', c)),
+    row('meal', { ...meal, name: 'Bean stew', portions: 0, recipeIngredients: [{ name: 'Beans', qty: 2000, unit: 'g' }] }),
+    row('cook', { id: 'cook:1', slot: 1, mealId: meal.id })];
+  itemUpsert.mockImplementationOnce(async input => {
+    rows.push(...input);
+    return { error: null };
+  });
+  const view = await openTab('Übersicht');
+  fireEvent.click(screen.getByRole('button', { name: 'Fehlende Zutaten (1)' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Zur Einkaufsliste (1)' }));
+  await waitFor(() => expect(cache().shopping).toContainEqual(expect.objectContaining(entry)));
+  fireEvent.click(navigationButton('Einkaufsliste'));
+  fireEvent.click(screen.getByRole('button', { name: 'Kauf erfassen' }));
+  const form = () => within(screen.getByRole('form', { name: 'Manuellen Einkauf erfassen' }));
+  fireEvent.change(form().getByLabelText('Produkt im Vorrat'), { target: { value: 'new' } });
+  fireEvent.change(form().getByLabelText('Lagerort'), { target: { value: categories[0].id } });
+  fireEvent.change(form().getByLabelText('Bestandseinheit'), { target: { value: 'Dosen' } });
+  fireEvent.change(form().getByLabelText('Füllmenge je Einheit'), { target: { value: '400' } });
+  fireEvent.change(form().getByLabelText('Füllmengeneinheit'), { target: { value: 'g' } });
+  fireEvent.change(form().getByLabelText(/Gekaufte Einheiten/), { target: { value: '2' } });
+  expect(form().getByRole('status').textContent).toContain('1200 g');
+
+  let acquired;
+  rpc.mockImplementationOnce(async (action, input) => {
+    expect(action).toBe('confirm_reviewed_shopping_purchase');
+    expect(input.p_payload).toMatchObject({ shopping: entry, packages: 2, target: { stockId: null, packSize: 400, packUnit: 'g', locationId: categories[0].id } });
+    acquired = { id: 'reviewed-stock:' + input.p_operation_id, name: 'Beans', closed: 2, opened: 0, min: 0,
+      location: 'Schrank 1', unit: 'Dosen', packSize: 400, packUnit: 'g', expiry: '' };
+    const movement = workflowMovement(input, acquired, 'stock', 2);
+    const residual = row('shopping', { ...entry, qty: 1200 });
+    rows = rows.filter(r => r.id !== entry.id).concat(row('stock', acquired), movement, residual);
+    return { data: { ...workflowReceipt(action, [row('stock', acquired), movement, residual]), addedPackages: 2, remainingQuantity: 1200 }, error: null };
+  });
+  fireEvent.click(form().getByRole('button', { name: 'Einkauf bestätigen' }));
+  await waitFor(() => expect(cache().shopping[0].qty).toBe(1200));
+  expect(cache().stock[0]).toMatchObject({ closed: 2, packSize: 400 });
+  fireEvent.click(navigationButton('Übersicht'));
+  fireEvent.click(screen.getByRole('button', { name: 'Fehlende Zutaten (1)' }));
+  expect(screen.getByText('1200 g')).toBeTruthy();
+  fireEvent.click(navigationButton('Einkaufsliste'));
+  fireEvent.click(screen.getByRole('button', { name: 'Kauf erfassen' }));
+  fireEvent.change(form().getByLabelText('Produkt im Vorrat'), { target: { value: acquired.id } });
+  fireEvent.change(form().getByLabelText(/Gekaufte Einheiten/), { target: { value: '3' } });
+  rpc.mockImplementationOnce(async (action, input) => {
+    expect(input.p_payload).toMatchObject({ shopping: { ...entry, qty: 1200 }, packages: 3, target: { stockId: acquired.id } });
+    const updated = row('stock', { ...acquired, closed: 5 });
+    const movement = workflowMovement(input, acquired, 'stock', 3);
+    rows = rows.filter(r => r.id !== entry.id && r.id !== acquired.id).concat(updated, movement);
+    return { data: { ...workflowReceipt(action, [updated, movement, { id: entry.id, kind: 'shopping' }]), addedPackages: 3, remainingQuantity: 0 }, error: null };
+  });
+  fireEvent.click(form().getByRole('button', { name: 'Einkauf bestätigen' }));
+  await waitFor(() => expect(cache().stock[0].closed).toBe(5));
+  expect(cache().stock[0].id).toBe(acquired.id);
+  expect(cache().shopping).toEqual([]);
+  expect(cache().purchases).toEqual([]);
+  expect(cache().freezerLog).toHaveLength(2);
+  // Only the explicit "add to shopping list" action used an ordinary upsert.
+  // Both inventory credits and removal happened entirely through the RPC.
+  expect(itemUpsert).toHaveBeenCalledTimes(1);
+  fireEvent.click(navigationButton('Übersicht'));
+  expect(screen.queryByRole('button', { name: 'Fehlende Zutaten (1)' })).toBeNull();
+  view.unmount();
+  await openTab('Übersicht');
+  expect(cache().stock[0].closed).toBe(5);
+  expect(screen.queryByRole('button', { name: 'Fehlende Zutaten (1)' })).toBeNull();
 });

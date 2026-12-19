@@ -5,9 +5,9 @@ import { createReceiptReview } from '../../src/domain/receipts/receiptReview.js'
 import { prepareReceiptPurchase } from '../../src/domain/receipts/receiptPurchase.js';
 
 const catalog = [{ id: 'milk', name: 'Milch', defaultLocation: 'Kühlschrank' }];
-const locations = ['Kühlschrank', 'Schrank 1'];
+const locations = [{ id: 'fridge', name: 'Kühlschrank' }, { id: 'pantry', name: 'Schrank 1' }];
 const makeReview = () => {
-  const review = createReceiptReview(parseReceipt('REWE\n12.12.2026\n2 x MILCH 2,98\nPFAND 0,25\nRABATT -0,50\nSUMME 2,73'), catalog);
+  const review = createReceiptReview(parseReceipt('REWE\n12.12.2026\n2 x MILCH 2,98\nPFAND 0,25\nRABATT -0,50\nSUMME 2,73'), catalog, locations);
   review.items[0].unit = 'Stk';
   return review;
 };
@@ -32,6 +32,16 @@ describe('receipt purchase input', () => {
     ]);
     assert.equal('quantity' in payload.items[1], false);
   });
+  it('keeps a confirmed location ID across a rename and rejects deleted or ambiguous locations', () => {
+    const review = makeReview();
+    assert.equal(review.items[0].locationId, 'fridge');
+    const renamed = [{ id: 'fridge', name: 'Milk shelf' }, locations[1]];
+    assert.equal(prepareReceiptPurchase(review, catalog, renamed).items[0].location, 'Milk shelf');
+    assert.throws(() => prepareReceiptPurchase(review, catalog, [locations[1]]), RangeError);
+    assert.throws(() => prepareReceiptPurchase(review, catalog, [...locations, { id: 'other', name: 'Kühlschrank' }]), RangeError);
+    assert.equal(review.items[0].locationId, 'fridge');
+  });
+
   it('keeps the original OCR alias when a description is corrected', () => {
     const review = makeReview();
     review.items[0].description = 'Bio Milch';
@@ -47,10 +57,10 @@ describe('receipt purchase input', () => {
   });
   it('supports new products and expense-only products without creating any data', () => {
     const review = makeReview();
-    Object.assign(review.items[0], { destination: 'new', productId: '', location: 'Schrank 1' });
+    Object.assign(review.items[0], { destination: 'new', productId: '', locationId: 'pantry' });
     assert.equal(prepare(review).items[0].destination, 'new');
     assert.equal('productId' in prepare(review).items[0], false);
-    Object.assign(review.items[0], { destination: 'expense', quantity: '', unit: '', location: '' });
+    Object.assign(review.items[0], { destination: 'expense', quantity: '', unit: '', locationId: '' });
     assert.equal(prepare(review).items[0].destination, 'expense');
     assert.equal('quantity' in prepare(review).items[0], false);
   });
@@ -60,7 +70,7 @@ describe('receipt purchase input', () => {
     }
   });
   it('rejects unknown product IDs, locations and unresolved destinations', () => {
-    for (const changes of [{ productId: 'missing' }, { location: 'missing' }, { destination: '' }]) {
+    for (const changes of [{ productId: 'missing' }, { locationId: 'missing' }, { destination: '' }]) {
       const review = makeReview();
       Object.assign(review.items[0], changes);
       assert.throws(() => prepare(review), RangeError);

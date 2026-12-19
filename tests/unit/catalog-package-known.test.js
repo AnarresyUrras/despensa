@@ -9,9 +9,10 @@ const product = {
 };
 
 function setup(size = '') {
-  const data = { catalog: [{ ...product }], stock: [], purchases: [] };
+  const data = { catalog: [{ ...product }], stock: [], purchases: [], categories: [{ id: 'pantry', name: 'Pantry' }] };
   const actions = createCatalogActions({
-    catalogForm: { name: 'Beans', size, unit: 'g', usual: '2', target: '1', location: 'Pantry' },
+    dataRef: { current: data }, setMessage: vi.fn(),
+    catalogForm: { name: 'Beans', size, unit: 'g', usual: '2', target: '1', defaultLocationId: 'pantry' },
     setCatalogForm: vi.fn(), setEditing: vi.fn(), formRetry: vi.fn(),
     update: (mutate, done) => { mutate(data); done?.(); }, logMove: vi.fn()
   });
@@ -55,7 +56,7 @@ describe('RECIPE-03 catalog package provenance', () => {
     'editing size %s preserves or confirms provenance', (size, packSize, unit, packSizeKnown) => {
       const { data, actions } = setup();
       actions.saveCatalog('p', { name: 'Beans', packSize: size, unit: 'g', usualPrice: 2,
-        bestPrice: 2, targetPrice: 1, defaultLocation: 'Pantry' });
+        bestPrice: 2, targetPrice: 1, defaultLocationId: 'pantry' });
       expect(data.catalog[0]).toMatchObject({ packSize, unit, packSizeKnown });
     }
   );

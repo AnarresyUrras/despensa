@@ -7,7 +7,7 @@ vi.mock('../../src/services/receipts/ocrService.js', () => ({ recognizeReceipt: 
 
 const photo = new File(['fictional'], 'receipt.jpg', { type: 'image/jpeg' });
 const catalog = [{ id: 'milk', name: 'Milch', defaultLocation: 'Kühlschrank' }];
-const locations = ['Kühlschrank'];
+const locations = [{ id: 'fridge', name: 'Kühlschrank' }];
 const defaultText = 'REWE\n12.12.2026\n2 Stk x MILCH 2,98\nSUMME 2,98';
 const button = () => screen.getByRole('button', { name: 'Einkauf bestätigen' });
 const response = id => ({ action: 'register_receipt_purchase', records: [{ kind: 'purchase', id: 'receipt:' + id }] });
@@ -39,6 +39,31 @@ describe('receipt purchase confirmation', () => {
     expect(id).toMatch(/^[a-f0-9-]{36}$/);
     expect(screen.queryByRole('button', { name: 'Einkauf bestätigen' })).toBeNull();
     expect(recognizeReceipt.mock.calls[0][0]).toBe(photo);
+  });
+
+  it('retains the selected location ID across a rename and submits its current label', async () => {
+    const onConfirm = vi.fn(async (_payload, id, callback) => callback(response(id)));
+    const view = await open({ onConfirm });
+    expect(screen.getByLabelText('Lagerort').value).toBe('fridge');
+    view.update({ locations: [{ id: 'fridge', name: 'Milk shelf' }] });
+    expect(screen.getByLabelText('Lagerort').value).toBe('fridge');
+    expect(screen.getByRole('option', { name: 'Milk shelf' })).toBeTruthy();
+    fireEvent.click(button());
+    await screen.findByText('Einkauf erfolgreich erfasst!');
+    expect(onConfirm.mock.calls[0][0].items[0].location).toBe('Milk shelf');
+  });
+
+  it('requires an explicit new location when the selected location is removed', async () => {
+    const onConfirm = vi.fn(async (_payload, id, callback) => callback(response(id)));
+    const view = await open({ onConfirm });
+    view.update({ locations: [{ id: 'other', name: 'Other shelf' }] });
+    expect(screen.getByLabelText('Lagerort').value).toBe('');
+    fireEvent.click(button());
+    expect(onConfirm).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Lagerort'), { target: { value: 'other' } });
+    fireEvent.click(button());
+    await screen.findByText('Einkauf erfolgreich erfasst!');
+    expect(onConfirm.mock.calls[0][0].items[0].location).toBe('Other shelf');
   });
 
   it('does not show success on local acceptance and locks changes while pending', async () => {

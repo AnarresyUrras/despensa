@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Check, Pencil, X } from 'lucide-react';
 import { Button } from './Button.jsx';
 import { FormField } from './FormField.jsx';
+import { LocationSelect } from './LocationSelect.jsx';
 
 export function EditForm({ fields, initial, onSave, onCancel, extra, busy, renderField, renderExtra }) {
   const [f, setF] = useState(() =>
@@ -21,6 +22,9 @@ export function EditForm({ fields, initial, onSave, onCancel, extra, busy, rende
           const custom = renderField?.(k, f, setF);
           if (custom !== undefined) return custom;
           const fieldProps = { label, value: f[k], onChange: e => set(k, e.target.value) };
+          if (type === 'location') {
+            return <FormField key={k} as={LocationSelect} {...fieldProps} locations={opts}/>;
+          }
           if (type === 'select') {
             return (
               <FormField key={k} as="select" {...fieldProps}>

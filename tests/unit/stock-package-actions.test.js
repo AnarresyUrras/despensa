@@ -1,4 +1,4 @@
-﻿import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { createInventoryActions } from '../../src/features/inventory/inventoryActions.js';
 
 const original = {
@@ -19,6 +19,7 @@ const original = {
 
 const form = {
   ...original,
+  locationId: 'pantry',
   packSize: '500',
   remainingPercent: '33'
 };
@@ -30,7 +31,7 @@ function setup({
   editing = null
 } = {}) {
   const data = {
-    stock: structuredClone(stock)
+    stock: structuredClone(stock), categories: [{ id: 'pantry', name: 'Vorrat' }]
   };
 
   const dependencies = {
@@ -193,6 +194,7 @@ describe('RECIPE-03: stock package actions', () => {
 
     actions.saveStock(original.id, {
       ...legacy,
+      locationId: 'pantry',
       notes: 'Updated'
     });
 

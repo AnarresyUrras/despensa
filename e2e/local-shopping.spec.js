@@ -143,26 +143,28 @@ test('checking a shopping item does not change stock and confirming the purchase
   expect((await readDemo(page)).freezerLog).toEqual([]);
   expect((await readDemo(page)).purchases).toEqual([]);
 
-  await button(page, 'Einkauf bestätigen').click();
+  await button(page, 'Kauf erfassen').click();
+  const review = page.getByRole('form', { name: 'Manuellen Einkauf erfassen' });
+  await expect(review).toBeVisible();
+  await review.getByLabel('Gekaufte Einheiten (Packungen)').fill('2');
+  await button(review, 'Abbrechen').click();
+  await assertStock(page, 1);
+  expect((await readDemo(page)).freezerLog).toEqual([]);
+
+  await button(page, 'Kauf erfassen').click();
+  await review.getByLabel('Gekaufte Einheiten (Packungen)').fill('2');
+  await button(review, 'Einkauf bestätigen').click();
   await assertStock(page, 3);
   await assertPurchaseMovement(page, 'Eingekauft (Einkaufsliste)');
-  await expect.poll(async () => (await readDemo(page)).shopping).toEqual([
-    expect.objectContaining({
-      id: expect.stringMatching(/^bought:/), requirementId, stockId,
-      qty: 2, unit: 'Packungen', done: true
-    })
-  ]);
-  await expect(page.getByText('Gekauft', { exact: true })).toBeVisible();
-  await expect(checked).toBeDisabled();
-  await expect(button(page, 'Einkauf bestätigen')).toHaveCount(0);
+  await expect.poll(async () => (await readDemo(page)).shopping).toEqual([]);
+  await expect(button(page, 'Kauf erfassen')).toHaveCount(0);
   expect((await readDemo(page)).purchases).toEqual([]);
   const completed = await readDemo(page);
 
   await page.reload();
   await expect(page.getByText('Lokaler Modus', { exact: true })).toBeVisible();
   await navigate(page, 'Einkaufsliste');
-  await expect(checked).toBeDisabled();
-  await expect(button(page, 'Einkauf bestätigen')).toHaveCount(0);
+  await expect(button(page, 'Kauf erfassen')).toHaveCount(0);
   await assertStock(page, 3);
   const restored = await readDemo(page);
   expect(restored.shopping).toEqual(completed.shopping);

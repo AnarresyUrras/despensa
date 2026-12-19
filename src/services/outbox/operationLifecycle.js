@@ -67,6 +67,12 @@ function safeInteger(value, field) {
 export function classifyOutboxError(error) {
   const code = error?.code;
 
+  // A compatibility gate can reject a replay after an earlier response was
+  // lost. It is not proof that the original operation failed. Preserve the
+  // immutable request and keep it out of the discardable conflict path.
+  if (code === 'PT423') return { kind: 'unknown', code: 'STORAGE_WRITES_PAUSED' };
+  if (code === 'PT426') return { kind: 'unknown', code: 'STORAGE_SCHEMA_UNSUPPORTED' };
+
   const rawStatus = error?.status ?? error?.statusCode;
 
   const status =
@@ -196,10 +202,14 @@ function requireReceipt(value) {
   return receipt;
 }
 
-// A receipt may be retried explicitly with its original immutable request.
+// Purchases may be retried explicitly with their original immutable request.
 // A previous uncertain attempt is never proof that the purchase rolled back.
-export function isRejectedReceiptOperation(record) {
-  return record?.payload?.rpc === 'register_receipt_purchase' &&
+const reviewedPurchaseActions = new Set([
+  'register_receipt_purchase', 'register_reviewed_receipt_purchase', 'confirm_reviewed_shopping_purchase'
+]);
+
+export function isRejectedPurchaseOperation(record) {
+  return reviewedPurchaseActions.has(record?.payload?.rpc) &&
     record.status === 'failed' && record.failure?.kind === 'permanent' && !record.receipt;
 }
 
@@ -330,12 +340,18 @@ export function transitionOperation(record, event) {
 
       let failure = classifyOutboxError(event.error);
       // Revision 1 is the first dispatch, not a reset retry counter.
-      // Only a structured, definite rejection permits discarding the receipt.
-      if (record.payload?.rpc === 'register_receipt_purchase' &&
-          record.revision === 1 && record.attempts === 1 &&
-          ((failure.kind === 'permanent' && permanentCodes.has(event.error?.code)) ||
-            event.error?.code === '22008')) {
-        failure = { kind: 'permanent', code: 'RECEIPT_REJECTED' };
+      // Only a structured, definite rejection permits discarding the purchase.
+      if (reviewedPurchaseActions.has(record.payload?.rpc)) {
+        const firstDispatch = record.revision === 1 && record.attempts === 1;
+        if (failure.kind === 'conflict' && (!firstDispatch || !['PT409', '23505'].includes(event.error?.code))) {
+          // A generic gateway conflict or a later rejection cannot establish
+          // that the previous purchase transaction did not commit.
+          failure = { kind: 'unknown', code: 'UNCONFIRMED_OUTCOME' };
+        }
+        if (firstDispatch && ((failure.kind === 'permanent' && permanentCodes.has(event.error?.code)) ||
+              event.error?.code === '22008')) {
+          failure = { kind: 'permanent', code: record.payload.rpc === 'confirm_reviewed_shopping_purchase' ? 'PURCHASE_REJECTED' : 'RECEIPT_REJECTED' };
+        }
       }
       changes = submissionFailure(record, event, now, failure);
 
@@ -417,7 +433,7 @@ export function transitionOperation(record, event) {
     case 'retry': {
       requireStatus(record, 'retry_wait', 'failed');
 
-      if (!retryableKinds.has(record.failure?.kind) && !isRejectedReceiptOperation(record)) {
+      if (!retryableKinds.has(record.failure?.kind) && !isRejectedPurchaseOperation(record)) {
         throw new Error('Operation requires explicit resolution');
       }
 

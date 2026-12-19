@@ -1,6 +1,6 @@
 import { convertIngredientQuantity } from './ingredientConversion.js';
 import { normalizeIngredientName } from './ingredientMatching.js';
-import { collectRecipeEquivalences, matchesProductReference } from './recipeEquivalences.js';
+import { collectRecipeEquivalences, ingredientCandidates } from './recipeEquivalences.js';
 
 // Resolve whole closed packages against the current household snapshot.
 // This is a read-only proposal, not an inventory mutation.
@@ -13,12 +13,7 @@ export function planWholePackageConsumption(meal, stock = [], savedMeals = [], c
   const unresolved = [];
   for (const ingredient of meal.recipeIngredients || []) {
     const name = normalizeIngredientName(ingredient.name);
-    const references = equivalences.filter(ref => normalizeIngredientName(ref.ingredientName) === name);
-    if (ingredient.stockId) references.push(ingredient);
-    const candidates = stock.filter(product => product?.id && name && (
-      references.some(ref => matchesProductReference(ref, product)) ||
-      (!ingredient.stockId && normalizeIngredientName(product.name) === name)
-    )).flatMap(product => {
+    const candidates = (name ? ingredientCandidates(ingredient, stock, equivalences, name, normalizeIngredientName) : []).flatMap(product => {
       const conversion = convertIngredientQuantity(ingredient, { qty: product.packSize, unit: product.packUnit }, target, base);
       const qty = conversion.quantity;
       const closed = Number(product.closed);

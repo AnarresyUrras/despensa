@@ -141,7 +141,7 @@ export function OutboxReview({
       )}
 
       {head.status === 'failed' && canDiscardRejectedQueue(records) && (
-        <p>Der Kassenbon wurde abgelehnt. Bitte den lokalen Vorgang verwerfen und die Angaben korrigieren.</p>
+        <p>Der Einkauf wurde abgelehnt. Bitte den lokalen Vorgang verwerfen und die Angaben korrigieren.</p>
       )}
 
       {canDiscardRejectedQueue(records) && (

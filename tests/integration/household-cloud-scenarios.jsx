@@ -1489,7 +1489,7 @@ export function registerHouseholdCloudShopping() {
       expect(savedData().shopping).toEqual([]);
 
       expect(screen.getByRole('button', {
-        name: 'Einkauf best\u00e4tigen'
+        name: 'Kauf erfassen'
       }).disabled).toBe(false);
 
       expectNoCloudWrites();
@@ -1662,7 +1662,7 @@ export function registerHouseholdCloudShopping() {
         .toBe(true);
 
       expect(screen.getByRole('button', {
-        name: 'Einkauf best\u00e4tigen'
+        name: 'Kauf erfassen'
       }).disabled).toBe(false);
     });
 

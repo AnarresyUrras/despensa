@@ -1,3 +1,4 @@
+import { effectiveLocationId, legacyLocationName } from '../../domain/legacyLocationSelection.js';
 import { num } from '../../utils/numbers.js';
 import { normName } from '../../utils/names.js';
 import { inventoryEditPayload } from '../../services/inventoryWorkflows.js';
@@ -34,9 +35,11 @@ export function createInventoryActions({
       return false;
     }
 
-    let packageMetadata;
+    let packageMetadata, location;
 
     try {
+      const locations = dataRef.current.categories;
+      location = legacyLocationName(locations, effectiveLocationId(stockForm.locationId, locations));
       packageMetadata = stockPackageFromForm(stockForm);
     } catch (error) {
       setMessage(error.message);
@@ -44,7 +47,7 @@ export function createInventoryActions({
     }
 
     const stock = {
-      ...defaultStock(stockForm.name.trim(), stockForm.location),
+      ...defaultStock(stockForm.name.trim(), location),
       ...packageMetadata,
       closed: Math.max(0, +stockForm.closed || 0), opened: Math.max(0, +stockForm.opened || 0),
       unit: stockForm.unit, expiry: stockForm.expiry, min: Math.max(0, +stockForm.min || 0), ean: stockForm.ean
@@ -95,9 +98,10 @@ export function createInventoryActions({
 
     if (!previous || previous.id !== id) return false;
 
-    let packageMetadata;
+    let packageMetadata, location;
 
     try {
+      location = legacyLocationName(dataRef.current.categories, f.locationId);
       const packageForm = {
         ...stockPackageFormValues(previous),
         ...f
@@ -115,7 +119,7 @@ export function createInventoryActions({
       const original = editing?.original;
       if (!original || original.id !== id) return false;
       const payload = inventoryEditPayload('stock', original, {
-        name: f.name.trim() || original.name, location: f.location,
+        name: f.name.trim() || original.name, location,
         closed: Math.round(num(f.closed)), opened: Math.round(num(f.opened)), unit: f.unit,
         expiry: f.expiry, min: Math.round(num(f.min)), notes: f.notes,
         ...packageMetadata
@@ -129,7 +133,7 @@ export function createInventoryActions({
       const before = s.closed + s.opened;
 
       s.name = f.name.trim() || s.name;
-      s.location = f.location;
+      s.location = location;
       s.closed = Math.round(num(f.closed));
       s.opened = Math.round(num(f.opened));
       s.unit = f.unit;

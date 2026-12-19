@@ -1,3 +1,4 @@
+import { readStorageSnapshot } from '../../domain/storageSnapshot.js';
 import { createClient } from '@supabase/supabase-js';
 
 import {
@@ -84,7 +85,8 @@ export function createOutboxRuntime({
   random = Math.random,
   clientFactory = createClient,
   loadRows = loadHouseholdPages,
-  persistSnapshot
+  persistSnapshot,
+  storageVersion = 1
 }) {
   if (
     typeof authClient?.auth?.getSession !== 'function' ||
@@ -218,7 +220,7 @@ export function createOutboxRuntime({
         const rows = await loadRows(
           client,
           owner.householdId,
-          { isCurrent }
+          { isCurrent, ...(storageVersion === 2 ? { storageVersion } : {}) }
         );
 
         if (!isCurrent()) return false;
@@ -242,7 +244,9 @@ export function createOutboxRuntime({
           continue;
         }
 
-        const confirmedRows = replaceConfirmedRows(rows);
+        const confirmedRows = storageVersion === 2
+          ? (readStorageSnapshot(rows, owner.householdId, 2), structuredClone(rows))
+          : replaceConfirmedRows(rows);
 
         // A storage failure leaves the operation confirmed
         // but incomplete. Reconcile again without replaying
