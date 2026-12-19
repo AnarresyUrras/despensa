@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { NormalizedPurchaseForm } from './NormalizedPurchaseForm.jsx';
 import { Plus, Wallet, Trash2, Camera, ChevronLeft, ChevronRight, CalendarDays, BarChart3, Coins, ShoppingCart } from 'lucide-react';
 import { PURCHASE_SHOPS } from '../../constants/shops.js';
 import { shiftMonth, monthLabel, monthShort, fmtDate, today } from '../../utils/dates.js';
@@ -117,8 +118,9 @@ function PurchaseHistory({ monthPurchases, spendMonth, deletePurchase, retailers
 
 export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal, monthPurchases, purchases,
   last6, maxMonth, legendShops, spendByShop, purchaseForm, setPurchaseForm,
-  addPurchaseFree, deletePurchase, onScanReceipt, receiptDisabled, retailers = [], onNormalizedPurchase }) {
-  const normalized = Boolean(onNormalizedPurchase) || purchases.some(purchase => Number.isSafeInteger(purchase.totalCents));
+  addPurchaseFree, deletePurchase, onScanReceipt, receiptDisabled, retailers = [], onNormalizedPurchase, normalizedData }) {
+  const normalized = normalizedData?.storageVersion === 2 || Boolean(onNormalizedPurchase) || purchases.some(purchase => Number.isSafeInteger(purchase.totalCents));
+  const [normalizedFormOpen, setNormalizedFormOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(() => Boolean(purchaseForm.amount || purchaseForm.note));
   const { previousTotal, comparison, year, days, weeklyAverage, yearTotal } = spendingOverview({ spendMonth, spendTotal, last6, purchases, currentDate: today() });
   return (
@@ -126,10 +128,18 @@ export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal,
       <div className="page-title ux07-spending-title">
         <div><p className="eyebrow">AUSGABEN IM BLICK</p><h1>Ausgaben</h1><p>Einkäufe erfassen, Ausgaben analysieren und Sparpotenziale erkennen.</p></div>
         <div className="ux07-spending-actions">
-          <Button aria-expanded={!normalized && formOpen} disabled={normalized && !onNormalizedPurchase} onClick={() => normalized ? onNormalizedPurchase?.() : setFormOpen(!formOpen)}><Plus size={16}/> Einkauf erfassen</Button>
+          <Button aria-expanded={normalized ? normalizedFormOpen : formOpen} disabled={normalized && (!onNormalizedPurchase || !normalizedData)} onClick={() => normalized ? setNormalizedFormOpen(!normalizedFormOpen) : setFormOpen(!formOpen)}><Plus size={16}/> Einkauf erfassen</Button>
           <Button variant="outline" disabled={receiptDisabled} onClick={onScanReceipt}><Camera size={17}/> Kassenbon scannen</Button>
         </div>
       </div>
+      {normalized && normalizedFormOpen && normalizedData && onNormalizedPurchase && <NormalizedPurchaseForm
+        data={normalizedData}
+        onCancel={() => setNormalizedFormOpen(false)}
+        onSubmit={async request => {
+          const accepted = await onNormalizedPurchase(request);
+          if (accepted === false) throw new Error('Einkauf konnte nicht gespeichert werden.');
+          setNormalizedFormOpen(false);
+        }}/>}
       {!normalized && formOpen && <PurchaseForm purchaseForm={purchaseForm} setPurchaseForm={setPurchaseForm} addPurchaseFree={addPurchaseFree}/>}
       <div className="ux07-month">
         <IconButton label="Vorheriger Monat" onClick={() => setSpendMonth(shiftMonth(spendMonth, -1))}><ChevronLeft size={18}/></IconButton>
