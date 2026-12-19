@@ -140,7 +140,7 @@ export function createShoppingActions({
         return false;
       }
       return runInventoryWorkflow('confirm_normalized_recipe_purchase', reviewed, () => {
-        const remaining = normalizedRecipePurchaseRemaining(reviewed.shopping, reviewed.target, reviewed.packages);
+        const remaining = normalizedRecipePurchaseRemaining(reviewed.shopping, reviewed.target, reviewed.packages, reviewed.packageDetails);
         setMessage(remaining > 0 ? `Einkauf erfasst. Noch benötigt: ${remaining} ${reviewed.shopping.unit}.` :
           'Einkauf erfasst. Listeneintrag entfernt.');
         onSaved?.();

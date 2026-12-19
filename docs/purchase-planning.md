@@ -177,3 +177,11 @@ It also covers a partial purchase with a new product and verifies that retries
 and duplicate names do not add another product or movement. Placing an existing
 catalog product preserves its canonical identity and default location, and a
 later purchase reuses the already created placement.
+
+If a selected existing product has neither package size nor physical unit,
+the review accepts explicit compatible package contents. They are saved
+only with a successful purchase and only while both previously reviewed
+fields are still empty. A concurrent change is not overwritten. The
+existing opened quantity and its recorded or unknown remainder are
+preserved. The database regression verifies both this initialization and
+rejection of a stale attempt to replace it.

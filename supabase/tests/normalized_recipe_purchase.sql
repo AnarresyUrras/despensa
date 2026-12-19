@@ -217,5 +217,77 @@ END;
 $known_product$;
 RESET ROLE;
 
+DO $seed_unknown_packaging$
+DECLARE
+  household uuid := current_setting('normalized_recipe_purchase.hid')::uuid;
+  location text := current_setting('normalized_recipe_purchase.target')::jsonb->>'locationId';
+  product_id text := 'product-'||gen_random_uuid();
+  stock_id text := 'stock-'||gen_random_uuid();
+BEGIN
+  INSERT INTO public.household_storage_v2_transactions(household_id,transaction_id)
+    VALUES(household,pg_current_xact_id());
+  INSERT INTO public.household_items(household_id,id,kind,data) VALUES
+    (household,product_id,'product',jsonb_build_object(
+      'id',product_id,'name','Peas','ean','','categoryId',NULL,
+      'defaultLocationId',location,'stockUnit','bags','packSize',NULL,'packUnit',NULL)),
+    (household,stock_id,'stock',jsonb_build_object(
+      'id',stock_id,'productId',product_id,'locationId',location,'closed',0,'opened',1,
+      'openedRemaining',NULL,'min',0));
+  DELETE FROM public.household_storage_v2_transactions WHERE household_id=household;
+  PERFORM set_config('normalized_recipe_purchase.unknown_pack',jsonb_build_object(
+    'stockId',stock_id,'productId',product_id,'locationId',location,
+    'stockUnit','bags','packSize',NULL,'packUnit',NULL)::text,true);
+END;
+$seed_unknown_packaging$;
+
+SET LOCAL ROLE authenticated;
+DO $learn_packaging$
+DECLARE
+  household uuid := current_setting('normalized_recipe_purchase.hid')::uuid;
+  target jsonb := current_setting('normalized_recipe_purchase.unknown_pack')::jsonb;
+  shopping_id text := 'physical-manual:["peas","g"]';
+  operation uuid := gen_random_uuid();
+  shopping jsonb;
+  request jsonb;
+  receipt jsonb;
+  product jsonb;
+  stock jsonb;
+BEGIN
+  PERFORM public.add_normalized_recipe_shortages(household,gen_random_uuid(),
+    jsonb_build_object('entries',jsonb_build_array(
+      jsonb_build_object('id',shopping_id,'name','Peas','qty',1000,'unit','g','expected',NULL))));
+  SELECT data INTO STRICT shopping FROM public.household_items WHERE household_id=household AND id=shopping_id;
+  request := jsonb_build_object('shopping',shopping,'target',target,'packages',1,
+    'packageDetails',jsonb_build_object('packSize',400,'packUnit','g'));
+  receipt := public.confirm_normalized_recipe_purchase(household,operation,request);
+  SELECT data INTO STRICT product FROM public.household_items WHERE household_id=household AND id=target->>'productId';
+  SELECT data INTO STRICT stock FROM public.household_items WHERE household_id=household AND id=target->>'stockId';
+  IF receipt->'remainingQuantity' IS DISTINCT FROM '600'::jsonb
+    OR NOT receipt->'records' @> jsonb_build_array(jsonb_build_object('id',target->>'productId','kind','product'))
+    OR product->'packSize' IS DISTINCT FROM '400'::jsonb OR product->>'packUnit' IS DISTINCT FROM 'g'
+    OR stock->'closed' IS DISTINCT FROM '1'::jsonb OR stock->'opened' IS DISTINCT FROM '1'::jsonb
+    OR stock->'openedRemaining' IS DISTINCT FROM 'null'::jsonb
+    OR public.confirm_normalized_recipe_purchase(household,operation,request)
+      IS DISTINCT FROM (receipt || '{"replayed":true}'::jsonb) THEN
+    RAISE EXCEPTION 'Explicit packaging changed opened stock or did not reconcile';
+  END IF;
+
+  SELECT data INTO STRICT shopping FROM public.household_items WHERE household_id=household AND id=shopping_id;
+  BEGIN
+    PERFORM public.confirm_normalized_recipe_purchase(household,gen_random_uuid(),
+      (request || jsonb_build_object('shopping',shopping,'packageDetails','{"packSize":500,"packUnit":"g"}'::jsonb)));
+    RAISE EXCEPTION 'Expected stale packaging to be rejected';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL;
+  END;
+  IF (SELECT data->'packSize' FROM public.household_items WHERE household_id=household AND id=target->>'productId')
+        IS DISTINCT FROM '400'::jsonb
+    OR (SELECT data->'closed' FROM public.household_items WHERE household_id=household AND id=target->>'stockId')
+        IS DISTINCT FROM '1'::jsonb THEN
+    RAISE EXCEPTION 'Stale package details overwrote metadata or added stock';
+  END IF;
+END;
+$learn_packaging$;
+RESET ROLE;
+
 ROLLBACK;
 SELECT 'PASS: v2 physical recipe purchase, partial fulfillment and replay' AS result;

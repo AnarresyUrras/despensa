@@ -204,9 +204,9 @@ function expectedReceiptRecords(record, operation, receipt) {
     return actual;
   }
   if (operation.workflow === 'confirm_normalized_recipe_purchase') {
-    const { p_payload: { shopping, target, packages }, p_operation_id } = operation.request;
+    const { p_payload: { shopping, target, packages, packageDetails }, p_operation_id } = operation.request;
     if (typeof receipt.replayed !== 'boolean' || receipt.remainingQuantity !==
-      normalizedRecipePurchaseRemaining(shopping, target, packages)) {
+      normalizedRecipePurchaseRemaining(shopping, target, packages, packageDetails)) {
       throw new Error('Invalid normalized recipe purchase receipt');
     }
     const newProduct = target.newProduct === true;
@@ -225,6 +225,7 @@ function expectedReceiptRecords(record, operation, receipt) {
       }
       if (newProduct) expected.set(productId, 'product');
     }
+    if (packageDetails !== undefined) expected.set(target.productId, 'product');
     const checkId = 'check:' + shopping.id;
     if (actual.has(checkId)) expected.set(checkId, 'shopping');
     requireExactRecords(actual, expected);

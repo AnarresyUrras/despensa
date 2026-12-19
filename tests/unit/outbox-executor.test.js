@@ -716,3 +716,22 @@ test('v2 first placement validates the existing product identity without expecti
   await expect(submitOutboxOperation(context, processing(draft))).resolves.toEqual(receipt);
   await expect(submitOutboxOperation(context, processing(draft))).rejects.toThrow('Invalid new recipe purchase product or placement');
 });
+
+test('v2 purchase with learned packaging requires its updated product in the receipt', async () => {
+  const { context, rpc } = setup();
+  const action = 'confirm_normalized_recipe_purchase';
+  const shopping = { id: 'physical-manual:["peas","g"]', name: 'Peas', qty: 1000, unit: 'g', done: false };
+  const target = { stockId: 'stock-a', productId: 'product-a', locationId: 'location-a',
+    stockUnit: 'bags', packSize: null, packUnit: null };
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION,
+    p_payload: { shopping, target, packages: 1, packageDetails: { packSize: 400, packUnit: 'g' } } };
+  const draft = createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW);
+  const receipt = { action, replayed: false, remainingQuantity: 600, records: [
+    { id: shopping.id, kind: 'shopping' }, { id: target.stockId, kind: 'stock' },
+    { id: 'workflow:' + OPERATION + ':1', kind: 'log' }, { id: target.productId, kind: 'product' }
+  ] };
+  rpc.mockResolvedValueOnce({ data: receipt, error: null })
+    .mockResolvedValueOnce({ data: { ...receipt, records: receipt.records.slice(0, 3) }, error: null });
+  await expect(submitOutboxOperation(context, processing(draft))).resolves.toEqual(receipt);
+  await expect(submitOutboxOperation(context, processing(draft))).rejects.toThrow('Receipt records do not match request');
+});

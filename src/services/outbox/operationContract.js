@@ -391,10 +391,21 @@ export function createInventoryOutboxDraft(
 
     if (operation.workflow === 'confirm_normalized_recipe_purchase') {
       const payload = request[payloadKey];
-      requireExactKeys(payload, ['shopping', 'target', 'packages']);
+      const learnsPackaging = Object.hasOwn(payload, 'packageDetails');
+      requireExactKeys(payload, learnsPackaging
+        ? ['shopping', 'target', 'packages', 'packageDetails'] : ['shopping', 'target', 'packages']);
       requireObject(payload.shopping, 'expected shopping row');
       requireObject(payload.target, 'expected stock target');
       requireNonEmptyString(payload.shopping.id, 'shopping ID');
+      if (learnsPackaging) {
+        const details = requireObject(payload.packageDetails, 'explicit package details');
+        requireExactKeys(details, ['packSize', 'packUnit']);
+        if (payload.target.newProduct === true || payload.target.packSize !== null ||
+            payload.target.packUnit !== null || !Number.isFinite(details.packSize) ||
+            details.packSize <= 0 || !['g','ml','pieces'].includes(details.packUnit)) {
+          throw new TypeError('Invalid explicit package details');
+        }
+      }
       if (payload.target.newProduct === true) {
         requireExactKeys(payload.target, ['newProduct','name','locationId','stockUnit','packSize','packUnit']);
         requireNonEmptyString(payload.target.name, 'product name');

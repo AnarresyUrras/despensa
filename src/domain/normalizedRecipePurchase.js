@@ -32,11 +32,22 @@ export function normalizedCatalogPlacementTarget(product, locationId) {
     stockUnit: product.stockUnit, packSize: product.packSize, packUnit: product.packUnit };
 }
 
-export function normalizedRecipePurchaseRemaining(shopping, target, packages) {
+export function normalizedRecipePackageDetails(form) {
+  return { packSize: Number(form.packSize), packUnit: form.packUnit === 'Stk' ? 'pieces' : form.packUnit };
+}
+
+export function normalizedRecipePurchaseRemaining(shopping, target, packages, packageDetails) {
+  if (packageDetails !== undefined) {
+    requirePurchase(!target.newProduct && target.packSize === null && target.packUnit === null,
+      'existing-package-details');
+    requirePurchase(packageDetails && Number.isFinite(packageDetails.packSize) &&
+      packageDetails.packSize > 0 && ['g','ml','pieces'].includes(packageDetails.packUnit), 'invalid-package-details');
+  }
+  const packing = packageDetails ?? target;
   return reviewedPurchaseRemaining(shopping, {
     unit: translateStockUnitGerman(target.stockUnit),
-    packSize: target.packSize,
-    packUnit: target.packUnit === 'pieces' ? 'Stk' : target.packUnit
+    packSize: packing.packSize,
+    packUnit: packing.packUnit === 'pieces' ? 'Stk' : packing.packUnit
   }, packages);
 }
 
@@ -66,6 +77,10 @@ export function prepareNormalizedRecipePurchase(data, draft) {
       Object.keys(target).every(key => target[key] === draft.target[key]), 'stock-target-conflict');
   }
   const packages = Number(draft.packages);
-  normalizedRecipePurchaseRemaining(shopping, target, packages);
-  return { shopping: structuredClone(shopping), target, packages };
+  const { packageDetails } = draft;
+  normalizedRecipePurchaseRemaining(shopping, target, packages, packageDetails);
+  return { shopping: structuredClone(shopping), target, packages,
+    ...(packageDetails === undefined ? {} : { packageDetails: {
+      packSize: packageDetails.packSize, packUnit: packageDetails.packUnit
+    } }) };
 }

@@ -120,3 +120,25 @@ test('places an existing catalog product in the chosen location without creating
       stockUnit: 'cans', packSize: 400, packUnit: 'g' }
   }, expect.any(Function), [], expect.any(String));
 });
+
+test('asks for package contents only when both catalog fields are missing', () => {
+  const base = snapshot(0, 1000);
+  const data = { ...base, products: [{ ...base.products[0], packSize: null, packUnit: null }] };
+  const setMessage = vi.fn();
+  const runInventoryWorkflow = vi.fn();
+  const actions = createShoppingActions({ dataRef: { current: data }, setMessage, runInventoryWorkflow });
+  render(<ReviewedPurchaseForm item={data.shopping[0]} stock={selectResolvedStock(data)}
+    locations={[{ id: location, name: 'Shelf' }]} purchaseData={data}
+    onConfirm={(request, operationId) => actions.registerReviewedShoppingPurchase(request, operationId)}/>);
+  fireEvent.change(screen.getByLabelText('Produkt im Vorrat'), { target: { value: target.stockId } });
+  fireEvent.change(screen.getByLabelText('Gekaufte Einheiten (Dosen)'), { target: { value: '1' } });
+  expect(screen.getByRole('button', { name: 'Einkauf bestätigen' }).disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText('Füllmenge je Einheit'), { target: { value: '400' } });
+  fireEvent.change(screen.getByLabelText('Füllmengeneinheit'), { target: { value: 'g' } });
+  expect(screen.getByRole('status').textContent).toContain('600 g');
+  fireEvent.click(screen.getByRole('button', { name: 'Einkauf bestätigen' }));
+  expect(runInventoryWorkflow).toHaveBeenCalledWith('confirm_normalized_recipe_purchase', {
+    shopping: data.shopping[0], packages: 1, target: { ...target, packSize: null, packUnit: null },
+    packageDetails: { packSize: 400, packUnit: 'g' }
+  }, expect.any(Function), [], expect.any(String));
+});
