@@ -4,7 +4,7 @@ import { prepareNormalizedPurchase } from '../../domain/receipts/normalizedPurch
 import { selectNormalizedLocationOptions } from '../../domain/normalizedHousehold.js';
 import { resolveRetailer } from '../../domain/retailerAliases.js';
 
-const newLine = () => ({ id: crypto.randomUUID(), description: '', amount: '', destination: 'expense', productId: '', locationId: '', packageCount: '1', packSize: '', packUnit: 'g', stockUnit: 'packages', ean: '', onOffer: '' });
+const newLine = () => ({ id: crypto.randomUUID(), description: '', amount: '', destination: 'expense', productId: '', locationId: '', packageCount: '1', packSize: '', packUnit: '', stockUnit: 'packages', ean: '', onOffer: '' });
 function cents(value) {
   const text = String(value).trim().replace(',', '.');
   if (!/^\d+(\.\d{1,2})?$/.test(text)) throw new Error('Ungültiger Betrag');
@@ -19,6 +19,8 @@ export function NormalizedPurchaseForm({ data, initialDraft, onSubmit, onCancel 
   const [date, setDate] = useState(initialDraft?.date ?? new Date().toLocaleDateString('sv-SE'));
   const [store, setStore] = useState(initialDraft?.store ?? '');
   const [retailerId] = useState(() => crypto.randomUUID());
+  const [selectedRetailerId, setSelectedRetailerId] = useState('');
+  const [allowDuplicate, setAllowDuplicate] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [coupon, setCoupon] = useState(initialDraft?.coupon ?? '0');
   const [lines, setLines] = useState(() => initialDraft?.lines ?? [newLine()]);
@@ -42,7 +44,7 @@ export function NormalizedPurchaseForm({ data, initialDraft, onSubmit, onCancel 
       });
       const couponCents = cents(coupon);
       const known = resolveRetailer(data.retailers, store);
-      const request = prepareNormalizedPurchase({ id, date, store, retailerId: known?.id ?? retailerId, createRetailer: confirmed, confirmRetailerAlias: confirmed, couponCents, totalCents: prepared.reduce((sum, line) => sum + line.amountCents, 0) - couponCents, lines: prepared, newProducts }, data);
+      const request = prepareNormalizedPurchase({ id, date, store, retailerId: known?.id ?? (selectedRetailerId || retailerId), allowDuplicate, createRetailer: confirmed, confirmRetailerAlias: confirmed, couponCents, totalCents: prepared.reduce((sum, line) => sum + line.amountCents, 0) - couponCents, lines: prepared, newProducts }, data);
       await onSubmit(request);
     } catch (failure) {
       setError(failure.message || 'Einkauf konnte nicht gespeichert werden.');
@@ -54,28 +56,30 @@ export function NormalizedPurchaseForm({ data, initialDraft, onSubmit, onCancel 
     <h2>Einkauf erfassen</h2>
     <fieldset disabled={busy}>
       <label>Datum<input required type="date" value={date} onChange={event => setDate(event.target.value)}/></label>
-      <label>Geschäft<input value={store} onChange={event => { setStore(event.target.value); setConfirmed(false); }}/></label>
-      <label><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)}/> Neues Geschäft bestätigen</label>
+      <label>Geschäft<input value={store} onChange={event => { setStore(event.target.value); setConfirmed(false); setSelectedRetailerId(''); }}/></label>
+      <label>Geschäft zuordnen<select value={selectedRetailerId} onChange={event => { setSelectedRetailerId(event.target.value); setConfirmed(false); }}><option value="">Automatisch / neues Geschäft</option>{data.retailers.map(retailer => <option key={retailer.id} value={retailer.id}>{retailer.name}</option>)}</select></label>
+      <label><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)}/> Neues Geschäft oder abweichenden Namen bestätigen</label>
       {lines.map(line => <fieldset key={line.id}>
         <label>Beschreibung<input required value={line.description} onChange={event => change(line.id, { description: event.target.value })}/></label>
         <label>Betrag (€)<input required inputMode="decimal" value={line.amount} onChange={event => change(line.id, { amount: event.target.value })}/></label>
         <label>Zuordnung<select value={line.destination} onChange={event => change(line.id, { destination: event.target.value, productId: '', locationId: '' })}><option value="expense">Nur Ausgabe</option><option value="existing">Vorhandenes Produkt</option><option value="new">Neues Produkt</option></select></label>
         {line.destination === 'existing' && <label>Produkt<select required value={line.productId} onChange={event => {
           const product = data.products.find(record => record.id === event.target.value);
-          change(line.id, { productId: event.target.value, locationId: product?.defaultLocationId ?? '', packSize: product?.packSize ?? '', packUnit: product?.packUnit ?? 'g' });
+          change(line.id, { productId: event.target.value, locationId: product?.defaultLocationId ?? '', packSize: product?.packSize ?? '', packUnit: product?.packUnit ?? '' });
         }}><option value="">Auswählen</option>{data.products.map(product => <option key={product.id} value={product.id}>{product.name}</option>)}</select></label>}
         {line.destination === 'new' && <><label>EAN<input value={line.ean} onChange={event => change(line.id, { ean: event.target.value })}/></label><label>Verpackungsart<select value={line.stockUnit} onChange={event => change(line.id, { stockUnit: event.target.value })}>{['packages','cans','jars','bags','pieces','cartons'].map((unit, index) => <option key={unit} value={unit}>{['Packungen','Dosen','Gläser','Beutel','Stück','Kartons'][index]}</option>)}</select></label></>}
         {line.destination !== 'expense' && <>
           <label>Lagerort<select required value={line.locationId} onChange={event => change(line.id, { locationId: event.target.value })}><option value="">Auswählen</option>{locations.map(location => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
           <label>Anzahl<input required type="number" min="1" step="1" value={line.packageCount} onChange={event => change(line.id, { packageCount: event.target.value })}/></label>
           <label>Inhalt je Verpackung<input required type="number" min="0.001" step="any" value={line.packSize} onChange={event => change(line.id, { packSize: event.target.value })}/></label>
-          <label>Einheit<select value={line.packUnit} onChange={event => change(line.id, { packUnit: event.target.value })}><option value="g">g</option><option value="ml">ml</option><option value="pieces">Stück</option></select></label>
+          <label>Einheit<select required value={line.packUnit} onChange={event => change(line.id, { packUnit: event.target.value })}><option value="">Auswählen</option><option value="g">g</option><option value="ml">ml</option><option value="pieces">Stück</option></select></label>
           <label>Angebot<select value={line.onOffer} onChange={event => change(line.id, { onOffer: event.target.value })}><option value="">Unbekannt</option><option value="yes">Ja</option><option value="no">Nein</option></select></label>
         </>}
         <Button type="button" disabled={lines.length === 1} onClick={() => setLines(previous => previous.filter(item => item.id !== line.id))}>Position entfernen</Button>
       </fieldset>)}
       <Button type="button" onClick={() => setLines(previous => [...previous, newLine()])}>Position hinzufügen</Button>
       <label>Gesamtgutschein (€)<input required inputMode="decimal" value={coupon} onChange={event => setCoupon(event.target.value)}/></label>
+      <label><input type="checkbox" checked={allowDuplicate} onChange={event => setAllowDuplicate(event.target.checked)}/> Auch bei identischem Einkauf speichern</label>
     </fieldset>
     {error && <p role="alert">{error}</p>}
     <Button type="button" disabled={busy} onClick={onCancel}>Abbrechen</Button>
