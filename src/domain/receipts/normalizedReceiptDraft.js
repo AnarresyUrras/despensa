@@ -5,12 +5,14 @@ const money = cents => Number.isSafeInteger(cents) ? (cents / 100).toFixed(2) : 
 export function createNormalizedReceiptDraft(receipt, createId = () => crypto.randomUUID()) {
   const lines = [];
   let couponCents = 0;
+  const discounts = [];
   for (const item of receipt.items) {
     if (item.kind === 'discount' && Number.isSafeInteger(item.amountCents) && item.amountCents < 0) {
       // Only explicitly identified global coupons may be classified automatically.
       // Item discounts require a reviewed net line amount and offer status.
       if (!/^(?:coupon|gutschein|gesamtgutschein|warenkorbrabatt)$/i.test(item.description?.trim() ?? '')) {
-        throw new RangeError('Rabatt bitte als Positionsrabatt oder Gesamtgutschein prüfen.');
+        discounts.push({ id: createId(), description: item.description ?? '', amount: money(-item.amountCents) });
+        continue;
       }
       couponCents += -item.amountCents;
       continue;
@@ -28,6 +30,6 @@ export function createNormalizedReceiptDraft(receipt, createId = () => crypto.ra
   }
   return {
     id: createId(), date: receipt.date ?? '', store: receipt.retailer ?? '',
-    coupon: money(couponCents), expectedTotal: money(receipt.totalCents), lines
+    coupon: money(couponCents), expectedTotal: money(receipt.totalCents), lines, discounts
   };
 }
