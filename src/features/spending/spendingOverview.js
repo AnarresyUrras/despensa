@@ -10,6 +10,6 @@ export function spendingOverview({ spendMonth, spendTotal, last6, purchases, cur
     ? Number(currentDate.slice(8, 10)) : new Date(year, month, 0).getDate();
   const weeklyAverage = spendTotal / days * 7;
   const yearTotal = purchases.filter(p => p.date.slice(0, 4) === String(year))
-    .reduce((sum, p) => sum + p.price * p.qty, 0);
+    .reduce((sum, p) => sum + (Number.isSafeInteger(p.totalCents) ? p.totalCents / 100 : p.price * p.qty), 0);
   return { previousTotal, comparison, year, days, weeklyAverage, yearTotal };
 }
