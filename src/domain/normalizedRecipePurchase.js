@@ -27,6 +27,11 @@ export function normalizedRecipeNewProductTarget(form) {
     packUnit: form.packUnit === 'Stk' ? 'pieces' : form.packUnit };
 }
 
+export function normalizedCatalogPlacementTarget(product, locationId) {
+  return { existingProduct: true, productId: product.id, locationId,
+    stockUnit: product.stockUnit, packSize: product.packSize, packUnit: product.packUnit };
+}
+
 export function normalizedRecipePurchaseRemaining(shopping, target, packages) {
   return reviewedPurchaseRemaining(shopping, {
     unit: translateStockUnitGerman(target.stockUnit),
@@ -48,6 +53,13 @@ export function prepareNormalizedRecipePurchase(data, draft) {
     requirePurchase(!data.products.some(product => ingredientName(product.name) === ingredientName(trimmed)),
       'duplicate-product');
     target = { newProduct: true, name: trimmed, locationId, stockUnit, packSize, packUnit };
+  } else if (draft.target?.existingProduct === true) {
+    const { productId, locationId } = draft.target;
+    const product = data.products.find(item => item.id === productId);
+    requirePurchase(product && data.locations.some(location => location.id === locationId), 'stock-target-conflict');
+    target = normalizedCatalogPlacementTarget(product, locationId);
+    requirePurchase(Object.keys(target).length === Object.keys(draft.target).length &&
+      Object.keys(target).every(key => target[key] === draft.target[key]), 'stock-target-conflict');
   } else {
     target = normalizedRecipePurchaseTarget(data, draft.target?.stockId);
     requirePurchase(target && Object.keys(target).length === Object.keys(draft.target ?? {}).length &&

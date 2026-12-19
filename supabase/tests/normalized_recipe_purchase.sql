@@ -146,5 +146,76 @@ END;
 $new_product$;
 RESET ROLE;
 
+DO $seed_master$
+DECLARE
+  household uuid := current_setting('normalized_recipe_purchase.hid')::uuid;
+  original_location text := current_setting('normalized_recipe_purchase.target')::jsonb->>'locationId';
+  location text := 'loc-'||gen_random_uuid();
+  product_id text := 'product-'||gen_random_uuid();
+BEGIN
+  INSERT INTO public.household_storage_v2_transactions(household_id,transaction_id)
+    VALUES(household,pg_current_xact_id());
+  INSERT INTO public.household_items(household_id,id,kind,data) VALUES
+    (household,location,'location',jsonb_build_object('id',location,'type','custom','customName','Other pantry')),
+    (household,product_id,'product',jsonb_build_object('id',product_id,'name','Lentils','ean','',
+      'categoryId',NULL,'defaultLocationId',original_location,'stockUnit','cans','packSize',400,'packUnit','g'));
+  DELETE FROM public.household_storage_v2_transactions WHERE household_id=household;
+  PERFORM set_config('normalized_recipe_purchase.master',jsonb_build_object(
+    'existingProduct',true,'productId',product_id,'locationId',location,
+    'stockUnit','cans','packSize',400,'packUnit','g')::text,true);
+END;
+$seed_master$;
+
+SET LOCAL ROLE authenticated;
+DO $known_product$
+DECLARE
+  household uuid := current_setting('normalized_recipe_purchase.hid')::uuid;
+  target jsonb := current_setting('normalized_recipe_purchase.master')::jsonb;
+  shopping_id text := 'physical-manual:["lentils","g"]';
+  operation uuid := gen_random_uuid();
+  shopping jsonb;
+  product_before jsonb;
+  request jsonb;
+  receipt jsonb;
+  next_receipt jsonb;
+BEGIN
+  PERFORM public.add_normalized_recipe_shortages(household,gen_random_uuid(),
+    jsonb_build_object('entries',jsonb_build_array(
+      jsonb_build_object('id',shopping_id,'name','Lentils','qty',1000,'unit','g','expected',NULL))));
+  SELECT data INTO STRICT shopping FROM public.household_items WHERE household_id=household AND id=shopping_id;
+  SELECT data INTO STRICT product_before FROM public.household_items
+    WHERE household_id=household AND id=target->>'productId';
+  request := jsonb_build_object('shopping',shopping,'target',target,'packages',2);
+  receipt := public.confirm_normalized_recipe_purchase(household,operation,request);
+  IF receipt->>'productId' IS DISTINCT FROM target->>'productId'
+    OR receipt->'remainingQuantity' IS DISTINCT FROM '200'::jsonb
+    OR public.confirm_normalized_recipe_purchase(household,operation,request)
+      IS DISTINCT FROM (receipt || '{"replayed":true}'::jsonb) THEN
+    RAISE EXCEPTION 'Unexpected existing master purchase receipt or replay: %',receipt;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.household_items i WHERE i.household_id=household
+       AND i.kind='stock' AND i.id=receipt->>'stockId' AND i.data->>'productId'=target->>'productId'
+       AND i.data->>'locationId'=target->>'locationId' AND i.data->'closed'='2'::jsonb)
+    OR (SELECT data FROM public.household_items WHERE household_id=household AND id=target->>'productId')
+       IS DISTINCT FROM product_before
+    OR (SELECT data->'qty' FROM public.household_items WHERE household_id=household AND id=shopping_id)
+       IS DISTINCT FROM '200'::jsonb
+    OR (SELECT count(*) FROM public.household_items WHERE household_id=household AND kind='product')<>3
+    OR (SELECT count(*) FROM public.household_items WHERE household_id=household AND kind='stock')<>3 THEN
+    RAISE EXCEPTION 'Existing product was duplicated or changed instead of recording its first placement';
+  END IF;
+  SELECT data INTO STRICT shopping FROM public.household_items WHERE household_id=household AND id=shopping_id;
+  request := jsonb_build_object('shopping',shopping,'target',target,'packages',1);
+  next_receipt := public.confirm_normalized_recipe_purchase(household,gen_random_uuid(),request);
+  IF next_receipt->>'stockId' IS DISTINCT FROM receipt->>'stockId'
+    OR (SELECT count(*) FROM public.household_items WHERE household_id=household AND kind='stock')<>3
+    OR (SELECT data->'closed' FROM public.household_items WHERE household_id=household AND id=receipt->>'stockId')
+       IS DISTINCT FROM '3'::jsonb THEN
+    RAISE EXCEPTION 'The reviewed location did not reuse its now-existing placement';
+  END IF;
+END;
+$known_product$;
+RESET ROLE;
+
 ROLLBACK;
 SELECT 'PASS: v2 physical recipe purchase, partial fulfillment and replay' AS result;

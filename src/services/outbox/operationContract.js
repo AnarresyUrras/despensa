@@ -399,6 +399,10 @@ export function createInventoryOutboxDraft(
         requireExactKeys(payload.target, ['newProduct','name','locationId','stockUnit','packSize','packUnit']);
         requireNonEmptyString(payload.target.name, 'product name');
         requireNonEmptyString(payload.target.locationId, 'location ID');
+      } else if (payload.target.existingProduct === true) {
+        requireExactKeys(payload.target, ['existingProduct','productId','locationId','stockUnit','packSize','packUnit']);
+        requireNonEmptyString(payload.target.productId, 'product ID');
+        requireNonEmptyString(payload.target.locationId, 'location ID');
       } else {
         requireNonEmptyString(payload.target.stockId, 'stock ID');
       }

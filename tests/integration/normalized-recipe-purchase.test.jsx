@@ -94,3 +94,29 @@ test('explicitly creates an unmatched product with canonical packaging and a cho
   expect(runInventoryWorkflow).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('alert').textContent).toContain('bereits');
 });
+
+test('places an existing catalog product in the chosen location without creating another product', () => {
+  const alternate = 'loc-cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  const base = snapshot(0, 2000);
+  const data = { ...base, stock: [], locations: [...base.locations,
+    { id: alternate, type: 'custom', customName: 'Other shelf' }] };
+  const setMessage = vi.fn();
+  const runInventoryWorkflow = vi.fn();
+  const actions = createShoppingActions({ dataRef: { current: data }, setMessage, runInventoryWorkflow });
+  render(<ReviewedPurchaseForm item={data.shopping[0]} stock={[]} locations={[
+    { id: location, name: 'Shelf' }, { id: alternate, name: 'Other shelf' }
+  ]} purchaseData={data}
+    onConfirm={(request, operationId) => actions.registerReviewedShoppingPurchase(request, operationId)}/>);
+  const option = screen.getByRole('option', { name: /Beans.*ohne Lagerbestand/ });
+  fireEvent.change(screen.getByLabelText('Produkt im Vorrat'), { target: { value: option.value } });
+  expect(screen.queryByLabelText('Produktname')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Lagerort'), { target: { value: alternate } });
+  fireEvent.change(screen.getByLabelText('Gekaufte Einheiten (Dosen)'), { target: { value: '2' } });
+  expect(screen.getByRole('status').textContent).toContain('1200 g');
+  fireEvent.click(screen.getByRole('button', { name: 'Einkauf bestätigen' }));
+  expect(runInventoryWorkflow).toHaveBeenCalledWith('confirm_normalized_recipe_purchase', {
+    shopping: data.shopping[0], packages: 2,
+    target: { existingProduct: true, productId: product, locationId: alternate,
+      stockUnit: 'cans', packSize: 400, packUnit: 'g' }
+  }, expect.any(Function), [], expect.any(String));
+});

@@ -210,17 +210,20 @@ function expectedReceiptRecords(record, operation, receipt) {
       throw new Error('Invalid normalized recipe purchase receipt');
     }
     const newProduct = target.newProduct === true;
-    const stockId = newProduct ? receipt.stockId : target.stockId;
+    const resolvedPlacement = newProduct || target.existingProduct === true;
+    const stockId = resolvedPlacement ? receipt.stockId : target.stockId;
     const expected = new Map([
       [shopping.id, 'shopping'], [stockId, 'stock'], ['workflow:' + p_operation_id + ':1', 'log']
     ]);
-    if (newProduct) {
-      const productId = 'product-' + p_operation_id;
-      if (receipt.productId !== productId || typeof stockId !== 'string' ||
-          !/^stock-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(stockId)) {
+    if (resolvedPlacement) {
+      // A concurrent purchase can have created a placement. Existing products
+      // may then use that authoritative row, including a migrated stock ID.
+      const productId = newProduct ? 'product-' + p_operation_id : target.productId;
+      if (receipt.productId !== productId || typeof stockId !== 'string' || !stockId.trim() ||
+          (newProduct && !/^stock-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(stockId))) {
         throw new Error('Invalid new recipe purchase product or placement');
       }
-      expected.set(productId, 'product');
+      if (newProduct) expected.set(productId, 'product');
     }
     const checkId = 'check:' + shopping.id;
     if (actual.has(checkId)) expected.set(checkId, 'shopping');

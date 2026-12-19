@@ -157,9 +157,10 @@ of a batch containing a stale shopping entry.
 
 ### Confirm a normalized recipe shortage purchase
 
-For an open physical recipe shortage, choose an existing pantry placement
-or explicitly create a product with a verified location, counting unit and
-package size. Enter the actual number of full packages acquired. The database
+For an open physical recipe shortage, choose an existing pantry placement,
+select an existing catalog product with known packaging and choose its first
+pantry location, or explicitly create a product with a verified location,
+counting unit and package size. Enter the actual number of full packages acquired. The database
 then updates stock, the remaining shopping quantity and one movement together.
 A new product gets an operation-bound identity; an existing name must be
 resolved to existing stock rather than silently creating a duplicate master
@@ -173,4 +174,6 @@ migrations. The fixture buys 800 g of a 2,000 g requirement and then the
 remaining 1,200 g against existing stock, verifies stale quantity and package
 rejection, and proves that a retry does not add stock or restore the list row.
 It also covers a partial purchase with a new product and verifies that retries
-and duplicate names do not add another product or movement.
+and duplicate names do not add another product or movement. Placing an existing
+catalog product preserves its canonical identity and default location, and a
+later purchase reuses the already created placement.
