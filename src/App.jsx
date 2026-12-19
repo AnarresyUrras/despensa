@@ -1216,7 +1216,7 @@ function App() {
             normalizedData={data.storageVersion === 2 ? data : undefined}
             retailers={data.retailers ?? []}
             onNormalizedPurchase={data.storageVersion === 2 && cloudReady ? coordinator.registerNormalizedPurchase : undefined}
-            onScanReceipt={openReceipt} receiptDisabled={!canOpenReceipt || data.storageVersion === 2}
+            onScanReceipt={openReceipt} receiptDisabled={!canOpenReceipt}
             spendMonth={spendMonth} setSpendMonth={setSpendMonth}
             spendTotal={spendTotal} saveTotal={saveTotal} monthPurchases={monthPurchases} purchases={data.purchases}
             last6={last6} maxMonth={maxMonth} legendShops={legendShops} spendByShop={spendByShop}
@@ -1258,8 +1258,9 @@ function App() {
       {receiptOpen && (!supabase || household) && (
         <ReceiptScanSession
           key={supabase ? session.user.id + ':' + household.id : 'local'}
-          catalog={data.catalog} locations={locations} purchases={data.purchases} purchaseData={data}
-          onConfirm={supabase ? (payload, operationId, onSaved) =>
+          catalog={data.storageVersion === 2 ? data.products : data.catalog} locations={locations} purchases={data.purchases} purchaseData={data}
+          onNormalizedPurchase={data.storageVersion === 2 ? coordinator.registerNormalizedPurchase : undefined}
+          onConfirm={supabase && data.storageVersion !== 2 ? (payload, operationId, onSaved) =>
             runInventoryWorkflow('register_reviewed_receipt_purchase', payload, onSaved, [], operationId) : undefined}
           canConfirm={Boolean(supabase && cloudReady && !editingDisabled && !adjustmentPending)}
           pending={adjustmentPending} busy={mutationBusy || busy} message={message}
