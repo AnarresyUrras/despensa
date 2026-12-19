@@ -104,7 +104,8 @@ function validateExpenseHeaders(purchases, retailers) {
     }
     if (purchase.lines.length === 0) {
       requireValid(onlyFields(purchase, ['id', 'date', 'store', 'description', 'currency',
-        'totalCents', 'lines', 'retailerId']), 'expense header fields');
+        'totalCents', 'lines', 'retailerId', 'receiptFingerprint']) &&
+        (!Object.hasOwn(purchase, 'receiptFingerprint') || identifier(purchase.receiptFingerprint)), 'expense header fields');
       const generic = !purchase.store.trim() || normalizeRetailerName(purchase.store) === 'andere';
       requireValid(generic ? purchase.retailerId === null :
         retailers.get(purchase.retailerId)?.aliases.includes(purchase.store), 'expense retailer alias');

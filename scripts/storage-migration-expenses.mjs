@@ -9,6 +9,10 @@ export function convertLegacyExpense(record, currency) {
       record.price < 0) {
     throw new TypeError('Unsupported legacy expense');
   }
+  const hasReceipt = Object.hasOwn(record, 'receiptFingerprint');
+  if (hasReceipt && (typeof record.receiptFingerprint !== 'string' || !record.receiptFingerprint.trim())) {
+    throw new TypeError('Invalid historical receipt identifier');
+  }
   const decimal = String(record.price);
   if (!/^\d+(?:\.\d{1,2})?$/u.test(decimal)) {
     throw new TypeError('Invalid monetary precision');
@@ -18,6 +22,7 @@ export function convertLegacyExpense(record, currency) {
   if (!Number.isSafeInteger(totalCents)) throw new RangeError('Expense exceeds safe integer range');
   return {
     id: record.id, date: record.date, store: record.shop,
-    description: record.name, currency, totalCents, lines: []
+    description: record.name, currency, totalCents, lines: [],
+    ...(hasReceipt ? { receiptFingerprint: record.receiptFingerprint } : {})
   };
 }

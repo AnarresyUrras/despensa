@@ -201,6 +201,23 @@ describe('BUG-143 complete row transformation (no writes)', () => {
     }
   });
 
+  test('preserves the historical receipt identifier without inventing line evidence', async () => {
+    const source = row('purchase', 'historic-receipt', {
+      name: 'Kassenbon', shop: 'REWE', date: '2026-12-19', qty: 1,
+      price: 6.95, usual: 0, saving: 0, receiptFingerprint: 'historical-receipt-id'
+    });
+    const options = { expenseCurrency: 'EUR', persistExpenses: true };
+    const plan = await planStorageTransformation(input([source]), options);
+    expect(plan.status).toBe('planned');
+    expect(outputRow(plan, source.id).data).toMatchObject({
+      totalCents: 695, currency: 'EUR', lines: [], receiptFingerprint: source.data.receiptFingerprint
+    });
+    for (const receiptFingerprint of [null, 123, '', '  ']) {
+      const bad = await planStorageTransformation(input([replace(source, { receiptFingerprint })]), options);
+      expect(bad.status).toBe('review-required');
+    }
+  });
+
   test('proposes only the stock counting unit change for existing pet rules', async () => {
     const plan = await planStorageTransformation(input([location, stock, catalog], {
       consumptionRules: [{ stockId: stock.id, stockUnit: 'Dosen' }],

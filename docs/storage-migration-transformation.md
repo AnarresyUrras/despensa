@@ -47,6 +47,16 @@ A planning conflict returns no partial row set or mutation list;
 | Completed shopping, movement log, historical purchase, meal/cook plans, freezer layouts | Keep original payloads; do not rewrite historic labels, prices, receipt fingerprints or plan/compartment identity. |
 | Pet rule | Preserve stock FK and all schedule data; propose the canonical counting unit change only. Do not recalculate already processed occurrences or reopen restock episodes. |
 
+When explicitly converting expense headers for a test cutover, preserve the
+historical scan identifier exactly when present. Its amount remains exact in
+EUR cents and no receipt lines are invented. The v2 purchase form and server
+warn about a historical scan with the same date, retailer (including known
+aliases) and paid total, before updating stock or spending. These fields are
+a conservative duplicate signal, not proof: confirm explicitly only for a
+separate purchase. Later retries of the same v2 request keep their existing
+idempotency behavior. Historical manual expenses without a scan identifier
+do not trigger this warning.
+
 No automatic ready-meal/ingredient classification occurs. Existing products
 start with unclassified usage and category; this avoids falsely treating
 frozen meals as ingredients. The existing cooked-portion model stays

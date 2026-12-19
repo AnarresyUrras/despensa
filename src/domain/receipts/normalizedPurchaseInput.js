@@ -1,5 +1,23 @@
 import { createPurchaseHeader } from '../purchaseHeader.js';
-import { isGenericRetailerName, resolveRetailer } from '../retailerAliases.js';
+import { isGenericRetailerName, normalizeRetailerName, resolveRetailer } from '../retailerAliases.js';
+
+// Historical scans have no canonical v2 lines. Treat a matching date,
+// retailer and paid amount as a warning, not proof of an identical receipt.
+function matchesHistoricalReceipt(header, data, retailer) {
+  const storeKey = name => name.trim() ? normalizeRetailerName(name) : '';
+  const retailerKeys = new Set([header.store, ...(retailer ? [retailer.name, ...retailer.aliases] : [])].map(storeKey));
+  return (data.purchases ?? []).some(purchase => {
+    if (purchase.date !== header.date ||
+        typeof purchase.receiptFingerprint !== 'string' || !purchase.receiptFingerprint.trim()) return false;
+    const total = Number.isSafeInteger(purchase.totalCents) ? purchase.totalCents :
+      purchase.qty === 1 && Number.isFinite(purchase.price) ? Math.round(purchase.price * 100) : null;
+    const name = purchase.store ?? purchase.shop;
+    return total === header.totalCents && (
+      (header.retailerId !== null && purchase.retailerId === header.retailerId) ||
+      (typeof name === 'string' && retailerKeys.has(storeKey(name)))
+    );
+  });
+}
 
 // Shared boundary for manual and scanned purchases. IDs are assigned by the
 // caller once and retained across retries; no persistence happens here.
@@ -37,6 +55,9 @@ export function prepareNormalizedPurchase(draft, data) {
         packUnit: line.packUnit ?? product.packUnit, referenceAmountCents: null };
     })
   });
+  if (draft.allowDuplicate !== true && matchesHistoricalReceipt(header, data, selectedRetailer)) {
+    throw new RangeError('Kassenbon möglicherweise bereits erfasst. Nur bestätigen, wenn es ein separater Einkauf ist.');
+  }
   return { ...header, newProducts, createRetailer: !generic && !retailer && !selectedRetailer,
     allowDuplicate: draft.allowDuplicate === true,
     confirmRetailerAlias: draft.confirmRetailerAlias === true };
