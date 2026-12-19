@@ -128,3 +128,13 @@ An unrecognized retailer may be left blank or set to the reserved
 retailer. Named retailers still require matching or explicit confirmation.
 New retailer and product identities use the storage contract's prefixed
 UUIDs and are stable when retrying the same form.
+
+### Database regression
+
+On a disposable database with all migrations and a fictional Auth user,
+run `psql -v ON_ERROR_STOP=1 -f supabase/tests/normalized_purchase.sql`.
+The fixture creates a dedicated household and rolls back every change. It
+checks creation of canonical retailer and product records, the reviewed
+line prices and coupon, and an identical retry that leaves one purchase,
+one stock increment, and one movement. It does not activate or verify v2
+for an existing household.
