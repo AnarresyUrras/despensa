@@ -42,7 +42,7 @@ BEGIN
     SELECT 1 FROM jsonb_array_elements(p_target) AS t(r)
     LEFT JOIN jsonb_array_elements(p_source) AS s(r)
       ON s.r->>'id' = t.r->>'id'
-    WHERE s.r IS NULL AND t.r->>'kind' NOT IN ('location', 'product', 'category')
+    WHERE s.r IS NULL AND t.r->>'kind' NOT IN ('location', 'product', 'category', 'retailer')
   ) THEN
     RAISE EXCEPTION 'Unexpected new row kind';
   END IF;
