@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '../../components/ui/Button.jsx';
 import { prepareNormalizedPurchase } from '../../domain/receipts/normalizedPurchaseInput.js';
 import { selectNormalizedLocationOptions } from '../../domain/normalizedHousehold.js';
@@ -26,16 +26,20 @@ export function NormalizedPurchaseForm({ data, initialDraft, onSubmit, onCancel 
   const [lines, setLines] = useState(() => initialDraft?.lines ?? [newLine()]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
+  const [expectedTotal, setExpectedTotal] = useState(initialDraft?.expectedTotal ?? '');
   const locations = selectNormalizedLocationOptions(data);
   const change = (id, patch) => setLines(previous => previous.map(line => line.id === id ? { ...line, ...patch } : line));
   async function submit(event) {
     event.preventDefault();
-    if (busy) return;
+    if (submitting.current) return;
+    submitting.current = true;
     setError('');
     setBusy(true);
     try {
       const newProducts = [];
       const prepared = lines.map(line => {
+        if (!['expense', 'existing', 'new'].includes(line.destination)) throw new Error('Bitte jede Position zuordnen.');
         const base = { id: line.id, description: line.description, amountCents: cents(line.amount) };
         if (line.destination === 'expense') return base;
         const productId = line.destination === 'new' ? line.id : line.productId;
@@ -43,12 +47,15 @@ export function NormalizedPurchaseForm({ data, initialDraft, onSubmit, onCancel 
         return { ...base, productId, locationId: line.locationId || null, packageCount: Number(line.packageCount), packSize: line.packSize ? Number(line.packSize) : null, packUnit: line.packUnit || null, onOffer: line.onOffer === '' ? null : line.onOffer === 'yes' };
       });
       const couponCents = cents(coupon);
+      const totalCents = prepared.reduce((sum, line) => sum + line.amountCents, 0) - couponCents;
+      if (initialDraft && cents(expectedTotal) !== totalCents) throw new Error('Die Positionen stimmen nicht mit dem Kassenbon-Gesamtbetrag überein.');
       const known = resolveRetailer(data.retailers, store);
-      const request = prepareNormalizedPurchase({ id, date, store, retailerId: known?.id ?? (selectedRetailerId || retailerId), allowDuplicate, createRetailer: confirmed, confirmRetailerAlias: confirmed, couponCents, totalCents: prepared.reduce((sum, line) => sum + line.amountCents, 0) - couponCents, lines: prepared, newProducts }, data);
+      const request = prepareNormalizedPurchase({ id, date, store, retailerId: known?.id ?? (selectedRetailerId || retailerId), allowDuplicate, createRetailer: confirmed, confirmRetailerAlias: confirmed, couponCents, totalCents, lines: prepared, newProducts }, data);
       await onSubmit(request);
     } catch (failure) {
       setError(failure.message || 'Einkauf konnte nicht gespeichert werden.');
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
@@ -62,7 +69,7 @@ export function NormalizedPurchaseForm({ data, initialDraft, onSubmit, onCancel 
       {lines.map(line => <fieldset key={line.id}>
         <label>Beschreibung<input required value={line.description} onChange={event => change(line.id, { description: event.target.value })}/></label>
         <label>Betrag (€)<input required inputMode="decimal" value={line.amount} onChange={event => change(line.id, { amount: event.target.value })}/></label>
-        <label>Zuordnung<select value={line.destination} onChange={event => change(line.id, { destination: event.target.value, productId: '', locationId: '' })}><option value="expense">Nur Ausgabe</option><option value="existing">Vorhandenes Produkt</option><option value="new">Neues Produkt</option></select></label>
+        <label>Zuordnung<select required value={line.destination} onChange={event => change(line.id, { destination: event.target.value, productId: '', locationId: '' })}><option value="">Auswählen</option><option value="expense">Nur Ausgabe</option><option value="existing">Vorhandenes Produkt</option><option value="new">Neues Produkt</option></select></label>
         {line.destination === 'existing' && <label>Produkt<select required value={line.productId} onChange={event => {
           const product = data.products.find(record => record.id === event.target.value);
           change(line.id, { productId: event.target.value, locationId: product?.defaultLocationId ?? '', packSize: product?.packSize ?? '', packUnit: product?.packUnit ?? '' });
@@ -78,6 +85,7 @@ export function NormalizedPurchaseForm({ data, initialDraft, onSubmit, onCancel 
         <Button type="button" disabled={lines.length === 1} onClick={() => setLines(previous => previous.filter(item => item.id !== line.id))}>Position entfernen</Button>
       </fieldset>)}
       <Button type="button" onClick={() => setLines(previous => [...previous, newLine()])}>Position hinzufügen</Button>
+      {initialDraft && <label>Gesamtbetrag laut Kassenbon (€)<input required inputMode="decimal" value={expectedTotal} onChange={event => setExpectedTotal(event.target.value)}/></label>}
       <label>Gesamtgutschein (€)<input required inputMode="decimal" value={coupon} onChange={event => setCoupon(event.target.value)}/></label>
       <label><input type="checkbox" checked={allowDuplicate} onChange={event => setAllowDuplicate(event.target.checked)}/> Auch bei identischem Einkauf speichern</label>
     </fieldset>
