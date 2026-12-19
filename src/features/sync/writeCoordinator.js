@@ -99,6 +99,10 @@ export function createWriteCoordinator({
   // Demo operations remain synchronous. Cloud operations are committed only after acknowledgement.
   // Retain the exact failed form payload in memory for an explicit retry, never auto-replay it.
   function update(mutator, onSuccess, retry, automatic = false) {
+    if (dataRef.current.storageVersion === 2) {
+      setMessage('Diese Änderung benötigt einen kompatiblen Speichervorgang.');
+      return false;
+    }
     if (!supabase) {
       const next = structuredClone(dataRef.current);
       mutator(next);
@@ -201,6 +205,10 @@ export function createWriteCoordinator({
   }
 
   function startInventoryOperation(createOperation, onSuccess) {
+    if (dataRef.current.storageVersion === 2) {
+      setMessage('Diese Änderung benötigt die persistente Warteschlange und das neue Speicherformat.');
+      return false;
+    }
     if (pendingAdjustmentRef.current) return false;
     const scope = captureScope();
     if (!isCurrentScope(scope) || mutationRef.current || fileActionRef.current || processingRef.current || logoutPendingRef.current) {
