@@ -1,4 +1,4 @@
-import { expiryInfo } from '../../utils/expiry.js';
+import { expiryStatus } from '../../utils/expiry.js';
 import { selectByName } from '../../domain/householdSelectors.js';
 
 export function getInventoryProductStatus(product) {
@@ -6,7 +6,7 @@ export function getInventoryProductStatus(product) {
   return {
     total,
     low: product.min > 0 && total < product.min,
-    expiry: expiryInfo(product.expiry)
+    expiry: expiryStatus(product.expiry)
   };
 }
 

@@ -158,6 +158,21 @@ severity from translated text. Keep canonical item and meal names, units,
 navigation IDs, availability thresholds, preview limits, and plan dates
 unchanged.
 
+## Pantry and inventory (I18N-05)
+
+[#170](https://github.com/AnarresyUrras/despensa/issues/170) localizes the
+pantry, inventory forms, search and status text, scan review, consumption
+controls and kitchen editor. Inventory-owned components use the same
+translator and formatters from the inventory view. The isolated scanner
+uses the German default until locale selection is wired.
+
+Use catalog labels for synthetic options and kitchen preset controls, but
+keep their IDs, stock units, counts, dates, persisted default names and
+household-entered text unchanged. A stored movement note is not a
+translation key. Consumption validation uses error codes for display;
+backend and external error details are not reinterpreted. The shared
+freezer picker and catalog-specific scan results stay in their own scope.
+
 ## Validation
 
 ```sh

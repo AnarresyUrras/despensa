@@ -1,5 +1,9 @@
 import { validateConsumptionRule } from './consumptionRules.js';
 
+function invalidConsumption(code, fallback) {
+  return Object.assign(new Error(fallback), { code });
+}
+
 const numericFields = ['quantity', 'interval', 'minimumStock'];
 const ruleFields = ['startDate', ...numericFields, 'intervalUnit', 'enabled', 'notificationsEnabled'];
 
@@ -32,17 +36,17 @@ export function buildProductConsumptionChange({ draft, rule = null, unit, availa
     const effective = consumptionDraftForUnit(draft, unit);
     next = Object.fromEntries(ruleFields.map(key => [key, effective[key]]));
     for (const key of numericFields) {
-      if (!/^\d+$/.test(effective[key])) throw new Error('Bitte gültige ganze Zahlen für den Verbrauch eingeben.');
+      if (!/^\d+$/.test(effective[key])) throw invalidConsumption('consumptionIntegers', 'Bitte gültige ganze Zahlen für den Verbrauch eingeben.');
       next[key] = Number(effective[key]);
     }
     try {
       validateConsumptionRule(next);
       if (typeof next.notificationsEnabled !== 'boolean') throw new Error('Invalid notification preference');
     } catch {
-      throw new Error('Bitte Startdatum, Menge, Intervall und Nachkaufgrenze prüfen.');
+      throw invalidConsumption('consumptionFields', 'Bitte Startdatum, Menge, Intervall und Nachkaufgrenze prüfen.');
     }
     if (rule?.stockUnit === unit && ruleFields.every(key => rule[key] === next[key])) return undefined;
   }
-  if (!available) throw new Error('Verbrauchsregeln können nur bei aktiver Cloud-Verbindung gespeichert werden.');
+  if (!available) throw invalidConsumption('consumptionOffline', 'Verbrauchsregeln können nur bei aktiver Cloud-Verbindung gespeichert werden.');
   return { expectedRevision: rule?.revision ?? null, expectedUnit: unit, rule: next };
 }

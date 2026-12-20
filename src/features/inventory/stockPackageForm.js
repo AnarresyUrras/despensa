@@ -1,4 +1,5 @@
-﻿import {
+import { defaultTranslator } from '../../i18n/index.js';
+import {
   normalizePackageMetadata,
   remainingFromPercentage,
   percentageFromRemaining
@@ -28,7 +29,7 @@ export function stockPackageFormValues(stock = {}) {
   };
 }
 
-export function stockPackageFromForm(form = {}, original = null) {
+export function stockPackageFromForm(form = {}, original = null, t = defaultTranslator.t) {
   const { packSize, packUnit } = normalizePackageMetadata(form);
 
   const unknown = {
@@ -44,14 +45,14 @@ export function stockPackageFromForm(form = {}, original = null) {
 
   if (emptySize && emptyUnit) {
     if (!emptyPercent) {
-      throw new Error('Bitte zuerst die Füllmenge angeben.');
+      throw new Error(t('inventory.validation.packRequired'));
     }
 
     return unknown;
   }
 
   if (packSize === null || packUnit === null) {
-    throw new Error('Bitte eine gültige Füllmenge angeben.');
+    throw new Error(t('inventory.validation.packSize'));
   }
 
   const result = {
@@ -68,7 +69,7 @@ export function stockPackageFromForm(form = {}, original = null) {
     opened < 0 ||
     typeof form.opened === 'boolean'
   ) {
-    throw new Error('Ungültige Anzahl geöffneter Packungen.');
+    throw new Error(t('inventory.validation.openPackageCount'));
   }
 
   if (opened === 0 || emptyPercent) {
@@ -119,11 +120,11 @@ export function stockPackageFromForm(form = {}, original = null) {
   );
 
   if (remaining === null) {
-    throw new Error('Die Restmenge muss zwischen 0 und 100 % liegen.');
+    throw new Error(t('inventory.validation.remainingRange'));
   }
 
   if (packUnit === 'Stk' && !Number.isSafeInteger(remaining)) {
-    throw new Error('Die Restmenge muss ganzen Stücken entsprechen.');
+    throw new Error(t('inventory.validation.remainingPieces'));
   }
 
   return {

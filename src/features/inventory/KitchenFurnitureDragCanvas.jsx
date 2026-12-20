@@ -1,3 +1,4 @@
+import { inventoryQuantity, useInventoryLocale } from './inventoryLocale.js';
 import { useId, useRef, useState } from 'react';
 import { KitchenFurnitureDrawing } from './KitchenFurnitureDrawing.jsx';
 import { kitchenPointerChanges, updateKitchenFurniture } from './kitchenLayoutRules.js';
@@ -5,6 +6,7 @@ import { kitchenPointerChanges, updateKitchenFurniture } from './kitchenLayoutRu
 // Pointer gestures preview a draft; only a valid release updates that draft.
 // The numeric editor remains the keyboard and precision alternative.
 export function KitchenFurnitureDragCanvas({ layout, wall, categories, disabled, selectedId, onSelect, onChange, onError }) {
+  const { t, formats } = useInventoryLocale();
   const gridId = useId();
   const [preview, setPreview] = useState(null);
   const gesture = useRef(null);
@@ -68,10 +70,10 @@ export function KitchenFurnitureDragCanvas({ layout, wall, categories, disabled,
   }
 
   return <>
-    <p className="muted kitchen-gesture-hint">Möbel ziehen · Ecke mit Pfeil ziehen, um die Größe zu ändern.</p>
+    <p className="muted kitchen-gesture-hint">{t('inventory.kitchen.dragHint')}</p>
     <svg className="kitchen-elevation kitchen-editor-preview kitchen-gesture-canvas"
       style={{ '--kitchen-wall-ratio': wall.width / wall.height }}
-      viewBox={`0 0 ${wall.width} ${wall.height}`} preserveAspectRatio="none" role="img" aria-label={`Entwurf ${wall.name}`}
+      viewBox={`0 0 ${wall.width} ${wall.height}`} preserveAspectRatio="none" role="img" aria-label={t('inventory.kitchen.draftNamed', { name: wall.name })}
       onPointerMove={move} onPointerUp={finishPointer} onPointerCancel={cancelPointer} onLostPointerCapture={cancelPointer}>
       <defs>
         <pattern id={gridId} width="1" height="1" patternUnits="userSpaceOnUse">
@@ -104,8 +106,11 @@ export function KitchenFurnitureDragCanvas({ layout, wall, categories, disabled,
           fill="none" stroke="var(--color-danger)" strokeWidth="0.15" strokeDasharray="0.3 0.15"/>}
     </svg>
     {preview && <p className="kitchen-gesture-hint" role="status">{preview.valid
-      ? `Position ${preview.item.x}, ${preview.item.y} · ${preview.item.width} × ${preview.item.height}`
-      : 'Ungültige Position oder Größe – Änderung wird nicht übernommen.'}</p>}
+      ? t('inventory.kitchen.coordinates', {
+        x: inventoryQuantity(formats, preview.item.x), y: inventoryQuantity(formats, preview.item.y),
+        width: inventoryQuantity(formats, preview.item.width), height: inventoryQuantity(formats, preview.item.height)
+      })
+      : t('inventory.kitchen.dragInvalid')}</p>}
   </>;
 
   function finishPointer(event) { finish(event); }

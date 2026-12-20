@@ -1,8 +1,11 @@
+import { inventoryValidationText, InventoryLocale, inventoryQuantity, useInventoryLocale } from './inventoryLocale.js';
+import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
+import { stockFields } from './formFields.js';
 import { NormalizedProductEditForm } from './NormalizedProductEditForm.jsx';
 import { useId, useRef, useState, useSyncExternalStore } from 'react';
 import { StockPlacementFields } from './StockPlacementFields.jsx';
 import { StockFreezerTransfer } from './StockFreezerTransfer.jsx';
-import { stockFreezerBox } from '../../domain/stockFreezerPlacement.js';
+import { STOCK_FREEZER_OPTION, stockFreezerBox } from '../../domain/stockFreezerPlacement.js';
 import { effectiveLocationId } from '../../domain/legacyLocationSelection.js';
 import { ScanLine, Plus, X, Minus, Archive, ChevronDown, ChevronUp, ChevronRight, FolderPlus, SlidersHorizontal, Package, PackageOpen, House } from 'lucide-react';
 import { STOCK_UNITS } from '../../constants/units.js';
@@ -33,13 +36,25 @@ function subscribeDesktop(notify) {
 }
 const mobileSnapshot = () => false;
 
-export function InventoryView({
+export function InventoryView({ t = defaultTranslator.t, formats = defaultFormatters, ...props }) {
+  return <InventoryLocale.Provider value={{ t, formats }}><InventoryContents {...props}/></InventoryLocale.Provider>;
+}
+
+function InventoryContents({
   stockView, viewControl, renderDesktopViewControl, setStockView, onScan, showStockForm, setShowStockForm,
   effectiveScanLocationId, setScanLocationId, locations, freezerLayouts = [], scanned, saveScanned, scanQty, setScanQty, setScanned,
   stockForm, setStockForm, addStock, stockCount, search = '', searchBox, addCategory,
   stockGroups, deleteCategory, isEditing, fields, cancelEdit, saveStock, normalizedStockEdit, normalizedFreezerLayouts = [], onMoveStockToFreezer,
   consumeStock, startEdit, deleteStock, stockLog, kitchenLayout, onSaveKitchenLayout, consumptionConnection: rawConsumptionConnection, isRestockListed, onAddRestock
 }) {
+  const { t, formats } = useInventoryLocale();
+  const quantity = value => inventoryQuantity(formats, value);
+  const groupName = ({ cat, virtual }) => {
+    if (virtual && cat.id === '_other') return t('inventory.location.other');
+    if (virtual && cat.id === STOCK_FREEZER_OPTION) return t('inventory.location.frozenStock');
+    return cat.name;
+  };
+  const editFields = fields ?? stockFields(locations, t);
   const [expandedLocations, setExpandedLocations] = useState([]);
   const placements = onMoveStockToFreezer ? normalizedFreezerLayouts : freezerLayouts;
   const canMoveToFreezer = Boolean(onMoveStockToFreezer && placements.some(layout => layout.compartments.length > 0));
@@ -77,7 +92,7 @@ export function InventoryView({
     try {
       change = buildProductConsumptionChange({ draft: stockForm.consumptionDraft, unit: stockForm.unit, available: Boolean(consumptionConnection?.available && globalThis.navigator?.onLine !== false) });
     } catch (error) {
-      setConsumptionError(error.message);
+      setConsumptionError(inventoryValidationText(error, t));
       return;
     }
     setConsumptionError('');
@@ -92,14 +107,14 @@ export function InventoryView({
 
   const inventoryFilters = (
     <div className="inventory-search-filters">
-      {searchBox('Produkt suchen…')}
+      {searchBox(t('inventory.search.product'))}
       <button ref={filterTriggerRef} type="button" className="secondary inventory-filter-toggle"
-        aria-label={activeFilterCount ? `Filter (${activeFilterCount} aktiv)` : 'Filter'}
+        aria-label={activeFilterCount ? t('inventory.filter.active', { count: quantity(activeFilterCount) }) : t('inventory.filter.label')}
         aria-expanded={filtersOpen} aria-controls={filterPanelId}
         data-active={activeFilterCount > 0}
         onClick={() => setFiltersOpen(previous => !previous)}>
         <SlidersHorizontal size={19} aria-hidden="true"/>
-        {activeFilterCount > 0 && <span className="inventory-filter-count" aria-hidden="true">{activeFilterCount}</span>}
+        {activeFilterCount > 0 && <span className="inventory-filter-count" aria-hidden="true">{quantity(activeFilterCount)}</span>}
       </button>
       <div id={filterPanelId} className="inventory-filter-panel" data-open={filtersOpen} onKeyDown={event => {
         if (event.key === 'Escape' && filtersOpen && filterTriggerRef.current?.getClientRects().length) {
@@ -110,21 +125,21 @@ export function InventoryView({
       }}>
         <div className="inventory-filter-controls">
           <label>
-            <span className="inventory-filter-label">Lagerort filtern</span>
+            <span className="inventory-filter-label">{t('inventory.filter.byLocation')}</span>
             <select value={selectedLocation} onChange={event => setLocationFilter(event.target.value)}>
-              <option value="all">Alle Lagerorte</option>
-              {stockGroups.map(({ cat }) => (
-                <option key={cat.id} value={`location:${cat.id}`}>{cat.name}</option>
+              <option value="all">{t('inventory.filter.allLocations')}</option>
+              {stockGroups.map(group => (
+                <option key={group.cat.id} value={`location:${group.cat.id}`}>{groupName(group)}</option>
               ))}
             </select>
           </label>
           <label>
-            <span className="inventory-filter-label">Produktstatus</span>
+            <span className="inventory-filter-label">{t('inventory.filter.status')}</span>
             <select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
-              <option value="all">Alle Produkte</option>
-              <option value="opened">Geöffnet</option>
-              <option value="low">Unter Mindestbestand</option>
-              <option value="expiry">MHD beachten</option>
+              <option value="all">{t('inventory.filter.allProducts')}</option>
+              <option value="opened">{t('inventory.filter.opened')}</option>
+              <option value="low">{t('inventory.filter.low')}</option>
+              <option value="expiry">{t('inventory.filter.expiry')}</option>
             </select>
           </label>
         </div>
@@ -132,11 +147,11 @@ export function InventoryView({
           <button type="button" className="secondary inventory-reset-filters" onClick={() => {
             setLocationFilter('all');
             setStatusFilter('all');
-          }}>Filter zurücksetzen</button>
+          }}>{t('inventory.filter.reset')}</button>
         )}
       </div>
       {filtering && (
-        <p className="muted inventory-match-count" role="status">{matchCount} von {stockCount} Produkten</p>
+        <p className="muted inventory-match-count" role="status">{t('inventory.filter.matches', { matches: quantity(matchCount), total: quantity(stockCount) })}</p>
       )}
     </div>
   );
@@ -144,11 +159,11 @@ export function InventoryView({
   const inventoryResults = (
     <>
       {filtering && matchCount === 0 && !visibleGroups.some(group => group.items.length === 0) && (
-        <p className="card inventory-no-matches">Keine passenden Produkte.</p>
+        <p className="card inventory-no-matches">{t('inventory.filter.empty')}</p>
       )}
 
       {filtering && visibleGroups.some(group => group.items.length > group.matchCount) && (
-        <p className="muted inventory-match-count">Aktive Bearbeitung bleibt sichtbar.</p>
+        <p className="muted inventory-match-count">{t('inventory.filter.editPreserved')}</p>
       )}
 
       <div className="inventory-locations-grid">
@@ -156,24 +171,25 @@ export function InventoryView({
         const editing = items.some(item => isEditing(item.id));
         const expanded = filtering || editing || expandedLocations.includes(cat.id);
         const contentId = `inventory-location-${encodeURIComponent(cat.id)}`;
+        const name = groupName({ cat, virtual });
 
         return (
           <section key={cat.id} className={`inventory-location card${expanded ? ' inventory-location--expanded' : ''}`} aria-labelledby={`${contentId}-heading`}>
             <div className="inventory-location-header">
               <Archive className="inventory-location-icon" size={20} aria-hidden="true"/>
               <div className="inventory-location-title">
-                <h3 id={`${contentId}-heading`}>{cat.name}</h3>
-                <small className="muted">{items.length} {items.length === 1 ? 'Produkt' : 'Produkte'}</small>
+                <h3 id={`${contentId}-heading`}>{name}</h3>
+                <small className="muted">{t('inventory.stock.productCount', { count: items.length, formattedCount: quantity(items.length) })}</small>
               </div>
               <div className="inventory-location-actions">
                 <button
                   type="button"
                   className="secondary inventory-location-action inventory-location-toggle"
-                  aria-label={`Lagerort ${cat.name}`}
+                  aria-label={t('inventory.location.disclosure', { name })}
                   aria-expanded={expanded}
                   aria-controls={contentId}
                   disabled={filtering || editing}
-                  title={filtering ? 'Filterergebnisse bleiben sichtbar' : editing ? 'Bearbeitung bleibt sichtbar' : expanded ? 'Einklappen' : 'Ausklappen'}
+                  title={t(filtering ? 'inventory.location.filterVisible' : editing ? 'inventory.location.editVisible' : expanded ? 'inventory.location.collapse' : 'inventory.location.expand')}
                   onClick={() => toggleLocation(cat.id)}
                 >
                   <span className="inventory-desktop-label">{expanded ? <ChevronUp size={18} aria-hidden="true"/> : <ChevronDown size={18} aria-hidden="true"/>}</span>
@@ -190,7 +206,7 @@ export function InventoryView({
               {expanded && (
                 <>
                   {!items.length ? (
-                    <p className="muted">Noch keine Produkte.</p>
+                    <p className="muted">{t('inventory.stock.empty')}</p>
                   ) : (
                     <div className="stock-grid inventory-product-layout inventory-product-layout--responsive">
                       {items.map(x => {
@@ -198,14 +214,14 @@ export function InventoryView({
                         const frozen = stockFreezerBox(placements, x.freezerBoxId);
                         const packageLabel = packSize === null
                           ? ''
-                          : `${packSize.toLocaleString('de-DE', { useGrouping: false, maximumSignificantDigits: 17 })} ${packUnit}`;
+                          : `${quantity(packSize)} ${packUnit}`;
                         if (isEditing(x.id)) {
                           return (
                             <div key={x.id} style={{ gridColumn: '1 / -1' }}>
                               {onMoveStockToFreezer
-                                ? <NormalizedProductEditForm fields={fields} product={normalizedStockEdit ?? x}
+                                ? <NormalizedProductEditForm fields={editFields} product={normalizedStockEdit ?? x}
                                     onCancel={cancelEdit} onSave={f => saveStock(x.id, f)}/>
-                                : <ProductEditForm fields={fields} product={x} freezerLayouts={freezerLayouts} connection={consumptionConnection}
+                                : <ProductEditForm fields={editFields} product={x} freezerLayouts={freezerLayouts} connection={consumptionConnection}
                                     onCancel={cancelEdit} onSave={(f, change) => saveStock(x.id, f, change)}/>}
                             </div>
                           );
@@ -215,7 +231,7 @@ export function InventoryView({
                           <div className="stock-card inventory-product" key={x.id}>
                             <div className="inventory-product-details">
                               <b className="sc-name">{x.name}</b>
-                              {frozen ? <small className="muted">{frozen.layout.name} · Ebene {frozen.compartment.level + 1} · {frozen.compartment.name}</small>
+                              {frozen ? <small className="muted">{t('inventory.stock.freezerPosition', { layout: frozen.layout.name, level: quantity(frozen.compartment.level + 1), compartment: frozen.compartment.name })}</small>
                                 : virtual && <small className="muted">{x.location}</small>}
                               {(x.unit || packageLabel) && <small className={`muted${x.unit === 'Packungen' && !packageLabel ? ' inventory-default-unit' : ''}`}>{[x.unit, packageLabel].filter(Boolean).join(' · ')}</small>}
 
@@ -224,11 +240,11 @@ export function InventoryView({
 
                             <div className="inventory-product-quantities">
                               <div className="sc-row inventory-quantity-closed">
-                                <span className="inventory-quantity-value" title="Geschlossen"><b>{x.closed}</b><Package className="inventory-quantity-icon" size={17} aria-hidden="true"/><span className="inventory-quantity-label">geschlossen</span></span>
+                                <span className="inventory-quantity-value" title={t('inventory.quantity.closed')}><b>{quantity(x.closed)}</b><Package className="inventory-quantity-icon" size={17} aria-hidden="true"/><span className="inventory-quantity-label">{t('inventory.quantity.closedText')}</span></span>
                                 <button
                                   type="button"
-                                  title="Geschlossene Packung verbrauchen"
-                                  aria-label={`Geschlossene Packung verbrauchen: ${x.name}`}
+                                  title={t('inventory.quantity.consumeClosed')}
+                                  aria-label={t('inventory.quantity.consumeNamedClosed', { name: x.name })}
                                   disabled={x.closed <= 0}
                                   onClick={() => consumeStock(x.id, 'closed')}
                                 >
@@ -237,11 +253,11 @@ export function InventoryView({
                               </div>
 
                               <div className="sc-row inventory-quantity-opened">
-                                <span className="inventory-quantity-value" title="Geöffnet"><b>{x.opened}</b><PackageOpen className="inventory-quantity-icon" size={17} aria-hidden="true"/><span className="inventory-quantity-label">geöffnet</span></span>
+                                <span className="inventory-quantity-value" title={t('inventory.quantity.opened')}><b>{quantity(x.opened)}</b><PackageOpen className="inventory-quantity-icon" size={17} aria-hidden="true"/><span className="inventory-quantity-label">{t('inventory.quantity.openedText')}</span></span>
                                 <button
                                   type="button"
-                                  title="Geöffnete Packung verbrauchen"
-                                  aria-label={`Geöffnete Packung verbrauchen: ${x.name}`}
+                                  title={t('inventory.quantity.consumeOpened')}
+                                  aria-label={t('inventory.quantity.consumeNamedOpened', { name: x.name })}
                                   disabled={x.opened <= 0}
                                   onClick={() => consumeStock(x.id, 'opened')}
                                 >
@@ -275,18 +291,18 @@ export function InventoryView({
 
   const desktopStock = desktop && !desktopKitchen;
   const stockHeading = (
-    <h2><span className="inventory-desktop-label">Das ist zu Hause ({stockCount})</span><span className="inventory-mobile-label">{stockCount} {stockCount === 1 ? 'Produkt' : 'Produkte'}</span></h2>
+    <h2><span className="inventory-desktop-label">{t('inventory.stock.homeCount', { count: quantity(stockCount) })}</span><span className="inventory-mobile-label">{t('inventory.stock.productCount', { count: stockCount, formattedCount: quantity(stockCount) })}</span></h2>
   );
   const addLocation = (
-    <button type="button" className="secondary inventory-add-location" aria-label="Lagerort hinzufügen" title="Lagerort hinzufügen" onClick={addCategory}>
+    <button type="button" className="secondary inventory-add-location" aria-label={t('inventory.location.add')} title={t('inventory.location.add')} onClick={addCategory}>
       <Plus className="inventory-desktop-label" size={15} aria-hidden="true"/>
       <FolderPlus className="inventory-mobile-label" size={19} aria-hidden="true"/>
-      <span className="inventory-desktop-label">Lagerort hinzufügen</span>
+      <span className="inventory-desktop-label">{t('inventory.location.add')}</span>
     </button>
   );
   const addPetLocation = !locations.some(location => normName(location.name) === normName('Haustiere')) && (
     <button type="button" className="secondary" onClick={() => addCategory('Haustiere')}>
-      <Plus size={16} aria-hidden="true"/> Haustiere hinzufügen
+      <Plus size={16} aria-hidden="true"/> {t('inventory.location.addPets')}
     </button>
   );
 
@@ -294,7 +310,7 @@ export function InventoryView({
     <>
       <div className="inventory-screen-header" data-view={stockView} data-desktop-kitchen={desktopKitchen}>
         <div className="page-title inventory-page-title">
-          <h1>Vorrat</h1>
+          <h1>{t('inventory.title')}</h1>
         </div>
         <div className="inventory-section-nav">{desktop && renderDesktopViewControl ? renderDesktopViewControl(
           desktopKitchen ? 'kitchen' : stockView, selectDesktopView) : viewControl}
@@ -307,28 +323,28 @@ export function InventoryView({
           {desktopStock && <div className="inventory-stock-heading">{stockHeading}</div>}
           <div className="inventory-stock-composition" data-action-column={desktopStock && !scanned}>
             <div className="inventory-stock-actions">
-              <section className="card inventory-entry" aria-label="Produkt hinzufügen">
-                {desktopStock && <h2 className="inventory-entry-title">Produkt hinzufügen</h2>}
+              <section className="card inventory-entry" aria-label={t('inventory.entry.title')}>
+                {desktopStock && <h2 className="inventory-entry-title">{t('inventory.entry.title')}</h2>}
                 <div className="inventory-entry-actions">
                   <button
                     type="button"
                     className="primary"
-                    aria-label="Barcode scannen"
+                    aria-label={t('inventory.scan.title')}
                     onClick={onScan}
                   >
-                    <ScanLine size={18} aria-hidden="true"/> <span className="inventory-desktop-label">Barcode scannen</span><span className="inventory-mobile-label" aria-hidden="true">Scannen</span>
+                    <ScanLine size={18} aria-hidden="true"/> <span className="inventory-desktop-label">{t('inventory.scan.title')}</span><span className="inventory-mobile-label" aria-hidden="true">{t('inventory.scan.compact')}</span>
                   </button>
 
                   <button
                     type="button"
                     className="secondary"
-                    aria-label="Manuell hinzufügen"
+                    aria-label={t('inventory.entry.manualButton')}
                     onClick={() => {
                       setStockForm(previous => ({ ...previous, locationId: effectiveLocationId(previous.locationId, locations) }));
                       setShowStockForm(true);
                     }}
                   >
-                    <Plus size={18} aria-hidden="true"/> <span className="inventory-desktop-label">Manuell hinzufügen</span><span className="inventory-mobile-label" aria-hidden="true">Hinzufügen</span>
+                    <Plus size={18} aria-hidden="true"/> <span className="inventory-desktop-label">{t('inventory.entry.manualButton')}</span><span className="inventory-mobile-label" aria-hidden="true">{t('inventory.entry.compact')}</span>
                   </button>
 
                 </div>
@@ -342,15 +358,15 @@ export function InventoryView({
             </div>
 
             {showStockForm && (
-              <form className="form-card card inventory-manual-form" aria-label="Produkt manuell hinzufügen" onSubmit={submitStock}>
-                <h2><Plus size={18}/> Produkt manuell hinzufügen</h2>
+              <form className="form-card card inventory-manual-form" aria-label={t('inventory.entry.manualTitle')} onSubmit={submitStock}>
+                <h2><Plus size={18}/> {t('inventory.entry.manualTitle')}</h2>
 
                 <div className="form-grid">
                   <label>
-                    Produkt
+                    {t('inventory.form.product')}
                     <input
                       required
-                      placeholder="z. B. Basmatireis"
+                      placeholder={t('inventory.entry.productExample')}
                       value={stockForm.name}
                       onChange={e =>
                         setStockForm({ ...stockForm, name: e.target.value })
@@ -364,7 +380,7 @@ export function InventoryView({
                     onBox={freezerBoxId => setStockForm(previous => ({ ...previous, freezerBoxId }))}/>
 
                   <label>
-                    Geschlossene Packungen
+                    {t('inventory.form.closed')}
                     <input
                       type="number"
                       min="0"
@@ -376,7 +392,7 @@ export function InventoryView({
                   </label>
 
                   <label>
-                    Geöffnete Packungen
+                    {t('inventory.form.opened')}
                     <input
                       type="number"
                       min="0"
@@ -388,7 +404,7 @@ export function InventoryView({
                   </label>
 
                   <label>
-                    Einheit
+                    {t('inventory.form.unit')}
                     <select
                       value={stockForm.unit}
                       onChange={e =>
@@ -405,7 +421,7 @@ export function InventoryView({
                   />
 
                   <label>
-                    MHD (optional)
+                    {t('inventory.form.optionalExpiry')}
                     <input
                       type="date"
                       value={stockForm.expiry}
@@ -416,7 +432,7 @@ export function InventoryView({
                   </label>
 
                   <label>
-                    Mindestbestand (0 = aus)
+                    {t('inventory.form.minimum')}
                     <input
                       type="number"
                       min="0"
@@ -429,7 +445,7 @@ export function InventoryView({
                 </div>
 
                 {stockForm.ean && (
-                  <small className="muted">Barcode: {stockForm.ean}</small>
+                  <small className="muted">{t('inventory.form.ean', { code: stockForm.ean })}</small>
                 )}
 
                 {consumptionConnection && !onMoveStockToFreezer && <ConsumptionRuleFields unit={stockForm.unit} startDate={today()}
@@ -438,14 +454,14 @@ export function InventoryView({
                 {consumptionError && <p role="alert" className="inventory-consumption-error">{consumptionError}</p>}
                 <div className="inventory-manual-actions">
                   <button className="primary">
-                    <Plus size={16}/> Im Bestand speichern
+                    <Plus size={16}/> {t('inventory.entry.save')}
                   </button>
                   <button
                     type="button"
                     className="secondary"
                     onClick={() => setShowStockForm(false)}
                   >
-                    <X size={16}/> Schließen
+                    <X size={16}/> {t('inventory.entry.close')}
                   </button>
                 </div>
               </form>
@@ -459,17 +475,17 @@ export function InventoryView({
                 </div>}
                 {!desktopStock && addPetLocation}
                 {!desktopKitchen && inventoryFilters}
-                {(!desktop || !renderDesktopViewControl) && <div className="inventory-view-switch" role="group" aria-label="Produktansicht">
+                {(!desktop || !renderDesktopViewControl) && <div className="inventory-view-switch" role="group" aria-label={t('inventory.stock.view')}>
 
-                  <button type="button" className="secondary" aria-label="Meine Küche" title="Meine Küche" aria-pressed={productView === 'kitchen'} onClick={() => setProductView(previous => previous === 'kitchen' ? 'products' : 'kitchen')}>
-                    <House size={18} aria-hidden="true"/> <span className="inventory-desktop-label">Meine Küche</span>
+                  <button type="button" className="secondary" aria-label={t('inventory.kitchen.title')} title={t('inventory.kitchen.title')} aria-pressed={productView === 'kitchen'} onClick={() => setProductView(previous => previous === 'kitchen' ? 'products' : 'kitchen')}>
+                    <House size={18} aria-hidden="true"/> <span className="inventory-desktop-label">{t('inventory.kitchen.title')}</span>
                   </button>
                 </div>}
               </div>
 
               {consumptionConnection?.available && snapshot.error && (
                 <div className="inventory-consumption-error" role="status">
-                  Verbrauchsregeln nicht aktuell. <button type="button" className="secondary" onClick={snapshot.retry}>Neu laden</button>
+                  {t('inventory.consumption.stale')} <button type="button" className="secondary" onClick={snapshot.retry}>{t('inventory.consumption.reload')}</button>
                 </div>
               )}
 
@@ -489,8 +505,10 @@ export function InventoryView({
       {stockView === 'log' && (
         <ActivityView
           entries={stockLog}
-          searchControl={searchBox('Produkt suchen…')}
-          empty="Noch keine Bewegungen. Jedes Hinzufügen oder Verbrauchen wird hier automatisch protokolliert."
+          heading={t('shared.inventory.movements', { count: quantity(stockLog.length) })}
+          t={t} formats={formats}
+          searchControl={searchBox(t('inventory.search.product'))}
+          empty={t('inventory.stock.emptyMovements')}
         />
       )}
     </>

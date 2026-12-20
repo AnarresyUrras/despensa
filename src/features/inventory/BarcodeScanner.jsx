@@ -1,12 +1,15 @@
+import { useInventoryLocale } from './inventoryLocale.js';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 
 export function BarcodeScanner({ onDetect, onClose }) {
+  const { t } = useInventoryLocale();
   const videoRef = useRef(null);
   const [err, setErr] = useState('');
   const [manual, setManual] = useState('');
 
   const detectFromCamera = useEffectEvent(onDetect);
+  const cameraFailure = useEffectEvent(error => setErr(t('inventory.scan.cameraUnavailable', { reason: String(error.message || error) })));
 
   useEffect(() => {
     let controls = null;
@@ -30,7 +33,7 @@ export function BarcodeScanner({ onDetect, onClose }) {
         controls = c;
         if (stopped) c.stop();
       } catch (e) {
-        setErr('Kamera nicht verfügbar: ' + (e.message || e));
+        if (!stopped) cameraFailure(e);
       }
     })();
 
@@ -53,8 +56,8 @@ export function BarcodeScanner({ onDetect, onClose }) {
         style={{ background: '#fff', maxWidth: 420, width: '100%', padding: 16 }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <b>Barcode scannen</b>
-          <button type="button" className="icon-btn" onClick={onClose}>
+          <b>{t('inventory.scan.title')}</b>
+          <button type="button" className="icon-btn" aria-label={t('inventory.entry.close')} onClick={onClose}>
             <X size={18}/>
           </button>
         </div>
@@ -71,7 +74,7 @@ export function BarcodeScanner({ onDetect, onClose }) {
           )}
 
         <p className="muted" style={{ fontSize: 13 }}>
-          Halte den Strichcode (EAN) ruhig vor die Kamera, oder gib die Nummer ein:
+          {t('inventory.scan.instructions')}
         </p>
 
         <form
@@ -82,12 +85,12 @@ export function BarcodeScanner({ onDetect, onClose }) {
           }}
         >
           <input
-            inputMode="numeric"
-            placeholder="EAN, z. B. 4008400402222"
+            inputMode="numeric" aria-label={t('inventory.scan.eanInput')}
+            placeholder={t('inventory.scan.example')}
             value={manual}
             onChange={e => setManual(e.target.value)}
           />
-          <button className="secondary">OK</button>
+          <button className="secondary">{t('inventory.scan.accept')}</button>
         </form>
       </div>
     </div>

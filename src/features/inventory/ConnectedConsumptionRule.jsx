@@ -1,3 +1,4 @@
+import { useInventoryLocale } from './inventoryLocale.js';
 import { useEffect, useState } from 'react';
 import { ConsumptionRuleSummary } from './ConsumptionRuleEditor.jsx';
 import { readConsumptionRule } from '../../services/consumptionRules.js';
@@ -26,9 +27,10 @@ export function useConsumptionRule({ client, householdId, stockId, refresh = tru
 }
 
 export function ConnectedConsumptionRule({ client, householdId, product, available = false, restockListed = false, onAddRestock, snapshot }) {
+  const { t } = useInventoryLocale();
   const { rule, error, confirmed } = useConsumptionRule({ client, householdId, stockId: product.id, refresh: available && globalThis.navigator?.onLine !== false, snapshot });
   return <>
-    {!snapshot && error && available && <small className="inventory-consumption-error inventory-consumption-read-error">Verbrauchsregel konnte nicht aktualisiert werden. Unter Bearbeiten erneut versuchen.</small>}
+    {!snapshot && error && available && <small className="inventory-consumption-error inventory-consumption-read-error">{t('inventory.consumption.refreshInEditor')}</small>}
     {rule && <ConsumptionRuleSummary product={product} rule={rule} restockListed={restockListed} onAddRestock={onAddRestock}
       available={available && confirmed && globalThis.navigator?.onLine !== false}/>}
   </>;

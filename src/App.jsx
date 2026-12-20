@@ -42,7 +42,6 @@ import { useShoppingClock } from './features/shopping/useShoppingClock.js';
 import { useSpendingUi } from './features/spending/useSpendingUi.js';
 import { usePlanningUi } from './features/meal-planning/usePlanningUi.js';
 import { useEditing } from './hooks/useEditing.js';
-import { stockFields } from './features/inventory/formFields.js';
 import { catalogFields } from './features/catalog/formFields.js';
 import { SHOPPING_FIELDS } from './features/shopping/formFields.js';
 import { verdictFor, lastPrice, shopsOf, offerStock } from './features/catalog/priceRules.js';
@@ -520,14 +519,14 @@ function App() {
         return commit(next);
       }
       if (!cloudReady || navigator.onLine === false || adjustmentPending || mutationBusy || outboxStarting) {
-        setMessage('KÃ¼chenlayout kann erst bei aktiver Cloud-Verbindung gespeichert werden.');
+        setMessage(defaultTranslator.t('inventory.kitchen.cloudRequired'));
         return false;
       }
       return runInventoryWorkflow('save_kitchen_layout', {
         expected: expectedLayout ?? null, next: next.kitchenLayouts[0]
       }, onSaved);
     } catch {
-      setMessage('KÃ¼chenlayout wurde nicht gespeichert. Bitte den aktuellen Entwurf prÃ¼fen.');
+      setMessage(defaultTranslator.t('inventory.kitchen.saveCheckDraft'));
       return false;
     }
   }
@@ -1194,10 +1193,10 @@ function App() {
             normalizedFreezerLayouts={data.storageVersion === 2 ? data.freezerLayouts : []}
             onMoveStockToFreezer={data.storageVersion === 2 ? request =>
               runInventoryWorkflow('move_normalized_stock_to_freezer', request,
-                () => setMessage('TK-Fach gespeichert.')) : undefined}
+                () => setMessage(defaultTranslator.t('inventory.transfer.saved'))) : undefined}
             stockCount={data.stock.length} search={search} searchBox={searchBox} addCategory={addCategory}
             stockGroups={stockGroups} deleteCategory={deleteCategory}
-            isEditing={id => isEditing('stock', id)} fields={stockFields(locations)}
+            isEditing={id => isEditing('stock', id)}
             normalizedStockEdit={editing?.observed ? { ...editing.observed, packUnit: editing.observed.packUnit === 'pieces' ? 'Stk' : editing.observed.packUnit } : undefined}
             cancelEdit={cancelEdit} saveStock={saveStock} consumeStock={consumeStock}
             startEdit={id => startEdit('stock', id)} deleteStock={deleteStock} stockLog={stockLog}
@@ -1205,7 +1204,7 @@ function App() {
             isRestockListed={product => hasRestockShoppingItem(shoppingItems, product)}
             onAddRestock={(product, rule) => runInventoryWorkflow(
               'add_restock_shopping_item', { stockId: product.id, revision: rule.revision },
-              () => setMessage('Produkt steht auf der Einkaufsliste.')
+              () => setMessage(defaultTranslator.t('inventory.consumption.addedToShopping'))
             )}
             consumptionConnection={supabase && household?.id ? {
               client: supabase, householdId: household.id, inventoryVersion: data.stock,
