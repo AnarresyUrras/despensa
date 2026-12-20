@@ -1,3 +1,5 @@
+import { defaultTranslator } from '../../i18n/index.js';
+
 // Presentation-only classification of authoritative application flags.
 const failureOutcomes = new Set([
   'authorization_required', 'auth_required', 'conflict', 'failed',
@@ -19,20 +21,20 @@ export function resolveSyncStatus({
   adjustmentPending = false,
   outboxStarting = false,
   outboxOutcome
-} = {}) {
+} = {}, t = defaultTranslator.t) {
   const saving = mutationBusy || planBusy || mealBusy;
   const pending = saving || adjustmentPending;
-  if (cacheWarning) return { kind: 'error', label: 'Speicherfehler' };
-  if (!cloudEnabled) return { kind: 'local', label: 'Lokaler Modus' };
+  if (cacheWarning) return { kind: 'error', label: t('sync.status.storageError') };
+  if (!cloudEnabled) return { kind: 'local', label: t('sync.status.local') };
   if (offlineReady || !online) {
-    return { kind: 'offline', label: pending ? 'Offline · Änderungen ausstehend' : 'Offline' };
+    return { kind: 'offline', label: t(pending ? 'sync.status.offlinePending' : 'sync.status.offline') };
   }
-  if (saving) return { kind: 'pending', label: 'Wird gespeichert…' };
+  if (saving) return { kind: 'pending', label: t('sync.status.saving') };
   if (failureOutcomes.has(outboxOutcome)) {
-    return { kind: 'error', label: 'Synchronisierung fehlgeschlagen' };
+    return { kind: 'error', label: t('sync.status.failed') };
   }
-  if (adjustmentPending) return { kind: 'pending', label: 'Änderungen ausstehend' };
-  if (cloudLoading || outboxStarting || !household) return { kind: 'connecting', label: 'Verbinde…' };
-  if (!cloudReady || !realtimeConfirmed) return { kind: 'error', label: 'Nicht synchronisiert' };
-  return { kind: 'success', label: 'Synchronisiert' };
+  if (adjustmentPending) return { kind: 'pending', label: t('sync.status.pending') };
+  if (cloudLoading || outboxStarting || !household) return { kind: 'connecting', label: t('sync.status.connecting') };
+  if (!cloudReady || !realtimeConfirmed) return { kind: 'error', label: t('sync.status.unconfirmed') };
+  return { kind: 'success', label: t('sync.status.ready') };
 }

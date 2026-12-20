@@ -5,35 +5,36 @@ import {
 } from 'lucide-react';
 import { Button, IconButton } from '../ui/Button.jsx';
 import { SyncStatus } from '../ui/SyncStatus.jsx';
+import { defaultTranslator } from '../../i18n/index.js';
 
 const primaryDestinations = [
-  ['home', 'Übersicht', LayoutDashboard, 'Home'],
-  ['stock', 'Vorrat', Archive, 'Vorrat'],
-  ['freezer', 'Gefrierschrank', Snowflake, 'TK'],
-  ['shopping', 'Einkaufsliste', ShoppingCart, 'Einkauf']
+  ['home', 'shell.nav.home', LayoutDashboard, 'shell.nav.homeShort'],
+  ['stock', 'shell.nav.stock', Archive],
+  ['freezer', 'shell.nav.freezer', Snowflake, 'shell.nav.freezerShort'],
+  ['shopping', 'shell.nav.shopping', ShoppingCart, 'shell.nav.shoppingShort']
 ];
 
 const secondaryDestinations = [
-  ['offers', 'Angebote', Tags],
-  ['spending', 'Ausgaben', Wallet],
-  ['settings', 'Einstellungen', Settings]
+  ['offers', 'shell.nav.offers', Tags],
+  ['spending', 'shell.nav.spending', Wallet],
+  ['settings', 'shell.nav.settings', Settings]
 ];
 
-export function AppHeader({ signedIn, busy, logout, ...syncState }) {
+export function AppHeader({ signedIn, busy, logout, t = defaultTranslator.t, ...syncState }) {
   return (
     <header>
       <div className="brand">
         <div>
           <img className="brand-wordmark" src="/brand/squiroo-logo.svg" alt="Squiroo"/>
-          <small>Bestand und Sparen im Haushalt</small>
+          <small>{t('shell.header.tagline')}</small>
         </div>
       </div>
 
       <div className="header-right">
-        <SyncStatus {...syncState}/>
+        <SyncStatus {...syncState} t={t}/>
 
         {signedIn && (
-          <IconButton label="Abmelden" disabled={busy} onClick={logout}>
+          <IconButton label={t('shell.header.logout')} disabled={busy} onClick={logout}>
             <LogOut size={17} aria-hidden="true"/>
           </IconButton>
         )}
@@ -42,7 +43,7 @@ export function AppHeader({ signedIn, busy, logout, ...syncState }) {
   );
 }
 
-export function AppNavigation({ tab, disabled, onNavigate }) {
+export function AppNavigation({ tab, disabled, onNavigate, t = defaultTranslator.t }) {
   const [collapsed, setCollapsed] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreId = useId();
@@ -81,7 +82,8 @@ export function AppNavigation({ tab, disabled, onNavigate }) {
     onNavigate(id);
   }
 
-  function renderDestination([id, label, Icon, shortLabel]) {
+  function renderDestination([id, labelKey, Icon, shortLabelKey]) {
+    const label = t(labelKey);
     return (
       <button
         type="button"
@@ -90,7 +92,7 @@ export function AppNavigation({ tab, disabled, onNavigate }) {
         aria-label={label}
         aria-current={tab === id ? 'page' : undefined}
         title={label}
-        data-short-label={shortLabel || label}
+        data-short-label={shortLabelKey ? t(shortLabelKey) : label}
         disabled={disabled}
         onClick={() => selectDestination(id)}
       >
@@ -104,7 +106,7 @@ export function AppNavigation({ tab, disabled, onNavigate }) {
     <nav
       ref={navigationRef}
       className="app-navigation"
-      aria-label="Hauptnavigation"
+      aria-label={t('shell.nav.landmark')}
       data-collapsed={collapsed}
       data-more-open={showMore}
       onKeyDown={event => {
@@ -123,7 +125,7 @@ export function AppNavigation({ tab, disabled, onNavigate }) {
       <div className="app-nav-top">
         <IconButton
           className="app-nav-collapse"
-          label={collapsed ? 'Navigation ausklappen' : 'Navigation einklappen'}
+          label={t(collapsed ? 'shell.nav.expand' : 'shell.nav.collapse')}
           aria-expanded={!collapsed}
           disabled={disabled}
           onClick={() => setCollapsed(previous => !previous)}
@@ -132,23 +134,23 @@ export function AppNavigation({ tab, disabled, onNavigate }) {
         </IconButton>
       </div>
       <div className="app-nav-primary">
-        <p className="app-nav-group-label">Haushalt</p>
+        <p className="app-nav-group-label">{t('shell.nav.householdGroup')}</p>
         {primaryDestinations.slice(0, 3).map(renderDestination)}
-        <p className="app-nav-group-label">Einkauf &amp; Finanzen</p>
+        <p className="app-nav-group-label">{t('shell.nav.commerceGroup')}</p>
         {primaryDestinations.slice(3).map(renderDestination)}
         <button
           ref={moreRef}
           type="button"
           className={`app-nav-more${moreActive || showMore ? ' active' : ''}`}
-          aria-label="Mehr"
+          aria-label={t('shell.nav.more')}
           aria-expanded={showMore}
           aria-controls={moreId}
-          data-short-label="Mehr"
+          data-short-label={t('shell.nav.more')}
           disabled={disabled}
           onClick={() => setMoreOpen(previous => !previous)}
         >
           <Menu size={20} aria-hidden="true"/>
-          <span>Mehr</span>
+          <span>{t('shell.nav.more')}</span>
         </button>
       </div>
       <div className="app-nav-secondary" id={moreId}>
@@ -158,54 +160,54 @@ export function AppNavigation({ tab, disabled, onNavigate }) {
   );
 }
 
-export function AppNotices({ message, pickerDay, cookPicker, cacheWarning, cloudEnabled, household, cloudReady, cloudLoading, busy, mutationBusy, adjustmentPending, planBusy, mealBusy, reloadCloud, retryInventoryAdjustment, offlineReady = false, realtimeConfirmed = true }) {
+export function AppNotices({ message, pickerDay, cookPicker, cacheWarning, cloudEnabled, household, cloudReady, cloudLoading, busy, mutationBusy, adjustmentPending, planBusy, mealBusy, reloadCloud, retryInventoryAdjustment, offlineReady = false, realtimeConfirmed = true, t = defaultTranslator.t }) {
   return (
     <>
       {message && !pickerDay && !cookPicker && <div className="notice" role="status">{message}</div>}
-      {cacheWarning && <p className="notice" role="alert">Lokale Speicherung fehlgeschlagen. Bitte Browser-Speicher prüfen.</p>}
+      {cacheWarning && <p className="notice" role="alert">{t('shell.notice.cacheWarning')}</p>}
       {offlineReady && (
         <p className="notice" role="status">
-          Offline-Modus. Letzter bekannter Cloud-Bestand.
+          {t('shell.notice.offlineReady')}
         </p>
       )}
       {cloudEnabled && household && !cloudReady && !offlineReady && (
         <div className="notice">
-          <p>Cloud-Daten noch nicht bestätigt. Nur-Lese-Ansicht.</p>
-          {!cloudLoading && !busy && <Button variant="secondary" onClick={reloadCloud}>Cloud-Daten erneut laden</Button>}
+          <p>{t('shell.notice.readOnly')}</p>
+          {!cloudLoading && !busy && <Button variant="secondary" onClick={reloadCloud}>{t('shell.notice.reloadCloud')}</Button>}
         </div>
       )}
       {cloudEnabled && household && cloudReady && !offlineReady && !realtimeConfirmed && (
         <div className="notice" role="alert">
-          <p>Cloud-Bestand nach Verbindungsunterbrechung noch nicht erneut bestätigt.</p>
-          <p>Prüfe ausstehende Vorgänge und beende offene Eingaben. Melde dich anschließend ab und erneut an, um den Cloud-Bestand neu zu laden.</p>
+          <p>{t('shell.notice.realtimeUnconfirmed')}</p>
+          <p>{t('shell.notice.reconnectInstructions')}</p>
         </div>
       )}
-      {mutationBusy && <p className="muted" role="status">Änderungen werden gespeichert…</p>}
+      {mutationBusy && <p className="muted" role="status">{t('shell.notice.saving')}</p>}
       {adjustmentPending && !mutationBusy && (
         <div className="notice" role="alert">
-          <p>Bestandsänderung noch nicht vollständig bestätigt.</p>
-          <Button variant="secondary" disabled={(!cloudReady && !offlineReady) || busy || planBusy || mealBusy} onClick={retryInventoryAdjustment}>Bestandsänderung erneut versuchen</Button>
+          <p>{t('shell.notice.adjustmentPending')}</p>
+          <Button variant="secondary" disabled={(!cloudReady && !offlineReady) || busy || planBusy || mealBusy} onClick={retryInventoryAdjustment}>{t('shell.notice.retryAdjustment')}</Button>
         </div>
       )}
     </>
   );
 }
 
-export function AppFooter({ cloudEnabled, household, resetDemo, disabled = false }) {
+export function AppFooter({ cloudEnabled, household, resetDemo, disabled = false, t = defaultTranslator.t }) {
   return (
     <footer inert={disabled}>
       <span>
         {cloudEnabled
           ? household
-            ? 'Haushalt: ' + household.name
-            : 'Konto verbunden'
-          : 'Änderungen werden in diesem Browser gespeichert'}
+            ? t('shell.footer.household', { name: String(household.name) })
+            : t('shell.footer.accountConnected')
+          : t('shell.footer.localStorage')}
       </span>
 
       <div>
         {!cloudEnabled && (
           <button className="link" disabled={disabled} onClick={resetDemo}>
-            Ausgangsdaten wiederherstellen
+            {t('shell.footer.resetDemo')}
           </button>
         )}
 
