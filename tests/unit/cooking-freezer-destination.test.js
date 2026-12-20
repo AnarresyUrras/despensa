@@ -8,14 +8,17 @@ const cook = { id: 'cook:1', slot: 1, mealId: meal.id };
 const layouts = [{ id: 'freezer-layout:a', name: 'Large freezer', preferred: true, compartments: [{ id: 'freezer-box:a' }] },
   { id: 'freezer-layout:b', name: 'Small freezer', compartments: [{ id: 'freezer-box:b' }] }];
 
-test.each(['complete_cooking', 'recook_meal'])('BUG-149: %s waits for valid freezer confirmation before submitting the atomic request', action => {
+test.each([
+  [1, 'complete_cooking', true], [1, 'recook_meal', false],
+  [2, 'complete_normalized_cooking', true], [2, 'recook_normalized_meal', false]
+])('Cooking v%s: %s waits for valid freezer confirmation', (storageVersion, action, planned) => {
   const requestCookingFreezer = vi.fn();
   const runInventoryWorkflow = vi.fn();
   const setMessage = vi.fn();
-  const data = { freezerMeals: [meal], freezerLayouts: layouts, stock: [], cooks: [cook] };
+  const data = { storageVersion, freezerMeals: [meal], freezerLayouts: layouts, stock: [], cooks: [cook] };
   const deps = { supabase: {}, dataRef: { current: data }, requestCookingFreezer, runInventoryWorkflow, setMessage };
   prompt.mockReturnValueOnce('2').mockReturnValueOnce('1').mockReturnValueOnce('1');
-  if (action === 'complete_cooking') createCookingActions(deps).cookDone(1);
+  if (planned) createCookingActions(deps).cookDone(1);
   else createFreezerActions(deps).recookMeal(meal);
   expect(requestCookingFreezer).toHaveBeenCalledTimes(1);
   expect(runInventoryWorkflow).not.toHaveBeenCalled();
@@ -26,7 +29,7 @@ test.each(['complete_cooking', 'recook_meal'])('BUG-149: %s waits for valid free
   expect(setMessage).toHaveBeenCalled();
   select({ layoutId: 'freezer-layout:b', boxId: 'freezer-box:b' });
   expect(runInventoryWorkflow).toHaveBeenCalledExactlyOnceWith(action, {
-    ...(action === 'complete_cooking' ? { cook } : { mealId: meal.id }),
+    ...(planned ? { cook } : { mealId: meal.id }),
     medium: 1, small: 1, cookedServings: 2, expectedRecipeServings: 4,
     expectedRecipeIngredients: meal.recipeIngredients, freezerLayoutId: 'freezer-layout:b', freezerBoxId: 'freezer-box:b'
   }, expect.any(Function));

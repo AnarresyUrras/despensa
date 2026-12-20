@@ -70,7 +70,7 @@ export function createFreezerActions({
     if (!n) return;
     return requestCookingDestination(dataRef, { mealName: meal.name, medium: nM, small: nS,
       cookedServings: yieldPayload.cookedServings }, requestCookingFreezer, selection => {
-      if (supabase) return runInventoryWorkflow('recook_meal', { mealId: x.id, medium: nM, small: nS, ...yieldPayload,
+      if (supabase) return runInventoryWorkflow(dataRef.current.storageVersion === 2 ? 'recook_normalized_meal' : 'recook_meal', { mealId: x.id, medium: nM, small: nS, ...yieldPayload,
         ...(selection ? { freezerLayoutId: selection.freezerLayoutId, freezerBoxId: selection.freezerBoxId } : {}) }, onComplete);
       if (selection && dataRef.current.freezerMeals.find(m => m.id === x.id)?.portions !== 0) {
         setMessage?.('Das Rezept ist nicht mehr leer. Bitte den aktuellen Bestand prüfen.');

@@ -3,8 +3,9 @@ import { reviewedPurchaseRemaining } from '../domain/reviewedShoppingPurchase.js
 import { readPlanCompletion } from './mealPlanOperations.js';
 import { rpcWithConsumptionReconciliation } from './consumptionReconciliation.js';
 
-const actions = new Set(['complete_cooking', 'register_purchase', 'register_normalized_purchase', 'adjust_normalized_closed_stock', 'add_normalized_recipe_shortages', 'confirm_normalized_recipe_purchase', 'register_receipt_purchase', 'register_reviewed_receipt_purchase', 'confirm_shopping_purchase', 'confirm_reviewed_shopping_purchase', 'complete_outbox_meal_plan', 'set_shopping_done', 'recook_meal', 'create_cooked_meal', 'edit_inventory_item', 'delete_inventory_item', 'create_stock', 'add_catalog_stock', 'transfer_meal_portions', 'save_kitchen_layout', 'add_restock_shopping_item']);
+const actions = new Set(['complete_cooking', 'complete_normalized_cooking', 'recook_normalized_meal', 'register_purchase', 'register_normalized_purchase', 'adjust_normalized_closed_stock', 'add_normalized_recipe_shortages', 'confirm_normalized_recipe_purchase', 'register_receipt_purchase', 'register_reviewed_receipt_purchase', 'confirm_shopping_purchase', 'confirm_reviewed_shopping_purchase', 'complete_outbox_meal_plan', 'set_shopping_done', 'recook_meal', 'create_cooked_meal', 'edit_inventory_item', 'delete_inventory_item', 'create_stock', 'add_catalog_stock', 'transfer_meal_portions', 'save_kitchen_layout', 'add_restock_shopping_item']);
 const normalizedWorkflows = new Set([
+  'complete_normalized_cooking', 'recook_normalized_meal',
   'register_normalized_purchase', 'adjust_normalized_closed_stock', 'add_normalized_recipe_shortages', 'confirm_normalized_recipe_purchase'
 ]);
 export const isNormalizedInventoryWorkflow = action => normalizedWorkflows.has(action);

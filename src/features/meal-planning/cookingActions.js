@@ -55,7 +55,7 @@ export function createCookingActions({
     return requestCookingDestination(dataRef, { mealName: meal.name, medium: nM, small: nS,
       cookedServings: yieldPayload.cookedServings }, requestCookingFreezer, selection => {
       if (supabase) {
-        return runInventoryWorkflow('complete_cooking', { cook: c, medium: nM, small: nS, ...yieldPayload,
+        return runInventoryWorkflow(dataRef.current.storageVersion === 2 ? 'complete_normalized_cooking' : 'complete_cooking', { cook: c, medium: nM, small: nS, ...yieldPayload,
           ...(selection ? { freezerLayoutId: selection.freezerLayoutId, freezerBoxId: selection.freezerBoxId } : {}) }, onComplete);
       }
 

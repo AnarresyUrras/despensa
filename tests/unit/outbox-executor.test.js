@@ -735,3 +735,30 @@ test('v2 purchase with learned packaging requires its updated product in the rec
   await expect(submitOutboxOperation(context, processing(draft))).resolves.toEqual(receipt);
   await expect(submitOutboxOperation(context, processing(draft))).rejects.toThrow('Receipt records do not match request');
 });
+
+test('v2 cooking reconciles the requested meal and cook and rejects a different box', async () => {
+  const { context, rpc } = setup();
+  const action = 'complete_normalized_cooking';
+  const payload = {
+    cook: { id: 'cook:1', mealId: 'stew' }, medium: 1, small: 0,
+    freezerLayoutId: 'freezer-layout:a', freezerBoxId: 'freezer-box:a'
+  };
+  const draft = createInventoryOutboxDraft(scope, {
+    confirmed: false, workflow: action,
+    request: { p_household_id: HOUSEHOLD, p_operation_id: OPERATION, p_payload: payload }
+  }, NOW);
+  const receipt = {
+    action, replayed: false, freezerLayoutId: payload.freezerLayoutId, freezerBoxId: payload.freezerBoxId,
+    used: ['Beans ×1'], missing: [], review: [],
+    records: [{ id: 'stew', kind: 'meal' }, { id: 'cook:1', kind: 'cook' },
+      { id: 'stock-a', kind: 'stock' }, { id: 'workflow:' + OPERATION + ':1', kind: 'log' }]
+  };
+  rpc.mockResolvedValueOnce({ data: receipt, error: null })
+    .mockResolvedValueOnce({ data: { ...receipt, freezerBoxId: 'freezer-box:b' }, error: null })
+    .mockResolvedValueOnce({ data: { ...receipt, records: receipt.records.filter(record => record.kind !== 'cook') }, error: null });
+  const operation = processing(draft);
+  await expect(submitOutboxOperation(context, operation)).resolves.toEqual(receipt);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, draft.payload.request);
+  await expect(submitOutboxOperation(context, operation)).rejects.toThrow('Invalid normalized cooking receipt');
+  await expect(submitOutboxOperation(context, operation)).rejects.toThrow('Invalid normalized cooking receipt');
+});
