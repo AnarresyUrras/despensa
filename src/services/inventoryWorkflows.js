@@ -32,18 +32,26 @@ export async function confirmInventoryWorkflow(client, operation, isCurrent) {
     Object.hasOwn(operation.request.p_payload, 'freezerLayoutId');
   const compartmentCooking = ['complete_cooking', 'recook_meal'].includes(operation.workflow) &&
     Object.hasOwn(operation.request.p_payload, 'freezerBoxId');
-  const rpc = compartmentCooking ? operation.workflow + '_with_compartment'
+  const createsFrozenStock = operation.workflow === 'create_stock' &&
+    Boolean(operation.request.p_payload.stock?.freezerBoxId);
+  const assignsFrozenStock = operation.workflow === 'edit_inventory_item' &&
+    operation.request.p_payload.kind === 'stock' && Boolean(operation.request.p_payload.changes?.freezerBoxId);
+  const freezingStock = createsFrozenStock || assignsFrozenStock;
+  const rpc = createsFrozenStock ? 'create_freezer_stock' : compartmentCooking ? operation.workflow + '_with_compartment'
     : destinationCooking ? operation.workflow + '_with_destination'
     : scaledCooking ? operation.workflow + '_with_yield' : operation.workflow;
   const { data, error } = await rpcWithConsumptionReconciliation(client, rpc, operation.request, isCurrent);
   if (error) throw error;
   if (data?.action !== operation.workflow || typeof data.replayed !== 'boolean' ||
       !Array.isArray(data.records) || !data.records.length ||
-      data.records.some(r => !r || typeof r.id !== 'string' || !r.id || (!kinds.has(r.kind) && !(operation.workflow === 'complete_outbox_meal_plan' && r.kind === 'plan') && !(operation.workflow === 'register_receipt_purchase' && r.kind === 'catalog') && !(operation.workflow === 'save_kitchen_layout' && r.kind === 'kitchen_layout'))) ||
+      data.records.some(r => !r || typeof r.id !== 'string' || !r.id || (!kinds.has(r.kind) && !(freezingStock && r.kind === 'cat') && !(operation.workflow === 'complete_outbox_meal_plan' && r.kind === 'plan') && !(operation.workflow === 'register_receipt_purchase' && r.kind === 'catalog') && !(operation.workflow === 'save_kitchen_layout' && r.kind === 'kitchen_layout'))) ||
       new Set(data.records.map(r => r.id)).size !== data.records.length ||
       !Array.isArray(data.used) || data.used.some(x => typeof x !== 'string') ||
       !Array.isArray(data.missing) || data.missing.some(x => !x || typeof x.name !== 'string' || !Number.isFinite(x.qty) || x.qty <= 0)) {
     throw new Error('Ungültige Bestätigung der Bestandsänderung.');
+  }
+  if (freezingStock && data.records.filter(record => record.kind === 'cat').length !== 1) {
+    throw new Error('Der Gefrierschrank als Lagerort wurde nicht bestätigt.');
   }
   if (scaledCooking && data.cookedServings !== operation.request.p_payload.cookedServings) {
     throw new Error('Gekochte Portionen wurden nicht bestätigt.');

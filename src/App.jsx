@@ -1147,7 +1147,7 @@ function App() {
             fileUrls={fileUrls} fillPlan={fillPlan} setPickerDay={setPickerDay}
             removePlan={removePlan} stock={resolvedStock} cookBySlot={cookBySlot} resolveIngredientStock={ing => resolveStock(resolvedStock, ing)}
             needs={needs} editRecipeIngredients={editRecipeIngredients} cookDone={openPlannedCookingCompletion}
-            onAssignRecipeStock={recipeStockAssignmentEnabled ? saveRecipeStockAssignment : undefined} freezerLocations={(data.freezerLayouts ?? []).map(layout => layout.name)}
+            onAssignRecipeStock={recipeStockAssignmentEnabled ? saveRecipeStockAssignment : undefined} freezerLocations={data.freezerLayouts ?? []}
             setCookPicker={setCookPicker} removeCook={removeCook}
             addMissingRecipeIngredients={addMissingRecipeIngredients}
             onStartCooking={openCookingMode} cookingModeDisabled={dashboardActionsDisabled || !cookingScope}
@@ -1178,6 +1178,7 @@ function App() {
             effectiveScanLocationId={effectiveScanLocationId} setScanLocationId={setScanLocationId} locations={locations}
             scanned={scanned} saveScanned={saveScanned} scanQty={scanQty} setScanQty={setScanQty} setScanned={setScanned}
             stockForm={stockForm} setStockForm={setStockForm} addStock={addStock}
+            freezerLayouts={data.storageVersion === 2 ? [] : data.freezerLayouts}
             stockCount={data.stock.length} search={search} searchBox={searchBox} addCategory={addCategory}
             stockGroups={stockGroups} deleteCategory={deleteCategory}
             isEditing={id => isEditing('stock', id)} fields={stockFields(locations)}
@@ -1204,7 +1205,7 @@ function App() {
             onMoveLayoutMeal={moveMeal} onTransferPortions={transferPortions}
             showMealForm={showMealForm} setShowMealForm={setShowMealForm} addMeal={addMeal}
             mealForm={mealForm} setMealForm={setMealForm} mealFileKey={mealFileKey}
-            setMealPhotoFile={setMealPhotoFile} setMealPdfFile={setMealPdfFile} stock={data.stock}
+            setMealPhotoFile={setMealPhotoFile} setMealPdfFile={setMealPdfFile} stock={data.stock} stockForFreezerPlan={resolvedStock}
             mealIngredients={mealIngredients} setMealIngredients={setMealIngredients} mealPhotoPreview={mealPhotoPreview}
             setMealFileKey={setMealFileKey} mealBusy={mealBusy} meals={data.freezerMeals}
             searchBox={searchBox} searchQuery={search} mealStatus={mealStatus} setMealStatus={setMealStatus}

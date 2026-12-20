@@ -122,3 +122,10 @@ the private dependent tables and all row metadata.
 - Verify a restorable backup and execute the coordinated migration and
   rollback tests on a disposable database before any production cutover.
   Do not promote the storage contract or execute normalized writes yet.
+
+For stock entered through the freezer map, the optional `freezerBoxId`
+stays on the same stock record in v2. If no legacy location named
+`Gefrierschrank` exists, the planner derives that storage location from the
+explicit stock placement. An unknown legacy location without explicit freezer
+placement is not implicitly reassigned. The map can read the preserved
+assignment; creating or changing assignments uses the v1 stock workflow.

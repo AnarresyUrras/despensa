@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { Button } from '../../components/ui/Button.jsx';
+import { stockFreezerBox } from '../../domain/stockFreezerPlacement.js';
 import { FormField } from '../../components/ui/FormField.jsx';
 import { LEGACY_STORAGE_NAME_ALIASES, LOC_FREEZER, MEAL_LOCATIONS } from '../../constants/locations.js';
 
@@ -10,11 +11,12 @@ const normalizeSearch = (value = '') => String(value ?? '').toLocaleLowerCase('d
 const standardFreezers = [LOC_FREEZER, ...MEAL_LOCATIONS];
 const searchGroups = ['Vorrat', 'TK'];
 
-function getSearchLocation(item, freezerLocations) {
+function getSearchLocation(item, freezerNames, layouts) {
   const stored = String(item.location ?? '').trim();
   const label = Object.hasOwn(LEGACY_STORAGE_NAME_ALIASES, stored) ? LEGACY_STORAGE_NAME_ALIASES[stored] : stored;
-  const freezer = freezerLocations.has(normalizeSearch(label));
-  return { stored, label, freezer };
+  const assigned = stockFreezerBox(layouts, item.freezerBoxId);
+  if (assigned) return { stored, label: `${assigned.layout.name} · ${assigned.compartment.name}`, freezer: true };
+  return { stored, label, freezer: freezerNames.has(normalizeSearch(label)) };
 }
 
 export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [], onAssign, showRecipe = false, compact = false }) {
@@ -27,9 +29,11 @@ export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [
   const panelId = useId();
   const ingredient = meal.recipeIngredients[index];
   const words = normalizeSearch(query).split(/\s+/u).filter(Boolean);
-  const freezerNames = new Set([...standardFreezers, ...freezerLocations].map(normalizeSearch).filter(Boolean));
+  const layouts = freezerLocations.filter(location => Array.isArray(location?.compartments));
+  const names = freezerLocations.map(location => typeof location === 'string' ? location : location?.name);
+  const freezerNames = new Set([...standardFreezers, ...names].map(normalizeSearch).filter(Boolean));
   const options = stock.filter(item => item.id).map(item => {
-    const { stored, label, freezer } = getSearchLocation(item, freezerNames);
+    const { stored, label, freezer } = getSearchLocation(item, freezerNames, layouts);
     const group = freezer ? 'TK' : 'Vorrat';
     const keywords = freezer ? 'TK Tiefkühl Tiefkühlung tiefgekühlt Gefrierschrank' : 'Vorrat';
     const contents = normalizeSearch([item.name, stored, label, item.ean, keywords].filter(Boolean).join(' '));

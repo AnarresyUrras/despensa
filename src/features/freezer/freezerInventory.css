@@ -621,3 +621,9 @@
 .freezer-plan :is(.freezer-plan-editor, .freezer-plan-transfer) button {
   min-height: var(--touch-target);
 }
+
+.freezer-plan-stock-tile {
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  cursor: default;
+}

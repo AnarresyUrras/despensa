@@ -43,6 +43,21 @@ describe('BUG-143 complete row transformation (no writes)', () => {
     expect(selectHouseholdTotals(normalized).totalPortions).toBe(20);
   });
 
+  test('retains the independent freezer box reference and physical stock during v2 conversion', async () => {
+    const box = 'freezer-box:fixtures';
+    const layout = row('freezer_layout', 'freezer-layout:fixtures', { name: 'Fixture freezer',
+      levels: 1, rows: 1, columns: 1, compartments: [{ id: box, name: 'Box 1', level: 0, row: 0, column: 0 }] });
+    const frozen = replace(stock, { productId: undefined, location: 'Gefrierschrank', freezerBoxId: box });
+    const plan = await planStorageTransformation(input([location, frozen, layout]));
+    expect(plan.status).toBe('planned');
+    const normalized = fromNormalizedRows(plan.rows, householdId);
+    expect(normalized.stock[0]).toMatchObject({ id: frozen.id, freezerBoxId: box, closed: 3, opened: 1, openedRemaining: 150 });
+    const storage = normalized.locations.find(item => item.id === normalized.stock[0].locationId);
+    expect(storage).toMatchObject({ type: 'custom', customName: 'Gefrierschrank' });
+    expect(normalized.freezerLayouts[0]).toEqual(layout.data);
+    expect(selectHouseholdTotals(normalized).totalPortions).toBe(0);
+  });
+
   test('normalizes stock master fields while retaining stock identity and exact quantities', async () => {
     const source = input([location, stock, catalog, seed]);
     const before = structuredClone(source);

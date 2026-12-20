@@ -1,3 +1,4 @@
+import { hasStockInFreezerBoxes, stockFreezerBox } from '../../domain/stockFreezerPlacement.js';
 import { readMealLocations } from './mealLocationRules.js';
 
 const MAX_DIMENSION = 10;
@@ -26,9 +27,9 @@ export function hasOccupiedFreezerCompartment(meals, ids) {
     readMealLocations(meal).some(location => ids.has(location.box)));
 }
 
-function assertUnoccupied(compartments, meals) {
+function assertUnoccupied(compartments, meals, stock = []) {
   const ids = new Set(compartments.map(box => box.id));
-  if (hasOccupiedFreezerCompartment(meals, ids)) {
+  if (hasOccupiedFreezerCompartment(meals, ids) || hasStockInFreezerBoxes(stock, ids)) {
     throw new Error('An occupied compartment cannot be removed');
   }
 }
@@ -47,13 +48,13 @@ function createCompartment(position, names, makeId) {
   return { id: `freezer-box:${makeId()}`, name, ...position };
 }
 
-function buildCompartments(size, previous, meals, makeId, previousSize) {
+function buildCompartments(size, previous, meals, makeId, previousSize, stock) {
   const { levels, rows, columns } = size;
   const old = new Map(previous.map(box => [key(box), box]));
   const removed = previous.filter(box =>
     box.level >= levels || box.row >= rows || box.column >= columns
   );
-  assertUnoccupied(removed, meals);
+  assertUnoccupied(removed, meals, stock);
   const names = new Set(previous.map(box => box.name));
   const boxes = [];
   for (let level = 0; level < levels; level++) {
@@ -85,17 +86,17 @@ export function createFreezerLayout(config, makeId = newId) {
   };
 }
 
-export function updateFreezerLayout(layout, config, meals, makeId = newId) {
+export function updateFreezerLayout(layout, config, meals, makeId = newId, stock = []) {
   const name = requiredName(config.name);
   const size = dimensions(config);
   return {
     ...layout, name, ...size, preferred: config.preferred === undefined ? layout.preferred === true : config.preferred === true,
     ...(config.initialFreezing === undefined ? {} : { initialFreezing: config.initialFreezing === true }),
-    compartments: buildCompartments(size, layout.compartments, meals, makeId, layout)
+    compartments: buildCompartments(size, layout.compartments, meals, makeId, layout, stock)
   };
 }
 
-export function setFreezerCompartmentEnabled(layout, position, enabled, meals, makeId = newId) {
+export function setFreezerCompartmentEnabled(layout, position, enabled, meals, makeId = newId, stock = []) {
   if (!position || !containsPosition(dimensions(layout), position)) {
     throw new RangeError('Invalid freezer compartment position');
   }
@@ -104,7 +105,7 @@ export function setFreezerCompartmentEnabled(layout, position, enabled, meals, m
   const existing = layout.compartments.find(box => key(box) === key(position));
   if (enabled === Boolean(existing)) return layout;
   if (!enabled) {
-    assertUnoccupied([existing], meals);
+    assertUnoccupied([existing], meals, stock);
     return { ...layout, compartments: layout.compartments.filter(box => box.id !== existing.id) };
   }
   // Re-enabling creates a new identity, never reviving an old recipe assignment.
@@ -139,10 +140,10 @@ export function renameFreezerCompartment(layout, boxId, name) {
   };
 }
 
-export function removeFreezerLayout(layouts, layoutId, meals) {
+export function removeFreezerLayout(layouts, layoutId, meals, stock = []) {
   const layout = layouts.find(item => item.id === layoutId);
   if (!layout) return layouts;
-  assertUnoccupied(layout.compartments, meals);
+  assertUnoccupied(layout.compartments, meals, stock);
   return layouts.filter(item => item.id !== layoutId);
 }
 
@@ -168,7 +169,7 @@ export function freezerLocationLabel(layouts, meal) {
 
 // The existing box field carries a stable compartment ID for explicit assignments.
 // Legacy free-text values are never guessed or matched by label.
-export function groupFreezerMeals(layouts, meals, search = '') {
+export function groupFreezerMeals(layouts, meals, search = '', stock = []) {
   const query = search.trim().toLowerCase();
   const matches = meal => Boolean(query) && meal.name.toLowerCase().includes(query);
   const byBox = new Map();
@@ -201,6 +202,12 @@ export function groupFreezerMeals(layouts, meals, search = '') {
       box.matches ||= matches(meal);
     }
   }
+  for (const product of stock) {
+    const box = byBox.get(product.freezerBoxId);
+    if (!box) continue;
+    (box.stock ??= []).push(product);
+    box.matches ||= matches(product);
+  }
   return { freezers, unassigned, unassignedMatches: unassigned.filter(matches) };
 }
 
@@ -209,6 +216,10 @@ export function groupFreezerMeals(layouts, meals, search = '') {
 export function hasUnavailableFreezerAssignment(previous, next) {
   const before = new Map((previous.freezerMeals ?? []).map(meal => [meal.id, meal]));
   const layouts = next.freezerLayouts ?? [];
+  const beforeStock = new Map((previous.stock ?? []).map(item => [item.id, item]));
+  if ((next.stock ?? []).some(item => item.freezerBoxId && !stockFreezerBox(layouts, item.freezerBoxId) &&
+      (beforeStock.get(item.id)?.freezerBoxId !== item.freezerBoxId ||
+       stockFreezerBox(previous.freezerLayouts ?? [], item.freezerBoxId)))) return true;
   return (next.freezerMeals ?? []).some(meal => {
     const old = before.get(meal.id);
     if (meal.portionLocations !== undefined) {
@@ -224,7 +235,7 @@ export function hasUnavailableFreezerAssignment(previous, next) {
 
 // Prefer occupied levels only until the user explicitly selects a level.
 export function defaultFreezerLevel(layout) {
-  const occupied = layout.compartments.filter(box => box.meals.length > 0);
+  const occupied = layout.compartments.filter(box => box.meals.length > 0 || box.stock?.length > 0);
   return occupied.length ? Math.min(...occupied.map(box => box.level)) : 0;
 }
 

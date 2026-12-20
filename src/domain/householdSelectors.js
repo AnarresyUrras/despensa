@@ -1,3 +1,5 @@
+import { LOC_FREEZER } from '../constants/locations.js';
+import { STOCK_FREEZER_OPTION } from './stockFreezerPlacement.js';
 import { legacyLocationId } from './legacyLocationSelection.js';
 import { isFreezerIngredient } from './freezerItemType.js';
 import { addDays, daysUntil } from '../utils/dates.js';
@@ -89,13 +91,20 @@ export const selectCookBySlot = cooks =>
 export function selectStockGroups(locations, stockFiltered, search) {
   const items = new Map(locations.map(location => [location.id, []]));
   const other = [];
+  const frozen = [];
+  const freezerId = legacyLocationId(locations, LOC_FREEZER);
   for (const stock of stockFiltered) {
+    if (stock.freezerBoxId && !freezerId) {
+      frozen.push(stock);
+      continue;
+    }
     const id = legacyLocationId(locations, stock.location);
     if (items.has(id)) items.get(id).push(stock);
     else other.push(stock);
   }
   // Keep the existing kitchen/pantry presentation shape until v2 activation.
   const groups = locations.map(location => ({ cat: location, items: items.get(location.id) }));
+  if (frozen.length) groups.push({ cat: { id: STOCK_FREEZER_OPTION, name: LOC_FREEZER + ' (TK)' }, items: frozen, virtual: true });
   if (other.length) groups.push({ cat: { id: '_other', name: 'Sonstige' }, items: other, virtual: true });
   return search ? groups.filter(group => group.items.length) : groups;
 }

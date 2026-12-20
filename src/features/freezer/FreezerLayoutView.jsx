@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { CookingPot, Pencil, Trash2 } from 'lucide-react';
+import { CookingPot, Package, Pencil, Trash2 } from 'lucide-react';
+import { getAvailableQuantity } from '../../domain/stockPackageRules.js';
+import { hasStockInFreezerBoxes } from '../../domain/stockFreezerPlacement.js';
 import { FreezerLocationPicker } from './FreezerLocationPicker.jsx';
 import { beginFreezerPointerDrag } from './freezerPointerDrag.js';
 import './freezerInventory.css';
@@ -23,7 +25,7 @@ const gridStyle = columns => ({
 });
 const sameLayout = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-function LayoutEditor({ original, meals, onSave, onCancel }) {
+function LayoutEditor({ original, meals, stock, onSave, onCancel }) {
   const [draft, setDraft] = useState(() => original
     ? structuredClone(original)
     : createFreezerLayout({ name: 'Neuer Gefrierschrank', levels: 1, rows: 1, columns: 1 }));
@@ -34,7 +36,7 @@ function LayoutEditor({ original, meals, onSave, onCancel }) {
   function resize(field, value) {
     try {
       const next = updateFreezerLayout(draft, { ...draft, [field]: Number(value),
-        name: draft.name.trim() || 'Neuer Gefrierschrank' }, meals);
+        name: draft.name.trim() || 'Neuer Gefrierschrank' }, meals, undefined, stock);
       setDraft({ ...next, name: draft.name });
       setLevel(Math.min(level, next.levels - 1));
       setError('');
@@ -44,7 +46,7 @@ function LayoutEditor({ original, meals, onSave, onCancel }) {
   }
   function toggleCompartment(position, enabled) {
     try {
-      setDraft(setFreezerCompartmentEnabled(draft, position, enabled, meals));
+      setDraft(setFreezerCompartmentEnabled(draft, position, enabled, meals, undefined, stock));
       setError('');
     } catch {
       setError('Eine belegte Box kann nicht entfernt werden. Bitte zuerst die Gerichte verschieben.');
@@ -190,10 +192,24 @@ function MealTile({ meal, url, disabled, onClick, onPointerDrop, onPointerTarget
   </button>;
 }
 
+function FrozenStockTile({ product, matched }) {
+  const available = getAvailableQuantity(product);
+  const packages = Number(product.closed) + Number(product.opened);
+  const amount = available.status === 'known' && ['g', 'ml', 'Stk'].includes(available.unit)
+    ? `${available.estimated ? 'ca. ' : ''}${available.quantity.toLocaleString('de-DE', { maximumFractionDigits: 2 })} ${available.unit}`
+    : `${packages} ${packages === 1 ? 'Packung' : 'Packungen'}`;
+  return <div className="freezer-plan-meal freezer-plan-stock-tile" data-match={matched}>
+    <Package className="freezer-plan-tile-icon" size={14} aria-hidden="true"/>
+    <span className="freezer-plan-tile-text">
+      <span className="freezer-plan-tile-name">{product.name}</span>
+      <small>Zutat · {amount}</small>
+    </span>
+  </div>;
+}
+
 function FreezerGrid({ layout, search, editing, onEdit, onRemove, onEditMeal, dragTarget, fileUrls }) {
   const [activeLevel, setActiveLevel] = useState(null);
   const [deleteFeedback, setDeleteFeedback] = useState('');
-  const occupied = layout.compartments.some(box => box.meals.length > 0);
   const level = Math.min(activeLevel ?? defaultFreezerLevel(layout), layout.levels - 1);
   const cells = freezerLevelCells(layout, level);
   const query = search.trim().toLowerCase();
@@ -221,7 +237,7 @@ function FreezerGrid({ layout, search, editing, onEdit, onRemove, onEditMeal, dr
           <Trash2 size={18} aria-hidden="true"/>
           <span className="freezer-location-action-label">Gefrierschrank löschen</span>
         </button>
-        {occupied && deleteFeedback && <p className="notice freezer-location-feedback" role="alert">{deleteFeedback}</p>}
+        {deleteFeedback && <p className="notice freezer-location-feedback" role="alert">{deleteFeedback}</p>}
       </div>
       <FreezerLevelButtons count={layout.levels} level={level} onChange={setActiveLevel}
         label={`Ebene – ${layout.name}`} suffix={i => query
@@ -238,10 +254,11 @@ function FreezerGrid({ layout, search, editing, onEdit, onRemove, onEditMeal, dr
               data-match={Boolean(box.matches)} data-drop-active={dragTarget === box.id}>
               <div className="freezer-plan-box-heading">
                 <b>{box.name}</b>
-                <small>{box.medium + box.small} Portionen</small>
+                <small>{box.medium + box.small} Portionen{box.stock?.length > 0 && ` · ${box.stock.length} ${box.stock.length === 1 ? 'Zutat' : 'Zutaten'}`}</small>
               </div>
-              {box.meals.length === 0 ? <p className="muted freezer-plan-empty">Leer</p> :
+              {box.meals.length === 0 && !box.stock?.length ? <p className="muted freezer-plan-empty">Leer</p> :
                 <div className="freezer-plan-tiles">
+                  {box.stock?.map(product => <FrozenStockTile key={product.id} product={product} matched={matches(product)}/>)}
                   {box.meals.map(meal => <MealTile key={meal.id} meal={meal} url={fileUrls[meal.photoPath]}
                     matches={matches(meal)} disabled={editing} onClick={() => {
                       setDeleteFeedback('');
@@ -310,12 +327,12 @@ function MoveMealForm({ original, source, initialDestination, layouts, onMove, o
   </form>;
 }
 
-export function FreezerLayoutView({ layouts, meals, update, setMessage, onMoveMeal, onTransferPortions, fileUrls = {} }) {
+export function FreezerLayoutView({ layouts, meals, stock = [], update, setMessage, onMoveMeal, onTransferPortions, fileUrls = {} }) {
   const [editing, setEditing] = useState(null);
   const [moving, setMoving] = useState(null);
   const [search, setSearch] = useState('');
   const [dragTarget, setDragTarget] = useState(null);
-  const { freezers, unassigned, unassignedMatches } = groupFreezerMeals(layouts, meals, search);
+  const { freezers, unassigned, unassignedMatches } = groupFreezerMeals(layouts, meals, search, stock);
   const busy = Boolean(editing || moving);
 
   function save(original, next, onSuccess) {
@@ -328,7 +345,7 @@ export function FreezerLayoutView({ layouts, meals, update, setMessage, onMoveMe
         if (original) {
           const retained = new Set(next.compartments.map(box => box.id));
           const removed = new Set(original.compartments.filter(box => !retained.has(box.id)).map(box => box.id));
-          if (hasOccupiedFreezerCompartment(data.freezerMeals, removed)) {
+          if (hasOccupiedFreezerCompartment(data.freezerMeals, removed) || hasStockInFreezerBoxes(data.stock ?? [], removed)) {
             throw new Error('Eine belegte Box kann nicht entfernt werden.');
           }
           data.freezerLayouts = data.freezerLayouts.map(item => item.id === next.id ? next : item);
@@ -344,8 +361,10 @@ export function FreezerLayoutView({ layouts, meals, update, setMessage, onMoveMe
 
   function remove(layout) {
     const occupiedMessage = 'Bitte verschiebe zuerst die eingefrorenen Gerichte in einen anderen Gefrierschrank.';
+    const stockMessage = 'Bitte verschiebe zuerst die Zutaten im Vorrat in eine andere Box.';
     const containsFood = (item, inventory) => hasOccupiedFreezerCompartment(
       inventory, new Set(item.compartments.map(box => box.id)));
+    if (hasStockInFreezerBoxes(stock, new Set(layout.compartments.map(box => box.id)))) return stockMessage;
     if (containsFood(layout, meals)) {
       return occupiedMessage;
     }
@@ -357,7 +376,7 @@ export function FreezerLayoutView({ layouts, meals, update, setMessage, onMoveMe
         if (containsFood(current, data.freezerMeals)) {
           throw new Error(occupiedMessage);
         }
-        data.freezerLayouts = removeFreezerLayout(data.freezerLayouts, layout.id, data.freezerMeals);
+        data.freezerLayouts = removeFreezerLayout(data.freezerLayouts, layout.id, data.freezerMeals, data.stock);
       });
     } catch (error) {
       setMessage(error.message);
@@ -389,9 +408,9 @@ export function FreezerLayoutView({ layouts, meals, update, setMessage, onMoveMe
       initialDestination={moving.initialDestination}
       onMove={onMoveMeal} onTransferPortions={onTransferPortions} onCancel={() => setMoving(null)}/>}
     {editing ? <LayoutEditor key={editing.original?.id ?? 'new'} original={editing.original}
-      meals={meals} onSave={save} onCancel={() => setEditing(null)}/> :
+      meals={meals} stock={stock} onSave={save} onCancel={() => setEditing(null)}/> :
       <button type="button" className="primary" disabled={busy} onClick={() => setEditing({ original: null })}>Gefrierschrank hinzufügen</button>}
-    <label style={{ display: 'block', margin: '12px 0' }}>Gericht nach Lagerort suchen
+    <label style={{ display: 'block', margin: '12px 0' }}>Gericht oder Zutat nach Lagerort suchen
       <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Gericht suchen…"/>
     </label>
     {!freezers.length && <p className="muted">Noch kein Gefrierschrank konfiguriert.</p>}

@@ -1,5 +1,6 @@
 import { useId, useRef, useState, useSyncExternalStore } from 'react';
-import { LocationSelect } from '../../components/ui/LocationSelect.jsx';
+import { StockPlacementFields } from './StockPlacementFields.jsx';
+import { stockFreezerBox } from '../../domain/stockFreezerPlacement.js';
 import { effectiveLocationId } from '../../domain/legacyLocationSelection.js';
 import { ScanLine, Plus, X, Minus, Archive, ChevronDown, ChevronUp, ChevronRight, FolderPlus, SlidersHorizontal, Package, PackageOpen, House } from 'lucide-react';
 import { STOCK_UNITS } from '../../constants/units.js';
@@ -32,7 +33,7 @@ const mobileSnapshot = () => false;
 
 export function InventoryView({
   stockView, viewControl, renderDesktopViewControl, setStockView, onScan, showStockForm, setShowStockForm,
-  effectiveScanLocationId, setScanLocationId, locations, scanned, saveScanned, scanQty, setScanQty, setScanned,
+  effectiveScanLocationId, setScanLocationId, locations, freezerLayouts = [], scanned, saveScanned, scanQty, setScanQty, setScanned,
   stockForm, setStockForm, addStock, stockCount, search = '', searchBox, addCategory,
   stockGroups, deleteCategory, isEditing, fields, cancelEdit, saveStock,
   consumeStock, startEdit, deleteStock, stockLog, kitchenLayout, onSaveKitchenLayout, consumptionConnection: rawConsumptionConnection, isRestockListed, onAddRestock
@@ -190,13 +191,14 @@ export function InventoryView({
                     <div className="stock-grid inventory-product-layout inventory-product-layout--responsive">
                       {items.map(x => {
                         const { packSize, packUnit } = normalizePackageMetadata(x);
+                        const frozen = stockFreezerBox(freezerLayouts, x.freezerBoxId);
                         const packageLabel = packSize === null
                           ? ''
                           : `${packSize.toLocaleString('de-DE', { useGrouping: false, maximumSignificantDigits: 17 })} ${packUnit}`;
                         if (isEditing(x.id)) {
                           return (
                             <div key={x.id} style={{ gridColumn: '1 / -1' }}>
-                              <ProductEditForm fields={fields} product={x} connection={consumptionConnection}
+                              <ProductEditForm fields={fields} product={x} freezerLayouts={freezerLayouts} connection={consumptionConnection}
                                 onCancel={cancelEdit} onSave={(f, change) => saveStock(x.id, f, change)}/>
                             </div>
                           );
@@ -206,7 +208,8 @@ export function InventoryView({
                           <div className="stock-card inventory-product" key={x.id}>
                             <div className="inventory-product-details">
                               <b className="sc-name">{x.name}</b>
-                              {virtual && <small className="muted">{x.location}</small>}
+                              {frozen ? <small className="muted">{frozen.layout.name} · Ebene {frozen.compartment.level + 1} · {frozen.compartment.name}</small>
+                                : virtual && <small className="muted">{x.location}</small>}
                               {(x.unit || packageLabel) && <small className={`muted${x.unit === 'Packungen' && !packageLabel ? ' inventory-default-unit' : ''}`}>{[x.unit, packageLabel].filter(Boolean).join(' · ')}</small>}
 
                               <InventoryProductStatus product={x}/>
@@ -331,7 +334,7 @@ export function InventoryView({
             </div>
 
             {showStockForm && (
-              <form className="form-card card inventory-manual-form" onSubmit={submitStock}>
+              <form className="form-card card inventory-manual-form" aria-label="Produkt manuell hinzufügen" onSubmit={submitStock}>
                 <h2><Plus size={18}/> Produkt manuell hinzufügen</h2>
 
                 <div className="form-grid">
@@ -347,12 +350,10 @@ export function InventoryView({
                     />
                   </label>
 
-                  <label>
-                    Lagerort
-                    <LocationSelect locations={locations}
-                      value={effectiveLocationId(stockForm.locationId, locations)}
-                      onChange={event => setStockForm({ ...stockForm, locationId: event.target.value })}/>
-                  </label>
+                  <StockPlacementFields locations={locations} layouts={freezerLayouts}
+                    selected={effectiveLocationId(stockForm.locationId, locations)} boxId={stockForm.freezerBoxId}
+                    onSelect={locationId => setStockForm(previous => ({ ...previous, locationId, freezerBoxId: '' }))}
+                    onBox={freezerBoxId => setStockForm(previous => ({ ...previous, freezerBoxId }))}/>
 
                   <label>
                     Geschlossene Packungen
