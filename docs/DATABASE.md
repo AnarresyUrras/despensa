@@ -1,6 +1,16 @@
 # Database maintenance
 
-## Baseline and scope
+## Current operating boundary
+
+Use the [versioned migrations](../supabase/migrations), not the legacy schema
+files, to reason about upgrades. The latest client remains on v1 in production
+at the [project baseline](PROJECT_BASELINE.md). The additive storage gate, v2
+planning/reader and selected v2 writer migrations are not an authorization to
+cut over a household. Keep a private deployment record and verify the actual
+installed prerequisites before applying SQL. A file in Git is not proof that
+its migration is installed everywhere.
+
+## Historical baseline and scope
 
 DB-01 (#6) records a schema baseline derived from the December 8, 2026 metadata inspection and the historical repository SQL. The existing cloud database is not changed. The baseline is intended only for new Supabase projects, not for upgrading or restoring an existing one.
 
@@ -11,13 +21,13 @@ DB-01 (#6) records a schema baseline derived from the December 8, 2026 metadata 
 | `household_data` | Legacy JSON data retained for compatibility |
 | `household_items` | Individual inventory, meal, shopping and other domain records |
 
-The inspection contains 20 columns, 12 constraints, six indexes, four functions, one update trigger, six application row policies, four Storage policies and two Realtime publication entries. RLS is enabled on all four application tables. The private recipe attachment bucket configuration is documented in [Supabase setup](../supabase/README.md).
+That historical inspection contains 20 columns, 12 constraints, six indexes, four functions, one update trigger, six application row policies, four Storage policies and two Realtime publication entries. RLS is enabled on all four application tables. The private recipe attachment bucket configuration is documented in [Supabase setup](../supabase/README.md).
 
 The baseline retains the existing table definitions, constraints, policies, function behavior and trigger. It uses explicit least-privilege grants for new installations rather than copying all observed grants. Replica identity for `household_items` is taken from the historical SQL; the inspection did not capture replica identity, sequence ACLs, function ACLs, schema ACLs, ownership, extension locations or inherited role privileges. Those details and actual API authorization require separate verification (SEC-04). Supabase-managed schema and Auth settings are outside this baseline.
 
 ## Manual migration procedure
 
-For this small project, migrations are reviewed in Git and applied manually through the Supabase SQL Editor. Docker, Supabase CLI and dedicated database CI are not required for this workflow.
+Migrations are reviewed in Git. Production changes may be applied manually through the Supabase SQL Editor after authorization. Docker and the CLI are optional for that workflow; use a disposable PostgreSQL/Supabase environment as appropriate to the test. The PR pipeline does not execute the production migration set.
 
 1. Create a branch and a new versioned SQL file. State the expected existing schema, affected objects, data impact and recovery steps. Prefer additive changes and explicit transactions. Never drop or recreate existing household tables to apply a migration.
 2. Review the migration in a PR. Validate against fictional data in a separate project before any production change. If no test environment is available, defer the database change rather than experimenting on production.
@@ -39,6 +49,6 @@ References:
 - [Storage bucket configuration](https://supabase.com/docs/guides/storage/buckets/creating-buckets)
 - [PostgreSQL pg_dump](https://www.postgresql.org/docs/current/app-pgdump.html)
 
-## Validation and limitations
+## Historical DB-01 validation and current limits
 
-The baseline has been statically compared with the metadata export and historical scripts. It contains no production records, credentials, personal information or destructive table resets. No database execution, fresh-installation test, migration test or backup recovery test has been performed. Existing application CI remains unchanged. This is a reduced-scope implementation of DB-01; automated migration validation and a fully reproducible environment remain deferred. Do not treat successful application CI as database migration validation.
+At the DB-01 checkpoint, the baseline has been statically compared with the metadata export and historical scripts. It contains no production records, credentials, personal information or destructive table resets. No such database execution or recovery was performed by DB-01 itself. Later changes added rollback-only SQL tests and isolated hosted browser validation; see [Testing](TESTING.md). This baseline audit does not repeat a fresh installation, backup restore, or all migrations against a hosted project. Do not treat successful application CI as database migration validation.

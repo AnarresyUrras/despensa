@@ -1,6 +1,21 @@
 # Supabase security maintenance (SEC-04)
 
-## Scope
+## Current security boundary
+
+The hosted client uses a public key plus the user session. Database row policies,
+household membership and RPC authorization are the authority; the UI, Realtime
+subscriptions or browser cache are not security controls on their own. Keep
+service-role credentials on trusted server or isolated fixture paths only.
+The isolated Cloud E2E suite and versioned SQL tests provide partial evidence,
+not a complete RLS, Storage, Realtime or hosted-configuration audit.
+
+New RPCs, the storage-contract gate, inventory ledgers and restock delivery
+were added after SEC-04; review the migration and deployed grants for each
+change. The original matrix below describes the **initial** scope, not the
+complete set of application privileges. See [current baseline](PROJECT_BASELINE.md)
+and [database maintenance](DATABASE.md).
+
+## Historical scope
 
 The permission-hardening migration follows the DB-01 baseline and limits privileges on the four application tables and four application functions. It does not change household data, Auth accounts, invitation codes, Storage contents, existing RLS expressions or Realtime configuration. The baseline remains immutable. No new dependencies or automatic production deployment are required.
 
@@ -25,7 +40,7 @@ The private `household-files` bucket retains its 5 MiB limit, JPEG/PNG/WebP/PDF 
 5. Apply only the reviewed new migration in the SQL Editor. Its explicit transaction and pre-commit assertions prevent partial permission changes if a check fails. Run the separate read-only checks afterwards. Verify normal authorized application behavior. Record the applied version privately.
 6. If the migration fails, roll back any open transaction and inspect the error; do not broaden privileges blindly. After a successful commit, any corrective permission change must be reviewed as a new migration. Do not restore or overwrite household data to reverse a permission change.
 
-## Verification matrix (pending execution)
+## Verification matrix (historical checklist; repeat as applicable)
 
 Use two fictional households A and B, separate users, an authenticated account without membership and an anonymous client. Check successful household creation/joining and normal inventory CRUD, legacy upsert, recipe upload/download, signed URL creation and file deletion. Verify that cross-household access, anonymous access and unauthorized membership changes are denied; a read may return no rows rather than an explicit error. Confirm that existing trigger and Realtime behavior remains functional. Test both authorized and unauthorized Realtime events, including deletions. Use no service-role key for client checks.
 

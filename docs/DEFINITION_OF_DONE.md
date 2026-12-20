@@ -1,6 +1,6 @@
 # Definition of Done
 
-An issue is considered complete only when all applicable requirements below have been fulfilled.
+An issue is considered complete only when all applicable requirements below have been fulfilled. Record checks that are not applicable and why. A documentation-only change does not install SQL, trigger production writes or require a production smoke test; validate changed commands and links, and distinguish inherited validation from checks run on the new diff.
 
 ## Implementation
 
@@ -14,7 +14,7 @@ An issue is considered complete only when all applicable requirements below have
 
 - [ ] Relevant unit tests have been added or updated.
 - [ ] Required integration tests have been executed.
-- [ ] Existing automated tests pass.
+- [ ] Existing automated tests and relevant local browser tests pass.
 - [ ] Regression scenarios are covered.
 - [ ] ESLint reports zero errors and zero warnings.
 - [ ] All lint contract tests pass.
@@ -45,6 +45,7 @@ An issue is considered complete only when all applicable requirements below have
 ## Pull request
 
 - [ ] All implementation phases use the same issue branch and pull request.
+- [ ] Dependency or rollout prerequisites are explicit; no unresolved blocker is silently waived.
 - [ ] The actual changed files and agreed acceptance criteria have been verified; any scope reductions and outstanding risks were explicitly accepted.
 - [ ] The final pull request contains `Closes #<issue-number>` for the primary issue.
 - [ ] The changes have been reviewed.

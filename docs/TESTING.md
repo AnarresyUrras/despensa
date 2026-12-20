@@ -3,7 +3,8 @@
 ## Requirements
 
 - Node.js 24.x
-- npm
+- npm (see [dependency inventory](DEPENDENCIES.md))
+- Python 3 for the independent GitHub PR-automation tests
 
 All required testing dependencies are already declared in `package.json`.
 
@@ -20,13 +21,16 @@ npm ci
 | `npm test` | Run the Vitest application tests (not Playwright) |
 | `npm run test:watch` | Run tests automatically when files change |
 | `npm run test:coverage` | Generate a coverage report in `coverage/index.html` |
-| `npm run lint` | Run ESLint |
+| `npm run lint` | Run blocking ESLint checks |
+| `npm run test:lint` | Validate lint-rule contracts |
+| `node scripts/check-module-boundaries.mjs` | Audit production module boundaries |
+| `npm run test:ocr-assets` | Validate local OCR assets and preparation |
 | `npm run build` | Create the production build |
 
 Run the PR automation tests separately:
 
 ```bash
-python -B -m unittest discover -s .github/scripts -p "test_*.py" -v
+python3 -B -m unittest discover -s .github/scripts -p "test_*.py" -v
 ```
 
 ## Real browser testing (Playwright)
@@ -61,15 +65,16 @@ The shared network guard blocks unexpected outbound HTTP and WebSocket traffic.
 The exact external Google Fonts stylesheet is fulfilled with empty CSS locally
 instead of contacting Google's servers. Service workers are blocked.
 
-The local suite currently defines ten workflows, each executed in both Chromium
-projects (20 expected test executions):
+The maintained local journeys run in desktop and mobile Chromium. Use
+`npm run test:e2e -- --list` for current discovery and read the actual run to
+report executions; do not reuse an old fixed count. Coverage includes:
 
 - Kitchen draft cancellation and layout save/reload.
 - Pantry product creation, package consumption and confirmed deletion.
-- Freezer batch creation, portion deduction and partial box transfers.
+- Freezer batch creation, portion deduction, partial box transfers, and measured stock in Bestand and Lagerorte.
 - Catalog purchase recording and shopping-list purchase confirmation.
 - Structured ingredient matching and explicit recipe completion, plus legacy
-  ingredient consumption and shopping-list reconciliation.
+  ingredient consumption, explicit stock linking, and shopping-list reconciliation.
 
 All fixtures are fictional. Tests seed only their own browser context and verify
 persisted mutations after interaction; reloads must not reseed the same context.
@@ -206,7 +211,11 @@ Every bugfix must include permanent regression tests.
 ```bash
 npm test
 npm run lint
+npm run test:lint
+node scripts/check-module-boundaries.mjs
+npm run test:ocr-assets
 npm run build
+node --test e2e/cloud/environment.test.mjs
 npm run test:e2e
 git diff --check
 ```
@@ -219,9 +228,9 @@ GitHub Actions automatically runs:
 
 - PR automation tests.
 - Dependency installation.
-- ESLint.
-- Application tests.
-- Production build.
+- Blocking ESLint, lint contracts and module boundaries.
+- Application tests and OCR asset contracts.
+- Production build and a credential-free cloud-environment guard.
 - Local-mode Playwright tests in desktop and mobile Chromium, with failure artifacts.
 
 Lint and the browser suite are blocking checks. The existing CI job retains all
@@ -239,7 +248,8 @@ fixtures, Realtime inventory creation, updates and deletion, reload persistence,
 UI household isolation and concurrent inventory operations. Desktop and mobile
 Chromium profiles are supported. The last-unit conflict uses authenticated RPCs.
 
-Set `E2E_SUPABASE_URL` to `https://cyluqruipskptjqddeel.supabase.co` and supply
+Set `E2E_SUPABASE_URL` to the approved isolated project configured in
+[the workflow](../.github/workflows/cloud-e2e.yml) and supply
 `E2E_SUPABASE_PUBLISHABLE_KEY` and `E2E_SUPABASE_SECRET_KEY` through the process
 environment using test-project keys only. Never commit or print credentials.
 
@@ -272,6 +282,10 @@ The automated test suite does not fully cover:
 - Concurrent operations outside the covered inventory scenarios.
 - Physical barcode scanners and mobile cameras.
 - Visual appearance and CSS rendering on physical devices.
+
+SQL fixtures under [supabase/tests](../supabase/tests) are not executed by the
+standard PR workflow. Run them only against a disposable database according
+to each fixture’s prerequisites.
 
 The cloud suite provides targeted multiuser inventory coverage, not a complete
 RLS audit or a guarantee of simultaneous request arrival. The local browser

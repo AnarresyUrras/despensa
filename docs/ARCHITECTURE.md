@@ -1,5 +1,7 @@
 # Software Architecture
 
+For a dated current-state summary, deployed/test boundaries and rollout flags, see the [project baseline](PROJECT_BASELINE.md). The numbered implementation notes and target designs below retain their original historical context.
+
 ## 1. Overview
 
 Vorratsmanager is a collaborative household management application designed to simplify inventory management, freezer organization, recipe management, batch cooking, meal planning and shopping.
@@ -63,7 +65,7 @@ flowchart TD
 
 The frontend is implemented using React and Vite.
 
-A significant portion of the application state, business logic, synchronization logic and user interface is currently implemented in `src/App.jsx`.
+`src/App.jsx` composes the household session, navigation and feature views. UI and workflows live primarily in `src/features/`; reusable domain logic and persistence/transport code live in `src/domain/` and `src/services/`. App composition is still large, but new features should extend those modules rather than moving logic back into the root.
 
 The application includes functionality for:
 
@@ -90,7 +92,7 @@ The frontend communicates with Supabase for:
 - Realtime synchronization
 - Recipe file storage
 
-There is currently no dedicated standalone application server.
+There is no standalone application server. Optional restock email has a separately deployed Supabase Edge Function; see [EMAIL-01](../supabase/EMAIL-01.md).
 
 ### 3.3 Database
 
@@ -103,11 +105,13 @@ The current data model includes the following core tables:
 | `households` | Household information |
 | `household_members` | User membership and household roles |
 | `household_data` | Legacy household data persistence |
-| `household_items` | Individual household records |
+| `household_items` | Individual household records, with domain JSON by kind |
+| `household_storage_contracts` | Per-household storage version and maintenance gate |
+| `inventory_operations` | Idempotent inventory workflow receipts |
 
 The application currently stores several domain entities as JSONB records in `household_items`.
 
-This approach provides flexibility but requires careful validation and synchronization.
+Version 1 remains the production compatibility contract at this baseline. Normalized v2 definitions, migration tools and selected writers exist in the repository; their presence does not imply activation or parity. See [normalized storage](normalized-storage-runtime.md).
 
 ### 3.4 Authentication and Authorization
 
@@ -121,17 +125,9 @@ Storage authorization and database policies must be validated through dedicated 
 
 ### 3.5 Synchronization
 
-The current synchronization mechanism combines:
+The cloud runtime loads paginated household records and follows scoped Realtime updates. Confirmed snapshots and local/demo data use separate browser cache keys. Cached data is not authoritative, and account/household changes invalidate the old read and write scope.
 
-- Client-side application state
-- Local browser persistence
-- Supabase database operations
-- Supabase Realtime subscriptions
-- An in-memory synchronization queue
-
-Local changes are reflected in the application and subsequently synchronized with Supabase.
-
-The current implementation does not yet provide a fully persistent and idempotent synchronization mechanism.
+The legacy coordinator supports online mutations; critical inventory, meal, purchase and shopping operations use guarded, transactional RPCs and operation receipts where implemented. A durable IndexedDB outbox and replay/conflict handling are implemented behind `VITE_OUTBOX_ENABLED` with compatibility checks. A flag, RPC or test existing in Git is not proof every household uses it or every operation is offline-capable. See the [outbox ADR](adr/0001-persistent-synchronization-outbox.md) and [conflict-resolution guide](OUTBOX_CONFLICT_RESOLUTION.md).
 
 ### 3.6 File Storage
 
@@ -146,30 +142,15 @@ File lifecycle management, authorization and error recovery require dedicated va
 
 ### 3.7 Progressive Web Application
 
-The application includes a Service Worker and browser caching mechanisms.
-
-The current PWA implementation provides basic caching functionality.
-
-Reliable offline operation across application restarts remains a target architecture requirement.
+The web manifest and icons use the Squiroo identity. The service worker applies same-origin network-first caching, not a database write queue. Cross-origin Supabase requests are outside that cache. Local browser state, service-worker caching, and durable cloud write replay are separate layers and must not be conflated.
 
 ## 4. Current Architectural Limitations
 
-The following limitations have been identified during the code review:
-
-| Limitation | Related issue |
-|---|---|
-| Local cache isolation | SEC-03 |
-| Database and Storage policy verification | SEC-04 |
-| Database migration management | DB-01 |
-| Non-persistent synchronization queue | DB-02 |
-| Concurrent inventory mutations | DB-03 |
-| Cloud query pagination | DB-04 |
-| Automatic shopping list consistency | BUG-01 |
-| Centralized application logic | Planned refactoring |
-| Limited separation of business logic and UI | Planned refactoring |
-| Recipe and cooked batch coupling | Planned enhancement |
-
-These limitations will be addressed incrementally.
+- Version 2 is staged. Selected normalized workflows exist, but unimplemented write paths and production cutover must be treated separately.
+- A supported cached view or queued operation does not guarantee offline support for arbitrary edits, destructive actions, or a storage contract that cannot be confirmed.
+- The isolated cloud suite exercises real multiuser inventory flows, but does not prove complete RLS, Storage authorization or every concurrency case.
+- SQL migration order, fresh installation and recovery require separately reviewed verification; the application CI pipeline does not apply or validate production SQL.
+- German is the current primary UI. Localized text, date/number formatting and persisted household data remain distinct workstreams in [the roadmap](design/REDESIGN_ROADMAP.md).
 
 ## 5. Target Architecture
 
@@ -389,44 +370,18 @@ Security controls must be verified before they are considered effective.
 
 ## 9. Testing Strategy
 
-The project follows a layered testing strategy.
+- Vitest covers isolated domain/service code and jsdom/React interactions.
+- Playwright runs independent local-mode desktop and mobile Chromium tests with an outbound network guard.
+- A separate Playwright workflow uses fictional, authenticated households in the isolated hosted test project.
+- Versioned SQL regression scripts require a disposable database with suitable prerequisites. They are separate from routine application CI and never use production data.
 
-| Test type | Responsibility |
-|---|---|
-| Unit tests | Validate isolated business logic |
-| Component tests | Validate React components and interactions |
-| Integration tests | Validate interactions between application modules |
-| Database tests | Validate constraints, transactions and access policies |
-| End-to-end tests | Validate complete user workflows |
-| Regression tests | Prevent previously identified defects from recurring |
-
-Vitest and React Testing Library are currently used for automated application testing.
-
-Dedicated database integration tests and browser-based end-to-end testing are planned improvements.
+See [Testing](TESTING.md) for executable commands and limits.
 
 ## 10. Continuous Integration
 
-GitHub Actions validates changes introduced through pull requests.
+The mandatory `CI` workflow runs on PRs and pushes to `main` or `master`. It includes PR automation fixtures, lockfile installation, ESLint, lint contracts, module boundaries, Vitest, OCR asset checks, build, the cloud-environment guard and desktop/mobile Chromium E2E. ESLint is blocking, not advisory.
 
-The current CI workflow includes:
-
-- Dependency installation
-- ESLint checks
-- Automated tests
-- Production build
-
-Automated tests and the production build must succeed before merging.
-
-Lint checks are currently non-blocking.
-
-Future improvements include:
-
-- Mandatory lint checks
-- Automated secret scanning
-- Database migration validation
-- Database integration tests
-- End-to-end tests
-- Test coverage thresholds
+`Cloud E2E` runs separately on the default branch after a push and on an authorized manual dispatch; it is not a required PR check. The PR description workflow uses trusted default-branch code to update CI evidence. Verify the actual tested PR head and obtain authorization before merging. See [Testing](TESTING.md) and [Contribution Guidelines](CONTRIBUTING.md).
 
 ## 11. Architecture Decision Records
 
@@ -1924,8 +1879,8 @@ A measured ingredient entered in Vorrat can use a box from the TK map. It
 remains a single stock row (including package size, quantity, and optional
 stable compartment ID), not a meal or a second inventory entry. In v1,
 `Gefrierschrank` is the storage location; the compartment ID is the physical
-assignment. The map, pantry and recipe picker read projections of the same
-entry. Existing portion-based freezer entries are not converted or guessed
+assignment. The freezer map and Bestand view, pantry and recipe picker read projections
+of the same entry. Existing portion-based freezer entries are not converted or guessed
 from their names. Reassignment and clearing use the existing guarded stock
 edit; an assigned box cannot be removed before its stock is reassigned or
 removed. The database validates ownership and compartment existence under
