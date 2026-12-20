@@ -1182,6 +1182,10 @@ function App() {
             scanned={scanned} saveScanned={saveScanned} scanQty={scanQty} setScanQty={setScanQty} setScanned={setScanned}
             stockForm={stockForm} setStockForm={setStockForm} addStock={addStock}
             freezerLayouts={data.storageVersion === 2 ? [] : data.freezerLayouts}
+            normalizedFreezerLayouts={data.storageVersion === 2 ? data.freezerLayouts : []}
+            onMoveStockToFreezer={data.storageVersion === 2 ? request =>
+              runInventoryWorkflow('move_normalized_stock_to_freezer', request,
+                () => setMessage('TK-Fach gespeichert.')) : undefined}
             stockCount={data.stock.length} search={search} searchBox={searchBox} addCategory={addCategory}
             stockGroups={stockGroups} deleteCategory={deleteCategory}
             isEditing={id => isEditing('stock', id)} fields={stockFields(locations)}

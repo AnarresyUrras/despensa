@@ -170,3 +170,17 @@ A stale tab or retried operation cannot replace a newer assignment.
 Run `supabase/tests/normalized_recipe_stock_assignment.sql` on a disposable
 database with two fictional Auth users. It verifies both storage locations,
 scoped access, stale edits, and cooking from the selected frozen stock.
+
+## Freezer placement from Vorrat
+
+The v2 stock card can move an existing product placement to a selected TK
+compartment. The server verifies that the box is in the chosen household
+freezer and that no other session moved the stock after the map opened.
+It preserves the stock ID, quantities, opened remainder, product default
+location and recipe links. The canonical freezer location is created only
+when absent. An existing freezer placement for the same product is a
+conflict, not an automatic merge. This is placement of stock, not creation
+or transfer of cooked portions. A retry cannot undo a later box change.
+
+Verification: `supabase/tests/normalized_stock_freezer_placement.sql`.
+This RPC does not create new products, handle quantity splits, or activate v2.

@@ -1,5 +1,6 @@
 import { useId, useRef, useState, useSyncExternalStore } from 'react';
 import { StockPlacementFields } from './StockPlacementFields.jsx';
+import { StockFreezerTransfer } from './StockFreezerTransfer.jsx';
 import { stockFreezerBox } from '../../domain/stockFreezerPlacement.js';
 import { effectiveLocationId } from '../../domain/legacyLocationSelection.js';
 import { ScanLine, Plus, X, Minus, Archive, ChevronDown, ChevronUp, ChevronRight, FolderPlus, SlidersHorizontal, Package, PackageOpen, House } from 'lucide-react';
@@ -35,10 +36,12 @@ export function InventoryView({
   stockView, viewControl, renderDesktopViewControl, setStockView, onScan, showStockForm, setShowStockForm,
   effectiveScanLocationId, setScanLocationId, locations, freezerLayouts = [], scanned, saveScanned, scanQty, setScanQty, setScanned,
   stockForm, setStockForm, addStock, stockCount, search = '', searchBox, addCategory,
-  stockGroups, deleteCategory, isEditing, fields, cancelEdit, saveStock,
+  stockGroups, deleteCategory, isEditing, fields, cancelEdit, saveStock, normalizedFreezerLayouts = [], onMoveStockToFreezer,
   consumeStock, startEdit, deleteStock, stockLog, kitchenLayout, onSaveKitchenLayout, consumptionConnection: rawConsumptionConnection, isRestockListed, onAddRestock
 }) {
   const [expandedLocations, setExpandedLocations] = useState([]);
+  const placements = onMoveStockToFreezer ? normalizedFreezerLayouts : freezerLayouts;
+  const canMoveToFreezer = Boolean(onMoveStockToFreezer && placements.some(layout => layout.compartments.length > 0));
   const [productView, setProductView] = useState('products');
   const desktop = useSyncExternalStore(subscribeDesktop, isDesktop, mobileSnapshot);
   const desktopKitchen = desktop && productView === 'kitchen' && stockView === 'stock';
@@ -191,7 +194,7 @@ export function InventoryView({
                     <div className="stock-grid inventory-product-layout inventory-product-layout--responsive">
                       {items.map(x => {
                         const { packSize, packUnit } = normalizePackageMetadata(x);
-                        const frozen = stockFreezerBox(freezerLayouts, x.freezerBoxId);
+                        const frozen = stockFreezerBox(placements, x.freezerBoxId);
                         const packageLabel = packSize === null
                           ? ''
                           : `${packSize.toLocaleString('de-DE', { useGrouping: false, maximumSignificantDigits: 17 })} ${packUnit}`;
@@ -248,6 +251,7 @@ export function InventoryView({
                               onEdit={() => startEdit(x.id)}
                               onDelete={() => deleteStock(x)}
                             />
+                            {canMoveToFreezer && <StockFreezerTransfer product={x} layouts={placements} onAssign={onMoveStockToFreezer}/>}
                             {consumptionConnection && <ConnectedConsumptionRule key={`${x.id}:${x.unit}`}
                               {...consumptionConnection} product={x} restockListed={isRestockListed?.(x)} onAddRestock={onAddRestock}/>}
                           </div>

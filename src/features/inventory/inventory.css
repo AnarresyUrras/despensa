@@ -1137,3 +1137,17 @@
     }
   }
 }
+
+.inventory-freezer-transfer {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.inventory-freezer-transfer fieldset {
+  margin: .5rem 0 0;
+  min-inline-size: 0;
+}
+
+.inventory-freezer-transfer fieldset > button {
+  margin: .5rem .5rem 0 0;
+}
