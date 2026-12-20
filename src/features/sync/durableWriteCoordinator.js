@@ -1,3 +1,4 @@
+import { isNormalizedStockEdit, observeNormalizedStock } from '../../domain/normalizedStockEdit.js';
 import {
   attachFilesToDraft
 } from '../../services/outbox/durableAttachments.js';
@@ -720,8 +721,16 @@ export function createDurableWriteCoordinator({
 
   function adjustInventory(id, quantity, delta, onSuccess) {
     if (dataRef.current.storageVersion === 2) {
+      if (quantity === 'opened' && delta === -1) {
+        const data = dataRef.current;
+        const stock = data.stock?.find(item => item.id === id);
+        const request = { stockId: id, mode: 'consumeOpened', expected: observeNormalizedStock(data, stock), changes: null };
+        if (isNormalizedStockEdit(request)) return runInventoryWorkflow('edit_normalized_stock', request, onSuccess);
+        setMessage('Keine geöffnete Packung zum Verbrauchen vorhanden.');
+        return Promise.resolve(false);
+      }
       if (quantity !== 'closed') {
-        setMessage('Im neuen Speicherformat können hier nur geschlossene Packungen geändert werden.');
+        setMessage('Diese Mengenänderung wird im neuen Speicherformat nicht unterstützt.');
         return Promise.resolve(false);
       }
       return runInventoryWorkflow('adjust_normalized_closed_stock', { stockId: id, delta }, onSuccess);

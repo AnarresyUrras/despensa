@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { observeNormalizedStock } from '../domain/normalizedStockEdit.js';
 
 export function useEditing({
   dataRef, setEditIngredients, setEditPhotoFile, setEditPhotoRemove,
@@ -14,7 +15,9 @@ export function useEditing({
       shopping: 'shopping'
     }[kind];
     const original = key && dataRef.current[key].find(x => x.id === id);
-    setEditing({ kind, id, original: original ? structuredClone(original) : null });
+    const observed = kind === 'stock' && dataRef.current.storageVersion === 2
+      ? observeNormalizedStock(dataRef.current, original) : null;
+    setEditing({ kind, id, original: original ? structuredClone(original) : null, ...(observed ? { observed } : {}) });
     if (kind === 'meal') {
       const m = dataRef.current.freezerMeals.find(x => x.id === id);
       setEditIngredients((m?.ingredients || []).map(i => ({ ...i })));

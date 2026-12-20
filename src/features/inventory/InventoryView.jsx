@@ -1,3 +1,4 @@
+import { NormalizedProductEditForm } from './NormalizedProductEditForm.jsx';
 import { useId, useRef, useState, useSyncExternalStore } from 'react';
 import { StockPlacementFields } from './StockPlacementFields.jsx';
 import { StockFreezerTransfer } from './StockFreezerTransfer.jsx';
@@ -36,7 +37,7 @@ export function InventoryView({
   stockView, viewControl, renderDesktopViewControl, setStockView, onScan, showStockForm, setShowStockForm,
   effectiveScanLocationId, setScanLocationId, locations, freezerLayouts = [], scanned, saveScanned, scanQty, setScanQty, setScanned,
   stockForm, setStockForm, addStock, stockCount, search = '', searchBox, addCategory,
-  stockGroups, deleteCategory, isEditing, fields, cancelEdit, saveStock, normalizedFreezerLayouts = [], onMoveStockToFreezer,
+  stockGroups, deleteCategory, isEditing, fields, cancelEdit, saveStock, normalizedStockEdit, normalizedFreezerLayouts = [], onMoveStockToFreezer,
   consumeStock, startEdit, deleteStock, stockLog, kitchenLayout, onSaveKitchenLayout, consumptionConnection: rawConsumptionConnection, isRestockListed, onAddRestock
 }) {
   const [expandedLocations, setExpandedLocations] = useState([]);
@@ -201,8 +202,11 @@ export function InventoryView({
                         if (isEditing(x.id)) {
                           return (
                             <div key={x.id} style={{ gridColumn: '1 / -1' }}>
-                              <ProductEditForm fields={fields} product={x} freezerLayouts={freezerLayouts} connection={consumptionConnection}
-                                onCancel={cancelEdit} onSave={(f, change) => saveStock(x.id, f, change)}/>
+                              {onMoveStockToFreezer
+                                ? <NormalizedProductEditForm fields={fields} product={normalizedStockEdit ?? x}
+                                    onCancel={cancelEdit} onSave={f => saveStock(x.id, f)}/>
+                                : <ProductEditForm fields={fields} product={x} freezerLayouts={freezerLayouts} connection={consumptionConnection}
+                                    onCancel={cancelEdit} onSave={(f, change) => saveStock(x.id, f, change)}/>}
                             </div>
                           );
                         }

@@ -199,3 +199,18 @@ Manual edits, changes to opened packs after creation, adding a new placement
 for an existing product, rules on creation, and returning stock from TK to
 Vorrat are outside this change. v1 is unchanged; nothing activates v2.
 Verify on a disposable DB with `supabase/tests/normalized_manual_stock.sql`.
+
+## Editing existing stock and consuming an opened package
+
+The v2 Vorrat editor can rename the shared product and update this placement's
+closed/opened counts, estimated remainder, minimum stock, expiry and notes.
+Saving compares the product and stock details observed when the form opened;
+changes from another device are rejected instead of overwritten. A rename
+does not change product or stock IDs, packaging, placement or recipe links.
+
+Using the open-package minus button consumes one opened package and clears the
+aggregate remainder estimate, because the remaining amount cannot be assigned
+to an individual package. An identical retry is idempotent and only count
+changes create an inventory movement, never a purchase. This does not move
+items between locations, change shared packaging, edit consumption rules or
+activate v2. Test: `supabase/tests/normalized_stock_edit.sql`.
