@@ -1229,6 +1229,19 @@ export const de = {
     'shopping.remaining': { one: '{formattedCount} weiteres Produkt', other: '{formattedCount} weitere Produkte' },
     'shopping.openList': 'Einkaufsliste öffnen'
   },
+  notifications: {
+    'restock.label': 'Nachkaufhinweise per E-Mail',
+    'restock.heading': 'Nachkaufhinweise',
+    'restock.description': 'Erhalte Hinweise an deine bestätigte Anmelde-E-Mail. Die Einstellung gilt nur für dich in diesem Haushalt.',
+    'restock.optIn': 'E-Mail-Hinweise',
+    'restock.verifyAddress': 'Bitte bestätige zuerst deine E-Mail-Adresse.',
+    'restock.unavailable': 'E-Mail-Einstellung nicht verfügbar.',
+    'restock.reload': 'Neu laden',
+    'restock.loading': 'Einstellung wird geladen…',
+    'restock.saving': 'Speichern…',
+    'restock.saved': 'Einstellung gespeichert.',
+    'restock.saveUnconfirmed': 'Speichern nicht bestätigt. Bitte neu laden.',
+  },
   mealPlan: {
     heading: 'Essensplan',
     deductionDesktop: 'Die Portionen werden am Ende des Tages (00:00 Uhr) automatisch aus dem Gefrierschrank abgebucht.',

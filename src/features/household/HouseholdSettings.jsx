@@ -3,7 +3,7 @@ import { Copy, Eye, EyeOff } from 'lucide-react';
 import { Button } from '../../components/ui/Button.jsx';
 import { RestockEmailSettings } from './RestockEmailSettings.jsx';
 
-export function HouseholdSettings({ cloudEnabled, signedIn, household, disabled = false, client }) {
+export function HouseholdSettings({ cloudEnabled, signedIn, household, disabled = false, client, t }) {
   const [revealed, setRevealed] = useState(false);
   const [copying, setCopying] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -67,7 +67,7 @@ export function HouseholdSettings({ cloudEnabled, signedIn, household, disabled 
           <p className="muted">{cloudEnabled ? 'Richte zuerst einen Haushalt ein.' : 'Lokaler Modus. Kein gemeinsamer Haushalt verbunden.'}</p>
         )}
       </section>
-      {canAccessHousehold && client && <RestockEmailSettings key={household.id} client={client} householdId={household.id} disabled={disabled}/>}
+      {canAccessHousehold && client && <RestockEmailSettings key={household.id} client={client} householdId={household.id} disabled={disabled} t={t}/>}
     </>
   );
 }
