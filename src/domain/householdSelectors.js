@@ -1,4 +1,5 @@
 import { legacyLocationId } from './legacyLocationSelection.js';
+import { isFreezerIngredient } from './freezerItemType.js';
 import { addDays, daysUntil } from '../utils/dates.js';
 
 export const selectByName = (items, q) =>
@@ -49,7 +50,7 @@ export function selectHouseholdTotals(data) {
     ).length,
 
     totalPortions: data.freezerMeals.reduce(
-      (a, x) => a + Number(x.portions || 0), 0
+      (a, x) => a + (isFreezerIngredient(x) ? 0 : Number(x.portions || 0)), 0
     ),
 
     totalStockUnits: data.stock.reduce(

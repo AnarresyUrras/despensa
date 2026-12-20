@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { planStorageTransformation } from '../../scripts/storage-migration-transform.mjs';
+import { fromNormalizedRows } from '../../src/domain/normalizedHousehold.js';
+import { selectHouseholdTotals } from '../../src/domain/householdSelectors.js';
 
 const householdId = 'c0d29fff-f51b-4bdf-bffe-20c4c58cd533';
 const row = (kind, id, fields = {}) => ({ household_id: householdId, kind, id, data: { id, ...fields } });
@@ -29,6 +31,18 @@ const replace = (record, fields) => ({ ...record, data: { ...record.data, ...fie
 const outputRow = (plan, id) => plan.rows.find(record => record.id === id);
 
 describe('BUG-143 complete row transformation (no writes)', () => {
+  test('preserves frozen ingredient classification and keeps its portions out of v2 meal totals', async () => {
+    const peas = row('meal', 'peas', { name: 'Frozen peas', location: 'Freezer A', portions: 4, small: 2, freezerItemType: 'ingredient' });
+    const dinner = row('meal', 'dinner', { name: 'Dinners', location: 'Freezer A', portions: 20, small: 0 });
+    const plan = await planStorageTransformation(input([peas, dinner]));
+    expect(plan.status).toBe('planned');
+    expect(outputRow(plan, peas.id).data).toEqual(peas.data);
+    expect(outputRow(plan, dinner.id).data).toEqual(dinner.data);
+    const normalized = fromNormalizedRows(plan.rows, householdId);
+    expect(normalized.freezerMeals.find(item => item.id === peas.id)).toMatchObject({ freezerItemType: 'ingredient', portions: 4, small: 2 });
+    expect(selectHouseholdTotals(normalized).totalPortions).toBe(20);
+  });
+
   test('normalizes stock master fields while retaining stock identity and exact quantities', async () => {
     const source = input([location, stock, catalog, seed]);
     const before = structuredClone(source);

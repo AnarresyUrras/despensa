@@ -1,4 +1,5 @@
 import { DEFAULT_PORTIONS } from '../../constants/mealPlanning.js';
+import { isFreezerIngredient } from '../../domain/freezerItemType.js';
 import { fmtDate } from '../../utils/dates.js';
 import { applyMealLocations, consumeMealPortions } from '../freezer/mealLocationRules.js';
 
@@ -9,7 +10,7 @@ export const reservedPortions = (plan, mealId, exceptDate) =>
 
 export function savePlanEntry(d, date, mealId, portions) {
   const meal = d.freezerMeals.find(m => m.id === mealId);
-  if (!meal) return;
+  if (!meal || isFreezerIngredient(meal)) return;
   const id = 'plan:' + date; // feste ID: ein Gericht pro Tag, keine Duplikate
   const rec = { id, date, mealId, mealName: meal.name, portions, done: false };
   const e = d.plan.find(x => x.id === id);
@@ -29,7 +30,7 @@ export function fillEmptyPlanDays(d, empty) {
       .filter(p => !p.done && p.mealId === m.id)
       .reduce((a, p) => a + p.portions, 0)
   ]));
-  const cands = [...d.freezerMeals].sort((a, b) => a.date.localeCompare(b.date));
+  const cands = d.freezerMeals.filter(item => !isFreezerIngredient(item)).sort((a, b) => a.date.localeCompare(b.date));
   let i = 0;
   for (const dt of empty) {
     let pick = null;
@@ -81,7 +82,7 @@ export function completeLocalPlan(d, planId, logMove) {
 
 export function assignCookingSlot(d, slot, mealId) {
   const m = d.freezerMeals.find(x => x.id === mealId);
-  if (!m) return;
+  if (!m || isFreezerIngredient(m)) return;
   const id = 'cook:' + slot;
   const rec = { id, slot, mealId, name: m.name, instanceId: crypto.randomUUID() };
   const e = d.cooks.find(x => x.id === id);

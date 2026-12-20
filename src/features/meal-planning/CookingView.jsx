@@ -2,22 +2,25 @@ import { useId, useState } from 'react';
 import { ChefHat, FileText, ExternalLink, Check, Pencil, X, Plus, AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react';
 import { COOK_SLOTS } from '../../constants/mealPlanning.js';
 import { Button } from '../../components/ui/Button.jsx';
-import { normalizeIngredientName } from '../recipes/ingredientMatching.js';
+import { CookingIngredientReview, cookingShortageKey } from './CookingIngredientReview.jsx';
 import { recipePhysicalShortages } from '../recipes/recipePhysicalShortages.js';
 import { recipeAvailability } from '../recipes/recipeAvailability.js';
+import { RecipeStockAssignment } from './RecipeStockAssignment.jsx';
 import './cooking.css';
 
 export function CookingView({
   cookBySlot, meals, stock = [], fileUrls, resolveIngredientStock, needs,
-  editRecipeIngredients, cookDone, setCookPicker, removeCook, headingRef, addMissingRecipeIngredients, onStartCooking, cookingModeDisabled
+  editRecipeIngredients, cookDone, setCookPicker, removeCook, headingRef, addMissingRecipeIngredients, onStartCooking, cookingModeDisabled, onAssignRecipeStock, freezerLocations
 }) {
   const [expandedIngredients, setExpandedIngredients] = useState({});
   const planned = Array.from({ length: COOK_SLOTS }, (_, index) => {
     const slot = index + 1;
     return { slot, meal: meals.find(m => m.id === cookBySlot[slot]?.mealId) };
   });
-  const shortages = recipePhysicalShortages(planned.map(item => item.meal).filter(Boolean), stock, meals);
-  const availability = recipeAvailability(planned.map(item => item.meal).filter(Boolean), stock, meals);
+  const plannedMeals = planned.map(item => item.meal).filter(Boolean);
+  const combinedShopping = plannedMeals.length > 1;
+  const shortages = recipePhysicalShortages(plannedMeals, stock, meals);
+  const availability = recipeAvailability(plannedMeals, stock, meals);
   let offset = 0;
   const bySlot = new Map(planned.map(({ slot, meal }) => {
     const count = meal?.recipeIngredients?.length || 0;
@@ -25,6 +28,20 @@ export function CookingView({
     offset += count;
     return [slot, rows];
   }));
+  const assignmentTargets = new Map();
+  if (combinedShopping && onAssignRecipeStock) {
+    for (const { slot, meal } of planned) {
+      bySlot.get(slot).forEach((row, index) => {
+        if (row.status !== 'short') return;
+        const key = cookingShortageKey(row);
+        const targets = assignmentTargets.get(key) || [];
+        if (!targets.some(target => target.meal.id === meal.id && target.index === index)) {
+          targets.push({ meal, index });
+          assignmentTargets.set(key, targets);
+        }
+      });
+    }
+  }
   // Keep the allocation order above; only prioritize existing recipes visually.
   const displayed = [...planned].sort((a, b) => Number(Boolean(b.meal)) - Number(Boolean(a.meal)));
   return (
@@ -129,18 +146,10 @@ export function CookingView({
                   </div>
 
                   {meal.recipeIngredients?.length > 0 ? (
-                    <div id={ingredientListId} className="dashboard-cook-ingredients" hidden={!ingredientsOpen}>
-                      <ul className="cook-ings" aria-label="Zutaten und Vorrat">
-                        {rows.map((item, index) => (
-                          <li key={index} className="dashboard-cook-ingredient" data-availability={item.status === 'review' ? 'missing' : item.status}>
-                            <span>{item.name}{item.required !== null ? `: ${item.required} ${item.unit}` : ''}</span>
-                            {item.unit && <small>Vorrat: {item.available} {item.unit}{item.estimated ? ' (geschätzt)' : ''}</small>}
-                            <small className="dashboard-cook-ingredient-status">{item.status === 'available' ? 'Ausreichend' : item.status === 'short' ? `Es fehlen ${item.missing} ${item.unit}` : 'Menge prüfen'}</small>
-                          </li>
-                        ))}
-                      </ul>
-                      <small className="muted">Beim Kochen werden passende ganze Packungen abgebucht. Andere Mengen bitte prüfen.</small>
-                    </div>
+                    <CookingIngredientReview key={recipeKey} id={ingredientListId} open={ingredientsOpen}
+                      rows={rows} meal={meal} stock={stock} freezerLocations={freezerLocations} onAssign={onAssignRecipeStock}
+                      shortages={!combinedShopping && addMissingRecipeIngredients ? shortages : undefined}
+                      onAdd={addMissingRecipeIngredients}/>
                   ) : meal.ingredients?.length > 0 ? (
                     <div id={ingredientListId} className="dashboard-cook-ingredients" hidden={!ingredientsOpen}>
                       <ul className="cook-ings" aria-label="Zutaten und Vorrat">
@@ -170,22 +179,23 @@ export function CookingView({
           );
         })}
       </div>
-      {addMissingRecipeIngredients && shortages.length > 0 && (
+      {combinedShopping && addMissingRecipeIngredients && shortages.length > 0 && (
         <ShortageSelection
           key={JSON.stringify(planned.map(item => item.meal?.id ?? null))}
           shortages={shortages}
           onAdd={addMissingRecipeIngredients}
+          assignmentTargets={assignmentTargets} stock={stock} freezerLocations={freezerLocations} onAssignRecipeStock={onAssignRecipeStock}
         />
       )}
     </section>
   );
 }
 
-function ShortageSelection({ shortages, onAdd }) {
+function ShortageSelection({ shortages, onAdd, assignmentTargets, stock, freezerLocations, onAssignRecipeStock }) {
   const [excluded, setExcluded] = useState([]);
   const [expanded, setExpanded] = useState(false);
   const panelId = useId();
-  const rows = shortages.map(item => ({ ...item, key: JSON.stringify([normalizeIngredientName(item.name), item.unit]) }));
+  const rows = shortages.map(item => ({ ...item, key: cookingShortageKey(item) }));
   const selected = rows.filter(item => !excluded.includes(item.key)).map(item => item.key);
   return (
     <div className="dashboard-cook-shortages">
@@ -196,14 +206,20 @@ function ShortageSelection({ shortages, onAdd }) {
       </Button>
       <fieldset id={panelId} className="dashboard-cook-shortages-panel" aria-label="Fehlende Zutaten" hidden={!expanded}>
         {rows.map(item => (
-          <label key={item.key} className="dashboard-cook-shortage-option">
-            <input type="checkbox" checked={!excluded.includes(item.key)} onChange={event => {
-              const checked = event.target.checked;
-              setExcluded(previous => checked ? previous.filter(key => key !== item.key) : [...previous, item.key]);
-            }}/>
-            <span>{item.name}</span>
-            <span className="dashboard-cook-shortage-quantity">{item.qty} {item.unit}</span>
-          </label>
+          <div key={item.key}>
+            <label className="dashboard-cook-shortage-option">
+              <input type="checkbox" checked={!excluded.includes(item.key)} onChange={event => {
+                const checked = event.target.checked;
+                setExcluded(previous => checked ? previous.filter(key => key !== item.key) : [...previous, item.key]);
+              }}/>
+              <span>{item.name}</span>
+              <span className="dashboard-cook-shortage-quantity">{item.qty} {item.unit}</span>
+            </label>
+            {(assignmentTargets.get(item.key) || []).map(({ meal, index }) => (
+              <RecipeStockAssignment key={JSON.stringify([meal.id, index])} meal={meal} index={index}
+                stock={stock} freezerLocations={freezerLocations} onAssign={onAssignRecipeStock} showRecipe/>
+            ))}
+          </div>
         ))}
         <Button disabled={selected.length === 0} onClick={() => onAdd(selected)}>
           Zur Einkaufsliste ({selected.length})

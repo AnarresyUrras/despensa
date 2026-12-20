@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { effectiveLocationId } from './domain/legacyLocationSelection.js';
+import { isFreezerIngredient } from './domain/freezerItemType.js';
 import { supabase } from './services/supabaseClient.js';
 import { useAuthSession } from './features/auth/useAuthSession.js';
 import { useLogout } from './features/auth/useLogout.js';
@@ -25,6 +26,7 @@ import { createWriteCoordinator } from './features/sync/writeCoordinator.js';
 import { createFileStorage } from './features/sync/fileStorage.js';
 import { useSignedFileUrls } from './features/sync/useSignedFileUrls.js';
 import { readStorageSnapshot } from './domain/storageSnapshot.js';
+import { inventoryEditPayload } from './services/inventoryWorkflows.js';
 import { useCloudSync } from './features/sync/useCloudSync.js';
 import { createDurableWriteCoordinator, readPendingOutbox } from './features/sync/durableWriteCoordinator.js';
 import { OutboxReview } from './features/sync/OutboxReview.jsx';
@@ -55,6 +57,7 @@ import { createCookingActions } from './features/meal-planning/cookingActions.js
 import { createFreezerActions } from './features/freezer/freezerActions.js';
 import { createRecipeActions } from './features/recipes/recipeActions.js';
 import { isStructuredRecipeEditingEnabled } from './features/recipes/recipeDetails.js';
+import { planRecipeStockAssignment } from './features/recipes/recipeStockAssignment.js';
 import { usePlanScheduler } from './features/meal-planning/usePlanScheduler.js';
 
 import { ShoppingView } from './features/shopping/ShoppingView.jsx';
@@ -859,6 +862,27 @@ function App() {
     startEdit('meal', mealId);
   };
 
+  const recipeStockAssignmentEnabled = data.storageVersion !== 2 &&
+    isStructuredRecipeEditingEnabled(Boolean(supabase), import.meta.env.VITE_STRUCTURED_RECIPE_EDITING);
+
+  function saveRecipeStockAssignment(request) {
+    if (!recipeStockAssignmentEnabled) return false;
+    try {
+      const { meal, ingredients } = planRecipeStockAssignment(actionDataRef.current, request);
+      if (ingredients === meal.recipeIngredients) return true;
+      if (supabase) {
+        return runInventoryWorkflow('edit_inventory_item',
+          inventoryEditPayload('meal', meal, { recipeIngredients: ingredients }));
+      }
+      return update(draft => {
+        draft.freezerMeals.find(item => item.id === meal.id).recipeIngredients = ingredients;
+      });
+    } catch (error) {
+      setMessage(error.message);
+      return false;
+    }
+  }
+
   const searchBox = placeholder => (
     <SearchBox placeholder={placeholder} search={search} setSearch={setSearch} />
   );
@@ -883,6 +907,8 @@ function App() {
       setReceiptOpen(true);
     }
   }
+
+  const preparedFreezerMeals = data.freezerMeals.filter(meal => !isFreezerIngredient(meal));
 
   const cookingScope = !supabase ? 'local' : session?.user?.id && household?.id && (cloudReady || offlineReady)
     ? JSON.stringify([session.user.id, household.id, sessionVersion]) : null;
@@ -970,7 +996,7 @@ function App() {
   }
 
   function openCookingMode(mealId, triggerId, slot) {
-    if (dashboardActionsDisabled || !cookingScope || !data.freezerMeals.some(meal => meal.id === mealId)) return;
+    if (dashboardActionsDisabled || !cookingScope || !preparedFreezerMeals.some(meal => meal.id === mealId)) return;
     setCookingSelection({ scope: cookingScope, mealId, triggerId, slot });
     setMessage('');
   }
@@ -1115,12 +1141,13 @@ function App() {
             editingDisabled={editingDisabled}
             quickActionsDisabled={dashboardActionsDisabled}
             stockCount={data.stock.length} totalStockUnits={totalStockUnits} lowCount={lowCount}
-            totalPortions={totalPortions} availableMealCount={data.freezerMeals.filter(m => m.portions > 0).length} mealCount={data.freezerMeals.length}
+            totalPortions={totalPortions} availableMealCount={preparedFreezerMeals.filter(m => m.portions > 0).length} mealCount={preparedFreezerMeals.length}
             catalogCount={(data.storageVersion === 2 ? data.products : data.catalog).length} shopping={shoppingItems.map(x => ({ ...x, done: isShoppingCompleted(x) }))} expiring={expiring}
             days={days} todayDate={todayStr} planByDate={planByDate} meals={data.freezerMeals}
             fileUrls={fileUrls} fillPlan={fillPlan} setPickerDay={setPickerDay}
             removePlan={removePlan} stock={resolvedStock} cookBySlot={cookBySlot} resolveIngredientStock={ing => resolveStock(resolvedStock, ing)}
             needs={needs} editRecipeIngredients={editRecipeIngredients} cookDone={openPlannedCookingCompletion}
+            onAssignRecipeStock={recipeStockAssignmentEnabled ? saveRecipeStockAssignment : undefined} freezerLocations={(data.freezerLayouts ?? []).map(layout => layout.name)}
             setCookPicker={setCookPicker} removeCook={removeCook}
             addMissingRecipeIngredients={addMissingRecipeIngredients}
             onStartCooking={openCookingMode} cookingModeDisabled={dashboardActionsDisabled || !cookingScope}
@@ -1193,6 +1220,7 @@ function App() {
             freezerLog={freezerLog}
             onStartCooking={openCookingMode} cookingModeDisabled={dashboardActionsDisabled || !cookingScope}
             structuredRecipeEditing={isStructuredRecipeEditingEnabled(Boolean(supabase), import.meta.env.VITE_STRUCTURED_RECIPE_EDITING)}
+            canEditFreezerType={data.storageVersion !== 2}
           />
         )}
 
@@ -1300,7 +1328,7 @@ function App() {
           occupiedDates={Object.keys(planByDate)}
           saving={mutationBusy || planBusy}
           message={message}
-          meals={data.freezerMeals}
+          meals={preparedFreezerMeals}
           availableOf={m => m.portions - reservedFor(m.id, pickerDay)}
           fileUrls={fileUrls}
           expiring={expiring}
@@ -1317,7 +1345,7 @@ function App() {
           current={cookBySlot[cookPicker]}
           message={message}
           saving={mutationBusy || planBusy || mealBusy}
-          meals={data.freezerMeals}
+          meals={preparedFreezerMeals}
           stock={data.stock}
           fileUrls={fileUrls}
           onPick={id => setCook(cookPicker, id, () => setCookPicker(null))}

@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { LOC_FREEZER_BIG } from '../../constants/locations.js';
+import { FREEZER_MEAL } from '../../domain/freezerItemType.js';
 import { today } from '../../utils/dates.js';
 
 export function useFreezerUi() {
   const [freezerView, setFreezerView] = useState('stock'); // 'stock' | 'log' | 'layout'
   const [mealForm, setMealForm] = useState({
     name: '', date: today(), portions: '1', portionsS: '0', location: LOC_FREEZER_BIG,
-    box: '', category: '', recipeUrl: '', recipeText: ''
+    box: '', category: '', recipeUrl: '', recipeText: '', freezerItemType: FREEZER_MEAL
   });
   const [mealSort, setMealSort] = useState('age');
   const [mealCat, setMealCat] = useState('');
@@ -37,7 +38,7 @@ export function useFreezerUi() {
 
   function resetFreezerUi() {
     setFreezerView('stock');
-    setMealForm({ name: '', date: today(), portions: '1', portionsS: '0', location: LOC_FREEZER_BIG, box: '', category: '', recipeUrl: '', recipeText: '' });
+    setMealForm({ name: '', date: today(), portions: '1', portionsS: '0', location: LOC_FREEZER_BIG, box: '', category: '', recipeUrl: '', recipeText: '', freezerItemType: FREEZER_MEAL });
     setMealSort('age');
     setMealCat('');
     setMealStatus('all');
