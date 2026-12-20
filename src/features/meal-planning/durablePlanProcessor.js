@@ -1,3 +1,4 @@
+import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { addDays } from '../../utils/dates.js';
 
 function berlinToday(now) {
@@ -31,6 +32,8 @@ export function createDurablePlanProcessor({
   runInventoryWorkflow,
   update,
   setMessage,
+  t = defaultTranslator.t,
+  formats = defaultFormatters,
   clock = Date.now
 }) {
   async function processPlans() {
@@ -89,13 +92,10 @@ export function createDurablePlanProcessor({
             receipt?.status === 'completed' &&
             receipt.shortfall > 0
           ) {
-            setMessage(
-              'Essensplan ' +
-              expected.id +
-              ': ' +
-              receipt.shortfall +
-              ' Portion(en) fehlten.'
-            );
+            setMessage(t('mealPlan.notice.shortfall', {
+              planId: expected.id,
+              amount: formats.formatNumber(receipt.shortfall, { useGrouping: false })
+            }));
           }
         }
       );

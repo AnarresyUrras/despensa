@@ -1,3 +1,4 @@
+import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { today, addDays } from '../../utils/dates.js';
 import { completeLocalPlan } from './planRules.js';
 import {
@@ -24,7 +25,9 @@ export function createPlanProcessor({
   KEY_BY_KIND,
   update,
   logMove,
-  setMessage
+  setMessage,
+  t = defaultTranslator.t,
+  formats = defaultFormatters
 }) {
 
   // Complete past plans atomically in cloud mode; keep the local demo behavior.
@@ -34,11 +37,11 @@ export function createPlanProcessor({
     const scope = captureScope();
     if (!isCurrentScope(scope)) return;
 
-    const t = today();
+    const todayDate = today();
     const due = dataRef.current.plan
-      .filter(p => !p.done && p.date < t)
+      .filter(p => !p.done && p.date < todayDate)
       .sort((a, b) => a.date.localeCompare(b.date));
-    const cutoff = addDays(t, -60);
+    const cutoff = addDays(todayDate, -60);
     const old = dataRef.current.plan.some(p => p.done && p.date < cutoff);
     const pending = pendingPlansRef.current;
     const planIds = [...new Set([...pending, ...due.map(p => p.id)])];
@@ -71,15 +74,17 @@ export function createPlanProcessor({
               if (!observed.changed) break;
               snapshot = null;
             }
-            if (!snapshot) throw new Error('Bestand wurde gleichzeitig geändert.');
+            if (!snapshot) throw new Error(t('mealPlan.validation.inventoryChanged'));
             applyConfirmed(snapshot.rows, snapshot.missing.map(([id, kind]) => ({ id, key: KEY_BY_KIND[kind] })));
             pending.delete(planId);
             if (receipt.shortfall > 0) {
-              notices.push('Essensplan ' + planId + ': ' + receipt.shortfall + ' Portion(en) fehlten.');
+              notices.push(t('mealPlan.notice.shortfall', {
+                planId, amount: formats.formatNumber(receipt.shortfall, { useGrouping: false })
+              }));
             }
           } catch (error) {
             if (!isCurrentScope(scope)) return;
-            notices.push('Essensplan konnte nicht abgeglichen werden: ' + (error.message || error));
+            notices.push(t('mealPlan.notice.reconciliationError', { reason: String(error.message || error) }));
           }
           continue;
         }
@@ -96,7 +101,7 @@ export function createPlanProcessor({
       }
       if (notices.length && isCurrentScope(scope)) setMessage(notices.join(' '));
     } catch (error) {
-      if (isCurrentScope(scope)) setMessage('Fehler bei der Synchronisierung: ' + (error.message || error));
+      if (isCurrentScope(scope)) setMessage(t('mealPlan.notice.syncError', { reason: String(error.message || error) }));
     } finally {
       if (processingRef.current === token) {
         processingRef.current = false;

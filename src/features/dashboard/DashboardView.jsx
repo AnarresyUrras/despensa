@@ -72,7 +72,7 @@ export function DashboardView({
           <MealPlanView
             days={days} todayDate={todayDate} planByDate={planByDate} meals={meals}
             fileUrls={fileUrls} fillPlan={fillPlan} setPickerDay={setPickerDay}
-            removePlan={removePlan}
+            removePlan={removePlan} t={t} formats={formats}
           />
         </fieldset>
 
