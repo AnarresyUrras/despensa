@@ -207,18 +207,20 @@ export function createShoppingActions({
       }
     });
 
+  const portionAmount = item => t('recipes.result.amount', { name: item.name, count: shoppingNumber(formats, item.qty) });
+
   function offerMissing(res) {
     let msg = res.used.length
-      ? 'Aus dem Vorrat abgebucht: ' + res.used.join(', ') + '.'
+      ? t('recipes.result.deducted', { names: res.used.join(', ') })
       : '';
 
     if (res.review?.length) {
-      msg += ' Nicht abgebucht (bitte prüfen): ' + res.review.join(', ') + '.';
+      msg += t('recipes.result.check', { names: res.review.join(', ') });
     }
 
     if (res.missing.length) {
-      const txt = res.missing.map(m => `${m.name} ×${m.qty}`).join(', ');
-      if (confirm(`Im Vorrat fehlen: ${txt}.\\nAuf die Einkaufsliste setzen?`)) {
+      const txt = res.missing.map(portionAmount).join(', ');
+      if (confirm(t('recipes.result.offerShopping', { names: txt }))) {
         update(d => {
           for (const m of res.missing) {
             const ex = d.shopping.find(x => !x.done && !x.auto && x.name === m.name);
@@ -227,10 +229,10 @@ export function createShoppingActions({
               id: crypto.randomUUID(), name: m.name, done: false, qty: m.qty
             });
           }
-        }, () => setMessage((msg + ' Fehlendes wurde auf die Einkaufsliste gesetzt.').trim()));
+        }, () => setMessage((msg + t('recipes.result.added')).trim()));
         return;
       } else {
-        msg += ' Es fehlten: ' + txt + '.';
+        msg += t('recipes.result.missing', { names: txt });
       }
     }
     if (msg) setMessage(msg.trim());
@@ -239,11 +241,11 @@ export function createShoppingActions({
   // Cooking is a completed real-world event, even when stock was not recorded.
   // Never create a new shopping decision for ingredients already used.
   function reportCookingResult(res) {
-    const messages = ['Gekocht gespeichert.'];
-    if (res.used?.length) messages.push('Aus dem Vorrat abgebucht: ' + res.used.join(', ') + '.');
-    const notDeducted = [...(res.review ?? []), ...(res.missing ?? []).map(item => `${item.name} ×${item.qty}`)];
+    const messages = [t('recipes.result.saved')];
+    if (res.used?.length) messages.push(t('recipes.result.deducted', { names: res.used.join(', ') }));
+    const notDeducted = [...(res.review ?? []), ...(res.missing ?? []).map(portionAmount)];
     if (notDeducted.length) {
-      messages.push('Nicht aus dem Vorrat abgebucht: ' + [...new Set(notDeducted)].join(', ') + '.');
+      messages.push(t('recipes.result.notDeducted', { names: [...new Set(notDeducted)].join(', ') }));
     }
     setMessage(messages.join(' '));
   }

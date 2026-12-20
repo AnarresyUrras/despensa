@@ -211,6 +211,15 @@ retailer IDs, calendar-date inputs, OCR text, receipt evidence, cent arithmetic
 and operation arguments. Diagnostic exports remain machine-readable and
 untranslated. Cooking-specific messages remain in the recipes scope.
 
+## Recipes and cooking (I18N-09)
+
+[#174](https://github.com/AnarresyUrras/despensa/issues/174) localizes recipe
+editors, PDF review, ingredient matching and assignment, cooking mode,
+completion prompts and timers. Keep slot, timer and ingredient identities
+independent of labels. Do not change recipe text or imported evidence,
+matching/search inputs, saved units, timer duration, or stock deductions.
+Weekly planning controls still belong to #175.
+
 ## Validation
 
 ```sh

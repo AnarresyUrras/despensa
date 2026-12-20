@@ -1,9 +1,10 @@
 import { useState } from 'react';
+import { defaultTranslator } from '../../i18n/index.js';
 import { Plus, X } from 'lucide-react';
 import { normName } from '../../utils/names.js';
 import { parseIngredients } from './ingredientParsing.js';
 
-export function IngredientsEditor({ stock, value, onChange }) {
+export function IngredientsEditor({ stock, value, onChange, t = defaultTranslator.t }) {
   const [paste, setPaste] = useState('');
   const set = (i, patch) =>
     onChange(value.map((x, k) => (k === i ? { ...x, ...patch } : x)));
@@ -19,7 +20,7 @@ export function IngredientsEditor({ stock, value, onChange }) {
   return (
     <div style={{ margin: '10px 0' }}>
       <b style={{ fontSize: 14 }}>
-        Zutaten (Menge in der jeweiligen Vorratseinheit)
+        {t('recipes.legacy.heading')}
       </b>
 
       {value.map((ing, i) => (
@@ -31,18 +32,18 @@ export function IngredientsEditor({ stock, value, onChange }) {
               set(i, { stockId: e.target.value, name: st?.name || ing.name });
             }}
           >
-            <option value="">Anderes Produkt (nicht im Vorrat)</option>
+            <option value="">{t('recipes.legacy.otherProduct')}</option>
             {ing.stockId && !stock.some(s => s.id === ing.stockId) && (
-              <option value={ing.stockId}>{ing.name} (gelöscht)</option>
+              <option value={ing.stockId}>{t('recipes.legacy.deleted', { name: ing.name })}</option>
             )}
             {stock.map(st => (
-              <option key={st.id} value={st.id}>{st.name} ({st.location}, {st.unit})</option>
+              <option key={st.id} value={st.id}>{t('recipes.legacy.stockOption', { name: st.name, location: st.location || '', unit: st.unit || '' })}</option>
             ))}
           </select>
 
           {!ing.stockId && (
             <input
-              placeholder="Name der Zutat"
+              placeholder={t('recipes.legacy.ingredientName')}
               value={ing.name}
               onChange={e => set(i, { name: e.target.value })}
             />
@@ -52,7 +53,7 @@ export function IngredientsEditor({ stock, value, onChange }) {
             type="number"
             min="1"
             step="1"
-            title="Menge"
+            title={t('recipes.legacy.qty')}
             style={{ width: 70 }}
             value={ing.qty}
             onChange={e => set(i, { qty: e.target.value })}
@@ -61,7 +62,7 @@ export function IngredientsEditor({ stock, value, onChange }) {
           <button
             type="button"
             className="icon-btn"
-            title="Zutat entfernen"
+            title={t('recipes.legacy.remove')}
             onClick={() => onChange(value.filter((_, k) => k !== i))}
           >
             <X size={16}/>
@@ -74,27 +75,25 @@ export function IngredientsEditor({ stock, value, onChange }) {
         className="secondary"
         onClick={() => onChange([...value, { stockId: '', name: '', qty: 1 }])}
       >
-        <Plus size={15}/> Zutat
+        <Plus size={15}/> {t('recipes.cook.ingredient')}
       </button>
 
       <details style={{ marginTop: 8 }}>
         <summary style={{ cursor: 'pointer', fontSize: 14 }}>
-          Zutatenliste einfügen (z. B. aus Chefkoch kopiert)
+          {t('recipes.legacy.paste')}
         </summary>
         <textarea
           rows={5}
-          placeholder={'200 g Linsen\n2 Zwiebeln\n1 EL Öl'}
+          placeholder={t('recipes.legacy.pasteExample')}
           value={paste}
           onChange={e => setPaste(e.target.value)}
           style={{ marginTop: 6 }}
         />
         <button type="button" className="secondary" onClick={importText}>
-          Zutaten übernehmen
+          {t('recipes.legacy.accept')}
         </button>
         <small className="muted" style={{ display: 'block' }}>
-          Eine Zutat pro Zeile. Mengen werden als 1 Vorratseinheit angesetzt.
-          Namen aus dem Vorrat werden automatisch zugeordnet.
-          Bitte Mengen und Einheiten danach prüfen.
+          {t('recipes.legacy.help')}
         </small>
       </details>
     </div>

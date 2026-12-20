@@ -57,8 +57,8 @@ export function createFreezerActions({
       return;
     }
     const yieldPayload = completion
-      ? confirmedCookingYield(meal, completion.cookedServings, setMessage)
-      : askCookingYield(meal, suggestedCookingYield(meal), setMessage);
+      ? confirmedCookingYield(meal, completion.cookedServings, setMessage, t)
+      : askCookingYield(meal, suggestedCookingYield(meal), setMessage, t);
     if (yieldPayload === null) return;
     const onComplete = yieldPayload.cookedServings === undefined && !onSaved ? offerMissing : res => {
       if (yieldPayload.cookedServings !== undefined) clearCookingYield(meal);

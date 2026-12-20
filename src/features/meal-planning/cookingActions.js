@@ -1,4 +1,5 @@
 import { COOK_SLOTS } from '../../constants/mealPlanning.js';
+import { defaultTranslator } from '../../i18n/index.js';
 import { isFreezerIngredient } from '../../domain/freezerItemType.js';
 import { today } from '../../utils/dates.js';
 import { askPortions } from '../freezer/freezerActions.js';
@@ -19,7 +20,8 @@ export function createCookingActions({
   suggestedCookingYield = () => undefined,
   clearCookingYield = () => {},
   requestCookingFreezer,
-  setMessage
+  setMessage,
+  t = defaultTranslator.t
 }) {
 
   function writeNormalizedSlot(slot, mealId, onSuccess) {
@@ -55,19 +57,19 @@ export function createCookingActions({
       requiresYield: hasCookingYield(meal), requiresFrozen: false
     });
     if (completion === null) {
-      setMessage?.('Bitte gültige Portionenzahlen angeben.');
+      setMessage?.(t('recipes.completion.invalidPortions'));
       return;
     }
     const yieldPayload = completion
-      ? confirmedCookingYield(meal, completion.cookedServings, setMessage)
-      : askCookingYield(meal, suggestedCookingYield(meal), setMessage);
+      ? confirmedCookingYield(meal, completion.cookedServings, setMessage, t)
+      : askCookingYield(meal, suggestedCookingYield(meal), setMessage, t);
     if (yieldPayload === null) return;
     const onComplete = yieldPayload.cookedServings === undefined && !onSaved ? offerMissing : res => {
       if (yieldPayload.cookedServings !== undefined) clearCookingYield(meal);
       if (res) offerMissing(res);
       onSaved?.();
     };
-    const ask = completion ? { nM: completion.medium, nS: completion.small } : askPortions('Wie viele M-Portionen (normal) friert ihr ein? (0 = keine)', String(yieldPayload.cookedServings ?? 0));
+    const ask = completion ? { nM: completion.medium, nS: completion.small } : askPortions(t('recipes.completion.askFreeze'), String(yieldPayload.cookedServings ?? 0), t);
     if (!ask) return;
     const { nM, nS } = ask;
     const n = nM + nS;

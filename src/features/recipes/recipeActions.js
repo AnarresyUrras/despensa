@@ -1,3 +1,4 @@
+import { defaultTranslator } from '../../i18n/index.js';
 import { LOC_FREEZER_BIG } from '../../constants/locations.js';
 import { today } from '../../utils/dates.js';
 import { num } from '../../utils/numbers.js';
@@ -44,13 +45,14 @@ export function createRecipeActions({
   editPhotoFile,
   editPdfFile,
   editing,
-  setEditing
+  setEditing,
+  t = defaultTranslator.t
 }) {
 
   function validAssignment(box, previousBox) {
     if (box === previousBox || typeof box !== 'string' || !box.startsWith('freezer-box:')) return true;
     if (findFreezerCompartment(dataRef.current.freezerLayouts ?? [], box)) return true;
-    setMessage('Die ausgewählte Box existiert nicht mehr. Bitte erneut zuordnen.');
+    setMessage(t('recipes.action.boxRemoved'));
     return false;
   }
 
@@ -117,7 +119,7 @@ export function createRecipeActions({
         if (!rawIngredient) res = consumeIngredients(d, meal, 'Gekocht: ' + meal.name, logMove);
       }, () => onSaved(res), formRetry('add-meal', [mealForm, mealIngredients, id, photoPath, pdfPath]));
     } catch (error) {
-      if (currentFileAction(action)) setMessage('Fehler beim Speichern: ' + (error.message || error));
+      if (currentFileAction(action)) setMessage(t('recipes.action.saveError', { detail: String(error.message || error) }));
     } finally {
       finishFileAction(action);
     }
@@ -127,11 +129,11 @@ export function createRecipeActions({
     const cur = dataRef.current.freezerMeals.find(x => x.id === id);
     if (!cur || !validAssignment(f.box, editing?.original?.box ?? cur.box)) return;
     if (isFreezerIngredient(f) && !isFreezerIngredient(cur) && isPendingFreezerMeal(dataRef.current, id)) {
-      setMessage('Bitte entferne das Gericht zuerst aus der Essens- und Kochplanung.');
+      setMessage(t('recipes.action.removeFromPlan'));
       return false;
     }
     if (cur.portionLocations !== undefined && mealLocationKey(cur) !== mealLocationKey(f)) {
-      setMessage('Bitte verschiebe Portionen unter Lagerorte.');
+      setMessage(t('recipes.action.movePortions'));
       return false;
     }
     const action = beginFileAction();
@@ -201,7 +203,7 @@ export function createRecipeActions({
       }, formRetry(kind, [f, editIngredients, photoPath, pdfPath]));
       if (supabase) await saved;
     } catch (error) {
-      if (currentFileAction(action)) setMessage('Fehler beim Speichern: ' + (error.message || error));
+      if (currentFileAction(action)) setMessage(t('recipes.action.saveError', { detail: String(error.message || error) }));
     } finally {
       finishFileAction(action);
     }
@@ -246,7 +248,7 @@ export function createRecipeActions({
       const saved = supabase ? await result : result;
       return saved && currentFileAction(action) ? id : null;
     } catch (error) {
-      if (currentFileAction(action)) setMessage('Fehler beim Speichern des Rezepts: ' + (error.message || error));
+      if (currentFileAction(action)) setMessage(t('recipes.action.recipeSaveError', { detail: String(error.message || error) }));
       return null;
     } finally {
       finishFileAction(action);

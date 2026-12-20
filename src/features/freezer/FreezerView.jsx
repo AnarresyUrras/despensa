@@ -218,11 +218,11 @@ function FreezerContents({
               </label>
             </div>
 
-            {!isFreezerIngredient(mealForm) && structuredRecipeEditing && <StructuredRecipeEditor stock={stock} meals={meals}
+            {!isFreezerIngredient(mealForm) && structuredRecipeEditing && <StructuredRecipeEditor t={t} formats={formats} stock={stock} meals={meals}
               value={mealForm.recipeDetails ?? createRecipeDetailsDraft()}
               onChange={recipeDetails => setMealForm(previous => ({ ...previous, recipeDetails }))}/>}
 
-            {!isFreezerIngredient(mealForm) && <IngredientsEditor
+            {!isFreezerIngredient(mealForm) && <IngredientsEditor t={t}
               stock={stock}
               value={mealIngredients}
               onChange={setMealIngredients}
@@ -281,7 +281,7 @@ function FreezerContents({
                     ? <FreezerItemTypeSelect key="freezerItemType" value={values.freezerItemType}
                       onChange={freezerItemType => setValues(previous => ({ ...previous, freezerItemType }))}/>
                     : field === 'recipeDetails'
-                    ? <StructuredRecipeEditor stock={stock} meals={meals} key="recipeDetails" value={values.recipeDetails}
+                    ? <StructuredRecipeEditor t={t} formats={formats} stock={stock} meals={meals} key="recipeDetails" value={values.recipeDetails}
                       onChange={recipeDetails => setValues(previous => ({ ...previous, recipeDetails }))}/>
                     : field === 'location'
                     ? x.portionLocations !== undefined
@@ -295,7 +295,7 @@ function FreezerContents({
                   onCancel={cancelEdit}
                   onSave={f => saveMeal(x.id, f)}
                   extra={
-                    <RecipeEditor
+                    <RecipeEditor t={t}
                       meal={x} stock={stock} editPhotoFile={editPhotoFile}
                       setEditPhotoFile={setEditPhotoFile} editPhotoRemove={editPhotoRemove} setEditPhotoRemove={setEditPhotoRemove}
                       editPdfFile={editPdfFile} setEditPdfFile={setEditPdfFile} editPdfRemove={editPdfRemove}

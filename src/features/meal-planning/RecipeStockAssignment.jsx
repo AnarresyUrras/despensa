@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react';
+import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { Search } from 'lucide-react';
 import { Button } from '../../components/ui/Button.jsx';
 import { stockFreezerBox } from '../../domain/stockFreezerPlacement.js';
@@ -9,7 +10,7 @@ const normalizeSearch = (value = '') => String(value ?? '').toLocaleLowerCase('d
   .normalize('NFD').replace(/\p{M}/gu, '').replace(/ß/gu, 'ss').trim();
 
 const standardFreezers = [LOC_FREEZER, ...MEAL_LOCATIONS];
-const searchGroups = ['Vorrat', 'TK'];
+const searchGroups = ['pantry', 'freezer'];
 const initialResultsPerGroup = 4;
 
 function getSearchLocation(item, freezerNames, layouts) {
@@ -20,7 +21,8 @@ function getSearchLocation(item, freezerNames, layouts) {
   return { stored, label, freezer: freezerNames.has(normalizeSearch(label)) };
 }
 
-export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [], onAssign, showRecipe = false, compact = false }) {
+export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [], onAssign, showRecipe = false, compact = false, t = defaultTranslator.t, formats = defaultFormatters }) {
+  const number = value => formats.formatNumber(value, { maximumSignificantDigits: 17, useGrouping: false });
   const [expected, setExpected] = useState(null);
   const [stockId, setStockId] = useState('');
   const [query, setQuery] = useState('');
@@ -36,7 +38,7 @@ export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [
   const freezerNames = new Set([...standardFreezers, ...names].map(normalizeSearch).filter(Boolean));
   const options = stock.filter(item => item.id).map(item => {
     const { stored, label, freezer } = getSearchLocation(item, freezerNames, layouts);
-    const group = freezer ? 'TK' : 'Vorrat';
+    const group = freezer ? 'freezer' : 'pantry';
     const keywords = freezer ? 'TK Tiefkühl Tiefkühlung tiefgekühlt Gefrierschrank' : 'Vorrat';
     const contents = normalizeSearch([item.name, stored, label, item.ean, keywords].filter(Boolean).join(' '));
     return { item, label, group, contents };
@@ -72,8 +74,8 @@ export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [
   }
 
   return <div className="dashboard-recipe-stock-assignment">
-    <Button ref={trigger} variant="ghost" className="recipe-stock-trigger" title={compact ? 'Vorrat zuordnen' : undefined} aria-expanded={Boolean(expected)} aria-controls={panelId}
-      aria-label={`Aus Vorrat auswählen: ${ingredient.name} – ${meal.name}`} disabled={saving}
+    <Button ref={trigger} variant="ghost" className="recipe-stock-trigger" title={compact ? t('recipes.assignment.open') : undefined} aria-expanded={Boolean(expected)} aria-controls={panelId}
+      aria-label={t('recipes.assignment.choose', { ingredient: ingredient.name, meal: meal.name })} disabled={saving}
       onClick={() => {
         if (expected) return close(true);
         setQuery('');
@@ -82,23 +84,23 @@ export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [
         setExpected(structuredClone(meal.recipeIngredients));
       }}>
       <Search size={compact ? 19 : 15} aria-hidden="true"/>
-      {!compact && `Vorrat zuordnen${showRecipe ? ` · ${meal.name}` : ''}`}
+      {!compact && (showRecipe ? t('recipes.assignment.openNamed', { name: meal.name }) : t('recipes.assignment.open'))}
     </Button>
     <div id={panelId} hidden={!expected}>
       {expected && <>
-        <FormField type="search" label="Vorrat und TK durchsuchen" value={query} disabled={saving}
-          placeholder="z. B. TK Erbsen" onChange={event => {
+        <FormField type="search" label={t('recipes.assignment.search')} value={query} disabled={saving}
+          placeholder={t('recipes.assignment.example')} onChange={event => {
             setQuery(event.target.value);
             setShowAll(false);
           }}/>
         <small className="recipe-stock-hint" role="status">{results.length === 0
-          ? 'Keine Produkte gefunden.'
-          : `${results.length} Treffer`}</small>
+          ? t('recipes.assignment.empty')
+          : t('recipes.assignment.count', { count: number(results.length) })}</small>
         {results.length > 0 && <>
-          <fieldset id={`${panelId}-results`} className="recipe-stock-results" aria-label="Passende Produkte" disabled={saving}>
+          <fieldset id={`${panelId}-results`} className="recipe-stock-results" aria-label={t('recipes.assignment.results')} disabled={saving}>
             {groups.map(({ group, matches, initial }) => (
-              <div className="recipe-stock-group" key={group} role="group" aria-label={group}>
-                <span aria-hidden="true" className="recipe-stock-group-title">{group}</span>
+              <div className="recipe-stock-group" key={group} role="group" aria-label={t(group === 'pantry' ? 'recipes.assignment.pantry' : 'recipes.assignment.freezer')}>
+                <span aria-hidden="true" className="recipe-stock-group-title">{t(group === 'pantry' ? 'recipes.assignment.pantry' : 'recipes.assignment.freezer')}</span>
                 <ul role="list">
                   {(showAll ? matches : initial).map(({ item, label }) => (
                     <li key={item.id}>
@@ -107,7 +109,7 @@ export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [
                           checked={stockId === item.id} onChange={() => setStockId(item.id)}/>
                         <span className="recipe-stock-hit-text">
                           <strong>{item.name}</strong>
-                          <small>{[label, item.packSize && item.packUnit ? `${item.packSize} ${item.packUnit}` : ''].filter(Boolean).join(' · ')}</small>
+                          <small>{[label, item.packSize && item.packUnit ? t('recipes.assignment.amount', { count: Number.isFinite(item.packSize) ? number(item.packSize) : item.packSize, unit: item.packUnit }) : ''].filter(Boolean).join(' · ')}</small>
                         </span>
                       </label>
                     </li>
@@ -119,13 +121,13 @@ export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [
           {moreCount > 0 && <Button variant="ghost" className="recipe-stock-more"
             aria-controls={`${panelId}-results`} aria-expanded={showAll} disabled={saving}
             onClick={() => setShowAll(previous => !previous)}>
-            {showAll ? 'Weniger Treffer anzeigen' : `Weitere Treffer anzeigen (${moreCount})`}
+            {showAll ? t('recipes.assignment.less') : t('recipes.assignment.more', { count: number(moreCount) })}
           </Button>}
-          <small className="recipe-stock-hint">Ändert nur diese Rezeptzutat, nicht die Vorratsmenge.</small>
+          <small className="recipe-stock-hint">{t('recipes.assignment.hint')}</small>
         </>}
         <div className="dashboard-recipe-stock-actions">
-          <Button onClick={save} pending={saving} disabled={!selectable}>Zuordnung speichern</Button>
-          <Button variant="secondary" disabled={saving} onClick={() => close(true)}>Abbrechen</Button>
+          <Button onClick={save} pending={saving} disabled={!selectable}>{t('recipes.assignment.save')}</Button>
+          <Button variant="secondary" disabled={saving} onClick={() => close(true)}>{t('common.actions.cancel')}</Button>
         </div>
       </>}
     </div>
