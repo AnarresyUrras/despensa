@@ -277,3 +277,28 @@ and isolated translators. Existing UI and synchronization tests also run as
 regression checks while individual screens move to the catalog. Hosted
 verification and screen-by-screen language coverage are tracked
 separately in [#179](https://github.com/AnarresyUrras/despensa/issues/179).
+
+## Release verification (I18N-14)
+
+The German and fixture-Spanish integration test goes through the real app:
+reserve a recipe, consume pantry stock, check off a shopping item and
+reopen the app. It compares records across languages, including IDs,
+quantities, stored names, and reservation dates. Locale choice also does
+not change the reported sync status kind, including unconfirmed and failed
+writes. Existing cooking completion, durable queue and offline/realtime
+tests cover the underlying operations; this check does not exercise a live
+cloud or production household.
+
+The audit found hardcoded labels in the weekly cooking panel. Its controls,
+accessible names, shortage counts and statuses now use the recipe catalog;
+recipe names, link targets, ingredient units, and selection keys stay intact.
+The local browser regression checks an unsupported preference with a German
+browser and confirms that reloading does not mutate the existing demo
+records. It uses the same isolated browser configuration as #138.
+
+Verification boundaries: app-language coverage does not include retailer OCR
+source text, user-entered names, backend-supplied raw errors, historical
+movement notes or the separately rendered German notification email.
+Before registering a new production language, review catalog coverage,
+remaining app-owned strings and mobile label lengths as part of that
+language's release. Cloud E2E and production deployment are separate gates.
