@@ -3,3 +3,4 @@ import { createI18n } from './translator.js';
 
 export { DEFAULT_LOCALE, createI18n } from './translator.js';
 export const i18n = createI18n({ de }, { strict: import.meta.env?.DEV === true });
+export { createLocaleFormatters } from './formatters.js';

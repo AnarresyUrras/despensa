@@ -20,6 +20,7 @@ const nodeTests = [
   'household-initialization',
   'household-selectors',
   'i18n',
+  'i18n-formatters',
   'ingredient-rules',
   'inventory-actions',
   'logic',
