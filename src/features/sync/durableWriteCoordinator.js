@@ -7,7 +7,8 @@ import {
 } from '../../services/inventoryOperations.js';
 
 import {
-  createInventoryWorkflow
+  createInventoryWorkflow,
+  isNormalizedInventoryWorkflow
 } from '../../services/inventoryWorkflows.js';
 
 import {
@@ -364,7 +365,8 @@ export function createDurableWriteCoordinator({
         },
         getRealtimeRevision,
         commitConfirmedRows,
-        persistSnapshot: (scope, rows, observedAt) =>
+        storageVersion: dataRef.current.storageVersion ?? 1,
+        persistSnapshot: dataRef.current.storageVersion === 2 ? undefined : (scope, rows, observedAt) =>
           saveOfflineSnapshot(
             scope,
             rows,
@@ -702,6 +704,7 @@ export function createDurableWriteCoordinator({
     automatic = false,
     attachments = []
   ) {
+    if (dataRef.current.storageVersion === 2) return Promise.resolve(false);
     return start(
       runtime => attachFilesToDraft(
         runtime.prepareMutation(
@@ -716,6 +719,13 @@ export function createDurableWriteCoordinator({
   }
 
   function adjustInventory(id, quantity, delta, onSuccess) {
+    if (dataRef.current.storageVersion === 2) {
+      if (quantity !== 'closed') {
+        setMessage('Im neuen Speicherformat können hier nur geschlossene Packungen geändert werden.');
+        return Promise.resolve(false);
+      }
+      return runInventoryWorkflow('adjust_normalized_closed_stock', { stockId: id, delta }, onSuccess);
+    }
     return start(
       (runtime, scope) => runtime.prepareInventory(
         createInventoryAdjustment(
@@ -736,6 +746,10 @@ export function createDurableWriteCoordinator({
     attachments = [],
     operationId
   ) {
+    if ((dataRef.current.storageVersion === 2) !== isNormalizedInventoryWorkflow(action)) {
+      setMessage('Der Vorgang ist mit dem Speicherformat nicht kompatibel.');
+      return Promise.resolve(false);
+    }
     return start(
       (runtime, scope) => attachFilesToDraft(
         runtime.prepareInventory(
@@ -750,6 +764,11 @@ export function createDurableWriteCoordinator({
       ),
       onSuccess
     );
+  }
+
+  function registerNormalizedPurchase(request, onSuccess) {
+    // The purchase identity is stable across explicit form retries.
+    return runInventoryWorkflow('register_normalized_purchase', request, onSuccess, [], request.id);
   }
 
   async function readReviewRecords() {
@@ -939,6 +958,7 @@ export function createDurableWriteCoordinator({
     update,
     adjustInventory,
     runInventoryWorkflow,
+    registerNormalizedPurchase,
     retryInventoryAdjustment,
     resumeOutbox,
     requestOutboxRefresh,

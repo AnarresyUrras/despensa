@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { LOC_PANTRY } from '../../constants/locations.js';
 
 export function useCatalogUi() {
   const [catalogForm, setCatalogForm] = useState({
     name: '', size: '', unit: 'g', usual: '', target: '',
-    location: LOC_PANTRY, ean: ''
+    defaultLocationId: '', ean: ''
   });
   const [offerPrice, setOfferPrice] = useState({}); // key: `${id}|${shop}`
   const [openHistory, setOpenHistory] = useState({});
@@ -12,7 +11,7 @@ export function useCatalogUi() {
 
 
   function resetCatalogUi() {
-    setCatalogForm({ name: '', size: '', unit: 'g', usual: '', target: '', location: LOC_PANTRY, ean: '' });
+    setCatalogForm({ name: '', size: '', unit: 'g', usual: '', target: '', defaultLocationId: '', ean: '' });
     setOfferPrice({});
     setOpenHistory({});
   }

@@ -1,8 +1,9 @@
+import { legacyLocationId } from '../legacyLocationSelection.js';
 import { matchReceiptProduct } from './productMatcher.js';
 
 const amountText = cents => cents === null ? '' : (cents / 100).toFixed(2).replace('.', ',');
 
-export function createReceiptReview(receipt, catalog) {
+export function createReceiptReview(receipt, catalog, locations = []) {
   return {
     retailer: receipt.retailer ?? '',
     date: receipt.date ?? '',
@@ -20,7 +21,7 @@ export function createReceiptReview(receipt, catalog) {
         unit: item.unit ?? '',
         productId: productId ?? '',
         destination: item.kind !== 'product' ? 'expense' : product ? 'existing' : '',
-        location: product?.defaultLocation ?? '',
+        locationId: legacyLocationId(locations, product?.defaultLocation),
         ...(item.quantityConflict ? { quantityConflict: { ...item.quantityConflict }, quantityConfirmed: false } : {})
       };
     })

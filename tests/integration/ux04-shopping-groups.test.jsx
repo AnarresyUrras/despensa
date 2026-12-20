@@ -52,7 +52,7 @@ describe('UX-04 shopping completion groups', () => {
     renderApp({ stock: [{ id: 's1', name: 'Fictional rice', location: 'Schrank 1', closed: 0,
       opened: 0, min: 2, unit: 'Packungen' }] }, 'Einkaufsliste');
     click(check('Fictional rice abhaken'));
-    const purchase = screen.getByRole('button', { name: 'Einkauf bestätigen' });
+    const purchase = screen.getByRole('button', { name: 'Kauf erfassen' });
     expect(precedes(completedHeading(), purchase)).toBe(true);
     expect(purchase.disabled).toBe(false);
     expect(state().stock[0].closed).toBe(0);

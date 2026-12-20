@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { NormalizedPurchaseForm } from './NormalizedPurchaseForm.jsx';
 import { Plus, Wallet, Trash2, Camera, ChevronLeft, ChevronRight, CalendarDays, BarChart3, Coins, ShoppingCart } from 'lucide-react';
 import { PURCHASE_SHOPS } from '../../constants/shops.js';
 import { shiftMonth, monthLabel, monthShort, fmtDate, today } from '../../utils/dates.js';
@@ -83,8 +84,18 @@ function SpendingByShop({ spendByShop }) {
   </section>;
 }
 
-function PurchaseHistory({ monthPurchases, spendMonth, deletePurchase }) {
+function PurchaseHistory({ monthPurchases, spendMonth, deletePurchase, retailers: retailerRecords = [] }) {
   const [retailer, setRetailer] = useState('');
+  const retailerNames = new Map(retailerRecords.map(record => [record.id, record.name]));
+  monthPurchases = monthPurchases.map(purchase => Number.isSafeInteger(purchase.totalCents) ? {
+    ...purchase,
+    normalized: true,
+    shop: retailerNames.get(purchase.retailerId) ?? (purchase.store || 'Andere'),
+    name: purchase.description || 'Einkauf',
+    qty: 1,
+    price: purchase.totalCents / 100,
+    saving: (purchase.lines ?? []).reduce((sum, line) => sum + (line.savingsCents ?? 0), 0) / 100
+  } : purchase);
   const retailers = [...new Set(monthPurchases.map(p => p.shop))];
   const selectedRetailer = retailers.includes(retailer) ? retailer : '';
   const visible = selectedRetailer ? monthPurchases.filter(p => p.shop === selectedRetailer) : monthPurchases;
@@ -99,7 +110,7 @@ function PurchaseHistory({ monthPurchases, spendMonth, deletePurchase }) {
         <th scope="row"><div className="ux07-purchase-name"><Wallet size={19} aria-hidden="true"/><span>{x.qty > 1 ? `${x.qty}× ` : ''}{x.name}{x.saving > 0 && <small style={badgeStyle('info')}>spart {euro(x.saving)}</small>}</span></div></th>
         <td data-label="Markt"><span className="ux07-retailer-tag"><span style={{ background: shopColor(x.shop) }}/>{x.shop}</span></td>
         <td data-label="Betrag"><b>{euro(x.price * x.qty)}</b></td>
-        <td><IconButton label="Löschen" onClick={() => deletePurchase(x.id)}><Trash2 size={16}/></IconButton></td>
+        <td>{!x.normalized && <IconButton label="Löschen" onClick={() => deletePurchase(x.id)}><Trash2 size={16}/></IconButton>}</td>
       </tr>)}</tbody>
     </table>}
   </section>;
@@ -107,7 +118,9 @@ function PurchaseHistory({ monthPurchases, spendMonth, deletePurchase }) {
 
 export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal, monthPurchases, purchases,
   last6, maxMonth, legendShops, spendByShop, purchaseForm, setPurchaseForm,
-  addPurchaseFree, deletePurchase, onScanReceipt, receiptDisabled }) {
+  addPurchaseFree, deletePurchase, onScanReceipt, receiptDisabled, retailers = [], onNormalizedPurchase, normalizedData }) {
+  const normalized = normalizedData?.storageVersion === 2 || Boolean(onNormalizedPurchase) || purchases.some(purchase => Number.isSafeInteger(purchase.totalCents));
+  const [normalizedFormOpen, setNormalizedFormOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(() => Boolean(purchaseForm.amount || purchaseForm.note));
   const { previousTotal, comparison, year, days, weeklyAverage, yearTotal } = spendingOverview({ spendMonth, spendTotal, last6, purchases, currentDate: today() });
   return (
@@ -115,11 +128,19 @@ export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal,
       <div className="page-title ux07-spending-title">
         <div><p className="eyebrow">AUSGABEN IM BLICK</p><h1>Ausgaben</h1><p>Einkäufe erfassen, Ausgaben analysieren und Sparpotenziale erkennen.</p></div>
         <div className="ux07-spending-actions">
-          <Button aria-expanded={formOpen} onClick={() => setFormOpen(!formOpen)}><Plus size={16}/> Einkauf erfassen</Button>
+          <Button aria-expanded={normalized ? normalizedFormOpen : formOpen} disabled={normalized && (!onNormalizedPurchase || !normalizedData)} onClick={() => normalized ? setNormalizedFormOpen(!normalizedFormOpen) : setFormOpen(!formOpen)}><Plus size={16}/> Einkauf erfassen</Button>
           <Button variant="outline" disabled={receiptDisabled} onClick={onScanReceipt}><Camera size={17}/> Kassenbon scannen</Button>
         </div>
       </div>
-      {formOpen && <PurchaseForm purchaseForm={purchaseForm} setPurchaseForm={setPurchaseForm} addPurchaseFree={addPurchaseFree}/>}
+      {normalized && normalizedFormOpen && normalizedData && onNormalizedPurchase && <NormalizedPurchaseForm
+        data={normalizedData}
+        onCancel={() => setNormalizedFormOpen(false)}
+        onSubmit={async request => {
+          const accepted = await onNormalizedPurchase(request);
+          if (accepted === false) throw new Error('Einkauf konnte nicht gespeichert werden.');
+          setNormalizedFormOpen(false);
+        }}/>}
+      {!normalized && formOpen && <PurchaseForm purchaseForm={purchaseForm} setPurchaseForm={setPurchaseForm} addPurchaseFree={addPurchaseFree}/>}
       <div className="ux07-month">
         <IconButton label="Vorheriger Monat" onClick={() => setSpendMonth(shiftMonth(spendMonth, -1))}><ChevronLeft size={18}/></IconButton>
         <b aria-live="polite">{monthLabel(spendMonth)}</b>
@@ -139,7 +160,7 @@ export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal,
         <SpendingTrend last6={last6} maxMonth={maxMonth} legendShops={legendShops} spendMonth={spendMonth}/>
         <SpendingByShop spendByShop={spendByShop}/>
       </div>
-      <PurchaseHistory monthPurchases={monthPurchases} spendMonth={spendMonth} deletePurchase={deletePurchase}/>
+      <PurchaseHistory monthPurchases={monthPurchases} spendMonth={spendMonth} deletePurchase={deletePurchase} retailers={retailers}/>
     </div>
   );
 }

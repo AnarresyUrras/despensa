@@ -89,9 +89,9 @@ describe('Einkaufsliste', () => {
       x => x.checkedFor === 'auto:s1'
     )).toBe(true);
 
-    click(screen.getByRole('button', {
-      name: 'Einkauf best\u00e4tigen'
-    }));
+    click(screen.getByRole('button', { name: 'Kauf erfassen' }));
+    type(screen.getByLabelText(/Gekaufte Einheiten/), '3');
+    click(screen.getByRole('button', { name: 'Einkauf bestätigen' }));
 
     expect(state().stock[0].closed).toBe(3);
 

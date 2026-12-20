@@ -50,7 +50,7 @@ describe('UX-04 shopping progress', () => {
     click(screen.getByRole('button', { name: 'Fictional rice abhaken' }));
     expectProgress(1, 1);
     expect(state().stock[0].closed).toBe(0);
-    expect(screen.getByRole('button', { name: 'Einkauf bestätigen' }).disabled).toBe(false);
+    expect(screen.getByRole('button', { name: 'Kauf erfassen' }).disabled).toBe(false);
     expect(overview().queryByText('Abgehakt ist nicht automatisch gekauft.')).toBeNull();
     expect(screen.getByText('Kauf noch nicht bestätigt.')).toBeTruthy();
   });

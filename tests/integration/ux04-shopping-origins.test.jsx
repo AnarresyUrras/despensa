@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { click, renderApp, state } from '../helpers.jsx';
 import { ShoppingView } from '../../src/features/shopping/ShoppingView.jsx';
 
@@ -36,6 +36,8 @@ describe('UX-04 shopping origins and hidden requirements', () => {
     click(button(stock.name + ' abhaken'));
     expect(within(row(stock.name)).getByText('Kauf noch nicht bestätigt.')).toBeTruthy();
     expect(state().stock[0].closed).toBe(0);
+    click(button('Kauf erfassen'));
+    fireEvent.change(screen.getByLabelText(/Gekaufte Einheiten/), { target: { value: '2' } });
     click(button('Einkauf bestätigen'));
     expect(state().stock[0].closed).toBe(2);
     expect(screen.queryByText('Kauf noch nicht bestätigt.')).toBeNull();

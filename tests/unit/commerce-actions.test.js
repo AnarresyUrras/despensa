@@ -1,3 +1,4 @@
+import { shoppingPurchaseExpectation, shoppingStockSelection } from '../../src/domain/reviewedShoppingPurchase.js';
 import { describe, expect, test, vi } from 'vitest';
 
 import {
@@ -26,6 +27,7 @@ function setup(over = {}) {
 
   const data = {
     stock: [],
+    categories: [{ id: 'pantry', name: 'Schrank 1' }],
     catalog: [product],
     shopping: [],
     purchases: [],
@@ -41,7 +43,7 @@ function setup(over = {}) {
       unit: 'g',
       usual: '4',
       target: '3',
-      location: 'Schrank 1',
+      defaultLocationId: 'pantry',
       ean: ''
     },
     setCatalogForm: vi.fn(),
@@ -161,6 +163,7 @@ describe('ARCH-08: Shopping actions', () => {
     const stock = {
       id: 'stock-1',
       name: 'Fictional rice',
+      location: 'Schrank 1',
       closed: 1,
       opened: 0,
       min: 4,
@@ -188,22 +191,12 @@ describe('ARCH-08: Shopping actions', () => {
     expect(data.shopping.find(x => x.checkedFor === item.id))
       .toMatchObject({ qty: 3 });
 
-    shopping.registerShoppingPurchase(item.id);
+    const reviewed = { shopping: shoppingPurchaseExpectation({ ...item, unit: stock.unit }),
+      target: shoppingStockSelection(stock, data.categories), packages: 3 };
+    shopping.registerReviewedShoppingPurchase(reviewed, 'operation-1');
 
-    expect(dependencies.runInventoryWorkflow)
-      .toHaveBeenCalledExactlyOnceWith(
-        'confirm_shopping_purchase',
-        {
-          stockId: stock.id,
-          quantity: 3,
-          expected: {
-            closed: 1,
-            opened: 0,
-            min: 4,
-            unit: 'Packungen'
-          }
-        }
-      );
+    expect(dependencies.runInventoryWorkflow).toHaveBeenCalledExactlyOnceWith(
+      'confirm_reviewed_shopping_purchase', reviewed, expect.any(Function), [], 'operation-1');
   });
 
   test('confirms a local purchase once without allowing checkbox reversal', () => {
@@ -212,8 +205,9 @@ describe('ARCH-08: Shopping actions', () => {
     const stock = {
       id: 'stock-1',
       name: 'Fictional rice',
+      location: 'Schrank 1',
       closed: 1,
-      opened: 0
+      opened: 0, min: 4, unit: 'Packungen'
     };
 
     const item = {
@@ -234,16 +228,16 @@ describe('ARCH-08: Shopping actions', () => {
     expect(stock.closed).toBe(1);
     expect(dependencies.logMove).not.toHaveBeenCalled();
 
-    shopping.registerShoppingPurchase(item.id);
+    const reviewed = { shopping: shoppingPurchaseExpectation({ ...item, unit: stock.unit }),
+      target: shoppingStockSelection(stock, data.categories), packages: 3 };
+    shopping.registerReviewedShoppingPurchase(reviewed, 'operation-1');
 
-    expect(item.done).toBe(true);
     expect(stock.closed).toBe(4);
-
-    expect(shopping.registerShoppingPurchase(item.id)).toBe(false);
+    expect(data.shopping).toEqual([]);
+    expect(shopping.registerReviewedShoppingPurchase(reviewed, 'operation-1')).toBe(false);
     expect(shopping.toggleShopping(item.id)).toBe(false);
-
     expect(stock.closed).toBe(4);
-    expect(dependencies.logMove).toHaveBeenCalledTimes(1);
+    expect(data.freezerLog).toHaveLength(1);
   });
 
   test('combines missing ingredients only with matching unfinished manual shopping entries', () => {

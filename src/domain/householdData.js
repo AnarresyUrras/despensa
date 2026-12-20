@@ -1,21 +1,12 @@
 import demo from '../../data/demo-data.json';
 
-import {
-  LOC_PANTRY,
-  LOC_FRIDGE,
-  LOC_FREEZER,
-  LOC_FREEZER_BIG,
-  LOC_FREEZER_SMALL
-} from '../constants/locations.js';
+import { LEGACY_STORAGE_NAME_ALIASES } from '../constants/locations.js';
+import { createLegacyStorageCategories } from './storageLocations.js';
+import { isNormalizedStorageRow } from './normalizedHousehold.js';
 
 /* Migration: alte spanische Werte in bestehenden Daten -> Deutsch */
 const MIGRATE = {
-  Despensa: LOC_PANTRY,
-  Speisekammer: LOC_PANTRY,
-  Congelador: LOC_FREEZER,
-  Nevera: LOC_FRIDGE,
-  'Congelador grande': LOC_FREEZER_BIG,
-  'Congelador pequeño': LOC_FREEZER_SMALL,
+  ...LEGACY_STORAGE_NAME_ALIASES,
   paquetes: 'Packungen',
   latas: 'Dosen',
   tarros: 'Gläser',
@@ -47,13 +38,19 @@ export const KEY_BY_KIND = Object.fromEntries(
 
 const withId = x => ({ ...x, id: x.id || crypto.randomUUID() });
 
-export const defaultCategories = () => [
-  { id: 'cat:schrank-1', name: 'Schrank 1' },
-  { id: 'cat:schrank-2', name: 'Schrank 2' },
-  { id: 'cat:kuehlschrank', name: 'Kühlschrank' }
-];
+// Preserve the old row contract until the coordinated cloud migration.
+export const defaultCategories = createLegacyStorageCategories;
 
-export const normalize = (d = {}) => ({
+function assertLegacyHousehold(data) {
+  if (data.storageVersion === 2 || Object.hasOwn(data, 'locations') || Object.hasOwn(data, 'products') ||
+      data.stock?.some(item => isNormalizedStorageRow({ kind: 'stock', data: item }))) {
+    throw new TypeError('Normalized household requires the version-2 storage reader');
+  }
+}
+
+export const normalize = (d = {}) => {
+  assertLegacyHousehold(d);
+  return ({
   kitchenLayouts: Array.isArray(d.kitchenLayouts) ? d.kitchenLayouts : [],
   freezerLayouts: (d.freezerLayouts || []).map(withId),
   cooks: (d.cooks || []).map(withId),
@@ -88,13 +85,15 @@ export const normalize = (d = {}) => ({
   freezerLog: (d.freezerLog || [])
     .map(x => ({ scope: 'freezer', ...withId(x) }))
     .sort((a, b) => String(b.ts).localeCompare(String(a.ts)))
-});
+  });
+};
 
 export const emptyData = () => normalize({});
 export const demoData = () => normalize(structuredClone(demo));
 
-export const toRows = (d, hid, client) =>
-  Object.entries(KINDS).flatMap(([key, kind]) =>
+export const toRows = (d, hid, client) => {
+  assertLegacyHousehold(d);
+  return Object.entries(KINDS).flatMap(([key, kind]) =>
     d[key].map(x => ({
       household_id: hid,
       id: x.id,
@@ -103,10 +102,12 @@ export const toRows = (d, hid, client) =>
       client
     }))
   );
+};
 
 export const fromRows = rows => {
   const d = Object.fromEntries(Object.keys(KINDS).map(k => [k, []]));
   rows.forEach(r => {
+    if (isNormalizedStorageRow(r)) throw new TypeError('Normalized household requires the version-2 storage reader');
     const k = KEY_BY_KIND[r.kind];
     if (k) d[k].push(r.data);
   });

@@ -34,7 +34,6 @@ import {
 } from '../../src/hooks/useEditing.js';
 
 import {
-  LOC_PANTRY,
   LOC_FREEZER_BIG
 } from '../../src/constants/locations.js';
 
@@ -101,7 +100,7 @@ describe('ARCH-08: Feature UI state ownership', () => {
       });
 
       result.current.setScanQty('5');
-      result.current.setStockCat('Custom category');
+      result.current.setScanLocationId('custom-location-id');
       result.current.setShowStockForm(true);
       result.current.setStockView('log');
     });
@@ -112,7 +111,7 @@ describe('ARCH-08: Feature UI state ownership', () => {
 
     expect(result.current.stockForm).toEqual({
       name: '',
-      location: LOC_PANTRY,
+      locationId: '',
       closed: '1',
       opened: '0',
       unit: 'Packungen',
@@ -126,7 +125,7 @@ describe('ARCH-08: Feature UI state ownership', () => {
 
     expect(result.current.scanned).toBeNull();
     expect(result.current.scanQty).toBe('1');
-    expect(result.current.stockCat).toBe('');
+    expect(result.current.scanLocationId).toBe('');
     expect(result.current.showStockForm).toBe(false);
     expect(result.current.stockView).toBe('stock');
   });

@@ -1,4 +1,4 @@
-import { LOC_PANTRY } from '../constants/locations.js';
+import { legacyLocationId } from './legacyLocationSelection.js';
 import { addDays, daysUntil } from '../utils/dates.js';
 
 export const selectByName = (items, q) =>
@@ -83,29 +83,18 @@ export function selectPlannedByMeal(plan) {
 export const selectCookBySlot = cooks =>
   Object.fromEntries(cooks.map(c => [c.slot, c]));
 
-export const selectCategoryNames = categories =>
-  categories.map(c => c.name);
-
-export const selectEffectiveCategory = (stockCat, catNames) =>
-  stockCat || catNames[0] || LOC_PANTRY;
-
-export function selectStockGroups(categories, stockFiltered, catNames, search) {
-  const groups = categories.map(c => ({
-    cat: c,
-    items: stockFiltered.filter(x => x.location === c.name)
-  }));
-
-  const other = stockFiltered.filter(
-    x => !catNames.includes(x.location)
-  );
-
-  if (other.length) {
-    groups.push({
-      cat: { id: '_other', name: 'Sonstige' },
-      items: other,
-      virtual: true
-    });
+// Legacy stock labels are resolved at this boundary. A duplicate or
+// unknown label is shown under Other, not assigned to several locations.
+export function selectStockGroups(locations, stockFiltered, search) {
+  const items = new Map(locations.map(location => [location.id, []]));
+  const other = [];
+  for (const stock of stockFiltered) {
+    const id = legacyLocationId(locations, stock.location);
+    if (items.has(id)) items.get(id).push(stock);
+    else other.push(stock);
   }
-
-  return search ? groups.filter(g => g.items.length) : groups;
+  // Keep the existing kitchen/pantry presentation shape until v2 activation.
+  const groups = locations.map(location => ({ cat: location, items: items.get(location.id) }));
+  if (other.length) groups.push({ cat: { id: '_other', name: 'Sonstige' }, items: other, virtual: true });
+  return search ? groups.filter(group => group.items.length) : groups;
 }

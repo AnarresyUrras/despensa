@@ -1,3 +1,5 @@
+import { normalizedRecipePurchaseRemaining } from '../../domain/normalizedRecipePurchase.js';
+
 import {
   uploadOutboxAttachments
 } from './durableAttachments.js';
@@ -15,8 +17,11 @@ import {
 
 import {
   confirmInventoryWorkflow,
+  isNormalizedInventoryWorkflow,
   validateProductConsumptionReceipt,
-  validateRestockShoppingReceipt
+  validateRestockShoppingReceipt,
+  validateReviewedShoppingReceipt,
+  validateReviewedReceiptPurchase
 } from '../inventoryWorkflows.js';
 
 import {
@@ -152,6 +157,29 @@ function requireExactRecords(actual, expected) {
 }
 
 function expectedReceiptRecords(record, operation, receipt) {
+  if (operation.workflow === 'register_normalized_purchase') {
+    const actual = validateRecords(receipt);
+    const request = operation.request.p_purchase;
+    if (receipt.purchase?.id !== request.id || !Array.isArray(receipt.stockIds) ||
+        receipt.stockIds.length !== request.lines.length) {
+      throw new Error('Invalid normalized purchase receipt');
+    }
+    const expected = new Map([[request.id, 'purchase']]);
+    if (request.retailerId) expected.set(request.retailerId, 'retailer');
+    request.lines.forEach((line, index) => {
+      const stockId = receipt.stockIds[index];
+      if (line.productId == null) {
+        if (stockId !== null) throw new Error('Unexpected expense stock');
+        return;
+      }
+      if (typeof stockId !== 'string' || !stockId) throw new Error('Missing purchase stock');
+      expected.set(stockId, 'stock');
+      expected.set(line.productId, 'product');
+      expected.set('receipt:' + operation.request.p_operation_id + ':' + (index + 1), 'log');
+    });
+    requireExactRecords(actual, expected);
+    return actual;
+  }
   if (
     receipt?.action !== record.payload.rpc
   ) {
@@ -159,8 +187,54 @@ function expectedReceiptRecords(record, operation, receipt) {
   }
 
   const actual = validateRecords(receipt);
+  if (operation.workflow === 'adjust_normalized_closed_stock') {
+    const { p_payload, p_operation_id } = operation.request;
+    if (typeof receipt.replayed !== 'boolean' || !Number.isSafeInteger(receipt.closed) || receipt.closed < 0) {
+      throw new Error('Invalid normalized adjustment receipt');
+    }
+    requireExactRecords(actual, new Map([
+      [p_payload.stockId, 'stock'],
+      ['op:' + p_operation_id, 'log']
+    ]));
+    return actual;
+  }
+  if (operation.workflow === 'add_normalized_recipe_shortages') {
+    if (typeof receipt.replayed !== 'boolean') throw new Error('Invalid normalized shortage receipt');
+    requireExactRecords(actual, new Map(operation.request.p_payload.entries.map(entry => [entry.id, 'shopping'])));
+    return actual;
+  }
+  if (operation.workflow === 'confirm_normalized_recipe_purchase') {
+    const { p_payload: { shopping, target, packages, packageDetails }, p_operation_id } = operation.request;
+    if (typeof receipt.replayed !== 'boolean' || receipt.remainingQuantity !==
+      normalizedRecipePurchaseRemaining(shopping, target, packages, packageDetails)) {
+      throw new Error('Invalid normalized recipe purchase receipt');
+    }
+    const newProduct = target.newProduct === true;
+    const resolvedPlacement = newProduct || target.existingProduct === true;
+    const stockId = resolvedPlacement ? receipt.stockId : target.stockId;
+    const expected = new Map([
+      [shopping.id, 'shopping'], [stockId, 'stock'], ['workflow:' + p_operation_id + ':1', 'log']
+    ]);
+    if (resolvedPlacement) {
+      // A concurrent purchase can have created a placement. Existing products
+      // may then use that authoritative row, including a migrated stock ID.
+      const productId = newProduct ? 'product-' + p_operation_id : target.productId;
+      if (receipt.productId !== productId || typeof stockId !== 'string' || !stockId.trim() ||
+          (newProduct && !/^stock-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(stockId))) {
+        throw new Error('Invalid new recipe purchase product or placement');
+      }
+      if (newProduct) expected.set(productId, 'product');
+    }
+    if (packageDetails !== undefined) expected.set(target.productId, 'product');
+    const checkId = 'check:' + shopping.id;
+    if (actual.has(checkId)) expected.set(checkId, 'shopping');
+    requireExactRecords(actual, expected);
+    return actual;
+  }
   validateProductConsumptionReceipt(operation, receipt);
   validateRestockShoppingReceipt(operation, receipt);
+  if (operation.workflow === 'confirm_reviewed_shopping_purchase') validateReviewedShoppingReceipt(operation, receipt);
+  if (operation.workflow === 'register_reviewed_receipt_purchase') validateReviewedReceiptPurchase(operation, receipt);
 
   if (record.type === OPERATION_TYPES.INVENTORY_ADJUSTMENT) {
     requireExactRecords(
@@ -252,8 +326,14 @@ export async function submitOutboxOperation(context, record) {
       break;
 
     case OPERATION_TYPES.INVENTORY_WORKFLOW:
-      await confirmInventoryWorkflow(client, operation, () => context.isCurrent());
-      receipt = operation.receipt;
+      if (isNormalizedInventoryWorkflow(operation.workflow)) {
+        const { data, error, status } = await client.rpc(operation.workflow, operation.request);
+        if (error) throw { code: error.code, status: error.status ?? status };
+        receipt = data;
+      } else {
+        await confirmInventoryWorkflow(client, operation, () => context.isCurrent());
+        receipt = operation.receipt;
+      }
       break;
 
     case OPERATION_TYPES.HOUSEHOLD_MUTATION: {

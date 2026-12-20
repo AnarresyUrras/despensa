@@ -11,8 +11,6 @@ import {
   selectPlanByDate,
   selectPlannedByMeal,
   selectCookBySlot,
-  selectCategoryNames,
-  selectEffectiveCategory,
   selectStockGroups
 } from '../../src/domain/householdSelectors.js';
 
@@ -69,10 +67,8 @@ describe('ARCH-07: Household selectors', () => {
       { id: 'pasta', name: 'Pasta', location: 'Unknown' }
     ];
 
-    const names = selectCategoryNames(categories);
-
     const groups = selectStockGroups(
-      categories, stock, names, ''
+      categories, stock, ''
     );
 
     expect(groups.map(g => g.cat.id)).toEqual([
@@ -83,12 +79,9 @@ describe('ARCH-07: Household selectors', () => {
     expect(groups[2].items).toEqual([stock[1]]);
 
     expect(selectStockGroups(
-      categories, stock, names, 'a'
+      categories, stock, 'a'
     ).map(g => g.cat.id)).toEqual(['a', '_other']);
 
-    expect(selectEffectiveCategory('', names)).toBe('A');
-    expect(selectEffectiveCategory('B', names)).toBe('B');
-    expect(selectEffectiveCategory('', [])).toBe('Schrank 1');
   });
 
   test('calculates totals directly from confirmed records', () => {

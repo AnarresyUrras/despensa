@@ -1,4 +1,6 @@
 import { useId, useRef, useState, useSyncExternalStore } from 'react';
+import { LocationSelect } from '../../components/ui/LocationSelect.jsx';
+import { effectiveLocationId } from '../../domain/legacyLocationSelection.js';
 import { ScanLine, Plus, X, Minus, Archive, ChevronDown, ChevronUp, ChevronRight, FolderPlus, SlidersHorizontal, Package, PackageOpen, House } from 'lucide-react';
 import { STOCK_UNITS } from '../../constants/units.js';
 import { normName } from '../../utils/names.js';
@@ -30,7 +32,7 @@ const mobileSnapshot = () => false;
 
 export function InventoryView({
   stockView, viewControl, renderDesktopViewControl, setStockView, onScan, showStockForm, setShowStockForm,
-  effCat, setStockCat, catNames, scanned, saveScanned, scanQty, setScanQty, setScanned,
+  effectiveScanLocationId, setScanLocationId, locations, scanned, saveScanned, scanQty, setScanQty, setScanned,
   stockForm, setStockForm, addStock, stockCount, search = '', searchBox, addCategory,
   stockGroups, deleteCategory, isEditing, fields, cancelEdit, saveStock,
   consumeStock, startEdit, deleteStock, stockLog, kitchenLayout, onSaveKitchenLayout, consumptionConnection: rawConsumptionConnection, isRestockListed, onAddRestock
@@ -174,7 +176,7 @@ export function InventoryView({
                 </button>
                 {!virtual && (
                   <InventoryLocationActions name={cat.name}
-                    onScan={() => { setStockCat(cat.name); onScan(); }}
+                    onScan={() => { setScanLocationId(cat.id); onScan(); }}
                     onDelete={() => deleteCategory(cat)}/>
                 )}
               </div>
@@ -271,7 +273,7 @@ export function InventoryView({
       <span className="inventory-desktop-label">Lagerort hinzufügen</span>
     </button>
   );
-  const addPetLocation = !catNames.some(name => normName(name) === normName('Haustiere')) && (
+  const addPetLocation = !locations.some(location => normName(location.name) === normName('Haustiere')) && (
     <button type="button" className="secondary" onClick={() => addCategory('Haustiere')}>
       <Plus size={16} aria-hidden="true"/> Haustiere hinzufügen
     </button>
@@ -310,15 +312,18 @@ export function InventoryView({
                     type="button"
                     className="secondary"
                     aria-label="Manuell hinzufügen"
-                    onClick={() => setShowStockForm(true)}
+                    onClick={() => {
+                      setStockForm(previous => ({ ...previous, locationId: effectiveLocationId(previous.locationId, locations) }));
+                      setShowStockForm(true);
+                    }}
                   >
                     <Plus size={18} aria-hidden="true"/> <span className="inventory-desktop-label">Manuell hinzufügen</span><span className="inventory-mobile-label" aria-hidden="true">Hinzufügen</span>
                   </button>
 
                 </div>
 
-                {scanned && <ScannedStockReview key={scanned.ean} scanned={scanned} effCat={effCat} setStockCat={setStockCat}
-                  catNames={catNames} scanQty={scanQty} setScanQty={setScanQty} setScanned={setScanned}
+                {scanned && <ScannedStockReview key={scanned.ean} scanned={scanned} effectiveScanLocationId={effectiveScanLocationId} setScanLocationId={setScanLocationId}
+                  locations={locations} scanQty={scanQty} setScanQty={setScanQty} setScanned={setScanned}
                   saveScanned={saveScanned} connection={consumptionConnection}/>}
               </section>
               {desktopStock && addLocation}
@@ -344,14 +349,9 @@ export function InventoryView({
 
                   <label>
                     Lagerort
-                    <select
-                      value={stockForm.location}
-                      onChange={e =>
-                        setStockForm({ ...stockForm, location: e.target.value })
-                      }
-                    >
-                      {catNames.map(l => <option key={l}>{l}</option>)}
-                    </select>
+                    <LocationSelect locations={locations}
+                      value={effectiveLocationId(stockForm.locationId, locations)}
+                      onChange={event => setStockForm({ ...stockForm, locationId: event.target.value })}/>
                   </label>
 
                   <label>

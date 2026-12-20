@@ -43,10 +43,10 @@ export function matchRecipeIngredient(
   const confirmed = equivalences.filter(item => normalizeIngredientName(item?.ingredientName) === name);
 
   const matched = stock.filter(item =>
-    item?.id && (
-      normalizeIngredientName(item.name) === name ||
-      confirmed.some(reference => matchesProductReference(reference, item))
-    )
+    item?.id && (ingredient.productId
+      ? matchesProductReference(ingredient, item)
+      : normalizeIngredientName(item.name) === name ||
+        confirmed.some(reference => matchesProductReference(reference, item)))
   );
 
   if (matched.length === 1) {
@@ -64,6 +64,8 @@ export function matchRecipeIngredient(
       candidates: matched
     };
   }
+
+  if (ingredient.productId) return { status: 'unmatched', stockId: null, candidates: [] };
 
   const suggested = stock.filter(item =>
     item?.id && containsIngredientWords(item.name, name)

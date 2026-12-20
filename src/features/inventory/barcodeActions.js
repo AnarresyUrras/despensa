@@ -1,4 +1,4 @@
-import { LOC_PANTRY } from '../../constants/locations.js';
+import { effectiveLocationId, legacyLocationName } from '../../domain/legacyLocationSelection.js';
 import { num } from '../../utils/numbers.js';
 import { defaultStock } from './stockRules.js';
 import { normalizePackageMetadata } from './stockPackageRules.js';
@@ -13,7 +13,7 @@ export function createBarcodeActions({
   setScanTarget,
   setMessage,
   dataRef,
-  stockCat,
+  scanLocationId,
   setScanned,
   setScanQty,
   setShowStockForm,
@@ -38,7 +38,7 @@ export function createBarcodeActions({
     const known = dataRef.current.stock.find(s => s.ean === ean);
 
     if (target === 'stock') {
-      const catName = stockCat || dataRef.current.categories[0]?.name || LOC_PANTRY;
+      const locationId = effectiveLocationId(scanLocationId, dataRef.current.categories);
       const info = known ? null : await lookupEan(ean);
       if (!isCurrentScope(scope)) return;
       const name = known?.name || info?.name || '';
@@ -71,7 +71,7 @@ export function createBarcodeActions({
           ...f,
           name: '',
           ean,
-          location: catName,
+          locationId,
           packSize: null,
           packUnit: null,
           remainingPercent: '',
@@ -89,6 +89,7 @@ export function createBarcodeActions({
     if (!isCurrentScope(scope)) return;
     setCatalogForm(f => ({
       ...f,
+      defaultLocationId: effectiveLocationId(f.defaultLocationId, dataRef.current.categories),
       name: info?.name || f.name,
       size: info?.size ? String(info.size) : '',
       unit: info?.unit || 'g',
@@ -125,7 +126,16 @@ export function createBarcodeActions({
       }
     }
     const n = Math.max(1, Math.round(num(scanQty)) || 1);
-    const loc = stockCat || dataRef.current.categories[0]?.name || LOC_PANTRY;
+    let loc;
+    if (!scanned.knownId) {
+      try {
+        const locations = dataRef.current.categories;
+        loc = legacyLocationName(locations, effectiveLocationId(scanLocationId, locations));
+      } catch (error) {
+        setMessage(error.message);
+        return false;
+      }
+    }
     if (supabase && scanned.knownId) {
       return adjustInventory(scanned.knownId, 'closed', n, () => {
         setMessage(`„${scanned.name}“ wurde im Vorrat gespeichert.`);

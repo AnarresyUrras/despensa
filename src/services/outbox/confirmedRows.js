@@ -2,6 +2,8 @@ import {
   KEY_BY_KIND
 } from '../../domain/householdData.js';
 
+import { isNormalizedStorageRow } from '../../domain/normalizedHousehold.js';
+
 import {
   cloneOperationPayload
 } from './operationContract.js';
@@ -11,7 +13,8 @@ function cloneRow(row) {
     !row ||
     typeof row.id !== 'string' ||
     !row.id.trim() ||
-    !Object.hasOwn(KEY_BY_KIND, row.kind)
+    !Object.hasOwn(KEY_BY_KIND, row.kind) ||
+    isNormalizedStorageRow(row)
   ) {
     throw new TypeError('Invalid confirmed row');
   }

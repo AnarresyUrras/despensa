@@ -9,7 +9,7 @@ export function ShoppingReceiptEntry({ disabled, onScanReceipt }) {
         <span className="shopping-receipt-icon"><ReceiptText size={22} aria-hidden="true"/></span>
         <div>
           <h2>Einkauf erfassen</h2>
-          <p>Bon fotografieren, Angaben prüfen und Einkauf bestätigen.</p>
+          <p>Erfasse deinen Einkauf entweder manuell oder per Kassenbon, nicht auf beiden Wegen.</p>
         </div>
       </div>
       <Button variant="secondary" className="shopping-receipt-button" disabled={disabled} onClick={onScanReceipt}>

@@ -1,4 +1,6 @@
 import { useMemo } from 'react';
+import { selectResolvedStock, selectNormalizedLocationOptions, selectNormalizedStockGroups } from '../../domain/normalizedHousehold.js';
+import { effectiveLocationId } from '../../domain/legacyLocationSelection.js';
 import { groupLog } from '../activity/movementRules.js';
 import { computeNeeds } from '../shopping/shoppingRequirements.js';
 import {
@@ -16,8 +18,6 @@ import {
   selectPlanByDate,
   selectPlannedByMeal,
   selectCookBySlot,
-  selectCategoryNames,
-  selectEffectiveCategory,
   selectStockGroups
 } from '../../domain/householdSelectors.js';
 
@@ -29,9 +29,16 @@ export function useHouseholdSelectors({
   mealStatus,
   todayStr,
   spendMonth,
-  stockCat
+  scanLocationId
 }) {
   const q = search.toLowerCase();
+  const normalized = data.storageVersion === 2;
+  const stock = useMemo(() => normalized ? selectResolvedStock(data) : data.stock, [data, normalized]);
+  const locations = useMemo(() => normalized ? selectNormalizedLocationOptions(data) : data.categories, [data, normalized]);
+  const catalog = normalized ? data.products : data.catalog;
+  const calculationData = useMemo(() => normalized
+    ? { ...data, stock, categories: locations, catalog }
+    : data, [data, normalized, stock, locations, catalog]);
 
   const mealsView = useMemo(
     () => selectMeals(data.freezerMeals, q, mealSort, mealCat, mealStatus),
@@ -59,16 +66,16 @@ export function useHouseholdSelectors({
   );
 
   const catalogView = useMemo(
-    () => selectCatalog(data.catalog, q),
-    [data.catalog, q]
+    () => selectCatalog(catalog, q),
+    [catalog, q]
   );
 
   const expiring = useMemo(
-    () => selectExpiring(data.stock),
-    [data.stock]
+    () => selectExpiring(stock),
+    [stock]
   );
 
-  const totals = selectHouseholdTotals(data);
+  const totals = selectHouseholdTotals(calculationData);
 
   const planByDate = useMemo(
     () => selectPlanByDate(data.plan),
@@ -88,17 +95,16 @@ export function useHouseholdSelectors({
   );
 
   const spending = summarizeSpending(
-    monthPurchases, data.purchases, spendMonth
+    monthPurchases, data.purchases, spendMonth, data.retailers
   );
 
-  const catNames = selectCategoryNames(data.categories);
-  const effCat = selectEffectiveCategory(stockCat, catNames);
-  const needs = computeNeeds(data);
+  const effectiveScanLocationId = effectiveLocationId(scanLocationId, locations);
+  const needs = computeNeeds(calculationData);
   const cookBySlot = selectCookBySlot(data.cooks);
 
-  const stockGroups = selectStockGroups(
-    data.categories, data.stock, catNames, ''
-  );
+  const stockGroups = normalized
+    ? selectNormalizedStockGroups(data).map(({ location, items }) => ({ cat: location, items }))
+    : selectStockGroups(locations, stock, '');
 
   return {
     mealsView,
@@ -107,6 +113,7 @@ export function useHouseholdSelectors({
     freezerLog,
     stockLog,
     catalogView,
+    resolvedStock: stock,
     expiring,
     ...totals,
     days,
@@ -114,8 +121,8 @@ export function useHouseholdSelectors({
     plannedByMeal,
     monthPurchases,
     ...spending,
-    catNames,
-    effCat,
+    locations,
+    effectiveScanLocationId,
     needs,
     cookBySlot,
     stockGroups

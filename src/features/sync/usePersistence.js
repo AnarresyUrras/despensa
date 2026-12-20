@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { readStorageSnapshot } from '../../domain/storageSnapshot.js';
 import { fromRows } from '../../domain/householdData.js';
 import {
   updateConfirmedSnapshot,
@@ -31,6 +32,7 @@ export function usePersistence({
   // Only the verified household lifecycle may assign an active cache key.
   const cacheKeyRef = useRef(null);
   const confirmedSnapshotRef = useRef(null);
+  const normalizedRowsRef = useRef(null);
 
   const actionDataRef = useRef(data);
   const pendingProjectionRef = useRef(null);
@@ -62,10 +64,14 @@ export function usePersistence({
 
   function clearConfirmedRows() {
     confirmedSnapshotRef.current = null;
+    normalizedRowsRef.current = null;
     clearPendingProjection();
   }
 
   function getConfirmedRows() {
+    if (dataRef.current.storageVersion === 2) {
+      return normalizedRowsRef.current ? structuredClone(normalizedRowsRef.current) : null;
+    }
     return readConfirmedSnapshot(
       confirmedSnapshotRef.current,
       cacheKeyRef.current
@@ -83,7 +89,18 @@ export function usePersistence({
     // Keep the raw snapshot separate from the normalized view.
     // Malformed or incomplete tracking data must never become
     // a trusted mutation precondition.
-    if (client) {
+    if (client && next.storageVersion === 2) {
+      try {
+        const rows = confirmedChange?.replaceRows;
+        readStorageSnapshot(rows, next.householdId, 2);
+        normalizedRowsRef.current = structuredClone(rows);
+        confirmedSnapshotRef.current = null;
+      } catch {
+        clearConfirmedRows();
+        return false;
+      }
+    } else if (client) {
+      normalizedRowsRef.current = null;
       try {
         confirmedSnapshotRef.current = updateConfirmedSnapshot(
           confirmedSnapshotRef.current,
@@ -101,7 +118,7 @@ export function usePersistence({
 
     if (!client) setCacheWarning(false);
 
-    if (client && cacheKeyRef.current) {
+    if (client && next.storageVersion !== 2 && cacheKeyRef.current) {
       setCacheWarning(!writeCache(cacheKeyRef.current, next));
     }
 
