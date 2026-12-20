@@ -1,20 +1,31 @@
+import { receiptValidationMessage } from '../receipts/receiptValidationMessage.js';
 import { useRef, useState } from 'react';
+import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { Button } from '../../components/ui/Button.jsx';
 import { prepareNormalizedPurchase } from '../../domain/receipts/normalizedPurchaseInput.js';
 import { selectNormalizedLocationOptions } from '../../domain/normalizedHousehold.js';
 import { isGenericRetailerName, resolveRetailer } from '../../domain/retailerAliases.js';
 
+const packageLabels = {
+  packages: 'spending.unit.packages',
+  cans: 'spending.unit.cans',
+  jars: 'spending.unit.jars',
+  bags: 'spending.unit.bags',
+  pieces: 'spending.unit.pieces',
+  cartons: 'spending.unit.cartons'
+};
+
 const newLine = () => ({ id: crypto.randomUUID(), description: '', amount: '', destination: 'expense', productId: '', locationId: '', packageCount: '1', packSize: '', packUnit: '', stockUnit: 'packages', ean: '', onOffer: '' });
-function cents(value) {
+function cents(value, t) {
   const text = String(value).trim().replace(',', '.');
-  if (!/^\d+(\.\d{1,2})?$/.test(text)) throw new Error('Ungültiger Betrag');
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) throw new Error(t('spending.validation.invalidAmount'));
   const [whole, fraction = ''] = text.split('.');
   const result = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
-  if (!Number.isSafeInteger(result)) throw new Error('Ungültiger Betrag');
+  if (!Number.isSafeInteger(result)) throw new Error(t('spending.validation.invalidAmount'));
   return result;
 }
 
-export function NormalizedPurchaseForm({ data, initialDraft, onSubmit, onCancel }) {
+export function NormalizedPurchaseForm({ data, initialDraft, onSubmit, onCancel, t = defaultTranslator.t, formats = defaultFormatters }) {
   const [id] = useState(() => initialDraft?.id ?? crypto.randomUUID());
   const [date, setDate] = useState(initialDraft?.date ?? new Date().toLocaleDateString('sv-SE'));
   const [store, setStore] = useState(initialDraft?.store ?? '');
@@ -41,95 +52,95 @@ export function NormalizedPurchaseForm({ data, initialDraft, onSubmit, onCancel 
     try {
       const newProducts = [];
       const prepared = lines.map(line => {
-        if (!['expense', 'existing', 'new'].includes(line.destination)) throw new Error('Bitte jede Position zuordnen.');
-        const base = { id: line.id, description: line.description, amountCents: cents(line.amount) };
+        if (!['expense', 'existing', 'new'].includes(line.destination)) throw new Error(t('spending.validation.lineDestination'));
+        const base = { id: line.id, description: line.description, amountCents: cents(line.amount, t) };
         if (line.destination === 'expense') return base;
         // The line UUID also gives the new master record a stable identity across retries.
         const productId = line.destination === 'new' ? `product-${line.id}` : line.productId;
         if (line.destination === 'new') newProducts.push({ id: productId, name: line.description.trim(), ean: line.ean.trim(), categoryId: null, stockUnit: line.stockUnit });
         return { ...base, productId, locationId: line.locationId || null, packageCount: Number(line.packageCount), packSize: line.packSize ? Number(line.packSize) : null, packUnit: line.packUnit || null, onOffer: line.onOffer === '' ? null : line.onOffer === 'yes' };
       });
-      let couponCents = cents(coupon);
+      let couponCents = cents(coupon, t);
       const positions = new Map(prepared.map(line => [`line:${line.id}`, line]));
       for (const discount of discounts) {
         const target = discountTargets.get(discount.id);
-        const amountCents = cents(discount.amount);
+        const amountCents = cents(discount.amount, t);
         if (target === 'coupon') {
           couponCents += amountCents;
           continue;
         }
         const position = positions.get(target);
-        if (!position) throw new Error('Bitte jeden erkannten Rabatt zuordnen.');
-        if (amountCents > position.amountCents) throw new Error('Der Rabatt übersteigt den Betrag der Position.');
+        if (!position) throw new Error(t('spending.validation.discountDestination'));
+        if (amountCents > position.amountCents) throw new Error(t('spending.validation.discountExceedsLine'));
         // Apply to a fresh copy at submit, never to the editable receipt evidence.
         position.amountCents -= amountCents;
         if (position.productId) position.onOffer = true;
       }
       const totalCents = prepared.reduce((sum, line) => sum + line.amountCents, 0) - couponCents;
-      if (initialDraft && cents(expectedTotal) !== totalCents) throw new Error('Die Positionen stimmen nicht mit dem Kassenbon-Gesamtbetrag überein.');
+      if (initialDraft && cents(expectedTotal, t) !== totalCents) throw new Error(t('spending.validation.totalMismatch'));
       const known = isGenericRetailerName(store) ? null : resolveRetailer(data.retailers, store);
       const request = prepareNormalizedPurchase({ id, date, store, retailerId: known?.id ?? (selectedRetailerId || retailerId), allowDuplicate, createRetailer: confirmed, confirmRetailerAlias: confirmed, couponCents, totalCents, lines: prepared, newProducts }, data);
       await onSubmit(request);
     } catch (failure) {
-      setError(failure.message || 'Einkauf konnte nicht gespeichert werden.');
+      setError(receiptValidationMessage(failure, t, t('spending.validation.failed')));
     } finally {
       submitting.current = false;
       setBusy(false);
     }
   }
   return <form className="form-card card" onSubmit={submit}>
-    <h2>Einkauf erfassen</h2>
+    <h2>{t('spending.form.heading')}</h2>
     <fieldset disabled={busy}>
-      <label>Datum<input required type="date" value={date} onChange={event => setDate(event.target.value)}/></label>
-      <label>Geschäft<input value={store} onChange={event => { setStore(event.target.value); setConfirmed(false); setSelectedRetailerId(''); }}/></label>
-      <label>Geschäft zuordnen<select value={selectedRetailerId} onChange={event => { setSelectedRetailerId(event.target.value); setConfirmed(false); }}><option value="">Automatisch / neues Geschäft</option>{data.retailers.map(retailer => <option key={retailer.id} value={retailer.id}>{retailer.name}</option>)}</select></label>
-      <label><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)}/> Neues Geschäft oder abweichenden Namen bestätigen</label>
+      <label>{t('spending.field.date')}<input required type="date" value={date} onChange={event => setDate(event.target.value)}/></label>
+      <label>{t('spending.field.shop')}<input value={store} onChange={event => { setStore(event.target.value); setConfirmed(false); setSelectedRetailerId(''); }}/></label>
+      <label>{t('spending.field.matchRetailer')}<select value={selectedRetailerId} onChange={event => { setSelectedRetailerId(event.target.value); setConfirmed(false); }}><option value="">{t('spending.form.automaticRetailer')}</option>{data.retailers.map(retailer => <option key={retailer.id} value={retailer.id}>{retailer.name}</option>)}</select></label>
+      <label><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)}/> {t('spending.form.confirmRetailer')}</label>
       {lines.map(line => <fieldset key={line.id}>
-        <label>Beschreibung<input required value={line.description} onChange={event => change(line.id, { description: event.target.value })}/></label>
-        <label>Betrag (€)<input required inputMode="decimal" value={line.amount} onChange={event => change(line.id, { amount: event.target.value })}/></label>
-        <label>Zuordnung<select required value={line.destination} onChange={event => change(line.id, { destination: event.target.value, productId: '', locationId: '' })}><option value="">Auswählen</option><option value="expense">Nur Ausgabe</option><option value="existing">Vorhandenes Produkt</option><option value="new">Neues Produkt</option></select></label>
-        {line.destination === 'existing' && <label>Produkt<select required value={line.productId} onChange={event => {
+        <label>{t('spending.field.description')}<input required value={line.description} onChange={event => change(line.id, { description: event.target.value })}/></label>
+        <label>{t('spending.field.amount')}<input required inputMode="decimal" value={line.amount} onChange={event => change(line.id, { amount: event.target.value })}/></label>
+        <label>{t('spending.field.destination')}<select required value={line.destination} onChange={event => change(line.id, { destination: event.target.value, productId: '', locationId: '' })}><option value="">{t('spending.form.select')}</option><option value="expense">{t('spending.form.expenseOnly')}</option><option value="existing">{t('spending.form.existingProduct')}</option><option value="new">{t('spending.form.newProduct')}</option></select></label>
+        {line.destination === 'existing' && <label>{t('spending.field.product')}<select required value={line.productId} onChange={event => {
           const product = data.products.find(record => record.id === event.target.value);
           change(line.id, { productId: event.target.value, locationId: product?.defaultLocationId ?? '', packSize: product?.packSize ?? '', packUnit: product?.packUnit ?? '' });
-        }}><option value="">Auswählen</option>{data.products.map(product => <option key={product.id} value={product.id}>{product.name}</option>)}</select></label>}
-        {line.destination === 'new' && <><label>EAN<input value={line.ean} onChange={event => change(line.id, { ean: event.target.value })}/></label><label>Verpackungsart<select value={line.stockUnit} onChange={event => change(line.id, { stockUnit: event.target.value })}>{['packages','cans','jars','bags','pieces','cartons'].map((unit, index) => <option key={unit} value={unit}>{['Packungen','Dosen','Gläser','Beutel','Stück','Kartons'][index]}</option>)}</select></label></>}
+        }}><option value="">{t('spending.form.select')}</option>{data.products.map(product => <option key={product.id} value={product.id}>{product.name}</option>)}</select></label>}
+        {line.destination === 'new' && <><label>EAN<input value={line.ean} onChange={event => change(line.id, { ean: event.target.value })}/></label><label>{t('spending.field.packageKind')}<select value={line.stockUnit} onChange={event => change(line.id, { stockUnit: event.target.value })}>{Object.entries(packageLabels).map(([unit, key]) => <option key={unit} value={unit}>{t(key)}</option>)}</select></label></>}
         {line.destination !== 'expense' && <>
-          <label>Lagerort<select required value={line.locationId} onChange={event => change(line.id, { locationId: event.target.value })}><option value="">Auswählen</option>{locations.map(location => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
-          <label>Anzahl<input required type="number" min="1" step="1" value={line.packageCount} onChange={event => change(line.id, { packageCount: event.target.value })}/></label>
-          <label>Inhalt je Verpackung<input required type="number" min="0.001" step="any" value={line.packSize} onChange={event => change(line.id, { packSize: event.target.value })}/></label>
-          <label>Einheit<select required value={line.packUnit} onChange={event => change(line.id, { packUnit: event.target.value })}><option value="">Auswählen</option><option value="g">g</option><option value="ml">ml</option><option value="pieces">Stück</option></select></label>
-          <label>Angebot<select value={line.onOffer} onChange={event => change(line.id, { onOffer: event.target.value })}><option value="">Unbekannt</option><option value="yes">Ja</option><option value="no">Nein</option></select></label>
+          <label>{t('spending.field.location')}<select required value={line.locationId} onChange={event => change(line.id, { locationId: event.target.value })}><option value="">{t('spending.form.select')}</option>{locations.map(location => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
+          <label>{t('spending.field.quantity')}<input required type="number" min="1" step="1" value={line.packageCount} onChange={event => change(line.id, { packageCount: event.target.value })}/></label>
+          <label>{t('spending.field.packSize')}<input required type="number" min="0.001" step="any" value={line.packSize} onChange={event => change(line.id, { packSize: event.target.value })}/></label>
+          <label>{t('spending.field.packUnit')}<select required value={line.packUnit} onChange={event => change(line.id, { packUnit: event.target.value })}><option value="">{t('spending.form.select')}</option><option value="g">g</option><option value="ml">ml</option><option value="pieces">{t('spending.form.pieces')}</option></select></label>
+          <label>{t('spending.field.onOffer')}<select value={line.onOffer} onChange={event => change(line.id, { onOffer: event.target.value })}><option value="">{t('spending.form.unknown')}</option><option value="yes">{t('spending.form.yes')}</option><option value="no">{t('spending.form.no')}</option></select></label>
         </>}
-        <Button type="button" disabled={lines.length === 1} onClick={() => setLines(previous => previous.filter(item => item.id !== line.id))}>Position entfernen</Button>
+        <Button type="button" disabled={lines.length === 1} onClick={() => setLines(previous => previous.filter(item => item.id !== line.id))}>{t('spending.form.removeLine')}</Button>
       </fieldset>)}
-      <Button type="button" onClick={() => setLines(previous => [...previous, newLine()])}>Position hinzufügen</Button>
+      <Button type="button" onClick={() => setLines(previous => [...previous, newLine()])}>{t('spending.form.addLine')}</Button>
       {discounts.length > 0 && <fieldset>
-        <legend>Erkannte Rabatte zuordnen</legend>
-        <p>Trage die Positionsbeträge vor diesen Rabatten ein. Zugeordnete Rabatte werden beim Speichern einmal abgezogen.</p>
+        <legend>{t('spending.form.discounts')}</legend>
+        <p>{t('spending.form.discountsHint')}</p>
         {discounts.map((discount, index) => {
           const value = discountTargets.get(discount.id) ?? '';
           const targetExists = value === 'coupon' || lines.some(line => value === `line:${line.id}`);
           return <label key={discount.id}>
-            Rabatt {index + 1}: {discount.description || 'Ohne Bezeichnung'} ({discount.amount} €)
+            {t('spending.form.discountLabel', { index: formats.formatNumber(index + 1, { useGrouping: false }), description: discount.description || t('spending.form.unnamed'), amount: discount.amount })}
             <select required value={targetExists ? value : ''} onChange={event => {
               const target = event.target.value;
               setDiscountTargets(previous => new Map(previous).set(discount.id, target));
             }}>
-              <option value="">Auswählen</option>
-              <option value="coupon">Gesamtgutschein</option>
+              <option value="">{t('spending.form.select')}</option>
+              <option value="coupon">{t('spending.form.couponOption')}</option>
               {lines.map((line, position) => <option key={line.id} value={`line:${line.id}`}>
-                Position {position + 1}: {line.description || 'Ohne Bezeichnung'}
+                {t('spending.form.lineLabel', { index: formats.formatNumber(position + 1, { useGrouping: false }), description: line.description || t('spending.form.unnamed') })}
               </option>)}
             </select>
           </label>;
         })}
       </fieldset>}
-      {initialDraft && <label>Gesamtbetrag laut Kassenbon (€)<input required inputMode="decimal" value={expectedTotal} onChange={event => setExpectedTotal(event.target.value)}/></label>}
-      <label>Gesamtgutschein (€)<input required inputMode="decimal" value={coupon} onChange={event => setCoupon(event.target.value)}/></label>
-      <label><input type="checkbox" checked={allowDuplicate} onChange={event => setAllowDuplicate(event.target.checked)}/> Auch bei identischem Einkauf speichern</label>
+      {initialDraft && <label>{t('spending.field.expectedTotal')}<input required inputMode="decimal" value={expectedTotal} onChange={event => setExpectedTotal(event.target.value)}/></label>}
+      <label>{t('spending.field.coupon')}<input required inputMode="decimal" value={coupon} onChange={event => setCoupon(event.target.value)}/></label>
+      <label><input type="checkbox" checked={allowDuplicate} onChange={event => setAllowDuplicate(event.target.checked)}/> {t('spending.form.allowDuplicate')}</label>
     </fieldset>
     {error && <p role="alert">{error}</p>}
-    <Button type="button" disabled={busy} onClick={onCancel}>Abbrechen</Button>
-    <Button type="submit" disabled={busy}>Einkauf speichern</Button>
+    <Button type="button" disabled={busy} onClick={onCancel}>{t('common.actions.cancel')}</Button>
+    <Button type="submit" disabled={busy}>{t('spending.form.save')}</Button>
   </form>;
 }

@@ -1,3 +1,4 @@
+import { receiptValidationError } from './receiptValidationError.js';
 import { createReceiptReview } from './receiptReview.js';
 import { prepareReceiptPurchase } from './receiptPurchase.js';
 import { projectShoppingState, selectShoppingItems } from '../../features/shopping/shoppingRequirements.js';
@@ -40,7 +41,7 @@ export function prepareReviewedReceiptPurchase(review, data) {
     const line = financial.items[index];
     if (item.destination === 'expense' && !item.shopping) return line;
     if (item.kind !== 'product' || item.destination !== 'stock' || !item.target) {
-      throw new RangeError('Bitte jede Position ausdrücklich dem Vorrat oder den Ausgaben zuordnen.');
+      throw receiptValidationError('lineDestination', 'Bitte jede Position ausdrücklich dem Vorrat oder den Ausgaben zuordnen.');
     }
     const draft = { ...item.target, packages: item.packages };
     let credit;
@@ -57,7 +58,7 @@ export function prepareReviewedReceiptPurchase(review, data) {
     else prepareReviewedStockCredit(data, { ...credit.target, packages: credit.packages });
     if (!credit.target.stockId) {
       const key = JSON.stringify([credit.target.locationId, normalized(credit.target.name)]);
-      if (newTargets.has(key)) throw new RangeError('Mehrere Positionen für dasselbe neue Produkt bitte zusammenführen.');
+      if (newTargets.has(key)) throw receiptValidationError('duplicateNewTarget', 'Mehrere Positionen für dasselbe neue Produkt bitte zusammenführen.');
       newTargets.add(key);
     }
   }
@@ -75,10 +76,10 @@ export function reviewedReceiptCredits(items) {
       const group = allocations.get(item.shopping.id);
       if (JSON.stringify(group.target) !== JSON.stringify(item.target) ||
           JSON.stringify(group.shopping) !== JSON.stringify(item.shopping)) {
-        throw new RangeError('Mehrere Positionen für einen Einkaufslisteneintrag müssen dasselbe Produkt verwenden.');
+        throw receiptValidationError('differentTargets', 'Mehrere Positionen für einen Einkaufslisteneintrag müssen dasselbe Produkt verwenden.');
       }
       group.packages += item.packages;
-      if (!Number.isSafeInteger(group.packages)) throw new RangeError('Gekaufte Menge zu groß.');
+      if (!Number.isSafeInteger(group.packages)) throw receiptValidationError('packagesOverflow', 'Gekaufte Menge zu groß.');
       return;
     }
     const group = { line: index + 1, target: item.target, shopping: item.shopping, packages: item.packages };

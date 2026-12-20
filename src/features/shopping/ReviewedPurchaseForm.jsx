@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
+import { shoppingNumber } from './shoppingPresentation.js';
 import { LocationSelect } from '../../components/ui/LocationSelect.jsx';
 import { translateStockUnitGerman } from '../../constants/stockUnitLabels.js';
 import { STOCK_UNITS, CATALOG_UNITS } from '../../constants/units.js';
@@ -13,7 +15,7 @@ import {
   prepareNormalizedRecipePurchase
 } from '../../domain/normalizedRecipePurchase.js';
 
-export function ReviewedPurchaseForm({ item, stock, locations, purchaseData, disabled, onCancel, onConfirm }) {
+export function ReviewedPurchaseForm({ item, stock, locations, purchaseData, disabled, onCancel, onConfirm, t = defaultTranslator.t, formats = defaultFormatters }) {
   const normalized = purchaseData?.storageVersion === 2;
   const [expectedRow] = useState(() => normalized ? purchaseData.shopping.find(row => row.id === item.id) : null);
   const [normalizedTarget, setNormalizedTarget] = useState(null);
@@ -64,9 +66,9 @@ export function ReviewedPurchaseForm({ item, stock, locations, purchaseData, dis
       if (!choice) return;
       onConfirm(payload, operationId);
     } catch (failure) {
-      setError(failure.reason === 'shopping-changed' ? 'Die Einkaufsliste wurde geändert. Bitte öffne die Bestätigung erneut.' :
-        failure.reason === 'duplicate-product' ? 'Dieses Produkt gibt es bereits. Bitte wähle das vorhandene Produkt aus.' :
-        'Bitte prüfe Produkt, Lagerort, Packungsgröße und gekaufte Menge.');
+      setError(failure.reason === 'shopping-changed' ? t('shopping.review.changed') :
+        failure.reason === 'duplicate-product' ? t('shopping.review.duplicate') :
+        t('shopping.review.invalid'));
     }
   }
   let remaining = null;
@@ -76,36 +78,36 @@ export function ReviewedPurchaseForm({ item, stock, locations, purchaseData, dis
       : reviewedPurchaseRemaining(expected,
         { ...target, packSize: target.packSize === '' || target.packSize == null ? null : Number(target.packSize), packUnit: target.packUnit || null }, Number(packages));
   } catch { /* Do not preview an invalid or incomplete draft. */ }
-  return <form className="card form-card" aria-label="Manuellen Einkauf erfassen" onSubmit={submit}>
-    <h3>{expected.name}: Einkauf erfassen</h3>
-    <p>Benötigt: {expected.qty} {expected.unit || ''}. Gib an, was du tatsächlich gekauft hast. Erfasse diesen Einkauf nicht zusätzlich per Kassenbon.</p>
+  return <form className="card form-card" aria-label={t('shopping.review.label')} onSubmit={submit}>
+    <h3>{t('shopping.review.heading', { name: expected.name })}</h3>
+    <p>{t('shopping.review.hint', { count: shoppingNumber(formats, expected.qty), unit: expected.unit || '' })}</p>
     <fieldset disabled={disabled}>
       <div className="form-grid">
-        {!expected.stockId && <label>Produkt im Vorrat<select required value={choice} onChange={event => choose(event.target.value)}>
-          <option value="">Bitte auswählen</option><option value="new">Neues Produkt</option>
-          {stock.map(entry => <option key={entry.id} value={entry.id}>{entry.name} · {entry.location}{entry.expiry ? ' · MHD ' + entry.expiry : ''}</option>)}
-          {unplacedProducts.map(product => <option key={product.id} value={'product:' + product.id}>{product.name} · ohne Lagerbestand</option>)}
+        {!expected.stockId && <label>{t('shopping.review.stockProduct')}<select required value={choice} onChange={event => choose(event.target.value)}>
+          <option value="">{t('shopping.review.select')}</option><option value="new">{t('shopping.review.new')}</option>
+          {stock.map(entry => <option key={entry.id} value={entry.id}>{entry.expiry ? t('shopping.review.entryWithExpiry', { name: entry.name, location: entry.location, date: entry.expiry }) : t('shopping.review.entry', { name: entry.name, location: entry.location })}</option>)}
+          {unplacedProducts.map(product => <option key={product.id} value={'product:' + product.id}>{t('shopping.review.unplaced', { name: product.name })}</option>)}
         </select></label>}
         {choice === 'new' && <>
-          <label>Produktname<input required value={target.name} onChange={event => change('name', event.target.value)}/></label>
-          <label>Lagerort<LocationSelect locations={locations} value={target.locationId} onChange={event => change('locationId', event.target.value)}/></label>
-          <label>Bestandseinheit<select value={target.unit} onChange={event => change('unit', event.target.value)}>{STOCK_UNITS.map(unit => <option key={unit}>{unit}</option>)}</select></label>
+          <label>{t('shopping.review.name')}<input required value={target.name} onChange={event => change('name', event.target.value)}/></label>
+          <label>{t('shopping.review.location')}<LocationSelect t={t} locations={locations} value={target.locationId} onChange={event => change('locationId', event.target.value)}/></label>
+          <label>{t('shopping.review.stockUnit')}<select value={target.unit} onChange={event => change('unit', event.target.value)}>{STOCK_UNITS.map(unit => <option key={unit}>{unit}</option>)}</select></label>
         </>}
         {(choice === 'new' || needsPackageDetails) && <>
-          <label>Füllmenge je Einheit<input required={normalized} type="number" min="0.001" step="0.001" value={target.packSize ?? ''} onChange={event => change('packSize', event.target.value)}/></label>
-          <label>Füllmengeneinheit<select required={normalized} value={target.packUnit ?? ''} onChange={event => change('packUnit', event.target.value)}><option value="">Unbekannt</option>{CATALOG_UNITS.map(unit => <option key={unit}>{unit}</option>)}</select></label>
+          <label>{t('shopping.review.packSize')}<input required={normalized} type="number" min="0.001" step="0.001" value={target.packSize ?? ''} onChange={event => change('packSize', event.target.value)}/></label>
+          <label>{t('shopping.review.packUnit')}<select required={normalized} value={target.packUnit ?? ''} onChange={event => change('packUnit', event.target.value)}><option value="">{t('shopping.review.unknown')}</option>{CATALOG_UNITS.map(unit => <option key={unit}>{unit}</option>)}</select></label>
         </>}
-        {choosingLocation && <label>Lagerort<LocationSelect locations={locations} value={target.locationId} onChange={event => change('locationId', event.target.value)}/></label>}
-        {choice && choice !== 'new' && <p>{target.name} · {target.packSize ?? 'Unbekannte Füllmenge'} {target.packUnit ?? ''} je Einheit{target.expiry ? ' · MHD ' + target.expiry : ''}</p>}
-        {choice && <label>Gekaufte Einheiten ({target.unit})<input required type="number" step="1" min="1" value={packages} onChange={event => { setPackages(event.target.value); setError(''); }}/></label>}
+        {choosingLocation && <label>{t('shopping.review.location')}<LocationSelect t={t} locations={locations} value={target.locationId} onChange={event => change('locationId', event.target.value)}/></label>}
+        {choice && choice !== 'new' && <p>{t('shopping.review.selected', { name: target.name, amount: target.packSize == null ? t('shopping.review.unknownAmount') : shoppingNumber(formats, target.packSize), unit: target.packUnit ?? '' })}{target.expiry ? t('shopping.review.expiry', { date: target.expiry }) : ''}</p>}
+        {choice && <label>{t('shopping.review.boughtUnits', { unit: target.unit })}<input required type="number" step="1" min="1" value={packages} onChange={event => { setPackages(event.target.value); setError(''); }}/></label>}
       </div>
-      {normalized && stock.length === 0 && unplacedProducts.length === 0 && <p className="muted">Für diesen Einkauf kannst du ein neues Produkt anlegen.</p>}
-      {needsPackageDetails && <p className="muted">Die Füllmenge ist noch nicht bekannt. Sie wird erst beim Bestätigen am Produkt gespeichert.</p>}
-      {choice && remaining === null && ['g', 'kg', 'ml', 'l', 'Stk'].includes(expected.unit) && <p className="muted">Für diese Rezeptmenge wird eine passende Füllmenge je Einheit benötigt.{!normalized && ' Bei einem vorhandenen Produkt ergänze die Füllmenge gegebenenfalls im Vorrat.'}</p>}
-      {remaining !== null && <p role="status">{remaining === 0 ? 'Der Listeneintrag wird entfernt.' : 'Noch benötigt: ' + remaining + ' ' + (expected.unit || '')}</p>}
+      {normalized && stock.length === 0 && unplacedProducts.length === 0 && <p className="muted">{t('shopping.review.newHint')}</p>}
+      {needsPackageDetails && <p className="muted">{t('shopping.review.packHint')}</p>}
+      {choice && remaining === null && ['g', 'kg', 'ml', 'l', 'Stk'].includes(expected.unit) && <p className="muted">{normalized ? t('shopping.review.packRequired') : t('shopping.review.legacyPackRequired')}</p>}
+      {remaining !== null && <p role="status">{remaining === 0 ? t('shopping.review.removed') : t('shopping.review.remaining', { count: shoppingNumber(formats, remaining), unit: expected.unit || '' })}</p>}
       {error && <p role="alert">{error}</p>}
-      <button type="submit" className="primary" disabled={!choice || remaining === null}>Einkauf bestätigen</button>
-      <button type="button" className="secondary" onClick={onCancel}>Abbrechen</button>
+      <button type="submit" className="primary" disabled={!choice || remaining === null}>{t('shopping.review.submit')}</button>
+      <button type="button" className="secondary" onClick={onCancel}>{t('common.actions.cancel')}</button>
     </fieldset>
   </form>;
 }

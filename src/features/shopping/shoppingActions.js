@@ -1,3 +1,5 @@
+import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
+import { shoppingNumber } from './shoppingPresentation.js';
 import { normalizedRecipePurchaseRemaining, prepareNormalizedRecipePurchase } from '../../domain/normalizedRecipePurchase.js';
 import { applyReviewedShoppingPurchase, prepareReviewedShoppingPurchase, reviewedPurchaseRemaining } from '../../domain/reviewedShoppingPurchase.js';
 import { assertFormUnchanged } from '../../services/outbox/outboxReview.js';
@@ -26,7 +28,9 @@ export function createShoppingActions({
   setMessage,
   runInventoryWorkflow,
   update,
-  formRetry
+  formRetry,
+  t = defaultTranslator.t,
+  formats = defaultFormatters
 }) {
 
 
@@ -136,13 +140,14 @@ export function createShoppingActions({
       try {
         reviewed = prepareNormalizedRecipePurchase(dataRef.current, payload);
       } catch {
-        setMessage('Einkaufsdaten wurden geändert. Bitte prüfe die Angaben erneut.');
+        setMessage(t('shopping.action.purchaseChanged'));
         return false;
       }
       return runInventoryWorkflow('confirm_normalized_recipe_purchase', reviewed, () => {
         const remaining = normalizedRecipePurchaseRemaining(reviewed.shopping, reviewed.target, reviewed.packages, reviewed.packageDetails);
-        setMessage(remaining > 0 ? `Einkauf erfasst. Noch benötigt: ${remaining} ${reviewed.shopping.unit}.` :
-          'Einkauf erfasst. Listeneintrag entfernt.');
+        setMessage(remaining > 0
+          ? t('shopping.action.purchaseRemaining', { count: shoppingNumber(formats, remaining), unit: reviewed.shopping.unit })
+          : t('shopping.action.purchaseRemoved'));
         onSaved?.();
       }, [], operationId);
     }
@@ -151,14 +156,17 @@ export function createShoppingActions({
       reviewed = prepareReviewedShoppingPurchase(dataRef.current,
         { ...payload.target, shopping: payload.shopping, packages: payload.packages });
     } catch {
-      setMessage('Einkaufsdaten wurden geändert. Bitte prüfe die Angaben erneut.');
+      setMessage(t('shopping.action.purchaseChanged'));
       return false;
     }
     const saved = () => {
       const remaining = reviewedPurchaseRemaining(reviewed.shopping, reviewed.target, reviewed.packages);
-      setMessage(`${reviewed.packages} ${reviewed.target.unit} „${reviewed.target.name}“ im Vorrat erfasst. ${remaining > 0
-        ? `Noch benötigt: ${remaining} ${reviewed.shopping.unit || reviewed.target.unit}.`
-        : 'Listeneintrag entfernt.'}`);
+      const params = {
+        count: shoppingNumber(formats, reviewed.packages), unit: reviewed.target.unit, name: reviewed.target.name
+      };
+      setMessage(remaining > 0 ? t('shopping.action.stockRemaining', {
+        ...params, remaining: shoppingNumber(formats, remaining), remainingUnit: reviewed.shopping.unit || reviewed.target.unit
+      }) : t('shopping.action.stockRemoved', params));
       onSaved?.();
     };
     if (supabase) return runInventoryWorkflow('confirm_reviewed_shopping_purchase', reviewed, saved, [], operationId);
@@ -253,7 +261,7 @@ export function createShoppingActions({
   });
 
   const addMissingRecipeIngredients = selectedKeys => {
-    const onSuccess = () => setMessage('Fehlende Zutaten wurden übernommen.');
+    const onSuccess = () => setMessage(t('shopping.action.shortagesAdded'));
     const data = dataRef.current;
     if (data.storageVersion === 2) {
       const entries = planNormalizedRecipeShortages(data, selectedKeys);

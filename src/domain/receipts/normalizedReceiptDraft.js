@@ -1,3 +1,4 @@
+import { receiptValidationError } from './receiptValidationError.js';
 // OCR is evidence, not an inventory mutation. Every product association
 // and package quantity must be explicitly reviewed in the shared form.
 const money = cents => Number.isSafeInteger(cents) ? (cents / 100).toFixed(2) : '';
@@ -19,7 +20,7 @@ export function createNormalizedReceiptDraft(receipt, createId = () => crypto.ra
     }
     // Negative returns and ambiguous adjustments cannot silently become expenses.
     if (item.kind === 'return' || item.amountCents < 0) {
-      throw new RangeError('Retouren oder nicht zugeordnete Rabatte müssen separat geprüft werden.');
+      throw receiptValidationError('unsupportedReturn', 'Retouren oder nicht zugeordnete Rabatte müssen separat geprüft werden.');
     }
     lines.push({
       id: createId(), description: item.description ?? '', amount: money(item.amountCents),

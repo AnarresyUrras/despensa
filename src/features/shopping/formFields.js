@@ -1,5 +1,6 @@
+import { defaultTranslator } from '../../i18n/index.js';
 
-export const SHOPPING_FIELDS = [
-  ['name', 'Produkt', 'text'],
-  ['qty', 'Menge', 'number']
+export const shoppingFields = (t = defaultTranslator.t) => [
+  ['name', t('shopping.field.name'), 'text'],
+  ['qty', t('shopping.field.qty'), 'number']
 ];

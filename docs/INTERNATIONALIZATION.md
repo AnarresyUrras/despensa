@@ -199,6 +199,18 @@ Keep rating, filter and location IDs independent of translated labels. Preserve
 product, retailer and location names, canonical units and barcodes, price
 input parsing, thresholds and persisted purchase and history records.
 
+## Shopping and expenses (I18N-08)
+
+[#173](https://github.com/AnarresyUrras/despensa/issues/173) localizes the
+shopping list, progress, confirmation forms, expenses, and receipt capture,
+review and diagnostics. Accessible names and responsive table labels use
+catalog messages. Display formatting does not feed back into form parsers.
+
+Keep projected decisions and user records unchanged, including stock and
+retailer IDs, calendar-date inputs, OCR text, receipt evidence, cent arithmetic
+and operation arguments. Diagnostic exports remain machine-readable and
+untranslated. Cooking-specific messages remain in the recipes scope.
+
 ## Validation
 
 ```sh
