@@ -1,4 +1,5 @@
-export function AuthView({ authMode, setAuthMode, email, setEmail, password, setPassword, busy, auth, message }) {
+import { defaultTranslator } from '../../i18n/index.js';
+export function AuthView({ authMode, setAuthMode, email, setEmail, password, setPassword, busy, auth, message, t = defaultTranslator.t }) {
   return (
     <div className="auth-wrap">
       <div className="auth card">
@@ -6,13 +7,13 @@ export function AuthView({ authMode, setAuthMode, email, setEmail, password, set
           <img className="brand-wordmark" src="/brand/squiroo-logo.svg" alt="Squiroo"/>
         </div>
 
-        <h1>{authMode === 'login' ? 'Anmelden' : 'Konto erstellen'}</h1>
+        <h1>{authMode === 'login' ? t('auth.login') : t('auth.createAccount')}</h1>
 
-        <p>Privater Zugang für euren Haushalt.</p>
+        <p>{t('auth.privateAccess')}</p>
 
         <form onSubmit={e => { e.preventDefault(); auth(); }}>
           <label>
-            E-Mail-Adresse
+            {t('auth.email')}
             <input
               type="email"
               required
@@ -22,7 +23,7 @@ export function AuthView({ authMode, setAuthMode, email, setEmail, password, set
           </label>
 
           <label>
-            Passwort
+            {t('auth.password')}
             <input
               type="password"
               minLength="6"
@@ -34,8 +35,8 @@ export function AuthView({ authMode, setAuthMode, email, setEmail, password, set
 
           <button className="primary" disabled={busy}>
             {busy
-              ? 'Einen Moment…'
-              : authMode === 'login' ? 'Anmelden' : 'Registrieren'}
+              ? t('auth.waiting')
+              : authMode === 'login' ? t('auth.login') : t('auth.register')}
           </button>
         </form>
 
@@ -43,7 +44,7 @@ export function AuthView({ authMode, setAuthMode, email, setEmail, password, set
           className="link"
           onClick={() => setAuthMode(authMode === 'login' ? 'signup' : 'login')}
         >
-          {authMode === 'login' ? 'Konto erstellen' : 'Ich habe bereits ein Konto'}
+          {authMode === 'login' ? t('auth.createAccount') : t('auth.existingAccount')}
         </button>
 
         {message && <p className="notice">{message}</p>}

@@ -1,13 +1,14 @@
+import { defaultTranslator } from '../../i18n/index.js';
 import { useRef } from 'react';
 import { supabase } from '../../services/supabaseClient.js';
 
-export function useLogout({ activeUserRef, sessionEpochRef, isCurrentSession, queueRef, fileActionRef, processingRef, hasPendingDrafts, hasDurablePending = async () => false, resetSessionState, setSession, setBusy, setMessage }) {
+export function useLogout({ activeUserRef, sessionEpochRef, isCurrentSession, queueRef, fileActionRef, processingRef, hasPendingDrafts, hasDurablePending = async () => false, resetSessionState, setSession, setBusy, setMessage, t = defaultTranslator.t }) {
   const logoutPendingRef = useRef(false);
 
   async function logout() {
     if (logoutPendingRef.current) return;
     if (fileActionRef.current || processingRef.current) {
-      setMessage('Bitte warten, bis der aktuelle Vorgang beendet ist.');
+      setMessage(t('auth.logout.wait'));
       return;
     }
     const userId = activeUserRef.current;
@@ -29,12 +30,12 @@ export function useLogout({ activeUserRef, sessionEpochRef, isCurrentSession, qu
       if (
         durablePending &&
         !confirm(
-          'Nicht synchronisierte Vorg\u00e4nge bleiben in diesem Browser gespeichert. Jetzt abmelden?'
+          t('auth.logout.unsynced')
         )
       ) return;
 
       const hasDrafts = hasPendingDrafts();
-      if (hasDrafts && !confirm('Nicht bestätigte Eingaben gehen beim Abmelden verloren. Trotzdem abmelden?')) return;
+      if (hasDrafts && !confirm(t('auth.logout.discard'))) return;
       const { error } = await supabase.auth.signOut();
       if (!isCurrentSession(userId, epoch)) return;
       if (error) throw error;

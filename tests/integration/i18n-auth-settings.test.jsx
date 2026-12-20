@@ -1,0 +1,52 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { expect, test, vi } from 'vitest';
+import { AuthView } from '../../src/features/auth/AuthView.jsx';
+import { HouseholdSetup } from '../../src/features/household/HouseholdSetup.jsx';
+import { HouseholdSettings } from '../../src/features/household/HouseholdSettings.jsx';
+import { createI18n } from '../../src/i18n/index.js';
+import { de } from '../../src/i18n/locales/de.js';
+
+const es = {
+  auth: { login: 'Iniciar sesión', createAccount: 'Crear cuenta', email: 'Correo electrónico' },
+  household: { 'setup.invite': 'Código de invitación', 'setup.joinButton': 'Unirse',
+    'settings.heading': 'Ajustes', 'settings.show': 'Mostrar código' }
+};
+const t = createI18n({ de, es }, { strict: true }).forLocale('es').t;
+
+test('auth labels and German fallback do not affect input values or mode', () => {
+  const changeMode = vi.fn();
+  const auth = vi.fn();
+  render(<AuthView t={t} authMode="login" auth={auth} setAuthMode={changeMode}
+    email="fictional@example.test" password="fictional-password" />);
+  expect(screen.getByRole('heading', { name: 'Iniciar sesión' })).toBeTruthy();
+  expect(screen.getByLabelText('Correo electrónico').value).toBe('fictional@example.test');
+  expect(screen.getByLabelText('Passwort').value).toBe('fictional-password');
+  fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
+  expect(auth).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
+  expect(changeMode).toHaveBeenCalledExactlyOnceWith('signup');
+});
+
+test('the setup keeps the entered invitation code literal and invokes the original action', () => {
+  const join = vi.fn();
+  const change = vi.fn();
+  render(<HouseholdSetup t={t} joinCode=" fictional-code " houseName="Unser Zuhause" joinHome={join} setJoinCode={change}/>);
+  const field = screen.getByRole('textbox', { name: 'Código de invitación' });
+  expect(field.value).toBe(' fictional-code ');
+  fireEvent.change(field, { target: { value: 'anotherCode' } });
+  expect(change).toHaveBeenCalledExactlyOnceWith('anotherCode');
+  fireEvent.click(screen.getByRole('button', { name: 'Unirse' }));
+  expect(join).toHaveBeenCalledOnce();
+});
+
+test('household settings preserve the invitation reveal guard and user-entered name', () => {
+  const home = Object.freeze({ id: 'fictional-home', name: 'User home {name}', join_code: 'FICTIONAL-123' });
+  render(<HouseholdSettings t={t} cloudEnabled signedIn household={home}/>);
+  expect(screen.getByRole('heading', { name: 'Ajustes' })).toBeTruthy();
+  expect(screen.getByText(home.name)).toBeTruthy();
+  expect(screen.queryByText(home.join_code)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Mostrar código' }));
+  expect(screen.getByText(home.join_code)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Einladungscode verbergen' }));
+  expect(screen.queryByText(home.join_code)).toBeNull();
+});
