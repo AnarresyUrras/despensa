@@ -1,4 +1,4 @@
-# Contributing to Vorratsmanager
+# Contributing to Squiroo
 
 Thank you for your interest in contributing to Vorratsmanager.
 
@@ -10,7 +10,8 @@ This document describes the development workflow, coding standards and contribut
 
 - Git
 - Node.js 24.x (as declared in `package.json`)
-- npm (engine compatibility is enforced via `.npmrc`)
+- npm (Node engine compatibility is enforced via `.npmrc`; see the [dependency inventory](DEPENDENCIES.md))
+- Python 3 for PR-automation validation; Chromium for browser E2E
 - A Supabase project for cloud functionality
 
 ### Installation
@@ -28,7 +29,7 @@ Install dependencies:
 npm ci
 ```
 
-Configure the required environment variables using the provided example configuration.
+Local/demo mode needs no credentials. For hosted development, use a separate test environment and the [example configuration](../.env.example). See the [project baseline](PROJECT_BASELINE.md) for rollout boundaries.
 
 Never commit confidential environment variables.
 
@@ -49,7 +50,7 @@ The project follows an issue-driven Kanban workflow.
 5. Implement the required changes in incremental commits on that branch.
 6. Add or update relevant tests.
 7. Run local validation.
-8. Create or update the single PR for the issue. Use a draft while work remains incomplete.
+8. With explicit authorization to commit and push, create or update the single PR for the issue. Use a draft while work remains incomplete.
 9. Move the issue to In Review when the agreed implementation scope is complete.
 10. Address review findings in the same branch and PR.
 11. Move the issue to Testing when final validation is required.
@@ -275,7 +276,7 @@ Use English for:
 - Pull requests
 - Technical documentation
 
-User-facing application text should follow the application's supported languages.
+User-facing text follows the current German UI until the relevant translation slice is ready. Keep persistence keys, canonical units and household data distinct from labels; see [the I18N roadmap](design/REDESIGN_ROADMAP.md).
 
 ## 7. Testing
 
@@ -314,7 +315,9 @@ node scripts/check-module-boundaries.mjs
 ```
 
 ESLint requires zero errors and zero warnings.
-All three checks are mandatory in CI.
+All three checks are mandatory in CI. The same required job also runs the
+application, OCR assets, build, environment guard and local browser checks.
+See [Testing](TESTING.md) for the complete workflow.
 
 The lint contract tests verify that valid code is
 accepted and invalid code triggers the expected rules.
@@ -387,7 +390,7 @@ The project uses squash merging.
 
 Pull requests must not be merged when mandatory CI checks fail, validation for the current PR head is missing, or the agreed issue scope remains incomplete. Green CI alone is insufficient. Verify that the expected implementation files are actually included.
 
-Merge, push and branch deletion require explicit authorization. After merging into `main`, verify the primary issue is closed and the project status is Done. Report discrepancies rather than silently reopening issues.
+Commit, push, merge, branch deletion and production changes require explicit authorization. After merging into `main`, verify the primary issue is closed and the project status is Done. Report discrepancies rather than silently reopening issues.
 
 ## 9. Security and Privacy
 
@@ -422,13 +425,13 @@ Update relevant documentation when changes affect:
 
 Relevant documentation:
 
-- [Software Architecture](docs/ARCHITECTURE.md)
-- [Definition of Done](docs/DEFINITION_OF_DONE.md)
+- [Software Architecture](ARCHITECTURE.md)
+- [Definition of Done](DEFINITION_OF_DONE.md)
 
 Significant architectural decisions should be documented using Architecture Decision Records.
 
 ## 11. Definition of Done
 
-All contributions must satisfy the applicable requirements described in the [Definition of Done](docs/DEFINITION_OF_DONE.md).
+All contributions must satisfy the applicable requirements described in the [Definition of Done](DEFINITION_OF_DONE.md).
 
 An issue is not considered complete until its acceptance criteria are fulfilled and all mandatory CI checks pass.
