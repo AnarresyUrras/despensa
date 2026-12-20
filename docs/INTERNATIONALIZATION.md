@@ -173,6 +173,20 @@ translation key. Consumption validation uses error codes for display;
 backend and external error details are not reinterpreted. The shared
 freezer picker and catalog-specific scan results stay in their own scope.
 
+## Freezer (I18N-06)
+
+[#171](https://github.com/AnarresyUrras/despensa/issues/171) localizes the
+freezer inventory, search and filters, map and layout editor, compartment
+picker, portion-transfer UI, and freezer-owned prompts. Quantities and
+calendar dates are formatted only for display. Stored names, locations,
+recipe content, historic movement text, canonical classifications and
+M/S portion counts remain unchanged.
+
+Use fixed coordinate and classification IDs for filters and transfers, not
+labels. The freezer location picker can use the current inventory
+translator when embedded in Vorrat. Recipe editors and other cooking
+workflows are not migrated here.
+
 ## Validation
 
 ```sh

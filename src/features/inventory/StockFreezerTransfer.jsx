@@ -6,7 +6,7 @@ import { stockFreezerBox } from '../../domain/stockFreezerPlacement.js';
 import { FreezerLocationPicker } from '../freezer/FreezerLocationPicker.jsx';
 
 export function StockFreezerTransfer({ product, layouts, onAssign }) {
-  const { t } = useInventoryLocale();
+  const { t, formats } = useInventoryLocale();
   const panelId = useId();
   const button = useRef(null);
   const processing = useRef(false);
@@ -54,7 +54,7 @@ export function StockFreezerTransfer({ product, layouts, onAssign }) {
     <div id={panelId} hidden={!expected}>
       {expected && <fieldset disabled={saving}>
         <legend>{t('inventory.transfer.forProduct', { name: product.name })}</legend>
-        <FreezerLocationPicker layouts={layouts} box={selectedBox} visualOnly allowClear={false} fitWidth onChange={({ box }) => setSelectedBox(box)}/>
+        <FreezerLocationPicker t={t} formats={formats} layouts={layouts} box={selectedBox} visualOnly allowClear={false} fitWidth onChange={({ box }) => setSelectedBox(box)}/>
         <Button type="button" disabled={!canSave} pending={saving} onClick={save}>{t('inventory.transfer.save')}</Button>
         <Button type="button" variant="secondary" disabled={saving} onClick={cancel}>{t('common.actions.cancel')}</Button>
       </fieldset>}

@@ -156,7 +156,8 @@ export function findFreezerCompartment(layouts, boxId) {
   return null;
 }
 
-export function freezerLocationLabel(layouts, meal) {
+export function freezerLocationLabel(layouts, meal, formatAllocation = (location, count) =>
+  `${location || 'Nicht zugeordnet'} (${count} P.)`) {
   const label = location => {
     const assignment = findFreezerCompartment(layouts, location.box);
     if (assignment) return `${assignment.layout.name} · ${assignment.compartment.name}`;
@@ -164,7 +165,7 @@ export function freezerLocationLabel(layouts, meal) {
   };
   if (meal.portionLocations === undefined) return label(meal);
   return readMealLocations(meal).map(location =>
-    `${label(location) || 'Nicht zugeordnet'} (${location.medium + location.small} P.)`).join(' / ');
+    formatAllocation(label(location), location.medium + location.small)).join(' / ');
 }
 
 // The existing box field carries a stable compartment ID for explicit assignments.
