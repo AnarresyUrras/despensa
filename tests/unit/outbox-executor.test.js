@@ -806,3 +806,27 @@ test('v2 ingredient assignment accepts only a receipt for the selected stock, in
   await expect(submitOutboxOperation(context, operation)).rejects.toThrow('Invalid normalized recipe assignment receipt');
   await expect(submitOutboxOperation(context, operation)).rejects.toThrow('Receipt records do not match request');
 });
+
+test('normalized stock transfer expects only the selected stock and freezer location', async () => {
+  const { context, rpc } = setup();
+  const action = 'move_normalized_stock_to_freezer';
+  const payload = {
+    stockId: 'peas', freezerLayoutId: 'freezer-layout:a', freezerBoxId: 'freezer-box:a',
+    expectedLocationId: 'loc-00000000-0000-4000-8000-000000000004', expectedFreezerBoxId: null
+  };
+  const draft = createInventoryOutboxDraft(scope, {
+    confirmed: false, workflow: action,
+    request: { p_household_id: HOUSEHOLD, p_operation_id: OPERATION, p_payload: payload }
+  }, NOW);
+  const locationId = 'loc-' + OPERATION;
+  const receipt = { action, replayed: false, stockId: 'peas', freezerLayoutId: payload.freezerLayoutId, freezerBoxId: payload.freezerBoxId,
+    locationId, records: [{ id: 'peas', kind: 'stock' }, { id: locationId, kind: 'location' }] };
+  rpc.mockResolvedValueOnce({ data: receipt, error: null })
+    .mockResolvedValueOnce({ data: { ...receipt, freezerBoxId: 'freezer-box:b' }, error: null })
+    .mockResolvedValueOnce({ data: { ...receipt, records: [{ id: 'peas', kind: 'stock' }] }, error: null });
+  const operation = processing(draft);
+  await expect(submitOutboxOperation(context, operation)).resolves.toEqual(receipt);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, draft.payload.request);
+  await expect(submitOutboxOperation(context, operation)).rejects.toThrow('Invalid normalized freezer placement receipt');
+  await expect(submitOutboxOperation(context, operation)).rejects.toThrow('Receipt records do not match request');
+});

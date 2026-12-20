@@ -14,6 +14,7 @@ const workflowActions = new Set([
   'recook_normalized_meal',
   'set_normalized_cooking_slot',
   'assign_normalized_recipe_stock',
+  'move_normalized_stock_to_freezer',
   'register_purchase',
   'register_normalized_purchase',
   'adjust_normalized_closed_stock',
@@ -363,6 +364,19 @@ export function createInventoryOutboxDraft(
     ]);
 
     requireObject(request[payloadKey], 'workflow payload');
+    if (operation.workflow === 'move_normalized_stock_to_freezer') {
+      const payload = request[payloadKey];
+      requireExactKeys(payload, ['stockId', 'freezerLayoutId', 'freezerBoxId', 'expectedLocationId', 'expectedFreezerBoxId']);
+      requireNonEmptyString(payload.stockId, 'stock ID');
+      requireNonEmptyString(payload.expectedLocationId, 'previous location ID');
+      if (typeof payload.freezerLayoutId !== 'string' || !/^freezer-layout:.+$/u.test(payload.freezerLayoutId) ||
+          typeof payload.freezerBoxId !== 'string' || !/^freezer-box:.+$/u.test(payload.freezerBoxId) ||
+          (payload.expectedFreezerBoxId !== null && (typeof payload.expectedFreezerBoxId !== 'string' ||
+            !/^freezer-box:.+$/u.test(payload.expectedFreezerBoxId)))) {
+        throw new TypeError('Invalid freezer destination');
+      }
+    }
+
     if (operation.workflow === 'assign_normalized_recipe_stock') {
       const payload = request[payloadKey];
       requireExactKeys(payload, ['mealId', 'stockId', 'index', 'expectedIngredients']);

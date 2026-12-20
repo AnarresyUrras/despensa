@@ -187,6 +187,17 @@ function expectedReceiptRecords(record, operation, receipt) {
   }
 
   const actual = validateRecords(receipt);
+  if (operation.workflow === 'move_normalized_stock_to_freezer') {
+    const { p_payload: { stockId, freezerLayoutId, freezerBoxId } } = operation.request;
+    if (typeof receipt.replayed !== 'boolean' || receipt.stockId !== stockId ||
+        receipt.freezerLayoutId !== freezerLayoutId || receipt.freezerBoxId !== freezerBoxId ||
+        typeof receipt.locationId !== 'string' || !/^loc-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(receipt.locationId)) {
+      throw new Error('Invalid normalized freezer placement receipt');
+    }
+    requireExactRecords(actual, new Map([[stockId, 'stock'], [receipt.locationId, 'location']]));
+    return actual;
+  }
+
   if (operation.workflow === 'assign_normalized_recipe_stock') {
     const { p_payload: { mealId, stockId, index } } = operation.request;
     if (typeof receipt.replayed !== 'boolean' || receipt.mealId !== mealId ||
