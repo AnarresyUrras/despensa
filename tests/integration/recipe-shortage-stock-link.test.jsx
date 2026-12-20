@@ -8,7 +8,7 @@ const meal = { id: 'm1', name: 'Nudelsoße', portions: 0, ingredients: [], recip
 const stock = [{ id: 's1', name: 'Gemischtes Hackfleisch', location: 'Kühlschrank', closed: 1, opened: 0,
   min: 0, unit: 'Packungen', packSize: 500, packUnit: 'g' }];
 const cook = { slot: 1, mealId: meal.id };
-const shortageButton = () => screen.getByRole('button', { name: 'Fehlende Zutaten (1)' });
+const shortageButton = () => screen.getByRole('button', { name: 'Zutaten und Vorrat' });
 const chooseStock = () => fireEvent.click(screen.getByRole('button', { name: /Aus Vorrat auswählen.*Nudelsoße/ }));
 const selectStock = id => fireEvent.change(screen.getByRole('combobox', { name: 'Vorratsprodukt' }), { target: { value: id } });
 
@@ -22,7 +22,7 @@ test('links a differently named pantry item directly from the shortage and survi
   expect(state().freezerMeals[0].recipeIngredients[0]).not.toHaveProperty('stockId');
   fireEvent.click(screen.getByRole('button', { name: 'Zuordnung speichern' }));
 
-  await waitFor(() => expect(screen.queryByRole('button', { name: /Fehlende Zutaten/ })).toBeNull());
+  await waitFor(() => expect(screen.getByText('Alle Zutaten vorhanden')).toBeTruthy());
   const saved = state();
   expect(saved.freezerMeals[0].recipeIngredients[0]).toMatchObject({ ...ingredient, stockId: 's1' });
   expect(saved.stock[0].closed).toBe(1);

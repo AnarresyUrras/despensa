@@ -19,7 +19,7 @@ function openNew() {
 }
 test('confirms a partial then complete purchase, recalculates recipe stock and persists after reload', () => {
   const view = renderApp({ ...initial, shopping: [] }, 'Übersicht');
-  click(screen.getByRole('button', { name: 'Fehlende Zutaten (1)' }));
+  click(screen.getByRole('button', { name: 'Zutaten und Vorrat' }));
   click(screen.getByRole('button', { name: 'Zur Einkaufsliste (1)' }));
   expect(state().shopping.find(item => item.id === entry.id).qty).toBe(2000);
   goTab('Einkaufsliste');

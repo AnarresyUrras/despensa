@@ -1,8 +1,9 @@
 import { useId, useRef, useState } from 'react';
+import { Search } from 'lucide-react';
 import { Button } from '../../components/ui/Button.jsx';
 import { FormField } from '../../components/ui/FormField.jsx';
 
-export function RecipeStockAssignment({ meal, index, stock, onAssign, showRecipe = false }) {
+export function RecipeStockAssignment({ meal, index, stock, onAssign, showRecipe = false, compact = false }) {
   const [expected, setExpected] = useState(null);
   const [stockId, setStockId] = useState('');
   const [saving, setSaving] = useState(false);
@@ -31,14 +32,15 @@ export function RecipeStockAssignment({ meal, index, stock, onAssign, showRecipe
   }
 
   return <div className="dashboard-recipe-stock-assignment">
-    <Button ref={trigger} variant="outline" aria-expanded={Boolean(expected)} aria-controls={panelId}
+    <Button ref={trigger} variant="ghost" className="recipe-stock-trigger" title={compact ? 'Vorrat zuordnen' : undefined} aria-expanded={Boolean(expected)} aria-controls={panelId}
       aria-label={`Aus Vorrat auswählen: ${ingredient.name} – ${meal.name}`} disabled={saving}
       onClick={() => {
         if (expected) return close(true);
         setStockId(ingredient.stockId || '');
         setExpected(structuredClone(meal.recipeIngredients));
       }}>
-      Aus Vorrat auswählen{showRecipe ? ` · ${meal.name}` : ''}
+      <Search size={compact ? 19 : 15} aria-hidden="true"/>
+      {!compact && `Vorrat zuordnen${showRecipe ? ` · ${meal.name}` : ''}`}
     </Button>
     <div id={panelId} hidden={!expected}>
       {expected && <>

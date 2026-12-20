@@ -686,7 +686,7 @@ describe('BUG-143: reviewed receipt checkout through App and confirmed cloud row
 
   async function reviewReceipt() {
     const view = await openTab('Übersicht');
-    expect(screen.getByRole('button', { name: 'Fehlende Zutaten (1)' })).toBeTruthy();
+    expect(screen.getByText('1 Zutat fehlt')).toBeTruthy();
     fireEvent.click(navigationButton('Einkaufsliste'));
     fireEvent.click(screen.getByRole('button', { name: 'Kassenbon scannen' }));
     fireEvent.click(screen.getByRole('button', { name: 'Test receipt photo' }));
@@ -740,12 +740,12 @@ describe('BUG-143: reviewed receipt checkout through App and confirmed cloud row
     expect(itemUpsert).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Foto verwerfen' }));
     fireEvent.click(navigationButton('Übersicht'));
-    expect(screen.queryByRole('button', { name: 'Fehlende Zutaten (1)' })).toBeNull();
+    expect(screen.getByText('Alle Zutaten vorhanden')).toBeTruthy();
     view.unmount();
     await openTab('Übersicht');
     expect(cache().stock.find(item => item.id === beans.id).closed).toBe(5);
     expect(cache().purchases).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: 'Fehlende Zutaten (1)' })).toBeNull();
+    expect(screen.getByText('Alle Zutaten vorhanden')).toBeTruthy();
   });
 
   test('after a lost receipt response, retries the immutable operation then reconciles current stock', async () => {
@@ -782,7 +782,7 @@ test('BUG-143: a cloud recipe shortage becomes actual stock by two reviewed manu
     return { error: null };
   });
   const view = await openTab('Übersicht');
-  fireEvent.click(screen.getByRole('button', { name: 'Fehlende Zutaten (1)' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Zutaten und Vorrat' }));
   fireEvent.click(screen.getByRole('button', { name: 'Zur Einkaufsliste (1)' }));
   await waitFor(() => expect(cache().shopping).toContainEqual(expect.objectContaining(entry)));
   fireEvent.click(navigationButton('Einkaufsliste'));
@@ -811,8 +811,8 @@ test('BUG-143: a cloud recipe shortage becomes actual stock by two reviewed manu
   await waitFor(() => expect(cache().shopping[0].qty).toBe(1200));
   expect(cache().stock[0]).toMatchObject({ closed: 2, packSize: 400 });
   fireEvent.click(navigationButton('Übersicht'));
-  fireEvent.click(screen.getByRole('button', { name: 'Fehlende Zutaten (1)' }));
-  expect(screen.getByText('1200 g')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Zutaten und Vorrat' }));
+  expect(screen.getByText('1200 g fehlen')).toBeTruthy();
   fireEvent.click(navigationButton('Einkaufsliste'));
   fireEvent.click(screen.getByRole('button', { name: 'Kauf erfassen' }));
   fireEvent.change(form().getByLabelText('Produkt im Vorrat'), { target: { value: acquired.id } });
@@ -834,11 +834,11 @@ test('BUG-143: a cloud recipe shortage becomes actual stock by two reviewed manu
   // Both inventory credits and removal happened entirely through the RPC.
   expect(itemUpsert).toHaveBeenCalledTimes(1);
   fireEvent.click(navigationButton('Übersicht'));
-  expect(screen.queryByRole('button', { name: 'Fehlende Zutaten (1)' })).toBeNull();
+  expect(screen.getByText('Alle Zutaten vorhanden')).toBeTruthy();
   view.unmount();
   await openTab('Übersicht');
   expect(cache().stock[0].closed).toBe(5);
-  expect(screen.queryByRole('button', { name: 'Fehlende Zutaten (1)' })).toBeNull();
+  expect(screen.getByText('Alle Zutaten vorhanden')).toBeTruthy();
 });
 
 describe('Explicit recipe-to-stock assignment', () => {
@@ -850,7 +850,7 @@ describe('Explicit recipe-to-stock assignment', () => {
     rows = [...categories.map(c => row('cat', c)), row('meal', existingMeal), row('stock', currentStock),
       row('cook', { id: 'cook:1', slot: 1, mealId: meal.id })];
     await openTab('Übersicht');
-    fireEvent.click(screen.getByRole('button', { name: 'Fehlende Zutaten (1)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Zutaten und Vorrat' }));
     fireEvent.click(screen.getByRole('button', { name: /Aus Vorrat auswählen.*Nudelsoße/ }));
     fireEvent.change(screen.getByRole('combobox', { name: 'Vorratsprodukt' }), { target: { value: stock.id } });
   }

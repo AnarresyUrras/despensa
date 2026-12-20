@@ -40,6 +40,11 @@ behavior. No normalized purchase history table or v2 activation is included.
 The shared server quantity helper can be used by subsequent receipt and
 normalized acquisition paths.
 
+For one planned recipe, review ingredients and add checked shortages from
+the same list. **Fehlt**, **Prüfen** and **Da** keep missing quantities
+separate from items that require manual review. With several planned recipes,
+the shared checklist still combines quantities across recipes.
+
 When a recipe describes an ingredient differently from the purchased stock,
 open **Fehlende Zutaten** or the recipe's ingredient details and use
 **Aus Vorrat auswählen**. Confirming saves the selected stock reference on

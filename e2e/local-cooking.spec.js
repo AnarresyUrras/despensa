@@ -118,7 +118,7 @@ test('matches a structured ingredient, cancels cooking without writes, then dedu
     })
   ]);
   await button(firstSlot(page), 'Zutaten und Vorrat').click();
-  await expect(firstSlot(page).getByText('Browser rice: 1000 g', { exact: true })).toBeVisible();
+  await expect(firstSlot(page).getByText('Rezept: 1000 g', { exact: true })).toBeVisible();
   await expect(firstSlot(page).getByText('Vorrat: 1750 g', { exact: true })).toBeVisible();
   await expect(firstSlot(page).getByText('Ausreichend', { exact: true })).toBeVisible();
   const planned = await readDemo(page);
@@ -380,13 +380,13 @@ test('assigns a differently named product directly from a missing ingredient and
   await editor.getByRole('textbox', { name: 'Einheit der Rezeptzutat 1', exact: true }).fill('g');
   await saveAndChooseRecipe(page, name);
   const before = await readDemo(page);
-  await button(page, 'Fehlende Zutaten (1)').click();
+  await button(firstSlot(page), 'Zutaten und Vorrat').click();
   await button(page, `Aus Vorrat auswählen: ${ingredientName} – ${name}`).click();
   const select = page.getByRole('combobox', { name: 'Vorratsprodukt', exact: true });
   await expect(button(page, 'Zuordnung speichern')).toBeDisabled();
   await select.selectOption(stockId);
   await button(page, 'Zuordnung speichern').click();
-  await expect(button(page, 'Fehlende Zutaten (1)')).toHaveCount(0);
+  await expect(firstSlot(page).getByText('Alle Zutaten vorhanden', { exact: true })).toBeVisible();
   await expect.poll(async () => (await readDemo(page)).freezerMeals[0].recipeIngredients).toEqual([
     { name: ingredientName, qty: 500, unit: 'g', stockId }
   ]);
