@@ -94,7 +94,11 @@ formats.formatEur(12345.5);                          // 12.345,50 €
 
 - `formatDate` accepts a Gregorian calendar day in `YYYY-MM-DD` form, not a
   timestamp or a `Date` object. It anchors the day in UTC for display, so a
-  device's time zone cannot move the day. Keep timestamp handling separate.
+  device's time zone cannot move the day. Use `formatTimestamp` separately
+  for display of a stored timestamp with an offset. It defaults to the device's
+  time zone; pass `{ timeZone }` when constructing the formatters to choose
+  another. `formatTimestamp(value, { dateOnly: true })` shows the calendar day
+  of that same instant in the chosen zone.
 - `formatNumber` accepts a finite number. Optional display controls are
   `minimumFractionDigits`, `maximumFractionDigits`, `maximumSignificantDigits`
   and `useGrouping`.
@@ -126,6 +130,20 @@ Run `npx vitest run tests/integration/i18n-app-shell.test.jsx` for coverage of
 localized accessible names, compact labels, canonical tab IDs, per-message
 fallback, sync states and literal household text. The Spanish catalog in that
 test is a fixture, not a released language.
+
+## Shared controls (I18N-03)
+
+[#168](https://github.com/AnarresyUrras/despensa/issues/168) localizes text
+owned by the shared edit form, location selector, search and view controls,
+and movement log. Pass the same locale's `t` and `formats` when opting into
+another language. Until #178, existing callers use the German defaults.
+
+- Reuse `common.actions.*` for standard form actions. Keep labels, hints,
+  validation text, search placeholders, and empty-state text supplied by
+  callers as-is; translate them later within the owning feature.
+- Only display formatting changes in the log: dates and record counts use the
+  chosen locale without modifying underlying timestamps or counts. Keep
+  submitted field values, location IDs, user-entered names and units unchanged.
 
 ## Validation
 

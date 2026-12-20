@@ -58,6 +58,18 @@ describe('I18N-01B locale-aware display formatting', () => {
     ]) expect(formatDate(value)).toBe('');
   });
 
+  test('formats a timestamp in its display zone without shifting a date-only value', () => {
+    const utc = createLocaleFormatters('de-DE', { timeZone: 'UTC' });
+    const berlin = createLocaleFormatters('de-DE', { timeZone: 'Europe/Berlin' });
+    const instant = '2026-01-03T23:30:00Z';
+    expect(utc.formatTimestamp(instant, { dateOnly: true })).toBe('3.1.2026');
+    expect(berlin.formatTimestamp(instant, { dateOnly: true })).toBe('4.1.2026');
+    expect(berlin.formatTimestamp(instant)).toBe('04.01.2026, 00:30');
+    expect(berlin.formatDate('2026-01-03')).toBe('3.1.2026');
+    expect(berlin.formatTimestamp('not a timestamp')).toBe('');
+    expect(berlin.formatTimestamp(null)).toBe('');
+  });
+
   test('supports display precision and grouping without changing values or units', () => {
     const { formatNumber, formatEur } = createLocaleFormatters('de-DE');
     const canonical = Object.freeze({ amount: 12345.567, unit: 'g' });
