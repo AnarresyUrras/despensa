@@ -862,7 +862,7 @@ function App() {
     startEdit('meal', mealId);
   };
 
-  const recipeStockAssignmentEnabled = data.storageVersion !== 2 &&
+  const recipeStockAssignmentEnabled =
     isStructuredRecipeEditingEnabled(Boolean(supabase), import.meta.env.VITE_STRUCTURED_RECIPE_EDITING);
 
   function saveRecipeStockAssignment(request) {
@@ -871,6 +871,9 @@ function App() {
       const { meal, ingredients } = planRecipeStockAssignment(actionDataRef.current, request);
       if (ingredients === meal.recipeIngredients) return true;
       if (supabase) {
+        if (actionDataRef.current.storageVersion === 2) {
+          return runInventoryWorkflow('assign_normalized_recipe_stock', request);
+        }
         return runInventoryWorkflow('edit_inventory_item',
           inventoryEditPayload('meal', meal, { recipeIngredients: ingredients }));
       }

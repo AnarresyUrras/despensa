@@ -187,6 +187,17 @@ function expectedReceiptRecords(record, operation, receipt) {
   }
 
   const actual = validateRecords(receipt);
+  if (operation.workflow === 'assign_normalized_recipe_stock') {
+    const { p_payload: { mealId, stockId, index } } = operation.request;
+    if (typeof receipt.replayed !== 'boolean' || receipt.mealId !== mealId ||
+        receipt.stockId !== stockId || receipt.index !== index ||
+        typeof receipt.productId !== 'string' || !/^product-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u.test(receipt.productId)) {
+      throw new Error('Invalid normalized recipe assignment receipt');
+    }
+    requireExactRecords(actual, new Map([[mealId, 'meal']]));
+    return actual;
+  }
+
   if (operation.workflow === 'set_normalized_cooking_slot') {
     const { p_payload: { slot, mealId }, p_operation_id: op } = operation.request;
     const slotId = 'cook:' + slot;

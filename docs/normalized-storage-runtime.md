@@ -156,3 +156,17 @@ Run `supabase/tests/normalized_cooking_plan.sql` on a disposable migrated
 database with two fictional Auth users. It verifies household isolation,
 stale edits, operation replay and completion of a recipe created by the
 new planner. This change does not enable v2 for any household.
+
+## Linking a missing ingredient to stock
+
+The existing Vorrat/TK picker passes the referenced recipe, ingredient
+index, observed ingredient list and selected stock placement to
+`assign_normalized_recipe_stock`. The server compares the snapshot before
+writing and derives the current product ID and barcode from that household's
+stock. Only the chosen recipe ingredient changes; the stock, freezer
+placement, quantity, preparation and other ingredients stay the same.
+A stale tab or retried operation cannot replace a newer assignment.
+
+Run `supabase/tests/normalized_recipe_stock_assignment.sql` on a disposable
+database with two fictional Auth users. It verifies both storage locations,
+scoped access, stale edits, and cooking from the selected frozen stock.
