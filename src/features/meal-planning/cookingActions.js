@@ -1,3 +1,5 @@
+import { COOK_SLOTS } from '../../constants/mealPlanning.js';
+import { isFreezerIngredient } from '../../domain/freezerItemType.js';
 import { today } from '../../utils/dates.js';
 import { askPortions } from '../freezer/freezerActions.js';
 import { askCookingYield, confirmedCookingYield, hasCookingYield, readCookingCompletion } from '../recipes/cookingYield.js';
@@ -20,11 +22,28 @@ export function createCookingActions({
   setMessage
 }) {
 
+  function writeNormalizedSlot(slot, mealId, onSuccess) {
+    if (!Number.isInteger(slot) || slot < 1 || slot > COOK_SLOTS) return false;
+    const { cooks, freezerMeals } = dataRef.current;
+    const expected = cooks.find(cook => cook.id === 'cook:' + slot) ?? null;
+    if (mealId === null) {
+      if (!expected) return false;
+    } else {
+      const meal = freezerMeals.find(candidate => candidate.id === mealId);
+      if (!meal || isFreezerIngredient(meal)) return false;
+    }
+    return runInventoryWorkflow('set_normalized_cooking_slot', { slot, mealId, expected }, onSuccess);
+  }
+
   const setCook = (slot, mealId, onSuccess) =>
-    update(d => assignCookingSlot(d, slot, mealId), onSuccess, formRetry('cook-' + slot, mealId));
+    supabase && dataRef.current.storageVersion === 2
+      ? writeNormalizedSlot(slot, mealId, onSuccess)
+      : update(d => assignCookingSlot(d, slot, mealId), onSuccess, formRetry('cook-' + slot, mealId));
 
   const removeCook = slot =>
-    update(d => removeCookingSlot(d, slot));
+    supabase && dataRef.current.storageVersion === 2
+      ? writeNormalizedSlot(slot, null, undefined)
+      : update(d => removeCookingSlot(d, slot));
 
   // Rezept gekocht: Zutaten abbuchen, optional Portionen einfrieren
   const cookDone = (slot, onSaved, quantities) => {

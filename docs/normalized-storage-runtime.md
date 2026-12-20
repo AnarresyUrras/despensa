@@ -140,3 +140,19 @@ On a disposable PostgreSQL test database, run
 `supabase/tests/normalized_closed_stock_adjustment.sql` after applying the
 migration. It creates a fictional household, verifies the stock and movement
 after retry, checks rejection of an insufficient balance, and rolls back.
+
+## Weekly cooking queue
+
+Active v2 households can add, replace, and remove recipes in the two
+weekly cooking slots through `set_normalized_cooking_slot`. This is the
+queue for recipes to cook, not the calendar for reserving frozen portions.
+The outbox sends the slot the user saw. The server rejects stale edits,
+uses the current recipe name, and issues a new slot instance even when the
+same recipe is chosen again. Removing a slot does not alter stock, recipes,
+or freezer portions. Replaying a completed edit does not re-create a slot.
+Completion uses the existing normalized cooking RPC.
+
+Run `supabase/tests/normalized_cooking_plan.sql` on a disposable migrated
+database with two fictional Auth users. It verifies household isolation,
+stale edits, operation replay and completion of a recipe created by the
+new planner. This change does not enable v2 for any household.

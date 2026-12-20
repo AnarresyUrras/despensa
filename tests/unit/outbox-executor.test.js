@@ -762,3 +762,26 @@ test('v2 cooking reconciles the requested meal and cook and rejects a different 
   await expect(submitOutboxOperation(context, operation)).rejects.toThrow('Invalid normalized cooking receipt');
   await expect(submitOutboxOperation(context, operation)).rejects.toThrow('Invalid normalized cooking receipt');
 });
+
+test('v2 cooking slot uses an exact receipt and reconciles removal from authoritative rows', async () => {
+  const { context, rpc, inQuery } = setup();
+  const action = 'set_normalized_cooking_slot';
+  const expected = { id: 'cook:1', slot: 1, mealId: 'stew', name: 'Fictional stew', instanceId: 'old' };
+  const draft = createInventoryOutboxDraft(scope, {
+    confirmed: false, workflow: action,
+    request: { p_household_id: HOUSEHOLD, p_operation_id: OPERATION,
+      p_payload: { slot: 1, mealId: null, expected } }
+  }, NOW);
+  const receipt = { action, replayed: false, slotId: 'cook:1', mealId: null, instanceId: null,
+    records: [{ id: 'cook:1', kind: 'cook' }] };
+  rpc.mockResolvedValueOnce({ data: receipt, error: null })
+    .mockResolvedValueOnce({ data: { ...receipt, records: [{ id: 'cook:2', kind: 'cook' }] }, error: null });
+  const operation = processing(draft);
+  await expect(submitOutboxOperation(context, operation)).resolves.toEqual(receipt);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, draft.payload.request);
+  await expect(submitOutboxOperation(context, operation)).rejects.toThrow('Receipt records do not match request');
+  inQuery.mockResolvedValueOnce({ data: [], count: 0, error: null });
+  await expect(reconcileOutboxOperation(context, { ...operation, status: 'confirmed', receipt }))
+    .resolves.toBeDefined();
+  expect(inQuery).toHaveBeenCalledWith('id', ['cook:1']);
+});
