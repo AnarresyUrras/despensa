@@ -182,6 +182,12 @@ export function createOutboxWorker({
       return { outcome: 'idle' };
     }
 
+    // A cutover must not submit, reconcile or discard a queued operation
+    // created for another format. Preserve the head and its durable order.
+    if (executionContext.acceptsOperation?.(record) === false) {
+      return { outcome: 'storage_format_mismatch', operationId: record.operationId };
+    }
+
     const now = clock();
 
     const actionable =

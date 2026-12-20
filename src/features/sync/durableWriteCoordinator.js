@@ -139,6 +139,7 @@ export function createDurableWriteCoordinator({
   outboxCycleRef,
   notifyOutboxChanged,
   canDispatch = () => true,
+  verifyStorageVersion = false,
   getPendingProjection,
   publishPendingProjection,
   clearPendingProjection,
@@ -233,6 +234,8 @@ export function createDurableWriteCoordinator({
     if (refreshRequest) {
       const blocked = [
         'authorization_required',
+        'storage_contract_changed',
+        'storage_format_mismatch',
         'auth_required',
         'coordination_unavailable',
         'storage_error',
@@ -254,6 +257,12 @@ export function createDurableWriteCoordinator({
   }
   function pendingMessage(outcome) {
     switch (outcome) {
+      case 'storage_contract_changed':
+        return 'Das Speicherformat konnte nicht bestätigt werden. Bitte den Haushalt erneut laden. Lokale Vorgänge bleiben gespeichert.';
+
+      case 'storage_format_mismatch':
+        return 'Ein lokaler Vorgang gehört zu einem anderen Speicherformat und bleibt gespeichert.';
+
       case 'authorization_required':
       case 'auth_required':
         return 'Anmeldung erforderlich. Lokale Vorg\u00e4nge bleiben gespeichert.';
@@ -367,6 +376,7 @@ export function createDurableWriteCoordinator({
         getRealtimeRevision,
         commitConfirmedRows,
         storageVersion: dataRef.current.storageVersion ?? 1,
+        verifyStorageVersion,
         persistSnapshot: dataRef.current.storageVersion === 2 ? undefined : (scope, rows, observedAt) =>
           saveOfflineSnapshot(
             scope,

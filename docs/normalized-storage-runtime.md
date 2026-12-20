@@ -111,6 +111,27 @@ maintenance with connected clients and revalidate the complete snapshot
 rather than trusting a mixed stream of row-by-row migration events.
 The legacy UI is not turned into a v2 viewer by this phase.
 
+## Mixed households on one deployment
+
+Set `VITE_MIXED_STORAGE_ENABLED=true` together with `VITE_OUTBOX_ENABLED=true`
+to opt in to selecting the storage format per household. Mixed mode takes
+precedence over the v2-only test flag and automatically requires the live
+storage-contract gate. The default build behavior does not change.
+
+The client pins the verified version during each load. Only a verified v1
+household reads legacy caches or initializes legacy rows. A v2 household
+requires its complete normalized snapshot and never falls back to those
+caches. Unsupported, paused or unknown contracts remain read-only.
+
+Mixed mode rechecks the contract with the fixed-token outbox client before
+dispatch. If a durable operation was created for the other format, the
+worker preserves it unchanged and does not skip it or submit it. Keep the
+pre-cutover checks on all browsers/devices: clear pending operations by
+synchronizing them in v1, never by deleting local data. The server-side
+maintenance gate remains the authority for in-flight writes.
+
+This is a client deployment option, not a migration or activation step.
+
 ## Remaining work
 
 - The transitional ID-based location forms are implemented in phase 07D

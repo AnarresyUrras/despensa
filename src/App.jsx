@@ -309,6 +309,9 @@ function App() {
     setBusy, setMessage, onSessionReset: resetSessionState, onSessionCleanup: cleanupAuthSession
   });
 
+  const mixedStorageRequested = import.meta.env.VITE_MIXED_STORAGE_ENABLED === 'true';
+  const normalizedStorageRequested = import.meta.env.VITE_NORMALIZED_STORAGE_ENABLED === 'true';
+  const mixedStorageEnabled = OUTBOX_ENABLED && mixedStorageRequested;
   const {
     hidRef,
     loadEpochRef,
@@ -327,11 +330,11 @@ function App() {
     getOfflineRows,
     loadCloud
   } = useCloudSync({
-    // Normalized storage is an explicit test-only opt-in until cutover.
-    normalizedStorageEnabled: OUTBOX_ENABLED && import.meta.env.VITE_NORMALIZED_STORAGE_ENABLED === 'true',
-    offlineSnapshotsEnabled: OUTBOX_ENABLED && import.meta.env.VITE_NORMALIZED_STORAGE_ENABLED !== 'true',
+    mixedStorageEnabled,
+    normalizedStorageEnabled: OUTBOX_ENABLED && normalizedStorageRequested,
+    offlineSnapshotsEnabled: OUTBOX_ENABLED && (!normalizedStorageRequested || mixedStorageEnabled),
     storageContractGateEnabled: import.meta.env.VITE_STORAGE_CONTRACT_GATE_ENABLED === 'true' ||
-      import.meta.env.VITE_NORMALIZED_STORAGE_ENABLED === 'true',
+      normalizedStorageRequested || mixedStorageRequested,
     reconnectVersion: outboxWakeVersion,
     canReloadOutbox: () =>
       !mutationRef.current &&
@@ -465,6 +468,7 @@ function App() {
             getConfirmedRows() ?? getOfflineRows(),
           isCurrentScope: isOutboxScope,
           canDispatch: () => readyRef.current,
+          verifyStorageVersion: mixedStorageEnabled,
           getPendingProjection,
           publishPendingProjection,
           clearPendingProjection,

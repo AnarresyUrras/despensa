@@ -13,9 +13,19 @@ const ready = { data: { version: 1, writesPaused: false }, error: null };
 const paused = { data: { version: 1, writesPaused: true }, error: null };
 const upgraded = { data: { version: 2, writesPaused: false }, error: null };
 const categories = defaultCategories();
+const otherHousehold = 'other-fictional-household';
+const loc = 'loc-11111111-1111-4111-8111-111111111111';
+const product = 'product-22222222-2222-4222-8222-222222222222';
+const v2Rows = [
+  { id: loc, kind: 'location', data: { id: loc, type: 'cabinet', number: 2, customName: null }, seq: 1 },
+  { id: product, kind: 'product', data: { id: product, name: 'Fictional beans', ean: '',
+    categoryId: null, defaultLocationId: loc, stockUnit: 'cans', packSize: 400, packUnit: 'g' }, seq: 2 },
+  { id: 'stock-v2', kind: 'stock', data: { id: 'stock-v2', productId: product, locationId: loc,
+    closed: 3, opened: 1, openedRemaining: 150, min: 2 }, seq: 3 }
+].map(row => ({ ...row, household_id: otherHousehold }));
 let pageRead, itemUpsert, legacyUpsert, legacyRead, callbacks, statusCallback;
 
-function setup(gate = true, normalizedStorageEnabled = false) {
+function setup(gate = true, normalizedStorageEnabled = false, mixedStorageEnabled = false) {
   const ref = current => ({ current });
   const deps = {
     activeUserRef: ref(userId), sessionEpochRef: ref(1),
@@ -23,11 +33,11 @@ function setup(gate = true, normalizedStorageEnabled = false) {
     cacheKeyRef: ref(null), dataRef: ref(emptyData()), adjustmentReadRef: ref(null),
     resetHouseholdUi: vi.fn(), setMessage: vi.fn(),
     normalize, emptyData, defaultCategories, toRows, fromRows, KINDS, KEY_BY_KIND, CLIENT_ID: 'fictional-client',
-    storageContractGateEnabled: gate, normalizedStorageEnabled,
+    storageContractGateEnabled: gate, normalizedStorageEnabled, mixedStorageEnabled,
     commit: vi.fn(data => { deps.dataRef.current = data; return true; })
   };
   const hook = renderHook(() => useCloudSync(deps));
-  return { ...hook, deps, load: () => act(async () => { await hook.result.current.loadCloud(householdId, userId); }) };
+  return { ...hook, deps, load: (hid = householdId) => act(async () => { await hook.result.current.loadCloud(hid, userId); }) };
 }
 
 beforeEach(() => {
@@ -45,9 +55,10 @@ beforeEach(() => {
   callbacks = {};
   client.from.mockImplementation(table => {
     let cursor = null;
+    let hid;
     const query = {
-      select: () => query, eq: () => query, gt: (_key, value) => { cursor = value; return query; },
-      limit: () => query, order: () => pageRead(cursor),
+      select: () => query, eq: (_key, value) => { hid = value; return query; }, gt: (_key, value) => { cursor = value; return query; },
+      limit: () => query, order: () => pageRead(cursor, hid),
       maybeSingle: legacyRead,
       upsert: table === 'household_items' ? itemUpsert : legacyUpsert
     };
@@ -139,6 +150,68 @@ describe('BUG-143 gated cloud bootstrap and compatibility', () => {
     await waitFor(() => expect(result.current.cloudReady).toBe(true));
     expect(deps.resetHouseholdUi).toHaveBeenLastCalledWith({ preserveTab: true });
     expect(client.rpc.mock.calls.length).toBeGreaterThan(3);
+  });
+
+  test('mixed mode pins the server format per household and does not reuse the v1 cache for v2', async () => {
+    const readLegacy = pageRead.getMockImplementation();
+    pageRead.mockImplementation((cursor, hid) => hid === otherHousehold
+      ? Promise.resolve({ data: v2Rows.filter(row => !cursor || row.id > cursor), error: null })
+      : readLegacy(cursor));
+    client.rpc.mockImplementation(async (_name, args) => args.p_household_id === otherHousehold ? upgraded : ready);
+    const v2LegacyKey = getHouseholdCacheKey(userId, otherHousehold);
+    const untouched = JSON.stringify(normalize({ stock: [{ id: 'legacy', name: 'Legacy only' }] }));
+    localStorage.setItem(v2LegacyKey, untouched);
+
+    // Mixed mode requires the gate even if it wasn't separately enabled.
+    const { result, deps, load } = setup(false, false, true);
+    await load();
+    expect(result.current.cloudReady).toBe(true);
+    expect(deps.dataRef.current.categories.length).toBeGreaterThan(0);
+    expect(deps.cacheKeyRef.current).toBe(key);
+    const oldScope = result.current.captureScope();
+
+    await load(otherHousehold);
+    expect(result.current.cloudReady).toBe(true);
+    expect(result.current.isCurrentScope(oldScope)).toBe(false);
+    expect(deps.dataRef.current.storageVersion).toBe(2);
+    expect(deps.dataRef.current.stock).toEqual([v2Rows[2].data]);
+    expect(deps.cacheKeyRef.current).toBeNull();
+    expect(localStorage.getItem(v2LegacyKey)).toBe(untouched);
+
+    await load();
+    expect(result.current.cloudReady).toBe(true);
+    expect(deps.dataRef.current.storageVersion).not.toBe(2);
+    expect(deps.dataRef.current.stock).toEqual([]);
+    expect(itemUpsert).not.toHaveBeenCalled();
+    expect(legacyUpsert).not.toHaveBeenCalled();
+  });
+
+  test('mixed mode stops on a format change during a load rather than migrating empty legacy rows', async () => {
+    pageRead.mockResolvedValue({ data: [], error: null });
+    client.rpc.mockResolvedValueOnce(ready).mockResolvedValue(upgraded);
+    const { result, deps, load } = setup(true, false, true);
+    await load();
+    expect(result.current.cloudReady).toBe(false);
+    expect(result.current.isCurrentScope(result.current.captureScope())).toBe(false);
+    expect(deps.cacheKeyRef.current).toBeNull();
+    expect(deps.setMessage).toHaveBeenLastCalledWith(expect.stringContaining('während des Ladens geändert'));
+    expect(legacyRead).not.toHaveBeenCalled();
+    expect(itemUpsert).not.toHaveBeenCalled();
+    expect(legacyUpsert).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    { data: { version: 2, writesPaused: true }, error: null },
+    { data: { version: 3, writesPaused: false }, error: null },
+    { data: null, error: { code: 'PGRST202' } }
+  ])('mixed mode does not admit writes with an unverified contract: %j', async response => {
+    client.rpc.mockResolvedValue(response);
+    const { result, load } = setup(true, false, true);
+    await load();
+    expect(result.current.cloudReady).toBe(false);
+    expect(result.current.isOutboxScope(result.current.captureScope())).toBe(false);
+    expect(client.from).not.toHaveBeenCalled();
+    expect(client.channel).not.toHaveBeenCalled();
   });
 
   test('losing and regaining realtime connectivity requires a new storage check', async () => {

@@ -203,6 +203,45 @@ describe('DB-02: Authenticated outbox runtime', () => {
     return runtime.accept(draft);
   }
 
+  test('preserves a queued v1 operation unchanged when the same household is now on v2', async () => {
+    await enqueue();
+    const previous = await repository.list(scope);
+    const mixed = createOutboxRuntime({ ...dependencies, storageVersion: 2, verifyStorageVersion: true });
+    expect(await mixed.processNext()).toEqual({ outcome: 'storage_format_mismatch', operationId: OPERATION });
+    expect(await repository.list(scope)).toEqual(previous);
+    expect(client.rpc).not.toHaveBeenCalled();
+    expect(dependencies.loadRows).not.toHaveBeenCalled();
+  });
+
+  test('dispatches the persisted v2 RPC only when its household has a verified v2 contract', async () => {
+    const workflow = 'adjust_normalized_closed_stock';
+    const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION,
+      p_payload: { stockId: 'fictional-stock', delta: -1 } };
+    const mixed = createOutboxRuntime({ ...dependencies, storageVersion: 2, verifyStorageVersion: true });
+    const draft = mixed.prepareInventory({ confirmed: false, workflow, request });
+    await mixed.accept(draft);
+
+    const legacy = createOutboxRuntime({ ...dependencies, verifyStorageVersion: true });
+    expect(await legacy.processNext()).toEqual({ outcome: 'storage_format_mismatch', operationId: OPERATION });
+    expect(client.rpc).not.toHaveBeenCalled();
+
+    client.rpc.mockResolvedValueOnce({ data: { version: 2, writesPaused: false }, error: null });
+    client.rpc.mockResolvedValueOnce({ error: null, data: { action: workflow, closed: 2, replayed: false,
+      records: [{ kind: 'stock', id: 'fictional-stock' }, { kind: 'log', id: 'op:' + OPERATION }] } });
+    expect((await mixed.processNext()).outcome).toBe('confirmed');
+    expect(client.rpc).toHaveBeenLastCalledWith(workflow, request);
+  });
+
+  test('does not send a mutation when the live contract is paused', async () => {
+    await enqueue();
+    const previous = await repository.list(scope);
+    client.rpc.mockResolvedValue({ data: { version: 1, writesPaused: true }, error: null });
+    const mixed = createOutboxRuntime({ ...dependencies, verifyStorageVersion: true });
+    expect(await mixed.processNext()).toEqual({ outcome: 'storage_contract_changed', operationId: OPERATION });
+    expect(await repository.list(scope)).toEqual(previous);
+    expect(client.rpc).toHaveBeenCalledExactlyOnceWith('get_household_storage_contract', { p_household_id: HOUSEHOLD });
+  });
+
   test('refreshes current cloud data even when the outbox is empty', async () => {
     expect(await runtime.refreshConfirmed()).toEqual({
       outcome: 'refreshed'
