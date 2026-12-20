@@ -188,6 +188,19 @@ function expectedReceiptRecords(record, operation, receipt) {
   }
 
   const actual = validateRecords(receipt);
+  if (operation.workflow === 'edit_normalized_stock') {
+    const { p_payload: { stockId, mode, expected: before, changes }, p_operation_id: op } = operation.request;
+    const opened = mode === 'consumeOpened' ? before.opened - 1 : changes.opened;
+    const closed = mode === 'consumeOpened' ? before.closed : changes.closed;
+    if (typeof receipt.replayed !== 'boolean' || receipt.stockId !== stockId ||
+        receipt.closed !== closed || receipt.opened !== opened) throw new Error('Invalid normalized stock edit receipt');
+    const expected = new Map([[stockId, 'stock']]);
+    if (mode === 'edit' && changes.name !== before.name) expected.set(before.productId, 'product');
+    if (closed + opened !== before.closed + before.opened) expected.set('op:' + op, 'log');
+    requireExactRecords(actual, expected);
+    return actual;
+  }
+
   if (operation.workflow === 'create_normalized_manual_stock') {
     const { p_payload: payload, p_operation_id: op } = operation.request;
     const stockId = 'stock-' + op;

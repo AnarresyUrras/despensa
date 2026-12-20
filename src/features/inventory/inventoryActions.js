@@ -5,6 +5,7 @@ import { inventoryEditPayload } from '../../services/inventoryWorkflows.js';
 import { defaultStock } from './stockRules.js';
 import { consumeStockPackage } from './stockPackageRules.js';
 import { normalizedManualStockForm } from './normalizedManualStockForm.js';
+import { normalizedStockEditForm } from './normalizedStockEditForm.js';
 import {
   stockPackageFromForm,
   stockPackageFormValues
@@ -106,6 +107,16 @@ export function createInventoryActions({
   };
 
   const saveStock = (id, f, consumptionRuleChange) => {
+    if (supabase && dataRef.current.storageVersion === 2) {
+      if (editing?.id !== id) return false;
+      try {
+        return runInventoryWorkflow('edit_normalized_stock', normalizedStockEditForm(id, editing.observed, f), () => setEditing(null));
+      } catch (error) {
+        setMessage(error.message);
+        return false;
+      }
+    }
+
     if (consumptionRuleChange && !supabase) {
       setMessage('Automatischer Verbrauch benötigt einen verbundenen Cloud-Haushalt.');
       return false;
