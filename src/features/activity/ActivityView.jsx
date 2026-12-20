@@ -1,13 +1,13 @@
 import { LogList } from '../../components/LogList.jsx';
 
-export function ActivityView({ entries, searchControl, empty }) {
+export function ActivityView({ entries, searchControl, empty, heading, t, formats }) {
   return (
     <>
       <div className="list-head">
-        <h2>Bewegungen ({entries.length})</h2>
+        <h2>{heading ?? <>Bewegungen ({entries.length})</>}</h2>
         {searchControl}
       </div>
-      <LogList entries={entries} empty={empty}/>
+      <LogList entries={entries} empty={empty} t={t} formats={formats}/>
     </>
   );
 }

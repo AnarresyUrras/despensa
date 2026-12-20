@@ -1,11 +1,12 @@
+import { defaultTranslator } from '../../i18n/index.js';
 import { isNormalizedStockEdit } from '../../domain/normalizedStockEdit.js';
 import { stockPackageFromForm, stockPackageFormValues } from './stockPackageForm.js';
 
-export function normalizedStockEditForm(stockId, expected, form) {
-  if (!expected) throw new Error('Bestand wurde geändert. Bitte Bearbeitung neu öffnen.');
+export function normalizedStockEditForm(stockId, expected, form, t = defaultTranslator.t) {
+  if (!expected) throw new Error(t('inventory.validation.changed'));
   const pack = { ...expected, packUnit: expected.packUnit === 'pieces' ? 'Stk' : expected.packUnit };
   const existing = stockPackageFormValues(pack);
-  const packEdit = stockPackageFromForm({ ...existing, opened: form.opened, remainingPercent: form.remainingPercent }, pack);
+  const packEdit = stockPackageFromForm({ ...existing, opened: form.opened, remainingPercent: form.remainingPercent }, pack, t);
   const request = {
     stockId, mode: 'edit', expected,
     changes: {
@@ -14,6 +15,6 @@ export function normalizedStockEditForm(stockId, expected, form) {
       expiry: form.expiry, min: Number(form.min), notes: form.notes
     }
   };
-  if (!isNormalizedStockEdit(request)) throw new Error('Bitte Menge, Mindestbestand und Notizen prüfen.');
+  if (!isNormalizedStockEdit(request)) throw new Error(t('inventory.validation.edit'));
   return request;
 }

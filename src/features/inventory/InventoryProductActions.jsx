@@ -1,8 +1,10 @@
+import { useInventoryLocale } from './inventoryLocale.js';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Ellipsis, Pencil, Trash2 } from 'lucide-react';
 
 // Native disclosure buttons keep secondary actions accessible without a floating menu.
 export function InventoryProductActions({ name, onEdit, onDelete }) {
+  const { t } = useInventoryLocale();
   const [expanded, setExpanded] = useState(false);
   const rootRef = useRef(null);
   const triggerRef = useRef(null);
@@ -44,7 +46,7 @@ export function InventoryProductActions({ name, onEdit, onDelete }) {
     >
       <button
         ref={triggerRef} type="button" className="inventory-product-actions-trigger"
-        aria-label={`${name} Aktionen`} aria-expanded={expanded} aria-controls={panelId}
+        aria-label={t('inventory.product.actions', { name })} aria-expanded={expanded} aria-controls={panelId}
         onClick={() => setExpanded(previous => !previous)}
       >
         <Ellipsis size={20} aria-hidden="true"/>
@@ -52,11 +54,11 @@ export function InventoryProductActions({ name, onEdit, onDelete }) {
       <div id={panelId} className="inventory-product-actions-panel" hidden={!expanded}>
         {expanded && (
           <>
-            <button type="button" title="Bearbeiten" aria-label={`${name} bearbeiten`} onClick={() => run(onEdit)}>
-              <Pencil size={16} aria-hidden="true"/> Bearbeiten
+            <button type="button" title={t('inventory.product.edit')} aria-label={t('inventory.product.editNamed', { name })} onClick={() => run(onEdit)}>
+              <Pencil size={16} aria-hidden="true"/> {t('inventory.product.edit')}
             </button>
-            <button type="button" title="Löschen" aria-label={`${name} löschen`} className="inventory-product-delete" onClick={() => run(onDelete)}>
-              <Trash2 size={16} aria-hidden="true"/> Löschen
+            <button type="button" title={t('inventory.stock.delete')} aria-label={t('inventory.product.deleteNamed', { name })} className="inventory-product-delete" onClick={() => run(onDelete)}>
+              <Trash2 size={16} aria-hidden="true"/> {t('inventory.stock.delete')}
             </button>
           </>
         )}

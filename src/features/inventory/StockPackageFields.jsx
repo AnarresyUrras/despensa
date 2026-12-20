@@ -1,10 +1,12 @@
-﻿import { FormField } from '../../components/ui/FormField.jsx';
+import { useInventoryLocale } from './inventoryLocale.js';
+import { FormField } from '../../components/ui/FormField.jsx';
 
 export function StockPackageFields({
   values,
   onChange,
   showRemaining = true
 }) {
+  const { t } = useInventoryLocale();
   const change = (key, value) => {
     onChange({
       ...values,
@@ -15,7 +17,7 @@ export function StockPackageFields({
   return (
     <>
       <FormField
-        label="Füllmenge"
+        label={t('inventory.form.packSize')}
         type="number"
         min="0"
         step="any"
@@ -28,7 +30,7 @@ export function StockPackageFields({
 
       <FormField
         as="select"
-        label="Füllmengeneinheit"
+        label={t('inventory.form.packUnit')}
         value={values.packUnit ?? ''}
         onChange={event =>
           change('packUnit', event.target.value)
@@ -37,19 +39,19 @@ export function StockPackageFields({
         <option value="">–</option>
         <option value="g">g</option>
         <option value="ml">ml</option>
-        <option value="Stk">Stück</option>
+        <option value="Stk">{t('inventory.form.pieces')}</option>
       </FormField>
 
       {showRemaining && Number(values.opened) > 0 && (
         <FormField
-          label="Restmenge (%)"
+          label={t('inventory.form.remainingPercent')}
           type="number"
           min="0"
           max="100"
           step="any"
           inputMode="decimal"
-          placeholder="Unbekannt"
-          hint="Geschätzter Restinhalt aller geöffneten Packungen. Leer lassen, wenn unbekannt."
+          placeholder={t('inventory.form.unknown')}
+          hint={t('inventory.form.remainingHint')}
           value={values.remainingPercent ?? ''}
           onChange={event =>
             change('remainingPercent', event.target.value)

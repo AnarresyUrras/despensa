@@ -1,3 +1,4 @@
+import { inventoryQuantity, useInventoryLocale } from './inventoryLocale.js';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { KitchenLayoutEditor } from './KitchenLayoutEditor.jsx';
@@ -8,13 +9,17 @@ import './kitchenLayout.css';
 
 const preview = createKitchenPreview();
 
-const productCount = count => `${count} ${count === 1 ? 'Produkt' : 'Produkte'}`;
 const isStorage = item => KITCHEN_STORAGE_TYPES.includes(item.type);
-const locationLabel = item => item.location ? `${item.location.name} · ${productCount(item.items.length)}` : 'Nicht zugeordnet';
-const searchLabel = count => `${count} Treffer`;
 
 export function KitchenLayoutView({ layout = preview, isPreview = true, groups = [],
   selectedLocationId = null, onSelectLocation, onApplyLayout, temporary = false, persistent = false, search = '', active = true, desktop = false, children }) {
+  const { t, formats } = useInventoryLocale();
+  const quantity = value => inventoryQuantity(formats, value);
+  const productCount = count => t('inventory.stock.productCount', { count, formattedCount: quantity(count) });
+  const locationLabel = item => item.location
+    ? t('inventory.kitchen.locationSummary', { name: item.location.name, products: productCount(item.items.length) })
+    : t('inventory.kitchen.unassigned');
+  const searchLabel = count => t('inventory.kitchen.matches', { count: quantity(count) });
   const [editing, setEditing] = useState(null);
   const activeEditorRef = useRef(null);
   const stagePanelRef = useRef(null);
@@ -107,22 +112,22 @@ export function KitchenLayoutView({ layout = preview, isPreview = true, groups =
       return result;
     }}/>;
 
-  const editButton = (onApplyLayout && <button type="button" className="secondary kitchen-edit-trigger" aria-label="Küchenlayout bearbeiten" title="Küchenlayout bearbeiten" onClick={openEditor}>
-          <Pencil size={18} aria-hidden="true"/> <span className="kitchen-wide-label">Küchenlayout bearbeiten</span>
+  const editButton = (onApplyLayout && <button type="button" className="secondary kitchen-edit-trigger" aria-label={t('inventory.kitchen.editLayout')} title={t('inventory.kitchen.editLayout')} onClick={openEditor}>
+          <Pencil size={18} aria-hidden="true"/> <span className="kitchen-wide-label">{t('inventory.kitchen.editLayout')}</span>
         </button>);
   const status = <>
-      {temporary && <p className="kitchen-layout-preview">Temporärer Entwurf – noch nicht dauerhaft gespeichert.</p>}
-      {isPreview && <p className="kitchen-layout-preview">Beispielansicht – noch nicht eingerichtet. Deine Lagerorte sind noch nicht zugeordnet.</p>}
+      {temporary && <p className="kitchen-layout-preview">{t('inventory.kitchen.temporary')}</p>}
+      {isPreview && <p className="kitchen-layout-preview">{t('inventory.kitchen.preview')}</p>}
       {searching && (
         <p className="kitchen-search-summary" aria-live="polite">
-          <b>{searchLabel(matchCount)}</b> · {matchingWallCount} {matchingWallCount === 1 ? 'Wand' : 'Wände'}
-          {unassignedMatchCount > 0 && <> · {unassignedMatchCount} ohne Möbelzuordnung</>}
-          <small>Suche im gesamten Vorrat. Treffer sind gestrichelt markiert; die Filter der Produktliste bleiben aktiv.</small>
+          <b>{searchLabel(matchCount)}</b> · {t('inventory.kitchen.matchingWalls', { count: matchingWallCount, formattedCount: quantity(matchingWallCount) })}
+          {unassignedMatchCount > 0 && <> · {t('inventory.kitchen.unassignedMatches', { count: quantity(unassignedMatchCount) })}</>}
+          <small>{t('inventory.kitchen.searchHelp')}</small>
         </p>
       )}
   </>;
   const wallSelector = wall && (
-          <div className="kitchen-wall-selector" role="group" aria-label="Küchenwand auswählen">
+          <div className="kitchen-wall-selector" role="group" aria-label={t('inventory.kitchen.chooseWall')}>
             {walls.map(candidate => (
               <button key={candidate.id} type="button" className="secondary" aria-pressed={candidate.id === wall.id}
                 data-search-match={searching && candidate.matchCount > 0}
@@ -144,7 +149,7 @@ export function KitchenLayoutView({ layout = preview, isPreview = true, groups =
             </svg>
             {wall.furniture.filter(isStorage).map(item => (
               <button key={item.id} type="button" className="kitchen-furniture-hitbox"
-                aria-label={`${item.name}: ${locationLabel(item)}${matchLabel(item)} (Plan, ${item.x}, ${item.y})`}
+                aria-label={t('inventory.kitchen.planItem', { name: item.name, location: locationLabel(item), matches: matchLabel(item), x: quantity(item.x), y: quantity(item.y) })}
                 data-search-match={searching && item.matchCount > 0}
                 aria-pressed={isSelected(item)}
                 style={{ left: `${item.x / wall.width * 100}%`, top: `${item.y / wall.height * 100}%`,
@@ -159,56 +164,56 @@ export function KitchenLayoutView({ layout = preview, isPreview = true, groups =
               <ul>{listedFurniture.map(item => (
                 <li key={item.id}>{isStorage(item) ? (
                   <button type="button" className="secondary kitchen-furniture-choice" aria-pressed={isSelected(item)}
-                    aria-label={`${item.name}: ${locationLabel(item)}${matchLabel(item)} (Liste, ${item.x}, ${item.y})`}
+                    aria-label={t('inventory.kitchen.listItem', { name: item.name, location: locationLabel(item), matches: matchLabel(item), x: quantity(item.x), y: quantity(item.y) })}
                     data-search-match={searching && item.matchCount > 0}
                     onClick={() => selectFurniture(item)}>
                     <b>{item.name}</b><small>{locationLabel(item)}{matchLabel(item)}</small>
                   </button>
                 ) : item.name}</li>
               ))}</ul>
-            ) : <p className="muted">Noch keine Möbel.</p>}
+            ) : <p className="muted">{t('inventory.kitchen.noFurniture')}</p>}
   </>;
   const notes = <>
           {selectedFurniture && !selectedFurniture.location && (
-            <p className="kitchen-selection-note"><b>{selectedFurniture.name}</b> – Nicht zugeordnet. Es werden keine Produkte verschoben.</p>
+            <p className="kitchen-selection-note"><b>{selectedFurniture.name}</b> – {t('inventory.kitchen.unassignedNote')}</p>
           )}
       {selectedGroup && (
         <div className="kitchen-location-selection">
-          <p><b>{selectedGroup.cat.name}</b> · {productCount(selectedGroup.items.length)} im Lagerort</p>
+          <p><b>{selectedGroup.cat.name}</b> · {t('inventory.kitchen.selectedProductCount', { products: productCount(selectedGroup.items.length) })}</p>
           <button type="button" className="secondary" onClick={() => {
             setSelectedFurnitureId(null);
             onSelectLocation?.(null);
-          }}>Alle Lagerorte anzeigen</button>
+          }}>{t('inventory.kitchen.showAll')}</button>
         </div>
       )}
-      {unassigned.length > 0 && <p className="muted kitchen-inventory-note">Nicht im Küchenplan zugeordnet: {unassigned.length} {unassigned.length === 1 ? 'Lagerort' : 'Lagerorte'}.</p>}
-      <p className="muted kitchen-inventory-note">{selectedGroup ? `Die Produkte des gewählten Lagerorts findest du ${desktopPlan ? 'im Seitenpanel' : 'darunter'}. Aktive Filter gelten weiterhin.` : `Alle Produkte findest du weiterhin in den Lagerorten ${desktopPlan ? 'im Seitenpanel' : 'darunter'}.`}</p>
+      {unassigned.length > 0 && <p className="muted kitchen-inventory-note">{t('inventory.kitchen.unassignedLocations', { count: unassigned.length, formattedCount: quantity(unassigned.length) })}</p>}
+      <p className="muted kitchen-inventory-note">{selectedGroup ? t(desktopPlan ? 'inventory.kitchen.selectedDesktopHint' : 'inventory.kitchen.selectedMobileHint') : t(desktopPlan ? 'inventory.kitchen.allDesktopHint' : 'inventory.kitchen.allMobileHint')}</p>
   </>;
 
   return (
     <section ref={workspaceRef} className="kitchen-workspace" data-desktop-plan={desktopPlan}
-      aria-label={active && !editing ? 'Meine Küche – Wandansicht' : undefined}>
+      aria-label={active && !editing ? t('inventory.kitchen.wallView') : undefined}>
       {active && editing && editor}
       {active && !editing && <div className="card kitchen-layout">
         <div className="kitchen-editor-heading">
-          {desktopPlan ? wallSelector : <h2>Meine Küche</h2>}
+          {desktopPlan ? wallSelector : <h2>{t('inventory.kitchen.title')}</h2>}
           {editButton}
         </div>
         <div className="kitchen-status">{status}</div>
-        {!wall ? <div ref={stagePanelRef} className="kitchen-stage-panel"><p className="muted">Noch keine Küchenwände eingerichtet.</p></div> : <>
+        {!wall ? <div ref={stagePanelRef} className="kitchen-stage-panel"><p className="muted">{t('inventory.kitchen.noWalls')}</p></div> : <>
           {!desktopPlan && wallSelector}
           <div ref={stagePanelRef} className="kitchen-stage-panel">{elevation}</div>
           {!desktopPlan && <details className="kitchen-furniture-alternative">
-            <summary>Möbel dieser Wand ({wall.furniture.length})</summary>
+            <summary>{t('inventory.kitchen.wallFurniture', { count: quantity(wall.furniture.length) })}</summary>
             {furnitureList}
           </details>}
         </>}
         {!desktopPlan && notes}
       </div>}
       <div ref={sidePanelRef} className="kitchen-side-panel" role={desktopPlan ? 'region' : undefined}
-        aria-label={desktopPlan ? 'Schränke und Produkte' : undefined} tabIndex={desktopPlan ? 0 : undefined}>
+        aria-label={desktopPlan ? t('inventory.kitchen.cabinetsAndProducts') : undefined} tabIndex={desktopPlan ? 0 : undefined}>
         {desktopPlan && <div className="kitchen-desktop-furniture kitchen-furniture-alternative">
-          <h2>Schränke</h2>
+          <h2>{t('inventory.kitchen.cabinets')}</h2>
           {furnitureList}
           {notes}
         </div>}

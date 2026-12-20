@@ -1,3 +1,4 @@
+import { defaultTranslator } from '../../i18n/index.js';
 import { effectiveLocationId, legacyLocationName } from '../../domain/legacyLocationSelection.js';
 import { num } from '../../utils/numbers.js';
 import { defaultStock } from './stockRules.js';
@@ -25,7 +26,8 @@ export function createBarcodeActions({
   runInventoryWorkflow,
   update,
   logMove,
-  formRetry
+  formRetry,
+  t = defaultTranslator.t
 }) {
 
   async function handleScan(ean) {
@@ -33,7 +35,7 @@ export function createBarcodeActions({
     if (!isCurrentScope(scope)) return;
     const target = scanTarget;
     setScanTarget(null);
-    setMessage('Suche Produkt zu ' + ean + '…');
+    setMessage(target === 'stock' ? t('inventory.scan.lookup', { code: ean }) : 'Suche Produkt zu ' + ean + '…');
 
     const known = dataRef.current.stock.find(s => s.ean === ean);
 
@@ -61,8 +63,8 @@ export function createBarcodeActions({
         setShowStockForm(false);
         setMessage(
           known
-            ? `„${name}“ ist schon im Vorrat – es werden Packungen ergänzt.`
-            : `Produkt erkannt: ${name}`
+            ? t('inventory.scan.known', { name })
+            : t('inventory.scan.recognized', { name })
         );
       } else {
         // Lesen/Erkennen fehlgeschlagen -> Formular zum manuellen Eintragen öffnen
@@ -80,7 +82,7 @@ export function createBarcodeActions({
           ...(f.consumptionDraft !== undefined ? { consumptionDraft: null } : {})
         }));
         setShowStockForm(true);
-        setMessage(`Barcode ${ean} nicht gefunden. Bitte die Angaben manuell eintragen.`);
+        setMessage(t('inventory.scan.notFound', { code: ean }));
       }
       return;
     }
@@ -106,7 +108,7 @@ export function createBarcodeActions({
   const saveScanned = consumptionRuleChange => {
     if (!scanned) return;
     if (consumptionRuleChange && (!supabase || scanned.knownId)) {
-      setMessage('Verbrauchsregel kann hier nicht gespeichert werden.');
+      setMessage(t('inventory.scan.consumptionUnavailable'));
       return false;
     }
 
@@ -119,7 +121,7 @@ export function createBarcodeActions({
           packUnit: scanned.packUnit,
           opened: 0,
           remainingPercent: ''
-        });
+        }, null, t);
       } catch (error) {
         setMessage(error.message);
         return false;
@@ -138,7 +140,7 @@ export function createBarcodeActions({
     }
     if (supabase && scanned.knownId) {
       return adjustInventory(scanned.knownId, 'closed', n, () => {
-        setMessage(`„${scanned.name}“ wurde im Vorrat gespeichert.`);
+        setMessage(t('inventory.scan.saved', { name: scanned.name }));
         setScanned(null);
       });
     }
@@ -151,7 +153,7 @@ export function createBarcodeActions({
         ean: scanned.ean
       };
       return runInventoryWorkflow('create_stock', { stock, ...(consumptionRuleChange ? { consumptionRuleChange } : {}) }, () => {
-        setMessage(`„${scanned.name}“ wurde im Vorrat gespeichert.`);
+        setMessage(t('inventory.scan.saved', { name: scanned.name }));
         setScanned(null);
       });
     }
@@ -173,7 +175,7 @@ export function createBarcodeActions({
         logMove(d, st, 'in', n, 'Neues Produkt (Barcode)', 'stock');
       }
     }, () => {
-      setMessage(`„${scanned.name}“ wurde im Vorrat gespeichert.`);
+      setMessage(t('inventory.scan.saved', { name: scanned.name }));
       setScanned(null);
     }, formRetry('scan-stock', [scanned, scanQty, loc]));
   };

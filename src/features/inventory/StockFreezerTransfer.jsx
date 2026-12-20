@@ -1,3 +1,4 @@
+import { useInventoryLocale } from './inventoryLocale.js';
 import { useId, useRef, useState } from 'react';
 import { Snowflake } from 'lucide-react';
 import { Button } from '../../components/ui/Button.jsx';
@@ -5,6 +6,7 @@ import { stockFreezerBox } from '../../domain/stockFreezerPlacement.js';
 import { FreezerLocationPicker } from '../freezer/FreezerLocationPicker.jsx';
 
 export function StockFreezerTransfer({ product, layouts, onAssign }) {
+  const { t } = useInventoryLocale();
   const panelId = useId();
   const button = useRef(null);
   const processing = useRef(false);
@@ -39,7 +41,7 @@ export function StockFreezerTransfer({ product, layouts, onAssign }) {
 
   return <div className="inventory-freezer-transfer">
     <Button ref={button} variant="secondary" aria-expanded={Boolean(expected)} aria-controls={panelId}
-      aria-label={`TK-Fach auswählen: ${product.name}`} disabled={saving}
+      aria-label={t('inventory.transfer.choose', { name: product.name })} disabled={saving}
       onClick={() => {
         if (expected) return cancel();
         const boxId = product.freezerBoxId || null;
@@ -47,14 +49,14 @@ export function StockFreezerTransfer({ product, layouts, onAssign }) {
         setSelectedBox(boxId ?? '');
       }}>
       <Snowflake size={16} aria-hidden="true"/>
-      {product.freezerBoxId ? 'TK-Fach ändern' : 'In den TK legen'}
+      {t(product.freezerBoxId ? 'inventory.transfer.change' : 'inventory.transfer.add')}
     </Button>
     <div id={panelId} hidden={!expected}>
       {expected && <fieldset disabled={saving}>
-        <legend>TK-Fach für {product.name}</legend>
+        <legend>{t('inventory.transfer.forProduct', { name: product.name })}</legend>
         <FreezerLocationPicker layouts={layouts} box={selectedBox} visualOnly allowClear={false} fitWidth onChange={({ box }) => setSelectedBox(box)}/>
-        <Button type="button" disabled={!canSave} pending={saving} onClick={save}>TK-Fach speichern</Button>
-        <Button type="button" variant="secondary" disabled={saving} onClick={cancel}>Abbrechen</Button>
+        <Button type="button" disabled={!canSave} pending={saving} onClick={save}>{t('inventory.transfer.save')}</Button>
+        <Button type="button" variant="secondary" disabled={saving} onClick={cancel}>{t('common.actions.cancel')}</Button>
       </fieldset>}
     </div>
   </div>;

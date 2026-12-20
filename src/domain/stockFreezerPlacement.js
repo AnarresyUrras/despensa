@@ -32,7 +32,7 @@ export function stockPlacementForm(product, locations) {
 export function stockPlacementFromForm(form, categories, layouts, previous) {
   if (form.locationId === STOCK_FREEZER_OPTION) {
     if (!stockFreezerBox(layouts, form.freezerBoxId)) {
-      throw new Error('Bitte eine vorhandene Box im Gefrierplan auswählen.');
+      throw Object.assign(new Error('Bitte eine vorhandene Box im Gefrierplan auswählen.'), { code: 'stockPlacementBox' });
     }
     return { location: LOC_FREEZER, freezerBoxId: form.freezerBoxId };
   }

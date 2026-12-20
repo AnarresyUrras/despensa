@@ -1,8 +1,10 @@
+import { useInventoryLocale } from './inventoryLocale.js';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Ellipsis, Plus, Trash2 } from 'lucide-react';
 
 // On desktop the two existing actions are visible; narrow screens use a disclosure.
 export function InventoryLocationActions({ name, onScan, onDelete }) {
+  const { t } = useInventoryLocale();
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
   const triggerRef = useRef(null);
@@ -34,20 +36,20 @@ export function InventoryLocationActions({ name, onScan, onDelete }) {
       if (open && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
     }}>
       <button ref={triggerRef} type="button" className="secondary inventory-location-action inventory-location-menu-trigger"
-        aria-label={`Lagerort ${name} Aktionen`} aria-expanded={open} aria-controls={panelId}
+        aria-label={t('inventory.location.actions', { name })} aria-expanded={open} aria-controls={panelId}
         onClick={() => setOpen(previous => !previous)}>
         <Ellipsis size={20} aria-hidden="true"/>
       </button>
       <div id={panelId} className="inventory-location-menu-panel" data-open={open}>
         <button type="button" className="secondary inventory-location-action"
-          title="Produkt an diesem Lagerort scannen" aria-label={`Produkt in ${name} scannen`}
+          title={t('inventory.location.scanTitle')} aria-label={t('inventory.location.scanNamed', { name })}
           onClick={() => run(onScan)}>
-          <Plus size={18} aria-hidden="true"/><span className="inventory-mobile-label">Produkt scannen</span>
+          <Plus size={18} aria-hidden="true"/><span className="inventory-mobile-label">{t('inventory.location.scan')}</span>
         </button>
         <button type="button" className="danger-icon inventory-location-action"
-          title="Lagerort löschen" aria-label={`Lagerort ${name} löschen`}
+          title={t('inventory.location.deleteTitle')} aria-label={t('inventory.location.deleteNamed', { name })}
           onClick={() => run(onDelete)}>
-          <Trash2 size={18} aria-hidden="true"/><span className="inventory-mobile-label">Löschen</span>
+          <Trash2 size={18} aria-hidden="true"/><span className="inventory-mobile-label">{t('inventory.stock.delete')}</span>
         </button>
       </div>
     </div>

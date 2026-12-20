@@ -1,3 +1,5 @@
+import { inventoryValidationText } from './inventoryLocale.js';
+import { defaultTranslator } from '../../i18n/index.js';
 import { ensureLegacyStockFreezerCategory, stockPlacementFromForm } from '../../domain/stockFreezerPlacement.js';
 import { num } from '../../utils/numbers.js';
 import { normName } from '../../utils/names.js';
@@ -25,7 +27,8 @@ export function createInventoryActions({
   adjustInventory,
   update,
   logMove,
-  formRetry
+  formRetry,
+  t = defaultTranslator.t
 }) {
 
   const addStock = (e, consumptionRuleChange) => {
@@ -33,7 +36,7 @@ export function createInventoryActions({
 
     if (!stockForm.name.trim()) return;
     if (consumptionRuleChange && !supabase) {
-      setMessage('Automatischer Verbrauch benötigt einen verbundenen Cloud-Haushalt.');
+      setMessage(t('inventory.consumption.connectedHousehold'));
       return false;
     }
 
@@ -41,19 +44,19 @@ export function createInventoryActions({
       setStockForm({ ...stockForm, name: '', closed: '1', opened: '0', expiry: '', min: '0', ean: '', packSize: '', packUnit: '', remainingPercent: '', ...(stockForm.consumptionDraft !== undefined ? { consumptionDraft: null } : {}) });
       setShowStockForm(false);
       setScanned(null);
-      setMessage('Produkt erfolgreich gespeichert.');
+      setMessage(t('inventory.actions.productSaved'));
     };
 
     if (supabase && dataRef.current.storageVersion === 2) {
       if (consumptionRuleChange) {
-        setMessage('Automatischer Verbrauch kann noch nicht beim Anlegen hinzugefügt werden.');
+        setMessage(t('inventory.actions.consumptionOnCreate'));
         return false;
       }
       try {
         return runInventoryWorkflow('create_normalized_manual_stock',
-          normalizedManualStockForm(stockForm, dataRef.current), onSaved);
+          normalizedManualStockForm(stockForm, dataRef.current, t), onSaved);
       } catch (error) {
-        setMessage(error.message);
+        setMessage(inventoryValidationText(error, t));
         return false;
       }
     }
@@ -63,9 +66,9 @@ export function createInventoryActions({
     try {
       const { categories, freezerLayouts } = dataRef.current;
       placement = stockPlacementFromForm(stockForm, categories, freezerLayouts ?? []);
-      packageMetadata = stockPackageFromForm(stockForm);
+      packageMetadata = stockPackageFromForm(stockForm, null, t);
     } catch (error) {
-      setMessage(error.message);
+      setMessage(inventoryValidationText(error, t));
       return false;
     }
 
@@ -86,10 +89,10 @@ export function createInventoryActions({
 
   const addCategory = requestedName => {
     const name = (typeof requestedName === 'string'
-      ? requestedName : (prompt('Name des neuen Lagerorts (z. B. Schrank 3, Keller):') || '')).trim();
+      ? requestedName : (prompt(t('inventory.actions.newLocationPrompt')) || '')).trim();
     if (!name) return;
     if (dataRef.current.categories.some(c => normName(c.name) === normName(name))) {
-      setMessage('Diesen Lagerort gibt es schon.');
+      setMessage(t('inventory.actions.duplicateLocation'));
       return;
     }
     update(d => d.categories.push({ id: crypto.randomUUID(), name }));
@@ -97,10 +100,10 @@ export function createInventoryActions({
 
   const deleteCategory = c => {
     if (dataRef.current.stock.some(s => s.location === c.name)) {
-      setMessage(`„${c.name}“ enthält noch Produkte. Verschiebe sie zuerst (Bearbeiten).`);
+      setMessage(t('inventory.actions.locationNotEmpty', { name: c.name }));
       return;
     }
-    if (!confirm(`Lagerort „${c.name}“ löschen?`)) return;
+    if (!confirm(t('inventory.actions.deleteLocation', { name: c.name }))) return;
     update(d => {
       d.categories = d.categories.filter(x => x.id !== c.id);
     });
@@ -110,15 +113,15 @@ export function createInventoryActions({
     if (supabase && dataRef.current.storageVersion === 2) {
       if (editing?.id !== id) return false;
       try {
-        return runInventoryWorkflow('edit_normalized_stock', normalizedStockEditForm(id, editing.observed, f), () => setEditing(null));
+        return runInventoryWorkflow('edit_normalized_stock', normalizedStockEditForm(id, editing.observed, f, t), () => setEditing(null));
       } catch (error) {
-        setMessage(error.message);
+        setMessage(inventoryValidationText(error, t));
         return false;
       }
     }
 
     if (consumptionRuleChange && !supabase) {
-      setMessage('Automatischer Verbrauch benötigt einen verbundenen Cloud-Haushalt.');
+      setMessage(t('inventory.consumption.connectedHousehold'));
       return false;
     }
     const previous = supabase
@@ -139,10 +142,11 @@ export function createInventoryActions({
 
       packageMetadata = stockPackageFromForm(
         packageForm,
-        previous
+        previous,
+        t
       );
     } catch (error) {
-      setMessage(error.message);
+      setMessage(inventoryValidationText(error, t));
       return false;
     }
     if (supabase) {
@@ -199,7 +203,7 @@ export function createInventoryActions({
     });
 
   const deleteStock = x => {
-    if (!confirm(`„${x.name}“ wirklich löschen?`)) return;
+    if (!confirm(t('inventory.actions.deleteProduct', { name: x.name }))) return;
     // Retain stored attachments until a separate verified cleanup.
     if (supabase) return runInventoryWorkflow('delete_inventory_item', inventoryEditPayload('stock', x));
     update(d => {

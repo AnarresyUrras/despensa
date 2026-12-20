@@ -1,3 +1,4 @@
+import { inventoryValidationText, useInventoryLocale } from './inventoryLocale.js';
 import { useState } from 'react';
 import { stockPlacementForm } from '../../domain/stockFreezerPlacement.js';
 import { StockPlacementFields } from './StockPlacementFields.jsx';
@@ -11,6 +12,7 @@ import { buildProductConsumptionChange, createConsumptionDraft } from '../../dom
 import { today } from '../../utils/dates.js';
 
 export function ProductEditForm({ product, fields, onCancel, onSave, connection, freezerLayouts = [] }) {
+  const { t } = useInventoryLocale();
   const available = Boolean(connection?.available && globalThis.navigator?.onLine !== false);
   const { rule, error: lookupError, confirmed, retry } = useConsumptionRule({
     client: connection?.client, householdId: connection?.householdId, stockId: product.id, refresh: available, snapshot: connection?.snapshot
@@ -32,11 +34,11 @@ export function ProductEditForm({ product, fields, onCancel, onSave, connection,
       // Do not touch the rule on an ordinary edit if the lookup failed or
       // has not finished. The server still enforces the stock/unit guards.
       if (ready && (edit || (baseRule && values.unit !== product.unit))) {
-        if (conflict) throw new Error('Verbrauchsregel wurde geändert. Bitte Bearbeitung neu öffnen.');
+        if (conflict) throw new Error(t('inventory.consumption.changed'));
         change = buildProductConsumptionChange({ draft, rule: baseRule, unit: values.unit, available: ruleAvailable });
       }
     } catch (failure) {
-      setError(failure.message);
+      setError(inventoryValidationText(failure, t));
       return;
     }
     setError('');
@@ -44,7 +46,7 @@ export function ProductEditForm({ product, fields, onCancel, onSave, connection,
   }
 
   const locations = fields.find(([key]) => key === 'locationId')?.[3] ?? [];
-  return <EditForm fields={[...fields, ['freezerBoxId']]} initial={{ ...product, ...stockPlacementForm(product, locations), ...stockPackageFormValues(product) }}
+  return <EditForm t={t} fields={[...fields, ['freezerBoxId']]} initial={{ ...product, ...stockPlacementForm(product, locations), ...stockPackageFormValues(product) }}
     renderField={(key, values, setValues) => {
       if (key === 'locationId') return <StockPlacementFields key="placement" locations={locations}
         layouts={freezerLayouts} selected={values.locationId} boxId={values.freezerBoxId}
@@ -57,15 +59,15 @@ export function ProductEditForm({ product, fields, onCancel, onSave, connection,
     }} onCancel={onCancel} onSave={submit}
     renderExtra={values => <>
       {connection && !ready && <div className="inventory-consumption-form">
-        <p className="muted" role="status">{!available ? 'Verbrauchsregeln können nur bei aktiver Cloud-Verbindung bearbeitet werden.' : lookupError ? 'Verbrauchsregel konnte nicht geladen werden. Die Produktdaten können ohne Regeländerung gespeichert werden.' : 'Verbrauchsregel wird geladen…'}</p>
-        {lookupError && available && <Button variant="secondary" onClick={retry}>Verbrauchsregel neu laden</Button>}
+        <p className="muted" role="status">{!available ? t('inventory.consumption.editCloudOnly') : lookupError ? t('inventory.consumption.loadFailed') : t('inventory.consumption.loading')}</p>
+        {lookupError && available && <Button variant="secondary" onClick={retry}>{t('inventory.consumption.retry')}</Button>}
       </div>}
-      {conflict && <p className="inventory-consumption-error" role="alert">Verbrauchsregel wurde auf einem anderen Gerät geändert. Entwurf bleibt erhalten. Bitte Bearbeitung neu öffnen.</p>}
-      {ready && lookupError && <p className="inventory-consumption-error" role="status">Verbrauchsregel konnte nicht aktualisiert werden. <Button variant="secondary" onClick={retry}>Neu laden</Button></p>}
+      {conflict && <p className="inventory-consumption-error" role="alert">{t('inventory.consumption.conflict')}</p>}
+      {ready && lookupError && <p className="inventory-consumption-error" role="status">{t('inventory.consumption.refreshFailed')} <Button variant="secondary" onClick={retry}>{t('inventory.consumption.reload')}</Button></p>}
       {ready && <ConsumptionRuleFields unit={values.unit} startDate={today()} draft={draft} existingRule={baseRule} available={ruleAvailable}
         requireValues={Boolean(edit || values.unit !== product.unit || !baseRule || baseRule.stockUnit === product.unit)}
         onChange={next => { setEdit({ rule: baseRule, draft: next }); setError(''); }}/>}
-      {!connection && <p className="muted">Automatischer Verbrauch benötigt einen verbundenen Cloud-Haushalt.</p>}
+      {!connection && <p className="muted">{t('inventory.consumption.connectedHousehold')}</p>}
       {error && <p className="inventory-consumption-error" role="alert">{error}</p>}
     </>}/>;
 }
