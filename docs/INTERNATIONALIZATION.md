@@ -75,10 +75,41 @@ german.t('sync.pendingOperations', { count: 3 });     // 3 ausstehende Vorgänge
   persist translated IDs, RPC arguments, canonical units, ingredient matching
   keys, OCR output, receipt content, or user-entered records.
 
+## Locale-aware display formats (I18N-01B)
+
+[#166](https://github.com/AnarresyUrras/despensa/issues/166) provides opt-in
+formatters. Existing screens keep their German formatting. Pass the intended
+formatting locale explicitly; invalid or unavailable locale tags fall back to
+`de-DE`, never to the browser or server locale. Regional formats can be used
+without registering or shipping UI translations for that locale.
+
+```js
+import { createLocaleFormatters } from './src/i18n/index.js';
+
+const formats = createLocaleFormatters('es-ES');
+formats.formatDate('2026-01-03');                    // 3/1/2026
+formats.formatNumber(12345.5);                       // 12.345,5
+formats.formatEur(12345.5);                          // 12.345,50 €
+```
+
+- `formatDate` accepts a Gregorian calendar day in `YYYY-MM-DD` form, not a
+  timestamp or a `Date` object. It anchors the day in UTC for display, so a
+  device's time zone cannot move the day. Keep timestamp handling separate.
+- `formatNumber` accepts a finite number. Optional display controls are
+  `minimumFractionDigits`, `maximumFractionDigits`, `maximumSignificantDigits`
+  and `useGrouping`.
+- `formatEur` accepts a finite amount in **euros**, not integer cents. It uses
+  EUR and displays two decimal places. It does not convert currency or change
+  stored amounts or arithmetic. Existing cent-based paths must keep their
+  integer calculations and convert explicitly only for display.
+- These formatters return an empty string for invalid or missing values. Use a
+  screen-specific placeholder if needed. Zero is valid. Do not feed localized
+  output back into form parsers, inventory records, or API payloads.
+
 ## Validation
 
 ```sh
-npx vitest run tests/unit/i18n.test.js
+npx vitest run tests/unit/i18n.test.js tests/unit/i18n-formatters.test.js
 ```
 
 The focused tests run in Node and cover the German default, regional and
