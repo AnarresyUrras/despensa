@@ -18,7 +18,7 @@ const fixture = {
       openedRemaining: 250, remainingEstimated: false
     },
     {
-      id: 'e2e-cooking-beans', name: 'Fictional browser beans', location: 'Schrank 1',
+      id: 'e2e-cooking-beans', name: 'Fictional browser beans', location: 'Gefrierschrank',
       unit: 'Packungen', closed: 2, opened: 0, min: 0, packSize: 400, packUnit: 'g'
     }
   ],
@@ -369,7 +369,7 @@ test('keeps planned portions through Cooking Mode and stores the actual yield in
   expect(unexpectedDialogs).toEqual([]);
 });
 
-test('assigns a differently named product directly from a missing ingredient and retains it on reload', async ({ page }) => {
+test('finds and assigns a freezer product to a differently named missing ingredient and retains it on reload', async ({ page }) => {
   const name = 'Fictional browser ingredient link';
   const ingredientName = 'Risotto grain or equivalent';
   await openNewRecipe(page, name);
@@ -384,11 +384,14 @@ test('assigns a differently named product directly from a missing ingredient and
   await button(page, `Aus Vorrat auswählen: ${ingredientName} – ${name}`).click();
   const select = page.getByRole('combobox', { name: 'Vorratsprodukt', exact: true });
   await expect(button(page, 'Zuordnung speichern')).toBeDisabled();
-  await select.selectOption(stockId);
+  await page.getByRole('searchbox', { name: 'Vorrat und TK durchsuchen', exact: true }).fill('TK beans');
+  await expect(select.getByRole('option', { name: /browser rice/ })).toHaveCount(0);
+  await expect(select.getByRole('option', { name: /browser beans.*Gefrierschrank/ })).toHaveCount(1);
+  await select.selectOption('e2e-cooking-beans');
   await button(page, 'Zuordnung speichern').click();
   await expect(firstSlot(page).getByText('Alle Zutaten vorhanden', { exact: true })).toBeVisible();
   await expect.poll(async () => (await readDemo(page)).freezerMeals[0].recipeIngredients).toEqual([
-    { name: ingredientName, qty: 500, unit: 'g', stockId }
+    { name: ingredientName, qty: 500, unit: 'g', stockId: 'e2e-cooking-beans' }
   ]);
   const after = await readDemo(page);
   expect(after.stock).toEqual(before.stock);
@@ -397,5 +400,5 @@ test('assigns a differently named product directly from a missing ingredient and
   await page.reload();
   await expect(firstSlot(page).getByText('Alle Zutaten vorhanden', { exact: true })).toBeVisible();
   await button(firstSlot(page), 'Zutaten und Vorrat').click();
-  await expect(firstSlot(page).getByText('Vorrat: 1750 g', { exact: true })).toBeVisible();
+  await expect(firstSlot(page).getByText('Vorrat: 800 g', { exact: true })).toBeVisible();
 });

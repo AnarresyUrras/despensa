@@ -3,6 +3,7 @@ import { today } from '../../utils/dates.js';
 import { num } from '../../utils/numbers.js';
 import { cleanIngs, consumeIngredients } from './ingredientRules.js';
 import { recipeDetailsForSave } from './recipeDetails.js';
+import { FREEZER_MEAL, freezerItemTypeForEdit, isFreezerIngredient, isPendingFreezerMeal } from '../../domain/freezerItemType.js';
 import { inventoryEditPayload } from '../../services/inventoryWorkflows.js';
 import { findFreezerCompartment } from '../freezer/freezerLayoutRules.js';
 import { applyMealLocations, mealLocationKey, resizeMealLocations } from '../freezer/mealLocationRules.js';
@@ -59,7 +60,8 @@ export function createRecipeActions({
     const action = beginFileAction();
     if (!action) return;
     try {
-      const details = recipeDetailsForSave(mealForm.recipeDetails);
+      const rawIngredient = isFreezerIngredient(mealForm);
+      const details = rawIngredient ? {} : recipeDetailsForSave(mealForm.recipeDetails);
       const draft = getFileDraft('add-meal', [mealForm, mealIngredients], mealPhotoFile, mealPdfFile);
       const id = draft.id;
       const files = mealPhotoFile || mealPdfFile ? await prepareFiles(draft, action) : { photoPath: '', pdfPath: '' };
@@ -79,7 +81,8 @@ export function createRecipeActions({
         category: mealForm.category,
         photoPath,
         pdfPath,
-        ingredients: cleanIngs(mealIngredients),
+        ingredients: rawIngredient ? [] : cleanIngs(mealIngredients),
+        ...freezerItemTypeForEdit({}, mealForm.freezerItemType),
         recipeUrl: normUrl(mealForm.recipeUrl),
         recipeText: mealForm.recipeText,
         ...details
@@ -89,7 +92,7 @@ export function createRecipeActions({
         fileDraftsRef.current.delete('add-meal');
         setMealForm({
           ...mealForm,
-          name: '', portions: '1', portionsS: '0', box: '', recipeUrl: '', recipeText: '',
+          name: '', portions: '1', portionsS: '0', box: '', recipeUrl: '', recipeText: '', freezerItemType: FREEZER_MEAL,
           recipeDetails: undefined
         });
         setMealPhotoFile(null);
@@ -108,10 +111,10 @@ export function createRecipeActions({
         d.freezerMeals.push(meal);
         logMove(
           d, meal, 'in', meal.portions,
-          nS > 0 ? `Neues Gericht (${nM}× M, ${nS}× S)` : 'Neues Gericht',
+          rawIngredient ? 'Neue TK-Zutat' : nS > 0 ? `Neues Gericht (${nM}× M, ${nS}× S)` : 'Neues Gericht',
           'freezer'
         );
-        res = consumeIngredients(d, meal, 'Gekocht: ' + meal.name, logMove);
+        if (!rawIngredient) res = consumeIngredients(d, meal, 'Gekocht: ' + meal.name, logMove);
       }, () => onSaved(res), formRetry('add-meal', [mealForm, mealIngredients, id, photoPath, pdfPath]));
     } catch (error) {
       if (currentFileAction(action)) setMessage('Fehler beim Speichern: ' + (error.message || error));
@@ -123,6 +126,10 @@ export function createRecipeActions({
   const saveMeal = async (id, f) => {
     const cur = dataRef.current.freezerMeals.find(x => x.id === id);
     if (!cur || !validAssignment(f.box, editing?.original?.box ?? cur.box)) return;
+    if (isFreezerIngredient(f) && !isFreezerIngredient(cur) && isPendingFreezerMeal(dataRef.current, id)) {
+      setMessage('Bitte entferne das Gericht zuerst aus der Essens- und Kochplanung.');
+      return false;
+    }
     if (cur.portionLocations !== undefined && mealLocationKey(cur) !== mealLocationKey(f)) {
       setMessage('Bitte verschiebe Portionen unter Lagerorte.');
       return false;
@@ -150,6 +157,7 @@ export function createRecipeActions({
           photoPath: editPhotoFile || editPhotoRemove ? photoPath : original.photoPath || '',
           pdfPath: editPdfFile || editPdfRemove ? pdfPath : original.pdfPath || '',
           ingredients: cleanIngs(editIngredients),
+          ...freezerItemTypeForEdit(original, f.freezerItemType),
           ...details
         });
         finishFileAction(action);
@@ -181,7 +189,7 @@ export function createRecipeActions({
         m.photoPath = photoPath;
         m.pdfPath = pdfPath;
         m.ingredients = cleanIngs(editIngredients);
-        Object.assign(m, details);
+        Object.assign(m, freezerItemTypeForEdit(m, f.freezerItemType), details);
 
         const diff = m.portions - before;
         if (diff !== 0) {

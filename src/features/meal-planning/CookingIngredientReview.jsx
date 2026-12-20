@@ -12,7 +12,7 @@ const filters = [
   ['available', 'Da']
 ];
 
-export function CookingIngredientReview({ id, open, rows, meal, stock, shortages, onAdd, onAssign }) {
+export function CookingIngredientReview({ id, open, rows, meal, stock, freezerLocations, shortages, onAdd, onAssign }) {
   const [filter, setFilter] = useState(null);
   const [excluded, setExcluded] = useState([]);
   const counts = { short: 0, review: 0, available: 0 };
@@ -41,7 +41,7 @@ export function CookingIngredientReview({ id, open, rows, meal, stock, shortages
         </div>
       )}
       {onAssign && stock.length > 0 && active !== 'available' && (
-        <small className="cooking-ingredient-assignment-hint muted">Über die Lupe ein Produkt aus dem Vorrat zuordnen.</small>
+        <small className="cooking-ingredient-assignment-hint muted">Über die Lupe in Vorrat und TK suchen.</small>
       )}
       <ul className="cook-ings cooking-ingredient-list" aria-label="Zutaten und Vorrat">
         {visible.map(({ row, index }) => {
@@ -74,7 +74,7 @@ export function CookingIngredientReview({ id, open, rows, meal, stock, shortages
               </div>
               {onAssign && row.status !== 'available' && (
                 <RecipeStockAssignment key={JSON.stringify([meal.id, meal.recipeIngredients[index].name])}
-                  meal={meal} index={index} stock={stock} onAssign={onAssign} compact/>
+                  meal={meal} index={index} stock={stock} freezerLocations={freezerLocations} onAssign={onAssign} compact/>
               )}
             </li>
           );

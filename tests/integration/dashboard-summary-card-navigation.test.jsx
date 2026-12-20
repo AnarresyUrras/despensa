@@ -5,7 +5,7 @@ import { DashboardView } from '../../src/features/dashboard/DashboardView.jsx';
 
 const destinations = [
   ['Erfasste Produkte', 'Vorrat', 'Vorrat'],
-  ['Eingefrorene Portionen', 'Gefrierschrank', 'Zubereitete Gerichte'],
+  ['Eingefrorene Portionen', 'Gefrierschrank', 'Gefrierbestand'],
   ['Produkte im Katalog', 'Angebote', 'Angebote und Preise'],
   ['Einkaufsliste', 'Einkaufsliste', 'Einkaufsliste']
 ];

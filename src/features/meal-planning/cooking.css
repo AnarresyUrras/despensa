@@ -170,7 +170,7 @@
   background: var(--color-surface);
   color: var(--color-text);
 }
-.dashboard-recipe-stock-assignment select { width: 100%; min-width: 0; }
+.dashboard-recipe-stock-assignment :is(select, input[type="search"]) { width: 100%; min-width: 0; }
 .dashboard-recipe-stock-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 
 .cooking-ingredient-review { padding-top: var(--space-2); }

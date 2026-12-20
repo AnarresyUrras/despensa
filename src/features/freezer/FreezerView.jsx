@@ -6,6 +6,8 @@ import { daysSince, fmtDate } from '../../utils/dates.js';
 import { ageKey } from '../../utils/expiry.js';
 import { AGE_COLOR, badgeStyle } from '../../components/ui/presentation.js';
 import { EditForm } from '../../components/ui/EditForm.jsx';
+import { FormField } from '../../components/ui/FormField.jsx';
+import { FREEZER_INGREDIENT, FREEZER_MEAL, isFreezerIngredient } from '../../domain/freezerItemType.js';
 import { IngredientsEditor } from '../recipes/IngredientsEditor.jsx';
 import { RecipeEditor } from '../recipes/RecipeEditor.jsx';
 import { StructuredRecipeEditor } from '../recipes/StructuredRecipeEditor.jsx';
@@ -21,6 +23,7 @@ import './freezerInventory.css';
 
 const MEAL_FIELDS = [
   ['name', 'Name des Gerichts', 'text'],
+  ['freezerItemType'],
   ['date', 'Zubereitungsdatum', 'date'],
   ['portionsM', 'Portionen M (normal)', 'number'],
   ['portionsS', 'Portionen S (klein)', 'number'],
@@ -33,6 +36,17 @@ const MEAL_FIELDS = [
 
 const AGE_LABEL = { old: '> 6 Monate', mid: '> 3 Monate', new: '' };
 
+function FreezerItemTypeSelect({ value, onChange }) {
+  return (
+    <FormField as="select" label="Eintrag in TK" value={value || FREEZER_MEAL}
+      hint="Nur fertige Gerichte zählen als Essensportionen in der Übersicht."
+      onChange={event => onChange(event.target.value)}>
+      <option value={FREEZER_MEAL}>Fertiges Gericht</option>
+      <option value={FREEZER_INGREDIENT}>Zutat</option>
+    </FormField>
+  );
+}
+
 export function FreezerView({
   totalPortions, freezerView, viewControl, showMealForm, setShowMealForm,
   layouts = [], updateLayouts, setMessage, onMoveLayoutMeal, onTransferPortions,
@@ -44,7 +58,7 @@ export function FreezerView({
   setEditPhotoFile, editPhotoRemove, setEditPhotoRemove, editPdfFile, setEditPdfFile,
   editPdfRemove, setEditPdfRemove, editIngredients, setEditIngredients, fileUrls,
   openRecipes, setOpenRecipes, plannedByMeal, recookMeal, takeMeal,
-  addMealPortion, startEdit, deleteMeal, freezerLog, structuredRecipeEditing = false, onStartCooking, cookingModeDisabled
+  addMealPortion, startEdit, deleteMeal, freezerLog, structuredRecipeEditing = false, canEditFreezerType = true, onStartCooking, cookingModeDisabled
 }) {
   const [locationFilter, setLocationFilter] = useState('all');
   const selectedLocation = resolveFreezerInventoryLocation(layouts, locationFilter);
@@ -55,8 +69,8 @@ export function FreezerView({
       <div className="page-title freezer-page-title">
         <div>
           <p className="eyebrow">GEFRIERSCHRANK</p>
-          <h1>Zubereitete Gerichte</h1>
-          <p>{totalPortions} Portionen verfügbar</p>
+          <h1>Gefrierbestand</h1>
+          <p>{totalPortions} Portionen fertiger Gerichte</p>
         </div>
         {freezerView === 'stock' && <button type="button"
           className={`${showMealForm ? 'secondary' : 'primary'} freezer-add-meal`}
@@ -93,6 +107,9 @@ export function FreezerView({
                   placeholder="z. B. Linseneintopf"
                 />
               </label>
+
+              {canEditFreezerType && <FreezerItemTypeSelect value={mealForm.freezerItemType}
+                onChange={freezerItemType => setMealForm(previous => ({ ...previous, freezerItemType }))}/>}
 
               <label>
                 Zubereitungsdatum
@@ -188,15 +205,15 @@ export function FreezerView({
               </label>
             </div>
 
-            {structuredRecipeEditing && <StructuredRecipeEditor stock={stock} meals={meals}
+            {!isFreezerIngredient(mealForm) && structuredRecipeEditing && <StructuredRecipeEditor stock={stock} meals={meals}
               value={mealForm.recipeDetails ?? createRecipeDetailsDraft()}
               onChange={recipeDetails => setMealForm(previous => ({ ...previous, recipeDetails }))}/>}
 
-            <IngredientsEditor
+            {!isFreezerIngredient(mealForm) && <IngredientsEditor
               stock={stock}
               value={mealIngredients}
               onChange={setMealIngredients}
-            />
+            />}
 
             {mealPhotoPreview && (
               <div style={{ margin: '12px 0' }}>
@@ -222,7 +239,7 @@ export function FreezerView({
             )}
 
             <button className="primary" disabled={mealBusy}>
-              <Plus size={16}/> {mealBusy ? 'Speichern…' : 'Gericht speichern'}
+              <Plus size={16}/> {mealBusy ? 'Speichern…' : isFreezerIngredient(mealForm) ? 'Zutat speichern' : 'Gericht speichern'}
             </button>
           </form>
           )}
@@ -241,8 +258,14 @@ export function FreezerView({
                 <div key={x.id} className="freezer-meal-editor">
                 <EditForm
                   key={x.id}
-                  fields={structuredRecipeEditing ? [...MEAL_FIELDS, ['recipeDetails']] : MEAL_FIELDS}
-                  renderField={(field, values, setValues) => field === 'recipeDetails'
+                  fields={[
+                    ...MEAL_FIELDS.filter(([key]) => canEditFreezerType || key !== 'freezerItemType'),
+                    ...(structuredRecipeEditing ? [['recipeDetails']] : [])
+                  ]}
+                  renderField={(field, values, setValues) => field === 'freezerItemType'
+                    ? <FreezerItemTypeSelect key="freezerItemType" value={values.freezerItemType}
+                      onChange={freezerItemType => setValues(previous => ({ ...previous, freezerItemType }))}/>
+                    : field === 'recipeDetails'
                     ? <StructuredRecipeEditor stock={stock} meals={meals} key="recipeDetails" value={values.recipeDetails}
                       onChange={recipeDetails => setValues(previous => ({ ...previous, recipeDetails }))}/>
                     : field === 'location'
@@ -296,6 +319,7 @@ export function FreezerView({
                     </a>
                   ) : <CookingPot size={16} className="freezer-compact-placeholder" aria-hidden="true"/>}
                   <b className="plan-name">{x.name}</b>
+                  {isFreezerIngredient(x) && <small className="freezer-item-type" style={badgeStyle('info')}>Zutat</small>}
                 </div>
                 <div className="freezer-compact-summary">
                   <div className="freezer-compact-portions">
@@ -358,13 +382,13 @@ export function FreezerView({
                       Aktionen: gesamtes Gericht ({x.portions} Portionen). Entnahme nach Lagerort-Priorität.
                     </small>}
                     <div className="meal-actions">
-                      {onStartCooking && (
+                      {onStartCooking && !isFreezerIngredient(x) && (
                         <button type="button" className="primary" id={'cooking-recipe-' + x.id}
                           disabled={cookingModeDisabled} onClick={event => onStartCooking(x.id, event.currentTarget.id)}>
                           Kochmodus starten
                         </button>
                       )}
-                      {empty ? (
+                      {empty && !isFreezerIngredient(x) ? (
                         <button
                           type="button" className="primary"
                           title="Gericht erneut zubereitet: Portionen eintragen, Datum = heute"

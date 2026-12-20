@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { effectiveLocationId } from './domain/legacyLocationSelection.js';
+import { isFreezerIngredient } from './domain/freezerItemType.js';
 import { supabase } from './services/supabaseClient.js';
 import { useAuthSession } from './features/auth/useAuthSession.js';
 import { useLogout } from './features/auth/useLogout.js';
@@ -907,6 +908,8 @@ function App() {
     }
   }
 
+  const preparedFreezerMeals = data.freezerMeals.filter(meal => !isFreezerIngredient(meal));
+
   const cookingScope = !supabase ? 'local' : session?.user?.id && household?.id && (cloudReady || offlineReady)
     ? JSON.stringify([session.user.id, household.id, sessionVersion]) : null;
   const activeCookingMeal = cookingScope && cookingSelection?.scope === cookingScope
@@ -993,7 +996,7 @@ function App() {
   }
 
   function openCookingMode(mealId, triggerId, slot) {
-    if (dashboardActionsDisabled || !cookingScope || !data.freezerMeals.some(meal => meal.id === mealId)) return;
+    if (dashboardActionsDisabled || !cookingScope || !preparedFreezerMeals.some(meal => meal.id === mealId)) return;
     setCookingSelection({ scope: cookingScope, mealId, triggerId, slot });
     setMessage('');
   }
@@ -1138,13 +1141,13 @@ function App() {
             editingDisabled={editingDisabled}
             quickActionsDisabled={dashboardActionsDisabled}
             stockCount={data.stock.length} totalStockUnits={totalStockUnits} lowCount={lowCount}
-            totalPortions={totalPortions} availableMealCount={data.freezerMeals.filter(m => m.portions > 0).length} mealCount={data.freezerMeals.length}
+            totalPortions={totalPortions} availableMealCount={preparedFreezerMeals.filter(m => m.portions > 0).length} mealCount={preparedFreezerMeals.length}
             catalogCount={(data.storageVersion === 2 ? data.products : data.catalog).length} shopping={shoppingItems.map(x => ({ ...x, done: isShoppingCompleted(x) }))} expiring={expiring}
             days={days} todayDate={todayStr} planByDate={planByDate} meals={data.freezerMeals}
             fileUrls={fileUrls} fillPlan={fillPlan} setPickerDay={setPickerDay}
             removePlan={removePlan} stock={resolvedStock} cookBySlot={cookBySlot} resolveIngredientStock={ing => resolveStock(resolvedStock, ing)}
             needs={needs} editRecipeIngredients={editRecipeIngredients} cookDone={openPlannedCookingCompletion}
-            onAssignRecipeStock={recipeStockAssignmentEnabled ? saveRecipeStockAssignment : undefined}
+            onAssignRecipeStock={recipeStockAssignmentEnabled ? saveRecipeStockAssignment : undefined} freezerLocations={(data.freezerLayouts ?? []).map(layout => layout.name)}
             setCookPicker={setCookPicker} removeCook={removeCook}
             addMissingRecipeIngredients={addMissingRecipeIngredients}
             onStartCooking={openCookingMode} cookingModeDisabled={dashboardActionsDisabled || !cookingScope}
@@ -1217,6 +1220,7 @@ function App() {
             freezerLog={freezerLog}
             onStartCooking={openCookingMode} cookingModeDisabled={dashboardActionsDisabled || !cookingScope}
             structuredRecipeEditing={isStructuredRecipeEditingEnabled(Boolean(supabase), import.meta.env.VITE_STRUCTURED_RECIPE_EDITING)}
+            canEditFreezerType={data.storageVersion !== 2}
           />
         )}
 
@@ -1324,7 +1328,7 @@ function App() {
           occupiedDates={Object.keys(planByDate)}
           saving={mutationBusy || planBusy}
           message={message}
-          meals={data.freezerMeals}
+          meals={preparedFreezerMeals}
           availableOf={m => m.portions - reservedFor(m.id, pickerDay)}
           fileUrls={fileUrls}
           expiring={expiring}
@@ -1341,7 +1345,7 @@ function App() {
           current={cookBySlot[cookPicker]}
           message={message}
           saving={mutationBusy || planBusy || mealBusy}
-          meals={data.freezerMeals}
+          meals={preparedFreezerMeals}
           stock={data.stock}
           fileUrls={fileUrls}
           onPick={id => setCook(cookPicker, id, () => setCookPicker(null))}

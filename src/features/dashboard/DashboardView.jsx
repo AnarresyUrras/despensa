@@ -33,7 +33,7 @@ export function DashboardView({
   mealCount, catalogCount, shopping, expiring, days, todayDate = days[0],
   planByDate, meals, fileUrls, fillPlan, setPickerDay,
   removePlan, stock, cookBySlot, resolveIngredientStock, needs, editRecipeIngredients,
-  cookDone, setCookPicker, removeCook, addMissingRecipeIngredients, onStartCooking, cookingModeDisabled, onAssignRecipeStock
+  cookDone, setCookPicker, removeCook, addMissingRecipeIngredients, onStartCooking, cookingModeDisabled, onAssignRecipeStock, freezerLocations
 }) {
   const actionsDisabled = navigationDisabled || editingDisabled || quickActionsDisabled;
 
@@ -62,7 +62,7 @@ export function DashboardView({
             cookBySlot={cookBySlot} stock={stock} meals={meals} fileUrls={fileUrls}
             resolveIngredientStock={resolveIngredientStock} needs={needs} editRecipeIngredients={editRecipeIngredients}
             cookDone={cookDone} setCookPicker={setCookPicker} removeCook={removeCook}
-            addMissingRecipeIngredients={addMissingRecipeIngredients} onAssignRecipeStock={onAssignRecipeStock}
+            addMissingRecipeIngredients={addMissingRecipeIngredients} onAssignRecipeStock={onAssignRecipeStock} freezerLocations={freezerLocations}
             onStartCooking={onStartCooking} cookingModeDisabled={cookingModeDisabled}
           />
           <MealPlanView

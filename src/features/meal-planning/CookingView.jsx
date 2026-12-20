@@ -10,7 +10,7 @@ import './cooking.css';
 
 export function CookingView({
   cookBySlot, meals, stock = [], fileUrls, resolveIngredientStock, needs,
-  editRecipeIngredients, cookDone, setCookPicker, removeCook, headingRef, addMissingRecipeIngredients, onStartCooking, cookingModeDisabled, onAssignRecipeStock
+  editRecipeIngredients, cookDone, setCookPicker, removeCook, headingRef, addMissingRecipeIngredients, onStartCooking, cookingModeDisabled, onAssignRecipeStock, freezerLocations
 }) {
   const [expandedIngredients, setExpandedIngredients] = useState({});
   const planned = Array.from({ length: COOK_SLOTS }, (_, index) => {
@@ -147,7 +147,7 @@ export function CookingView({
 
                   {meal.recipeIngredients?.length > 0 ? (
                     <CookingIngredientReview key={recipeKey} id={ingredientListId} open={ingredientsOpen}
-                      rows={rows} meal={meal} stock={stock} onAssign={onAssignRecipeStock}
+                      rows={rows} meal={meal} stock={stock} freezerLocations={freezerLocations} onAssign={onAssignRecipeStock}
                       shortages={!combinedShopping && addMissingRecipeIngredients ? shortages : undefined}
                       onAdd={addMissingRecipeIngredients}/>
                   ) : meal.ingredients?.length > 0 ? (
@@ -184,14 +184,14 @@ export function CookingView({
           key={JSON.stringify(planned.map(item => item.meal?.id ?? null))}
           shortages={shortages}
           onAdd={addMissingRecipeIngredients}
-          assignmentTargets={assignmentTargets} stock={stock} onAssignRecipeStock={onAssignRecipeStock}
+          assignmentTargets={assignmentTargets} stock={stock} freezerLocations={freezerLocations} onAssignRecipeStock={onAssignRecipeStock}
         />
       )}
     </section>
   );
 }
 
-function ShortageSelection({ shortages, onAdd, assignmentTargets, stock, onAssignRecipeStock }) {
+function ShortageSelection({ shortages, onAdd, assignmentTargets, stock, freezerLocations, onAssignRecipeStock }) {
   const [excluded, setExcluded] = useState([]);
   const [expanded, setExpanded] = useState(false);
   const panelId = useId();
@@ -217,7 +217,7 @@ function ShortageSelection({ shortages, onAdd, assignmentTargets, stock, onAssig
             </label>
             {(assignmentTargets.get(item.key) || []).map(({ meal, index }) => (
               <RecipeStockAssignment key={JSON.stringify([meal.id, index])} meal={meal} index={index}
-                stock={stock} onAssign={onAssignRecipeStock} showRecipe/>
+                stock={stock} freezerLocations={freezerLocations} onAssign={onAssignRecipeStock} showRecipe/>
             ))}
           </div>
         ))}

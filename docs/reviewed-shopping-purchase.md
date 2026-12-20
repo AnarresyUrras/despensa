@@ -50,7 +50,9 @@ open **Fehlende Zutaten** or the recipe's ingredient details and use
 **Aus Vorrat auswählen**. Confirming saves the selected stock reference on
 that recipe ingredient. It does not rename the ingredient, modify stock,
 or complete a shopping-list entry. Availability is recalculated from actual
-packages and their units. The v1 client uses the existing guarded recipe
+packages and their units. Search uses the stock name and location, including
+ingredients stored in TK. Prepared dishes stored as freezer portions are
+not stock products and cannot be bound as ingredients. The v1 client uses the existing guarded recipe
 edit and rejects changes made against an outdated recipe.
 
 ## Validation and deployment

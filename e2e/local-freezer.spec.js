@@ -13,7 +13,7 @@ const mealTile = (region, portions, medium, small) =>
 async function openFreezer(page, view = 'Bestand') {
   await button(page.getByRole('navigation', { name: 'Hauptnavigation' }), 'Gefrierschrank').click();
   await button(page, view).click();
-  await expect(page.getByRole('heading', { name: 'Zubereitete Gerichte' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Gefrierbestand' })).toBeVisible();
 }
 
 test.beforeEach(async ({ page }) => {
