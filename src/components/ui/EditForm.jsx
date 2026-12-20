@@ -3,8 +3,9 @@ import { Check, Pencil, X } from 'lucide-react';
 import { Button } from './Button.jsx';
 import { FormField } from './FormField.jsx';
 import { LocationSelect } from './LocationSelect.jsx';
+import { defaultTranslator } from '../../i18n/index.js';
 
-export function EditForm({ fields, initial, onSave, onCancel, extra, busy, renderField, renderExtra }) {
+export function EditForm({ fields, initial, onSave, onCancel, extra, busy, renderField, renderExtra, t = defaultTranslator.t }) {
   const [f, setF] = useState(() =>
     Object.fromEntries(fields.map(([k]) => [k, initial[k] ?? '']))
   );
@@ -15,7 +16,7 @@ export function EditForm({ fields, initial, onSave, onCancel, extra, busy, rende
       className="form-card card"
       onSubmit={e => { e.preventDefault(); if (!busy) onSave(f); }}
     >
-      <h2><Pencil size={18}/> Bearbeiten</h2>
+      <h2><Pencil size={18}/> {t('shared.form.edit')}</h2>
 
       <div className="form-grid">
         {fields.map(([k, label, type, opts]) => {
@@ -23,7 +24,7 @@ export function EditForm({ fields, initial, onSave, onCancel, extra, busy, rende
           if (custom !== undefined) return custom;
           const fieldProps = { label, value: f[k], onChange: e => set(k, e.target.value) };
           if (type === 'location') {
-            return <FormField key={k} as={LocationSelect} {...fieldProps} locations={opts}/>;
+            return <FormField key={k} as={LocationSelect} {...fieldProps} locations={opts} t={t}/>;
           }
           if (type === 'select') {
             return (
@@ -54,10 +55,10 @@ export function EditForm({ fields, initial, onSave, onCancel, extra, busy, rende
 
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
         <Button type="submit" pending={busy}>
-          <Check size={16}/> {busy ? 'Speichern…' : 'Speichern'}
+          <Check size={16}/> {t(busy ? 'common.actions.saving' : 'common.actions.save')}
         </Button>
         <Button variant="secondary" onClick={onCancel}>
-          <X size={16}/> Abbrechen
+          <X size={16}/> {t('common.actions.cancel')}
         </Button>
       </div>
     </form>

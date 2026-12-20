@@ -1,7 +1,7 @@
 import { ArrowDownToLine, ArrowUpFromLine } from 'lucide-react';
-import { fmtDate, fmtDateTime, localDay } from '../utils/dates.js';
+import { defaultFormatters, defaultTranslator } from '../i18n/index.js';
 
-export function LogList({ entries, empty }) {
+export function LogList({ entries, empty, t = defaultTranslator.t, formats = defaultFormatters }) {
   if (!entries.length) return <p className="muted">{empty}</p>;
 
   return entries.map(x => (
@@ -14,8 +14,11 @@ export function LogList({ entries, empty }) {
         <div>
           <b>{x.name}</b>
           <small>
-            {x.count > 1 ? fmtDate(localDay(x.ts)) : fmtDateTime(x.ts)} · {x.location}
-            {x.count > 1 ? ` · ${x.count} Buchungen` : ''}
+            {formats.formatTimestamp(x.ts, { dateOnly: x.count > 1 })} · {x.location}
+            {x.count > 1 ? ' · ' + t('shared.log.bookings', {
+              count: x.count,
+              formattedCount: formats.formatNumber(x.count, { useGrouping: false })
+            }) : ''}
             {x.by ? ' · ' + x.by : ''}
             {x.note ? ' · ' + x.note : ''}
           </small>
@@ -26,7 +29,7 @@ export function LogList({ entries, empty }) {
         <b style={{ color: x.type === 'in' ? '#2e7d32' : '#c62828' }}>
           {x.type === 'in' ? '+' : '−'}{x.qty}
         </b>
-        <small>{x.unit || 'Portionen'}</small>
+        <small>{x.unit || t('shared.log.portions')}</small>
       </div>
     </div>
   ));

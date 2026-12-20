@@ -41,6 +41,17 @@ export const de = {
     'footer.resetDemo': 'Ausgangsdaten wiederherstellen',
     'footer.confirmResetDemo': 'Ausgangsdaten wiederherstellen? Lokale Änderungen gehen verloren.'
   },
+  shared: {
+    'form.edit': 'Bearbeiten',
+    'location.placeholder': 'Bitte auswählen',
+    'search.accessibleName': 'Suchen',
+    'inventory.stock': 'Bestand',
+    'inventory.locations': 'Lagerorte',
+    'inventory.movements': 'Bewegungen ({count})',
+    'inventory.kitchen': 'Meine Küche',
+    'log.bookings': { one: '{formattedCount} Buchung', other: '{formattedCount} Buchungen' },
+    'log.portions': 'Portionen'
+  },
   sync: {
     'status.ready': 'Synchronisiert',
     'status.storageError': 'Speicherfehler',

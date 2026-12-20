@@ -23,10 +23,17 @@ function parseCalendarDay(value) {
 }
 
 // Presentation only: never parse user input or modify canonical dates and amounts.
-export function createLocaleFormatters(locale) {
+export function createLocaleFormatters(locale, { timeZone } = {}) {
   const resolved = resolveFormatLocale(locale);
   const day = new Intl.DateTimeFormat(resolved, {
     day: 'numeric', month: 'numeric', year: 'numeric', calendar: 'gregory', timeZone: 'UTC'
+  });
+  const timestampDay = new Intl.DateTimeFormat(resolved, {
+    day: 'numeric', month: 'numeric', year: 'numeric', calendar: 'gregory', timeZone
+  });
+  const timestamp = new Intl.DateTimeFormat(resolved, {
+    day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+    calendar: 'gregory', timeZone
   });
   const decimal = new Intl.NumberFormat(resolved);
   const currency = new Intl.NumberFormat(resolved, { style: 'currency', currency: 'EUR' });
@@ -34,6 +41,14 @@ export function createLocaleFormatters(locale) {
   function formatDate(value) {
     const date = parseCalendarDay(value);
     return date ? day.format(date) : '';
+  }
+
+  // Unlike a canonical calendar day, a movement timestamp is an instant.
+  function formatTimestamp(value, { dateOnly = false } = {}) {
+    if (typeof value !== 'string' || value === '') return '';
+    const instant = new Date(value);
+    if (!Number.isFinite(instant.getTime())) return '';
+    return (dateOnly ? timestampDay : timestamp).format(instant);
   }
 
   function formatNumber(value, options) {
@@ -49,5 +64,5 @@ export function createLocaleFormatters(locale) {
     return Number.isFinite(value) ? currency.format(value) : '';
   }
 
-  return Object.freeze({ locale: resolved, formatDate, formatNumber, formatEur });
+  return Object.freeze({ locale: resolved, formatDate, formatTimestamp, formatNumber, formatEur });
 }
