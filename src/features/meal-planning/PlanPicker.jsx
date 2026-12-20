@@ -1,12 +1,13 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { useState } from 'react';
 import { Check, Clock, Snowflake, Trash2, X } from 'lucide-react';
 import { DEFAULT_PORTIONS } from '../../constants/mealPlanning.js';
 import { daysSince } from '../../utils/dates.js';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { ageKey } from '../../utils/expiry.js';
 import { AGE_COLOR, badgeStyle } from '../../components/ui/presentation.js';
 
-export function PlanPicker({ day, current, meals, availableOf, fileUrls, expiring, onSave, onRemove, onClose, saving, message, todayDate = day, occupiedDates = [], t = defaultTranslator.t, formats = defaultFormatters }) {
+export function PlanPicker({ day, current, meals, availableOf, fileUrls, expiring, onSave, onRemove, onClose, saving, message, todayDate = day, occupiedDates = [], t: translator, formats: formatters }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   const number = value => formats.formatNumber(value, { useGrouping: false });
   const [q, setQ] = useState('');
   const [isNew] = useState(!current);

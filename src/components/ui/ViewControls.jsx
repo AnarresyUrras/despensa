@@ -1,8 +1,10 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { Search, History, House } from 'lucide-react';
 import { Button } from './Button.jsx';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 
-export const SearchBox = ({ placeholder, search, setSearch, t = defaultTranslator.t }) => (
+export const SearchBox = ({ placeholder, search, setSearch, t: translator }) => {
+  const { t } = useAppLocale(translator);
+  return (
   <div className="search">
     <Search size={16} aria-hidden="true"/>
     <input
@@ -12,9 +14,12 @@ export const SearchBox = ({ placeholder, search, setSearch, t = defaultTranslato
       onChange={e => setSearch(e.target.value)}
     />
   </div>
-);
+  );
+};
 
-export const InventoryViewSwitch = ({ view, setView, logCount, resetSearch = true, setSearch, showLayout = false, showKitchen = false, t = defaultTranslator.t, formats = defaultFormatters }) => (
+export const InventoryViewSwitch = ({ view, setView, logCount, resetSearch = true, setSearch, showLayout = false, showKitchen = false, t: translator, formats: formatters }) => {
+  const { t, formats } = useAppLocale(translator, formatters);
+  return (
   <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
     <Button
       variant={view === 'stock' ? 'primary' : 'secondary'}
@@ -37,4 +42,5 @@ export const InventoryViewSwitch = ({ view, setView, logCount, resetSearch = tru
     {showKitchen && <Button variant={view === 'kitchen' ? 'primary' : 'secondary'} aria-pressed={view === 'kitchen'}
       onClick={() => setView('kitchen')}><House size={18} aria-hidden="true"/> {t('shared.inventory.kitchen')}</Button>}
   </div>
-);
+  );
+};

@@ -1,12 +1,13 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { Plus, Snowflake, Pencil, X } from 'lucide-react';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { Button } from '../../components/ui/Button.jsx';
 import './meal-plan.css';
 
 export function MealPlanView({
   days, todayDate = days[0], planByDate, meals, fileUrls, fillPlan,
-  setPickerDay, removePlan, t = defaultTranslator.t, formats = defaultFormatters
+  setPickerDay, removePlan, t: translator, formats: formatters
 }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   return (
     <section className="card dashboard-meal-plan" aria-labelledby="meal-plan-heading">
       <div className="dashboard-plan-header">

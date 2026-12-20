@@ -1,5 +1,5 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { useEffect, useRef, useState } from 'react';
-import { defaultTranslator } from '../../i18n/index.js';
 import {
   captureReceiptPhoto,
   openReceiptCamera,
@@ -77,7 +77,8 @@ function ReceiptPreview({ photo, onRemove, onRetake, disabled, t }) {
   );
 }
 
-export function ReceiptCapture({ onComplete, onClose, t = defaultTranslator.t }) {
+export function ReceiptCapture({ onComplete, onClose, t: translator }) {
+  const { t } = useAppLocale(translator);
   const videoRef = useRef(null);
   const sessionRef = useRef(null);
   const nextPhotoRef = useRef(1);

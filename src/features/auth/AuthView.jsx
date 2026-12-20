@@ -1,5 +1,7 @@
-import { defaultTranslator } from '../../i18n/index.js';
-export function AuthView({ authMode, setAuthMode, email, setEmail, password, setPassword, busy, auth, message, t = defaultTranslator.t }) {
+import { LocalePicker } from '../../i18n/LocalePicker.jsx';
+import { useAppLocale } from '../../i18n/appLocale.js';
+export function AuthView({ authMode, setAuthMode, email, setEmail, password, setPassword, busy, auth, message, t: translator }) {
+  const { t } = useAppLocale(translator);
   return (
     <div className="auth-wrap">
       <div className="auth card">
@@ -47,6 +49,7 @@ export function AuthView({ authMode, setAuthMode, email, setEmail, password, set
           {authMode === 'login' ? t('auth.createAccount') : t('auth.existingAccount')}
         </button>
 
+        <LocalePicker/>
         {message && <p className="notice">{message}</p>}
       </div>
     </div>

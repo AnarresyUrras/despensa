@@ -1,5 +1,5 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { useEffect, useRef, useState } from 'react';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { Timer, Plus, Play, Pause, RotateCcw, Trash2 } from 'lucide-react';
 import { useCookingAlarm } from './useCookingAlarm.js';
 import { Button } from '../../components/ui/Button.jsx';
@@ -16,7 +16,8 @@ function formatTime(ms, formats, t) {
   });
 }
 
-export function CookingTimers({ t = defaultTranslator.t, formats = defaultFormatters } = {}) {
+export function CookingTimers({ t: translator, formats: formatters } = {}) {
+  const { t, formats } = useAppLocale(translator, formatters);
   const [timers, setTimers] = useState([]);
   const [expanded, setExpanded] = useState(false);
   const timerName = timer => timer.name || t('recipes.timer.defaultName', { index: formats.formatNumber(timer.id, { useGrouping: false }) });

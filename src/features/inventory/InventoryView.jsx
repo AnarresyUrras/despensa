@@ -1,5 +1,5 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { inventoryValidationText, InventoryLocale, inventoryQuantity, useInventoryLocale } from './inventoryLocale.js';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { stockFields } from './formFields.js';
 import { NormalizedProductEditForm } from './NormalizedProductEditForm.jsx';
 import { useId, useRef, useState, useSyncExternalStore } from 'react';
@@ -36,7 +36,8 @@ function subscribeDesktop(notify) {
 }
 const mobileSnapshot = () => false;
 
-export function InventoryView({ t = defaultTranslator.t, formats = defaultFormatters, ...props }) {
+export function InventoryView({ t: translator, formats: formatters, ...props }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   return <InventoryLocale.Provider value={{ t, formats }}><InventoryContents {...props}/></InventoryLocale.Provider>;
 }
 

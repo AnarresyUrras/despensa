@@ -1,3 +1,4 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   Archive, Snowflake, Tags, ShoppingCart, LayoutDashboard,
@@ -5,7 +6,6 @@ import {
 } from 'lucide-react';
 import { Button, IconButton } from '../ui/Button.jsx';
 import { SyncStatus } from '../ui/SyncStatus.jsx';
-import { defaultTranslator } from '../../i18n/index.js';
 
 const primaryDestinations = [
   ['home', 'shell.nav.home', LayoutDashboard, 'shell.nav.homeShort'],
@@ -20,7 +20,8 @@ const secondaryDestinations = [
   ['settings', 'shell.nav.settings', Settings]
 ];
 
-export function AppHeader({ signedIn, busy, logout, t = defaultTranslator.t, ...syncState }) {
+export function AppHeader({ signedIn, busy, logout, t: translator, ...syncState }) {
+  const { t } = useAppLocale(translator);
   return (
     <header>
       <div className="brand">
@@ -43,7 +44,8 @@ export function AppHeader({ signedIn, busy, logout, t = defaultTranslator.t, ...
   );
 }
 
-export function AppNavigation({ tab, disabled, onNavigate, t = defaultTranslator.t }) {
+export function AppNavigation({ tab, disabled, onNavigate, t: translator }) {
+  const { t } = useAppLocale(translator);
   const [collapsed, setCollapsed] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreId = useId();
@@ -160,7 +162,8 @@ export function AppNavigation({ tab, disabled, onNavigate, t = defaultTranslator
   );
 }
 
-export function AppNotices({ message, pickerDay, cookPicker, cacheWarning, cloudEnabled, household, cloudReady, cloudLoading, busy, mutationBusy, adjustmentPending, planBusy, mealBusy, reloadCloud, retryInventoryAdjustment, offlineReady = false, realtimeConfirmed = true, t = defaultTranslator.t }) {
+export function AppNotices({ message, pickerDay, cookPicker, cacheWarning, cloudEnabled, household, cloudReady, cloudLoading, busy, mutationBusy, adjustmentPending, planBusy, mealBusy, reloadCloud, retryInventoryAdjustment, offlineReady = false, realtimeConfirmed = true, t: translator }) {
+  const { t } = useAppLocale(translator);
   return (
     <>
       {message && !pickerDay && !cookPicker && <div className="notice" role="status">{message}</div>}
@@ -193,7 +196,8 @@ export function AppNotices({ message, pickerDay, cookPicker, cacheWarning, cloud
   );
 }
 
-export function AppFooter({ cloudEnabled, household, resetDemo, disabled = false, t = defaultTranslator.t }) {
+export function AppFooter({ cloudEnabled, household, resetDemo, disabled = false, t: translator }) {
+  const { t } = useAppLocale(translator);
   return (
     <footer inert={disabled}>
       <span>

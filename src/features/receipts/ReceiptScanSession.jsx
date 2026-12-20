@@ -1,9 +1,10 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { useState } from 'react';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { ReceiptCapture } from './ReceiptCapture.jsx';
 import { ReceiptPreparation } from './ReceiptPreparation.jsx';
 
-export function ReceiptScanSession({ onClose, catalog = [], locations = [], purchases = [], purchaseData, onConfirm, canConfirm, pending, busy, message, onRetry, syncControls, onNormalizedPurchase, t = defaultTranslator.t, formats = defaultFormatters }) {
+export function ReceiptScanSession({ onClose, catalog = [], locations = [], purchases = [], purchaseData, onConfirm, canConfirm, pending, busy, message, onRetry, syncControls, onNormalizedPurchase, t: translator, formats: formatters }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   const [photo, setPhoto] = useState(null);
 
   if (photo === null) {

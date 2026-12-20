@@ -1,11 +1,12 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { ArrowUpRight, CheckCircle, ShoppingCart } from 'lucide-react';
 import { Button } from '../../components/ui/Button.jsx';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { dashboardAmount } from './dashboardFormatting.js';
 
 const PREVIEW_LIMIT = 5;
 
-export function ShoppingPreview({ shopping, navigationDisabled, onNavigate, t = defaultTranslator.t, formats = defaultFormatters }) {
+export function ShoppingPreview({ shopping, navigationDisabled, onNavigate, t: translator, formats: formatters }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   const openItems = shopping.filter(item => !item.done);
   const remaining = Math.max(0, openItems.length - PREVIEW_LIMIT);
 

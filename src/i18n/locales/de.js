@@ -1229,6 +1229,7 @@ export const de = {
     'shopping.remaining': { one: '{formattedCount} weiteres Produkt', other: '{formattedCount} weitere Produkte' },
     'shopping.openList': 'Einkaufsliste öffnen'
   },
+  locale: { label: 'Sprache' },
   auth: {
     login: 'Anmelden',
     createAccount: 'Konto erstellen',

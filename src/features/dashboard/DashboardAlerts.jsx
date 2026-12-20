@@ -1,10 +1,11 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { AlertTriangle, ArrowUpRight, CheckCircle, Clock } from 'lucide-react';
 import { Button } from '../../components/ui/Button.jsx';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { expiryStatus } from '../../utils/expiry.js';
 import { dashboardAmount } from './dashboardFormatting.js';
 
-export function DashboardAlerts({ expiring, lowCount, navigationDisabled, onNavigate, t = defaultTranslator.t, formats = defaultFormatters }) {
+export function DashboardAlerts({ expiring, lowCount, navigationDisabled, onNavigate, t: translator, formats: formatters }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   const hasAlerts = expiring.length > 0 || lowCount > 0;
 
   return (

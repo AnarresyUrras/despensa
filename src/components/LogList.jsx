@@ -1,7 +1,8 @@
+import { useAppLocale } from '../i18n/appLocale.js';
 import { ArrowDownToLine, ArrowUpFromLine } from 'lucide-react';
-import { defaultFormatters, defaultTranslator } from '../i18n/index.js';
 
-export function LogList({ entries, empty, t = defaultTranslator.t, formats = defaultFormatters }) {
+export function LogList({ entries, empty, t: translator, formats: formatters }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   if (!entries.length) return <p className="muted">{empty}</p>;
 
   return entries.map(x => (

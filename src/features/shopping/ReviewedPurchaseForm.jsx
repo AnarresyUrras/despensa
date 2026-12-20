@@ -1,5 +1,5 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { useState } from 'react';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { shoppingNumber } from './shoppingPresentation.js';
 import { LocationSelect } from '../../components/ui/LocationSelect.jsx';
 import { translateStockUnitGerman } from '../../constants/stockUnitLabels.js';
@@ -15,7 +15,8 @@ import {
   prepareNormalizedRecipePurchase
 } from '../../domain/normalizedRecipePurchase.js';
 
-export function ReviewedPurchaseForm({ item, stock, locations, purchaseData, disabled, onCancel, onConfirm, t = defaultTranslator.t, formats = defaultFormatters }) {
+export function ReviewedPurchaseForm({ item, stock, locations, purchaseData, disabled, onCancel, onConfirm, t: translator, formats: formatters }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   const normalized = purchaseData?.storageVersion === 2;
   const [expectedRow] = useState(() => normalized ? purchaseData.shopping.find(row => row.id === item.id) : null);
   const [normalizedTarget, setNormalizedTarget] = useState(null);

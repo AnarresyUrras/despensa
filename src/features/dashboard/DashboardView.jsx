@@ -1,10 +1,10 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { Archive, ArrowUpRight, AlertTriangle, ShoppingCart, Snowflake, Tags } from 'lucide-react';
 import { MealPlanView } from '../meal-planning/MealPlanView.jsx';
 import { CookingView } from '../meal-planning/CookingView.jsx';
 import { TodayMeal } from './TodayMeal.jsx';
 import { DashboardAlerts } from './DashboardAlerts.jsx';
 import { ShoppingPreview } from './ShoppingPreview.jsx';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { dashboardAmount } from './dashboardFormatting.js';
 import './dashboard.css';
 
@@ -36,8 +36,9 @@ export function DashboardView({
   planByDate, meals, fileUrls, fillPlan, setPickerDay,
   removePlan, stock, cookBySlot, resolveIngredientStock, needs, editRecipeIngredients,
   cookDone, setCookPicker, removeCook, addMissingRecipeIngredients, onStartCooking, cookingModeDisabled, onAssignRecipeStock, freezerLocations,
-  t = defaultTranslator.t, formats = defaultFormatters
+  t: translator, formats: formatters
 }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   const actionsDisabled = navigationDisabled || editingDisabled || quickActionsDisabled;
   const units = dashboardAmount(formats, totalStockUnits);
   const pantrySummary = lowCount > 0

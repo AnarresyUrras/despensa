@@ -1,9 +1,10 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { FormField } from '../../components/ui/FormField.jsx';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { matchesProductReference } from './recipeEquivalences.js';
 import { matchRecipeIngredient, normalizeIngredientName } from './ingredientMatching.js';
 
-export function IngredientStockSelection({ ingredient, index, stock, onChange, equivalences = [], onReuse, t = defaultTranslator.t, formats = defaultFormatters }) {
+export function IngredientStockSelection({ ingredient, index, stock, onChange, equivalences = [], onReuse, t: translator, formats: formatters }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   const selected = ingredient.stockId || '';
   const match = matchRecipeIngredient(ingredient, stock, equivalences);
   const confirmed = match.candidates.length === 1 && equivalences.some(item =>

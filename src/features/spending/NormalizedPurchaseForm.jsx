@@ -1,6 +1,6 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { receiptValidationMessage } from '../receipts/receiptValidationMessage.js';
 import { useRef, useState } from 'react';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { Button } from '../../components/ui/Button.jsx';
 import { prepareNormalizedPurchase } from '../../domain/receipts/normalizedPurchaseInput.js';
 import { selectNormalizedLocationOptions } from '../../domain/normalizedHousehold.js';
@@ -25,7 +25,8 @@ function cents(value, t) {
   return result;
 }
 
-export function NormalizedPurchaseForm({ data, initialDraft, onSubmit, onCancel, t = defaultTranslator.t, formats = defaultFormatters }) {
+export function NormalizedPurchaseForm({ data, initialDraft, onSubmit, onCancel, t: translator, formats: formatters }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   const [id] = useState(() => initialDraft?.id ?? crypto.randomUUID());
   const [date, setDate] = useState(initialDraft?.date ?? new Date().toLocaleDateString('sv-SE'));
   const [store, setStore] = useState(initialDraft?.store ?? '');
