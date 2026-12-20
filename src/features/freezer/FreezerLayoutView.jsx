@@ -1,6 +1,7 @@
+import { freezerQuantity, useFreezerLocale } from './freezerLocale.js';
 import { useEffect, useId, useRef, useState } from 'react';
 import { CookingPot, Package, Pencil, Trash2 } from 'lucide-react';
-import { freezerStockAmount } from './freezerStockPresentation.js';
+import { freezerStockAmount, freezerStockCountLabel } from './freezerStockPresentation.js';
 import { hasStockInFreezerBoxes } from '../../domain/stockFreezerPlacement.js';
 import { FreezerLocationPicker } from './FreezerLocationPicker.jsx';
 import { beginFreezerPointerDrag } from './freezerPointerDrag.js';
@@ -26,6 +27,8 @@ const gridStyle = columns => ({
 const sameLayout = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 function LayoutEditor({ original, meals, stock, onSave, onCancel }) {
+  const { t, formats } = useFreezerLocale();
+  const quantity = value => freezerQuantity(formats, value);
   const [draft, setDraft] = useState(() => original
     ? structuredClone(original)
     : createFreezerLayout({ name: 'Neuer Gefrierschrank', levels: 1, rows: 1, columns: 1 }));
@@ -41,7 +44,7 @@ function LayoutEditor({ original, meals, stock, onSave, onCancel }) {
       setLevel(Math.min(level, next.levels - 1));
       setError('');
     } catch {
-      setError('Raster ungültig oder eine zu entfernende Box ist belegt. Maximal 100 Boxen.');
+      setError(t('freezer.validation.invalidGrid'));
     }
   }
   function toggleCompartment(position, enabled) {
@@ -49,7 +52,7 @@ function LayoutEditor({ original, meals, stock, onSave, onCancel }) {
       setDraft(setFreezerCompartmentEnabled(draft, position, enabled, meals, undefined, stock));
       setError('');
     } catch {
-      setError('Eine belegte Box kann nicht entfernt werden. Bitte zuerst die Gerichte verschieben.');
+      setError(t('freezer.validation.occupiedBox'));
     }
   }
   function submit(event) {
@@ -62,27 +65,27 @@ function LayoutEditor({ original, meals, stock, onSave, onCancel }) {
       setError('');
       onSave(original, next, onCancel);
     } catch {
-      setError('Bitte gültige Namen und Abmessungen eingeben.');
+      setError(t('freezer.validation.invalidLayout'));
     }
   }
   return (
     <form className="card form-card freezer-plan-editor" onSubmit={submit}>
-      <h2>{original ? 'Gefrierschrank bearbeiten' : 'Gefrierschrank hinzufügen'}</h2>
+      <h2>{original ? t('freezer.layout.edit') : t('freezer.layout.create')}</h2>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: '8px 12px' }}>
-        <label style={{ flex: '1 1 180px', minWidth: 0 }}>Name des Gefrierschranks
+        <label style={{ flex: '1 1 180px', minWidth: 0 }}>{t('freezer.layout.name')}
           <input required value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })}
             style={{ minHeight: 44, boxSizing: 'border-box', minWidth: 0, width: '100%' }}/>
         </label>
-        {Object.entries({ levels: 'Ebenen', rows: 'Reihen', columns: 'Spalten' }).map(([field, label]) => (
+        {Object.entries({ levels: t('freezer.layout.levels'), rows: t('freezer.layout.rows'), columns: t('freezer.layout.columns') }).map(([field, label]) => (
           <div key={field} role="group" aria-label={label}
             style={{ flex: '0 0 auto', display: 'grid', gap: 4 }}>
             <span style={{ fontSize: 12, fontWeight: 600, textAlign: 'center' }}>{label}</span>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <button type="button" className="secondary" aria-label={`${label} verringern`}
+              <button type="button" className="secondary" aria-label={t('freezer.layout.decrement', { label })}
                 style={{ width: 44, minWidth: 44, height: 44, minHeight: 44, padding: 0, justifyContent: 'center' }}
                 disabled={draft[field] <= 1} onClick={() => resize(field, draft[field] - 1)}>−</button>
-              <output aria-label={`${label} Anzahl`} style={{ minWidth: 20, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}>{draft[field]}</output>
-              <button type="button" className="secondary" aria-label={`${label} erhöhen`}
+              <output aria-label={t('freezer.layout.countLabel', { label })} style={{ minWidth: 20, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}>{quantity(draft[field])}</output>
+              <button type="button" className="secondary" aria-label={t('freezer.layout.increment', { label })}
                 style={{ width: 44, minWidth: 44, height: 44, minHeight: 44, padding: 0, justifyContent: 'center' }}
                 disabled={draft[field] >= 10 || draft.levels * draft.rows * draft.columns / draft[field] * (draft[field] + 1) > 100}
                 onClick={() => resize(field, draft[field] + 1)}>+</button>
@@ -94,66 +97,69 @@ function LayoutEditor({ original, meals, stock, onSave, onCancel }) {
         <label style={{ flexDirection: 'row', alignItems: 'center' }}>
           <input type="checkbox" checked={draft.preferred === true} style={{ width: 'auto' }}
             onChange={event => setDraft({ ...draft, preferred: event.target.checked })}/>
-          Bevorzugter Gefrierschrank
+          {t('freezer.layout.preferred')}
         </label>
         <div>
-          <button type="button" className="secondary" aria-label="Was bedeutet bevorzugter Gefrierschrank?"
+          <button type="button" className="secondary" aria-label={t('freezer.layout.preferredHelp')}
             aria-expanded={showPreferenceHelp} aria-controls={preferenceHelpId}
             onClick={() => setShowPreferenceHelp(value => !value)}
             style={{ borderRadius: '50%', width: 44, height: 44, padding: 0 }}>?</button>
           {showPreferenceHelp && <div id={preferenceHelpId} className="card" role="region"
-            aria-label="Bevorzugter Gefrierschrank – Erklärung"
+            aria-label={t('freezer.layout.preferredExplanation')}
             style={{ position: 'absolute', top: '100%', left: 0, zIndex: 5, width: 'min(320px, 100%)', marginTop: 6, boxShadow: '0 4px 16px #0002' }}>
-            <p style={{ marginTop: 0 }}>Beim automatischen Abbuchen geplanter Mahlzeiten werden zuerst die verfügbaren Portionen aus diesem Gefrierschrank verwendet. Reichen sie nicht aus, werden die restlichen Portionen aus anderen Lagerorten abgebucht. Es kann nur einen bevorzugten Gefrierschrank pro Haushalt geben.</p>
-            <button type="button" className="secondary" onClick={() => setShowPreferenceHelp(false)}>Schließen</button>
+            <p style={{ marginTop: 0 }}>{t('freezer.layout.preferenceHelpBody')}</p>
+            <button type="button" className="secondary" onClick={() => setShowPreferenceHelp(false)}>{t('freezer.form.close')}</button>
           </div>}
         </div>
       </div>
       <label style={{ flexDirection: 'row', alignItems: 'center', marginTop: 12 }}>
         <input type="checkbox" checked={draft.initialFreezing === true} style={{ width: 'auto' }}
           onChange={event => setDraft({ ...draft, initialFreezing: event.target.checked })}/>
-        Standard zum Einfrieren
+        {t('freezer.cooking.standard')}
       </label>
-      <small className="muted">Neue Portionen werden standardmäßig hier eingefroren. Das Fach wird beim Kochen ausgewählt.</small>
-      <p>{draft.compartments.length} Boxen insgesamt</p>
-      <FreezerLevelButtons count={draft.levels} level={level} onChange={setLevel} label="Vorschau – Ebene"/>
-      <div className="freezer-plan-scroll" role="region" aria-label="Konfigurationsraster" tabIndex={0}>
-        <p className="freezer-plan-edge">Rückseite</p>
+      <small className="muted">{t('freezer.layout.standardHelp')}</small>
+      <p>{t('freezer.layout.boxCount', { count: quantity(draft.compartments.length) })}</p>
+      <FreezerLevelButtons count={draft.levels} level={level} onChange={setLevel} label={t('freezer.layout.previewLevel')}/>
+      <div className="freezer-plan-scroll" role="region" aria-label={t('freezer.layout.configurationGrid')} tabIndex={0}>
+        <p className="freezer-plan-edge">{t('freezer.location.back')}</p>
         <div className="freezer-plan-grid" style={gridStyle(draft.columns)}>
           {freezerLevelCells(draft, level).map(({ position, compartment: box }) => {
             const coordinate = `${position.row + 1}.${position.column + 1}`;
+            const displayed = `${quantity(position.row + 1)}.${quantity(position.column + 1)}`;
             return <div key={`${position.level}:${coordinate}`} className="freezer-plan-editor-cell" data-enabled={Boolean(box)}>
               {box ? <>
-                <label>Box {coordinate}
-                  <input aria-label={`Box ${coordinate} – Name`} required value={box.name}
+                <label>{t('freezer.layout.boxCoordinate', { position: displayed })}
+                  <input aria-label={t('freezer.layout.nameBox', { position: displayed })} required value={box.name}
                     onChange={e => setDraft({ ...draft, compartments: draft.compartments.map(item =>
                       item.id === box.id ? { ...item, name: e.target.value } : item
                     ) })}/>
                 </label>
-                <button type="button" className="secondary" aria-label={`Box ${coordinate} entfernen`}
-                  onClick={() => toggleCompartment(position, false)}>− Box</button>
+                <button type="button" className="secondary" aria-label={t('freezer.layout.removeBoxNamed', { position: displayed })}
+                  onClick={() => toggleCompartment(position, false)}>{t('freezer.layout.removeBox')}</button>
               </> : <>
-                <span className="muted">Keine Box</span>
-                <button type="button" className="secondary" aria-label={`Box ${coordinate} hinzufügen`}
-                  onClick={() => toggleCompartment(position, true)}>+ Box</button>
+                <span className="muted">{t('freezer.layout.noBox')}</span>
+                <button type="button" className="secondary" aria-label={t('freezer.layout.addBoxNamed', { position: displayed })}
+                  onClick={() => toggleCompartment(position, true)}>{t('freezer.layout.addBox')}</button>
               </>}
             </div>;
           })}
         </div>
-        <p className="freezer-plan-edge">Vorderseite</p>
+        <p className="freezer-plan-edge">{t('freezer.location.front')}</p>
       </div>
       {error && <p role="alert" className="notice">{error}</p>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button type="submit" className="primary">Speichern</button>
-        <button type="button" className="secondary" onClick={onCancel}>Abbrechen</button>
+        <button type="submit" className="primary">{t('common.actions.save')}</button>
+        <button type="button" className="secondary" onClick={onCancel}>{t('common.actions.cancel')}</button>
       </div>
     </form>
   );
 }
 
 function MealTile({ meal, url, disabled, onClick, onPointerDrop, onPointerTarget, matches = false }) {
+  const { t, formats } = useFreezerLocale();
+  const quantity = value => freezerQuantity(formats, value);
   const small = meal.small ?? 0;
-  const description = `${meal.name}, ${meal.portions} Portionen (${meal.portions - small} M, ${small} S)`;
+  const description = t('freezer.layout.tileDescription', { name: meal.name, portions: quantity(meal.portions), medium: quantity(meal.portions - small), small: quantity(small) });
   const [failedUrl, setFailedUrl] = useState(null);
   const gesture = useRef(null);
   const suppressClick = useRef(false);
@@ -175,7 +181,7 @@ function MealTile({ meal, url, disabled, onClick, onPointerDrop, onPointerTarget
   }
   return <button type="button" className="secondary freezer-plan-meal" data-match={matches} disabled={disabled}
     draggable={false} onPointerDown={startPointer} onDragStart={event => event.preventDefault()}
-    aria-label={`${meal.name} zuordnen / verschieben, ${meal.portions} Portionen (${meal.portions - small} M, ${small} S)`}
+    aria-label={t('freezer.layout.tileMove', { name: meal.name, portions: quantity(meal.portions), medium: quantity(meal.portions - small), small: quantity(small) })}
     title={`${description}${meal.location ? ` · ${meal.location}` : ''}`} onClick={event => {
       if (suppressClick.current && event.detail !== 0) return;
       onClick();
@@ -187,22 +193,27 @@ function MealTile({ meal, url, disabled, onClick, onPointerDrop, onPointerTarget
       : <CookingPot className="freezer-plan-tile-icon" size={14} aria-hidden="true"/>}
     <span className="freezer-plan-tile-text">
       <span className="freezer-plan-tile-name">{meal.name}</span>
-      <strong className="freezer-plan-tile-count">{meal.portions} P.</strong>
+      <strong className="freezer-plan-tile-count">{t('freezer.item.shortPortionCount', { count: quantity(meal.portions) })}</strong>
     </span>
   </button>;
 }
 
 function FrozenStockTile({ product, matched }) {
+  const local = useFreezerLocale();
+  const { t } = local;
   return <div className="freezer-plan-meal freezer-plan-stock-tile" data-match={matched}>
     <Package className="freezer-plan-tile-icon" size={14} aria-hidden="true"/>
     <span className="freezer-plan-tile-text">
       <span className="freezer-plan-tile-name">{product.name}</span>
-      <small>Zutat · {freezerStockAmount(product)}</small>
+      <small>{t('freezer.layout.stockTile', { amount: freezerStockAmount(product, local) })}</small>
     </span>
   </div>;
 }
 
 function FreezerGrid({ layout, search, editing, onEdit, onRemove, onEditMeal, dragTarget, fileUrls }) {
+  const local = useFreezerLocale();
+  const { t, formats } = local;
+  const quantity = value => freezerQuantity(formats, value);
   const [activeLevel, setActiveLevel] = useState(null);
   const [deleteFeedback, setDeleteFeedback] = useState('');
   const level = Math.min(activeLevel ?? defaultFreezerLevel(layout), layout.levels - 1);
@@ -214,44 +225,44 @@ function FreezerGrid({ layout, search, editing, onEdit, onRemove, onEditMeal, dr
       <div className="freezer-location-header">
         <div className="freezer-location-summary">
           <h2>{layout.name}</h2>
-          {layout.preferred === true && <small className="muted">Bevorzugter Gefrierschrank</small>}
-          {layout.initialFreezing === true && <small className="muted">Standard zum Einfrieren</small>}
-          <p>{layout.compartments.length} Boxen · {layout.compartments.reduce((sum, box) => sum + box.medium + box.small, 0)} Portionen</p>
+          {layout.preferred === true && <small className="muted">{t('freezer.layout.preferred')}</small>}
+          {layout.initialFreezing === true && <small className="muted">{t('freezer.cooking.standard')}</small>}
+          <p>{t('freezer.layout.summary', { boxes: quantity(layout.compartments.length), portions: quantity(layout.compartments.reduce((sum, box) => sum + box.medium + box.small, 0)) })}</p>
         </div>
         <button type="button" className="secondary freezer-location-action" disabled={editing}
-          aria-label="Konfiguration bearbeiten" title="Konfiguration bearbeiten" onClick={() => {
+          aria-label={t('freezer.layout.editConfiguration')} title={t('freezer.layout.editConfiguration')} onClick={() => {
             setDeleteFeedback('');
             onEdit();
           }}>
           <Pencil size={18} aria-hidden="true"/>
-          <span className="freezer-location-action-label">Konfiguration bearbeiten</span>
+          <span className="freezer-location-action-label">{t('freezer.layout.editConfiguration')}</span>
         </button>
         <button type="button" className="secondary freezer-location-action freezer-location-delete" disabled={editing}
-          aria-label="Gefrierschrank löschen" title="Gefrierschrank löschen"
+          aria-label={t('freezer.layout.delete')} title={t('freezer.layout.delete')}
           onClick={() => setDeleteFeedback(onRemove() || '')}>
           <Trash2 size={18} aria-hidden="true"/>
-          <span className="freezer-location-action-label">Gefrierschrank löschen</span>
+          <span className="freezer-location-action-label">{t('freezer.layout.delete')}</span>
         </button>
         {deleteFeedback && <p className="notice freezer-location-feedback" role="alert">{deleteFeedback}</p>}
       </div>
       <FreezerLevelButtons count={layout.levels} level={level} onChange={setActiveLevel}
-        label={`Ebene – ${layout.name}`} suffix={i => query
-          ? ` (${layout.compartments.filter(box => box.level === i && box.matches).length} Treffer)` : ''}/>
-      <div className="freezer-plan-scroll" role="region" aria-label={`Raster – ${layout.name}`} tabIndex={0}>
-        <p className="freezer-plan-edge">Rückseite</p>
-        {!cells.some(cell => cell.compartment) && <p className="muted">Keine Boxen auf dieser Ebene.</p>}
+        label={t('freezer.layout.levelNamed', { name: layout.name })} suffix={i => query
+          ? ' ' + t('freezer.layout.matchesSuffix', { count: quantity(layout.compartments.filter(box => box.level === i && box.matches).length) }) : ''}/>
+      <div className="freezer-plan-scroll" role="region" aria-label={t('freezer.layout.gridNamed', { name: layout.name })} tabIndex={0}>
+        <p className="freezer-plan-edge">{t('freezer.location.back')}</p>
+        {!cells.some(cell => cell.compartment) && <p className="muted">{t('freezer.location.noBoxes')}</p>}
         <div className="freezer-plan-grid" style={gridStyle(layout.columns)}>
           {cells.map(({ position, compartment: box }) => !box ? (
             <div key={`gap:${position.row}:${position.column}`} className="freezer-plan-gap" aria-hidden="true"/>
           ) : (
-            <section key={box.id} aria-label={`${box.name}, ${box.medium + box.small} Portionen${box.matches ? ', Treffer' : ''}`}
+            <section key={box.id} aria-label={t(box.matches ? 'freezer.layout.boxWithMatch' : 'freezer.layout.boxSummary', { name: box.name, count: quantity(box.medium + box.small) })}
               className="freezer-plan-box" data-freezer-drop-box={box.id}
               data-match={Boolean(box.matches)} data-drop-active={dragTarget === box.id}>
               <div className="freezer-plan-box-heading">
                 <b>{box.name}</b>
-                <small>{box.medium + box.small} Portionen{box.stock?.length > 0 && ` · ${box.stock.length} ${box.stock.length === 1 ? 'Zutat' : 'Zutaten'}`}</small>
+                <small>{t('freezer.item.portionCount', { count: quantity(box.medium + box.small) })}{box.stock?.length > 0 && ' · ' + freezerStockCountLabel(box.stock.length, local)}</small>
               </div>
-              {box.meals.length === 0 && !box.stock?.length ? <p className="muted freezer-plan-empty">Leer</p> :
+              {box.meals.length === 0 && !box.stock?.length ? <p className="muted freezer-plan-empty">{t('freezer.item.empty')}</p> :
                 <div className="freezer-plan-tiles">
                   {box.stock?.map(product => <FrozenStockTile key={product.id} product={product} matched={matches(product)}/>)}
                   {box.meals.map(meal => <MealTile key={meal.id} meal={meal} url={fileUrls[meal.photoPath]}
@@ -263,25 +274,29 @@ function FreezerGrid({ layout, search, editing, onEdit, onRemove, onEditMeal, dr
             </section>
           ))}
         </div>
-        <p className="freezer-plan-edge">Vorderseite</p>
+        <p className="freezer-plan-edge">{t('freezer.location.front')}</p>
       </div>
     </section>
   );
 }
 
 function PortionCounter({ label, value, max, onChange }) {
+  const { t, formats } = useFreezerLocale();
+  const quantity = value => freezerQuantity(formats, value);
   return <div role="group" aria-label={label} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
     <span style={{ flex: 1 }}>{label}</span>
-    <button type="button" className="secondary" aria-label={`${label} verringern`}
+    <button type="button" className="secondary" aria-label={t('freezer.layout.decrement', { label })}
       disabled={value === 0} onClick={() => onChange(value - 1)}>−</button>
-    <output aria-label={`${label} Anzahl`} style={{ minWidth: 24, textAlign: 'center' }}>{value}</output>
-    <button type="button" className="secondary" aria-label={`${label} erhöhen`}
+    <output aria-label={t('freezer.layout.countLabel', { label })} style={{ minWidth: 24, textAlign: 'center' }}>{quantity(value)}</output>
+    <button type="button" className="secondary" aria-label={t('freezer.layout.increment', { label })}
       disabled={value === max} onClick={() => onChange(value + 1)}>+</button>
-    <small className="muted">/ {max}</small>
+    <small className="muted">/ {quantity(max)}</small>
   </div>;
 }
 
 function MoveMealForm({ original, source, initialDestination, layouts, onMove, onTransferPortions, onCancel }) {
+  const { t, formats } = useFreezerLocale();
+  const quantity = value => freezerQuantity(formats, value);
   const [assignment, setAssignment] = useState(() => initialDestination ?? { location: source.location, box: source.box });
   const [medium, setMedium] = useState(source.medium);
   const [small, setSmall] = useState(source.small);
@@ -295,34 +310,36 @@ function MoveMealForm({ original, source, initialDestination, layouts, onMove, o
   // split quantities. Other environments retain the whole-meal operation.
   const unavailable = requiresTransfer && !onTransferPortions;
   const canSave = changed && amount > 0 && !unavailable;
-  return <form className="form-card card freezer-plan-transfer" aria-label="Gericht verschieben" onSubmit={event => {
+  return <form className="form-card card freezer-plan-transfer" aria-label={t('freezer.layout.moveMeal')} onSubmit={event => {
     event.preventDefault();
     if (!canSave) return;
     if (onTransferPortions) onTransferPortions(original, source, assignment, { medium, small }, onCancel);
     else onMove(original, assignment, onCancel);
   }}>
-    <h2 ref={heading} tabIndex={-1}>{original.name} – Lagerort ändern</h2>
+    <h2 ref={heading} tabIndex={-1}>{t('freezer.layout.moveNamed', { name: original.name })}</h2>
     <div style={{ display: 'grid', gap: 8, maxWidth: 380, marginBottom: 12 }}>
-      <p className="muted">Verfügbar an diesem Lagerort: {source.medium} × M · {source.small} × S</p>
-      <PortionCounter label="M-Portionen" value={medium} max={source.medium} onChange={setMedium}/>
-      <PortionCounter label="S-Portionen" value={small} max={source.small} onChange={setSmall}/>
+      <p className="muted">{t('freezer.layout.moveAvailable', { medium: quantity(source.medium), small: quantity(source.small) })}</p>
+      <PortionCounter label={t('freezer.layout.moveMedium')} value={medium} max={source.medium} onChange={setMedium}/>
+      <PortionCounter label={t('freezer.layout.moveSmall')} value={small} max={source.small} onChange={setSmall}/>
       <button type="button" className="secondary" onClick={() => { setMedium(source.medium); setSmall(source.small); }}>
-        Alle Portionen verschieben
+        {t('freezer.layout.moveAll')}
       </button>
-      <p aria-live="polite">{available - amount} Portionen verbleiben · {amount} Portionen verschieben</p>
+      <p aria-live="polite">{t('freezer.layout.moveSummary', { remaining: quantity(available - amount), amount: quantity(amount) })}</p>
     </div>
     <div className="form-grid">
       <FreezerLocationPicker layouts={layouts} location={assignment.location} box={assignment.box} onChange={setAssignment} visualOnly/>
     </div>
-    {unavailable && <p className="notice" role="status">Teilverschiebungen können noch nicht gespeichert werden.</p>}
+    {unavailable && <p className="notice" role="status">{t('freezer.layout.moveUnavailable')}</p>}
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-      <button type="submit" className="primary" disabled={!canSave}>Speichern</button>
-      <button type="button" className="secondary" onClick={onCancel}>Abbrechen</button>
+      <button type="submit" className="primary" disabled={!canSave}>{t('common.actions.save')}</button>
+      <button type="button" className="secondary" onClick={onCancel}>{t('common.actions.cancel')}</button>
     </div>
   </form>;
 }
 
 export function FreezerLayoutView({ layouts, meals, stock = [], update, setMessage, onMoveMeal, onTransferPortions, fileUrls = {} }) {
+  const { t, formats } = useFreezerLocale();
+  const quantity = value => freezerQuantity(formats, value);
   const [editing, setEditing] = useState(null);
   const [moving, setMoving] = useState(null);
   const [search, setSearch] = useState('');
@@ -335,13 +352,13 @@ export function FreezerLayoutView({ layouts, meals, stock = [], update, setMessa
       update(data => {
         const current = data.freezerLayouts.find(item => item.id === next.id);
         if (original ? !sameLayout(current, original) : current) {
-          throw new Error('Die Konfiguration wurde geändert. Bitte erneut öffnen.');
+          throw new Error(t('freezer.validation.changed'));
         }
         if (original) {
           const retained = new Set(next.compartments.map(box => box.id));
           const removed = new Set(original.compartments.filter(box => !retained.has(box.id)).map(box => box.id));
           if (hasOccupiedFreezerCompartment(data.freezerMeals, removed) || hasStockInFreezerBoxes(data.stock ?? [], removed)) {
-            throw new Error('Eine belegte Box kann nicht entfernt werden.');
+            throw new Error(t('freezer.validation.removeOccupied'));
           }
           data.freezerLayouts = data.freezerLayouts.map(item => item.id === next.id ? next : item);
         } else {
@@ -355,19 +372,19 @@ export function FreezerLayoutView({ layouts, meals, stock = [], update, setMessa
   }
 
   function remove(layout) {
-    const occupiedMessage = 'Bitte verschiebe zuerst die eingefrorenen Gerichte in einen anderen Gefrierschrank.';
-    const stockMessage = 'Bitte verschiebe zuerst die Zutaten im Vorrat in eine andere Box.';
+    const occupiedMessage = t('freezer.validation.stillHasMeals');
+    const stockMessage = t('freezer.validation.stillHasIngredients');
     const containsFood = (item, inventory) => hasOccupiedFreezerCompartment(
       inventory, new Set(item.compartments.map(box => box.id)));
     if (hasStockInFreezerBoxes(stock, new Set(layout.compartments.map(box => box.id)))) return stockMessage;
     if (containsFood(layout, meals)) {
       return occupiedMessage;
     }
-    if (!confirm(`„${layout.name}“ löschen?`)) return;
+    if (!confirm(t('freezer.layout.confirmDelete', { name: layout.name }))) return;
     try {
       update(data => {
         const current = data.freezerLayouts.find(item => item.id === layout.id);
-        if (!sameLayout(current, layout)) throw new Error('Die Konfiguration wurde geändert. Bitte erneut öffnen.');
+        if (!sameLayout(current, layout)) throw new Error(t('freezer.validation.changed'));
         if (containsFood(current, data.freezerMeals)) {
           throw new Error(occupiedMessage);
         }
@@ -391,40 +408,40 @@ export function FreezerLayoutView({ layouts, meals, stock = [], update, setMessa
     const currentTile = unassigned.find(item => item.id === tile.id && mealLocationKey(item) === mealLocationKey(tile));
     const layout = layouts.find(item => item.compartments.some(box => box.id === boxId));
     if (!currentTile || !layout) {
-      setMessage('Der Lagerort oder das Gericht wurde geändert. Bitte erneut versuchen.');
+      setMessage(t('freezer.validation.moveChanged'));
       return;
     }
     startMove(currentTile, { location: layout.name, box: boxId });
   }
 
   return <div className="freezer-plan">
-    <h2>Lagerorte</h2>
+    <h2>{t('freezer.layout.locations')}</h2>
     {moving && <MoveMealForm key={moving.original.id} original={moving.original} source={moving.source} layouts={layouts}
       initialDestination={moving.initialDestination}
       onMove={onMoveMeal} onTransferPortions={onTransferPortions} onCancel={() => setMoving(null)}/>}
     {editing ? <LayoutEditor key={editing.original?.id ?? 'new'} original={editing.original}
       meals={meals} stock={stock} onSave={save} onCancel={() => setEditing(null)}/> :
-      <button type="button" className="primary" disabled={busy} onClick={() => setEditing({ original: null })}>Gefrierschrank hinzufügen</button>}
-    <label style={{ display: 'block', margin: '12px 0' }}>Gericht oder Zutat nach Lagerort suchen
-      <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Gericht suchen…"/>
+      <button type="button" className="primary" disabled={busy} onClick={() => setEditing({ original: null })}>{t('freezer.layout.create')}</button>}
+    <label style={{ display: 'block', margin: '12px 0' }}>{t('freezer.layout.searchLocation')}
+      <input value={search} onChange={e => setSearch(e.target.value)} placeholder={t('freezer.filter.searchMeal')}/>
     </label>
-    {!freezers.length && <p className="muted">Noch kein Gefrierschrank konfiguriert.</p>}
+    {!freezers.length && <p className="muted">{t('freezer.location.notConfigured')}</p>}
     {freezers.map(layout => <FreezerGrid key={layout.id} layout={layout} search={search} editing={busy} fileUrls={fileUrls}
       onEdit={() => setEditing({ original: layouts.find(item => item.id === layout.id) })}
       dragTarget={dragTarget}
       onRemove={() => remove(layouts.find(item => item.id === layout.id))} onEditMeal={startMove}/>)}
-    <section className="card freezer-plan-unassigned" aria-label="Nicht zugeordnet">
-      <h2>Nicht zugeordnet ({unassigned.length})</h2>
+    <section className="card freezer-plan-unassigned" aria-label={t('freezer.location.unassigned')}>
+      <h2>{t('freezer.layout.unassignedCount', { count: quantity(unassigned.length) })}</h2>
       {unassigned.length > 0 && layouts.some(layout => layout.compartments.length > 0) &&
-        <p className="muted">Gerichte auf eine Box ziehen oder antippen, um Portionen zuzuordnen.</p>}
-      {unassigned.length === 0 ? <p>Keine Gerichte ohne Box.</p> :
+        <p className="muted">{t('freezer.layout.assignHint')}</p>}
+      {unassigned.length === 0 ? <p>{t('freezer.layout.noneUnassigned')}</p> :
         <div className="freezer-plan-tiles">
           {(search.trim() ? unassignedMatches : unassigned).map(meal => <MealTile key={`${meal.id}:${mealLocationKey(meal)}`} meal={meal}
             url={fileUrls[meal.photoPath]} disabled={busy} matches={Boolean(search.trim())}
             onPointerTarget={setDragTarget} onPointerDrop={boxId => dropOnBox(meal, boxId)}
             onClick={() => startMove(meal)}/>)}
         </div>}
-      {search.trim() && unassigned.length > 0 && !unassignedMatches.length && <p>Keine Treffer.</p>}
+      {search.trim() && unassigned.length > 0 && !unassignedMatches.length && <p>{t('freezer.layout.noMatches')}</p>}
     </section>
   </div>;
 }

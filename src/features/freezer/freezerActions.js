@@ -1,3 +1,4 @@
+import { defaultTranslator } from '../../i18n/index.js';
 import { num } from '../../utils/numbers.js';
 import { today } from '../../utils/dates.js';
 import { takeLocalPortion, addLocalPortion } from './portionRules.js';
@@ -9,10 +10,10 @@ import { addMealLocations, applyMealLocations, readMealLocations, resizeMealLoca
 import { requestCookingDestination } from './cookingDestination.js';
 
 // Fragt M- und S-Portionen ab; null = abgebrochen
-export const askPortions = (textM, defM) => {
+export const askPortions = (textM, defM, t = defaultTranslator.t) => {
   const aM = prompt(textM, defM);
   if (aM === null) return null;
-  const aS = prompt('Wie viele S-Portionen (klein)?', '0');
+  const aS = prompt(t('freezer.actions.askSmall'), '0');
   if (aS === null) return null;
   return { nM: Math.round(num(aM)), nS: Math.round(num(aS)) };
 };
@@ -28,7 +29,8 @@ export function createFreezerActions({
   suggestedCookingYield = () => undefined,
   clearCookingYield = () => {},
   requestCookingFreezer,
-  setMessage
+  setMessage,
+  t = defaultTranslator.t
 }) {
 
   // 1 Portion entnehmen; ohne Größe zuerst M, sonst die vorhandene Größe
@@ -51,7 +53,7 @@ export function createFreezerActions({
       requiresYield: hasCookingYield(meal), requiresFrozen: true
     });
     if (completion === null) {
-      setMessage?.('Bitte gültige Portionenzahlen angeben.');
+      setMessage?.(t('freezer.validation.counts'));
       return;
     }
     const yieldPayload = completion
@@ -63,7 +65,7 @@ export function createFreezerActions({
       if (res) offerMissing(res);
       onSaved?.();
     };
-    const ask = completion ? { nM: completion.medium, nS: completion.small } : askPortions('Wie viele M-Portionen (normal) habt ihr eingefroren?', String(yieldPayload.cookedServings ?? 4));
+    const ask = completion ? { nM: completion.medium, nS: completion.small } : askPortions(t('freezer.actions.askMedium'), String(yieldPayload.cookedServings ?? 4), t);
     if (!ask) return;
     const { nM, nS } = ask;
     const n = nM + nS;
@@ -73,7 +75,7 @@ export function createFreezerActions({
       if (supabase) return runInventoryWorkflow(dataRef.current.storageVersion === 2 ? 'recook_normalized_meal' : 'recook_meal', { mealId: x.id, medium: nM, small: nS, ...yieldPayload,
         ...(selection ? { freezerLayoutId: selection.freezerLayoutId, freezerBoxId: selection.freezerBoxId } : {}) }, onComplete);
       if (selection && dataRef.current.freezerMeals.find(m => m.id === x.id)?.portions !== 0) {
-        setMessage?.('Das Rezept ist nicht mehr leer. Bitte den aktuellen Bestand prüfen.');
+        setMessage?.(t('freezer.validation.recookChanged'));
         return false;
       }
       let res = { used: [], missing: [] };
@@ -97,7 +99,7 @@ export function createFreezerActions({
           res = consumeIngredients(d, m, 'Gekocht: ' + m.name, logMove, yieldPayload.cookedServings ?? null);
         }
       }, () => onComplete(res));
-    }, setMessage);
+    }, setMessage, t);
   };
 
   // Move only the location fields; never submit recipe, attachment or portion changes.
@@ -107,11 +109,11 @@ export function createFreezerActions({
       if (!current || current.portionLocations !== undefined || (current.box ?? '') !== (original.box ?? '') ||
           (current.location ?? '') !== (original.location ?? '') ||
           current.portions !== original.portions || (current.small ?? 0) !== (original.small ?? 0)) {
-        throw new Error('Das Gericht wurde geändert. Bitte erneut öffnen.');
+        throw new Error(t('freezer.validation.mealChanged'));
       }
       if (assignment.box.startsWith('freezer-box:')) {
         const target = findFreezerCompartment(data.freezerLayouts ?? [], assignment.box);
-        if (!target) throw new Error('Die ausgewählte Box existiert nicht mehr. Bitte erneut zuordnen.');
+        if (!target) throw new Error(t('freezer.validation.boxGone'));
         return { box: target.compartment.id, location: target.layout.name };
       }
       return { box: assignment.box, location: assignment.location };
@@ -139,10 +141,10 @@ export function createFreezerActions({
     function prepare(data) {
       const current = data.freezerMeals.find(meal => meal.id === original.id);
       if (!current || JSON.stringify(readMealLocations(current)) !== JSON.stringify(readMealLocations(original))) {
-        throw new Error('Das Gericht wurde geändert. Bitte erneut öffnen.');
+        throw new Error(t('freezer.validation.mealChanged'));
       }
       const target = findFreezerCompartment(data.freezerLayouts ?? [], assignment.box);
-      if (assignment.box && !target) throw new Error('Die ausgewählte Box existiert nicht mehr. Bitte erneut zuordnen.');
+      if (assignment.box && !target) throw new Error(t('freezer.validation.boxGone'));
       const destination = target ? { box: target.compartment.id, location: target.layout.name }
         : { box: '', location: assignment.location };
       const next = transferMealPortions(current, source, destination, quantities);
@@ -171,7 +173,7 @@ export function createFreezerActions({
   };
 
   const deleteMeal = x => {
-    if (!confirm(`„${x.name}“ endgültig löschen? Leere Gerichte bleiben sonst als Vorlage erhalten (inkl. Rezept).`)) return;
+    if (!confirm(t('freezer.actions.confirmDelete', { name: x.name }))) return;
     // Stored attachments are retained for verified cleanup.
     if (supabase) return runInventoryWorkflow('delete_inventory_item', inventoryEditPayload('meal', x));
     update(d => {

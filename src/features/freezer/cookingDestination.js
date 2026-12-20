@@ -1,3 +1,4 @@
+import { defaultTranslator } from '../../i18n/index.js';
 export function cookingFreezerChoices(layouts) {
   return layouts.map(layout => ({
     ...layout,
@@ -7,7 +8,7 @@ export function cookingFreezerChoices(layouts) {
   }));
 }
 
-export function requestCookingDestination(dataRef, details, request, commit, setMessage) {
+export function requestCookingDestination(dataRef, details, request, commit, setMessage, t = defaultTranslator.t) {
   const layouts = dataRef.current.freezerLayouts ?? [];
   // Legacy households without configured layouts retain their primary address.
   if ((!details.medium && !details.small) || !layouts.length || !request) return commit();
@@ -16,7 +17,7 @@ export function requestCookingDestination(dataRef, details, request, commit, set
       .find(layout => layout.id === layoutId && layout.available);
     const box = current?.compartments.find(box => box.id === boxId);
     if (!box) {
-      setMessage?.('Das ausgewählte Fach ist nicht mehr verfügbar.');
+      setMessage?.(t('freezer.validation.destinationGone'));
       return false;
     }
     return commit({ freezerLayoutId: current.id, freezerBoxId: box.id,

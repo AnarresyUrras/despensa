@@ -1,8 +1,9 @@
+import { FreezerLocale, freezerLocaleDefaults, freezerQuantity, useFreezerLocale } from './freezerLocale.js';
 import { useState } from 'react';
 import { X, Plus, CookingPot, Ellipsis, FileText, ExternalLink, Minus, Pencil, Trash2 } from 'lucide-react';
 import { MEAL_LOCATIONS } from '../../constants/locations.js';
 import { MEAL_CATS } from '../../constants/mealPlanning.js';
-import { daysSince, fmtDate } from '../../utils/dates.js';
+import { daysSince } from '../../utils/dates.js';
 import { ageKey } from '../../utils/expiry.js';
 import { AGE_COLOR, badgeStyle } from '../../components/ui/presentation.js';
 import { EditForm } from '../../components/ui/EditForm.jsx';
@@ -22,33 +23,38 @@ import { resolveFreezerInventoryLocation } from './freezerInventoryProjection.js
 import { selectFreezerInventoryStock } from './freezerStockPresentation.js';
 import './freezerInventory.css';
 
-const MEAL_FIELDS = [
-  ['name', 'Name des Gerichts', 'text'],
+const mealFields = t => [
+  ['name', t('freezer.form.name'), 'text'],
   ['freezerItemType'],
-  ['date', 'Zubereitungsdatum', 'date'],
-  ['portionsM', 'Portionen M (normal)', 'number'],
-  ['portionsS', 'Portionen S (klein)', 'number'],
-  ['location', 'Lagerort', 'select', MEAL_LOCATIONS],
-  ['box', 'Box', 'text'],
-  ['category', 'Kategorie', 'select', ['', ...MEAL_CATS]],
-  ['recipeUrl', 'Rezept-Link', 'text'],
-  ['recipeText', 'Rezepttext / Notizen', 'textarea']
+  ['date', t('freezer.form.date'), 'date'],
+  ['portionsM', t('freezer.form.medium'), 'number'],
+  ['portionsS', t('freezer.form.small'), 'number'],
+  ['location', t('freezer.form.location'), 'select', MEAL_LOCATIONS],
+  ['box', t('freezer.form.box'), 'text'],
+  ['category', t('freezer.form.category'), 'select', ['', ...MEAL_CATS]],
+  ['recipeUrl', t('freezer.form.recipeLink'), 'text'],
+  ['recipeText', t('freezer.form.recipeText'), 'textarea']
 ];
 
-const AGE_LABEL = { old: '> 6 Monate', mid: '> 3 Monate', new: '' };
+const ageKeys = { old: 'freezer.age.old', mid: 'freezer.age.mid', new: 'freezer.age.fresh' };
 
 function FreezerItemTypeSelect({ value, onChange }) {
+  const { t } = useFreezerLocale();
   return (
-    <FormField as="select" label="Eintrag in TK" value={value || FREEZER_MEAL}
-      hint="Nur fertige Gerichte zählen als Essensportionen in der Übersicht."
+    <FormField as="select" label={t('freezer.form.itemType')} value={value || FREEZER_MEAL}
+      hint={t('freezer.form.itemTypeHint')}
       onChange={event => onChange(event.target.value)}>
-      <option value={FREEZER_MEAL}>Fertiges Gericht</option>
-      <option value={FREEZER_INGREDIENT}>Zutat</option>
+      <option value={FREEZER_MEAL}>{t('freezer.item.meal')}</option>
+      <option value={FREEZER_INGREDIENT}>{t('freezer.item.ingredient')}</option>
     </FormField>
   );
 }
 
-export function FreezerView({
+export function FreezerView({ t = freezerLocaleDefaults.t, formats = freezerLocaleDefaults.formats, ...props }) {
+  return <FreezerLocale.Provider value={{ t, formats }}><FreezerContents {...props}/></FreezerLocale.Provider>;
+}
+
+function FreezerContents({
   totalPortions, freezerView, viewControl, showMealForm, setShowMealForm,
   layouts = [], updateLayouts, setMessage, onMoveLayoutMeal, onTransferPortions,
   addMeal, mealForm, setMealForm, mealFileKey, setMealPhotoFile,
@@ -61,6 +67,10 @@ export function FreezerView({
   openRecipes, setOpenRecipes, plannedByMeal, recookMeal, takeMeal,
   addMealPortion, startEdit, deleteMeal, freezerLog, structuredRecipeEditing = false, canEditFreezerType = true, onStartCooking, cookingModeDisabled
 }) {
+  const { t, formats } = useFreezerLocale();
+  const quantity = value => freezerQuantity(formats, value);
+  const describeAllocation = (location, count) => t('freezer.location.allocated', { location: location || t('freezer.location.unassigned'), count: quantity(count) });
+  const locationLabel = value => freezerLocationLabel(layouts, value, describeAllocation);
   const [locationFilter, setLocationFilter] = useState('all');
   const selectedLocation = resolveFreezerInventoryLocation(layouts, locationFilter);
   const activeSearch = searchQuery.trim();
@@ -71,17 +81,17 @@ export function FreezerView({
     <div className="freezer-page">
       <div className="page-title freezer-page-title">
         <div>
-          <p className="eyebrow">GEFRIERSCHRANK</p>
-          <h1>Gefrierbestand</h1>
-          <p>{totalPortions} Portionen fertiger Gerichte</p>
+          <p className="eyebrow">{t('freezer.header.eyebrow')}</p>
+          <h1>{t('freezer.header.title')}</h1>
+          <p>{t('freezer.header.servings', { count: quantity(totalPortions) })}</p>
         </div>
         {freezerView === 'stock' && <button type="button"
           className={`${showMealForm ? 'secondary' : 'primary'} freezer-add-meal`}
-          aria-label={showMealForm ? 'Schließen' : 'Zubereitung erfassen'}
-          aria-expanded={showMealForm} title={showMealForm ? 'Schließen' : 'Zubereitung erfassen'}
+          aria-label={t(showMealForm ? 'freezer.form.close' : 'freezer.form.add')}
+          aria-expanded={showMealForm} title={t(showMealForm ? 'freezer.form.close' : 'freezer.form.add')}
           onClick={() => setShowMealForm(value => !value)}>
           {showMealForm ? <X size={20} aria-hidden="true"/> : <Plus size={20} aria-hidden="true"/>}
-          <span className="freezer-add-label">{showMealForm ? 'Schließen' : 'Zubereitung erfassen'}</span>
+          <span className="freezer-add-label">{t(showMealForm ? 'freezer.form.close' : 'freezer.form.add')}</span>
         </button>}
       </div>
 
@@ -96,18 +106,18 @@ export function FreezerView({
         <>
           {showMealForm && (
           <form className="form-card card" onSubmit={addMeal}>
-            <h2><Plus size={18}/> Zubereitung erfassen</h2>
+            <h2><Plus size={18}/> {t('freezer.form.add')}</h2>
 
             <div className="form-grid">
               <label>
-                Name des Gerichts
+                {t('freezer.form.name')}
                 <input
                   required
                   value={mealForm.name}
                   onChange={e =>
                     setMealForm({ ...mealForm, name: e.target.value })
                   }
-                  placeholder="z. B. Linseneintopf"
+                  placeholder={t('freezer.form.example')}
                 />
               </label>
 
@@ -115,7 +125,7 @@ export function FreezerView({
                 onChange={freezerItemType => setMealForm(previous => ({ ...previous, freezerItemType }))}/>}
 
               <label>
-                Zubereitungsdatum
+                {t('freezer.form.date')}
                 <input
                   type="date"
                   value={mealForm.date}
@@ -126,7 +136,7 @@ export function FreezerView({
               </label>
 
               <label>
-                Portionen M (normal)
+                {t('freezer.form.medium')}
                 <input
                   type="number"
                   min="0"
@@ -138,7 +148,7 @@ export function FreezerView({
               </label>
 
               <label>
-                Portionen S (klein)
+                {t('freezer.form.small')}
                 <input
                   type="number"
                   min="0"
@@ -153,7 +163,7 @@ export function FreezerView({
                 onChange={assignment => setMealForm(previous => ({ ...previous, ...assignment }))}/>
 
               <label>
-                Kategorie
+                {t('freezer.form.category')}
                 <select
                   value={mealForm.category}
                   onChange={e =>
@@ -166,30 +176,30 @@ export function FreezerView({
               </label>
 
               <label>
-                Rezept-Link
+                {t('freezer.form.recipeLink')}
                 <input
                   value={mealForm.recipeUrl}
                   onChange={e =>
                     setMealForm({ ...mealForm, recipeUrl: e.target.value })
                   }
-                  placeholder="Optional, z. B. chefkoch.de/…"
+                  placeholder={t('freezer.form.linkExample')}
                 />
               </label>
 
               <label>
-                Rezepttext / Notizen
+                {t('freezer.form.recipeText')}
                 <textarea
                   rows={2}
                   value={mealForm.recipeText}
                   onChange={e =>
                     setMealForm({ ...mealForm, recipeText: e.target.value })
                   }
-                  placeholder="Optional"
+                  placeholder={t('freezer.form.optional')}
                 />
               </label>
 
               <label key={'ph' + mealFileKey}>
-                Foto der Rezept (optional)
+                {t('freezer.form.photo')}
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
@@ -199,7 +209,7 @@ export function FreezerView({
               </label>
 
               <label key={'pd' + mealFileKey}>
-                Rezept als PDF (optional)
+                {t('freezer.form.pdf')}
                 <input
                   type="file"
                   accept="application/pdf"
@@ -222,7 +232,7 @@ export function FreezerView({
               <div style={{ margin: '12px 0' }}>
                 <img
                   src={mealPhotoPreview}
-                  alt="Vorschau des Rezeptfotos"
+                  alt={t('freezer.form.photoPreview')}
                   style={{
                     width: 120, height: 120,
                     objectFit: 'cover', borderRadius: 12
@@ -236,19 +246,19 @@ export function FreezerView({
                     setMealFileKey(k => k + 1);
                   }}
                 >
-                  Foto entfernen
+                  {t('freezer.form.removePhoto')}
                 </button>
               </div>
             )}
 
             <button className="primary" disabled={mealBusy}>
-              <Plus size={16}/> {mealBusy ? 'Speichern…' : isFreezerIngredient(mealForm) ? 'Zutat speichern' : 'Gericht speichern'}
+              <Plus size={16}/> {t(mealBusy ? 'common.actions.saving' : isFreezerIngredient(mealForm) ? 'freezer.form.saveIngredient' : 'freezer.form.saveMeal')}
             </button>
           </form>
           )}
 
           <FreezerInventoryFilters meals={meals} stock={assignedStock} layouts={layouts}
-            searchControl={searchBox(assignedStock.length ? 'Gericht oder Zutat suchen…' : 'Gericht suchen…')}
+            searchControl={searchBox(t(assignedStock.length ? 'freezer.filter.searchAll' : 'freezer.filter.searchMeal'))}
             mealStatus={mealStatus} setMealStatus={setMealStatus} mealCat={mealCat} setMealCat={setMealCat}
             mealSort={mealSort} setMealSort={setMealSort} location={selectedLocation} setLocation={setLocationFilter}/>
 
@@ -262,8 +272,9 @@ export function FreezerView({
                 <div key={x.id} className="freezer-meal-editor">
                 <EditForm
                   key={x.id}
+                  t={t}
                   fields={[
-                    ...MEAL_FIELDS.filter(([key]) => canEditFreezerType || key !== 'freezerItemType'),
+                    ...mealFields(t).filter(([key]) => canEditFreezerType || key !== 'freezerItemType'),
                     ...(structuredRecipeEditing ? [['recipeDetails']] : [])
                   ]}
                   renderField={(field, values, setValues) => field === 'freezerItemType'
@@ -274,7 +285,7 @@ export function FreezerView({
                       onChange={recipeDetails => setValues(previous => ({ ...previous, recipeDetails }))}/>
                     : field === 'location'
                     ? x.portionLocations !== undefined
-                      ? <p key="location" className="muted">{freezerLocationLabel(layouts, x)}. Änderungen der Lagerorte unter Lagerorte. Neue Portionen werden am ersten Lagerort ergänzt.</p>
+                      ? <p key="location" className="muted">{t('freezer.location.editHint', { locations: locationLabel(x) })}</p>
                       : <FreezerLocationPicker key="location" layouts={layouts} location={values.location} box={values.box}
                         onChange={assignment => setValues(previous => ({ ...previous, ...assignment }))}/>
                     : field === 'box' ? null : undefined}
@@ -318,61 +329,59 @@ export function FreezerView({
               >
                 <div className="freezer-compact-name">
                   {url ? (
-                    <a className="freezer-compact-photo" href={url} target="_blank" rel="noreferrer" title="Rezeptfoto öffnen">
-                      <img src={url} alt={'Rezept: ' + x.name}/>
+                    <a className="freezer-compact-photo" href={url} target="_blank" rel="noreferrer" title={t('freezer.item.openPhoto')}>
+                      <img src={url} alt={t('freezer.item.photo', { name: x.name })}/>
                     </a>
                   ) : <CookingPot size={16} className="freezer-compact-placeholder" aria-hidden="true"/>}
                   <b className="plan-name">{x.name}</b>
-                  {isFreezerIngredient(x) && <small className="freezer-item-type" style={badgeStyle('info')}>Zutat</small>}
+                  {isFreezerIngredient(x) && <small className="freezer-item-type" style={badgeStyle('info')}>{t('freezer.item.ingredient')}</small>}
                 </div>
                 <div className="freezer-compact-summary">
                   <div className="freezer-compact-portions">
-                    <b>{entry.portions}</b>{' '}<small className="freezer-portion-label">Portionen</small><small className="freezer-portion-short" aria-hidden="true">P.</small>
+                    <b>{quantity(entry.portions)}</b>{' '}<small className="freezer-portion-label">{t('freezer.item.portions')}</small><small className="freezer-portion-short" aria-hidden="true">{t('freezer.item.portionShort')}</small>
                     {entry.small > 0 && <small className="freezer-compact-sizes">
-                      {allocatedMedium > 0 ? `${allocatedMedium}× M · ${entry.small}× S` : 'alle S (klein)'}
+                      {allocatedMedium > 0 ? t('freezer.item.sizeSplit', { medium: quantity(allocatedMedium), small: quantity(entry.small) }) : t('freezer.item.allSmall')}
                     </small>}
                     {plannedByMeal[x.id] > 0 && <small className="freezer-compact-sizes">
-                      {plannedByMeal[x.id]} geplant{x.portionLocations !== undefined ? ' (gesamt)' : ''}
+                      {t(x.portionLocations !== undefined ? 'freezer.item.plannedTotal' : 'freezer.item.planned', { count: quantity(plannedByMeal[x.id]) })}
                     </small>}
                   </div>
-                  <button type="button" className="secondary freezer-compact-disclosure" title="Details"
-                    aria-label={`Details: ${x.name}`} aria-expanded={open} aria-controls={panelId}
+                  <button type="button" className="secondary freezer-compact-disclosure" title={t('freezer.item.details')}
+                    aria-label={t('freezer.item.detailsNamed', { name: x.name })} aria-expanded={open} aria-controls={panelId}
                     onClick={() => setOpenRecipes(o => ({ ...o, [detailKey]: !o[detailKey] }))}>
                     <Ellipsis size={20} aria-hidden="true"/>
                   </button>
                 </div>
-                {empty && <span className="freezer-empty-label" style={badgeStyle('warn')}>Leer</span>}
+                {empty && <span className="freezer-empty-label" style={badgeStyle('warn')}>{t('freezer.item.empty')}</span>}
                 <div id={panelId} className="freezer-compact-expanded" hidden={!open}>
                   {open && <>
                     <div className="freezer-compact-details">
                       <div className="plan-head">
-                        <span title={empty ? 'leer' : AGE_LABEL[age] || 'frisch'}
+                        <span title={t(empty ? 'freezer.item.emptyLowercase' : ageKeys[age])}
                           className="freezer-age-indicator" style={{ background: empty ? 'var(--color-muted)' : AGE_COLOR[age] }}/>
-                        <small title={fmtDate(x.date)}>{empty ? 'zuletzt ' + fmtDate(x.date) : daysSince(x.date) + ' Tage'}</small>
+                        <small title={formats.formatDate(x.date)}>{empty ? t('freezer.age.last', { date: formats.formatDate(x.date) }) : t('freezer.age.days', { count: quantity(daysSince(x.date)) })}</small>
                       </div>
                       {x.category && <small>{x.category}</small>}
                       <small className="freezer-compact-links">
                         {x.pdfPath && (pdf
                           ? <a href={pdf} target="_blank" rel="noreferrer"><FileText size={12}/> PDF</a>
-                          : <span className="muted">PDF lädt…</span>)}
-                        {x.recipeUrl && <a href={x.recipeUrl} target="_blank" rel="noreferrer"><ExternalLink size={12}/> Link</a>}
+                          : <span className="muted">{t('freezer.item.pdfLoading')}</span>)}
+                        {x.recipeUrl && <a href={x.recipeUrl} target="_blank" rel="noreferrer"><ExternalLink size={12}/> {t('freezer.item.link')}</a>}
                       </small>
                     </div>
                     <div className="freezer-compact-recipe-details">
                       <small style={{ display: 'block' }}>
-                        {fmtDate(x.date)} · {entry.locations.length > 0
+                        {formats.formatDate(x.date)} · {entry.locations.length > 0
                           ? entry.locations.map(location => {
-                              const label = freezerLocationLabel(layouts, location) || 'Nicht zugeordnet';
+                              const label = locationLabel(location) || t('freezer.location.unassigned');
                               return x.portionLocations !== undefined
-                                ? `${label} (${location.medium + location.small} P.)` : label;
+                                ? describeAllocation(label, location.medium + location.small) : label;
                             }).join(' / ')
-                          : freezerLocationLabel(layouts, x)}
+                          : locationLabel(x)}
                       </small>
                       {x.ingredients?.length > 0 && (
                         <small style={{ display: 'block' }}>
-                          Zutaten: {x.ingredients
-                            .map(i => i.name + (i.qty > 1 ? ' ×' + i.qty : ''))
-                            .join(' · ')}
+                          {t('freezer.item.recipeIngredients', { items: x.ingredients.map(i => i.name + (i.qty > 1 ? ' ×' + quantity(i.qty) : '')).join(' · ') })}
                         </small>
                       )}
                       {x.recipeText && (
@@ -383,59 +392,59 @@ export function FreezerView({
                     </div>
 
                     {x.portionLocations !== undefined && <small className="muted freezer-whole-meal-note">
-                      Aktionen: gesamtes Gericht ({x.portions} Portionen). Entnahme nach Lagerort-Priorität.
+                      {t('freezer.item.wholeMeal', { count: quantity(x.portions) })}
                     </small>}
                     <div className="meal-actions">
                       {onStartCooking && !isFreezerIngredient(x) && (
                         <button type="button" className="primary" id={'cooking-recipe-' + x.id}
                           disabled={cookingModeDisabled} onClick={event => onStartCooking(x.id, event.currentTarget.id)}>
-                          Kochmodus starten
+                          {t('freezer.actions.cook')}
                         </button>
                       )}
                       {empty && !isFreezerIngredient(x) ? (
                         <button
                           type="button" className="primary"
-                          title="Gericht erneut zubereitet: Portionen eintragen, Datum = heute"
+                          title={t('freezer.actions.recookHint')}
                           onClick={() => recookMeal(x)}
                         >
-                          <Plus size={16}/> Neu gekocht
+                          <Plus size={16}/> {t('freezer.actions.recook')}
                         </button>
                       ) : (
                         <>
                           {small > 0 && medium > 0 ? (
                             <>
-                              <button type="button" title="1 M-Portion entnehmen" onClick={() => takeMeal(x.id, 'M')}>
-                                <Minus size={16}/> 1 M entnehmen
+                              <button type="button" title={t('freezer.actions.takeMediumHint')} onClick={() => takeMeal(x.id, 'M')}>
+                                <Minus size={16}/> {t('freezer.actions.takeMedium')}
                               </button>
-                              <button type="button" title="1 S-Portion entnehmen" onClick={() => takeMeal(x.id, 'S')}>
-                                <Minus size={16}/> 1 S entnehmen
+                              <button type="button" title={t('freezer.actions.takeSmallHint')} onClick={() => takeMeal(x.id, 'S')}>
+                                <Minus size={16}/> {t('freezer.actions.takeSmall')}
                               </button>
                             </>
                           ) : (
                             <button type="button" onClick={() => takeMeal(x.id)}>
-                              <Minus size={16}/> 1 entnehmen
+                              <Minus size={16}/> {t('freezer.actions.takeOne')}
                             </button>
                           )}
 
-                          <button type="button" title="1 M-Portion hinzufügen" onClick={() => addMealPortion(x.id, 'M')}>
+                          <button type="button" title={t('freezer.actions.addMediumHint')} onClick={() => addMealPortion(x.id, 'M')}>
                             <Plus size={16}/> M
                           </button>
-                          <button type="button" title="1 S-Portion hinzufügen" onClick={() => addMealPortion(x.id, 'S')}>
+                          <button type="button" title={t('freezer.actions.addSmallHint')} onClick={() => addMealPortion(x.id, 'S')}>
                             <Plus size={16}/> S
                           </button>
                         </>
                       )}
 
-                      <button type="button" title="Bearbeiten" onClick={() => startEdit(x.id)}>
-                        <Pencil size={16} aria-hidden="true"/> Bearbeiten
+                      <button type="button" title={t('freezer.actions.edit')} onClick={() => startEdit(x.id)}>
+                        <Pencil size={16} aria-hidden="true"/> {t('freezer.actions.edit')}
                       </button>
 
                       <button
                         type="button" className="danger-icon"
-                        title="Gericht löschen"
+                        title={t('freezer.actions.deleteMeal')}
                         onClick={() => deleteMeal(x)}
                       >
-                        <Trash2 size={16} aria-hidden="true"/> Löschen
+                        <Trash2 size={16} aria-hidden="true"/> {t('freezer.actions.delete')}
                       </button>
                     </div>
                   </>}
@@ -449,8 +458,10 @@ export function FreezerView({
       {freezerView === 'log' && (
         <ActivityView
           entries={freezerLog}
-          searchControl={searchBox('Gericht suchen…')}
-          empty="Noch keine Bewegungen. Jedes Hinzufügen oder Entnehmen von Portionen wird hier automatisch protokolliert."
+          heading={t('shared.inventory.movements', { count: quantity(freezerLog.length) })}
+          t={t} formats={formats}
+          searchControl={searchBox(t('freezer.filter.searchMeal'))}
+          empty={t('freezer.item.emptyLog')}
         />
       )}
     </div>
