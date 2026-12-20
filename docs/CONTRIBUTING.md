@@ -267,6 +267,10 @@ functional smoke tests involving cloud services.
 
 ### Language
 
+For new or revised application-owned UI strings, follow the
+[translation conventions](INTERNATIONALIZATION.md). Keep user text and
+persisted identifiers unchanged, and do not migrate unrelated views.
+
 Use English for:
 
 - Source code identifiers

@@ -19,6 +19,7 @@ const nodeTests = [
   'freezer-optional-compartments',
   'household-initialization',
   'household-selectors',
+  'i18n',
   'ingredient-rules',
   'inventory-actions',
   'logic',
