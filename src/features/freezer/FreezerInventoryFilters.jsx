@@ -1,19 +1,20 @@
 import { SlidersHorizontal } from 'lucide-react';
 import { MEAL_CATS } from '../../constants/mealPlanning.js';
 import { AGE_COLOR } from '../../components/ui/presentation.js';
+import { freezerStockPackageCount } from './freezerStockPresentation.js';
 
-export function FreezerInventoryFilters({ meals, layouts, searchControl, mealStatus, setMealStatus,
+export function FreezerInventoryFilters({ meals, stock = [], layouts, searchControl, mealStatus, setMealStatus,
   mealCat, setMealCat, mealSort, setMealSort, location, setLocation }) {
   const active = Number(Boolean(mealCat)) + Number(location !== 'all');
   const categories = MEAL_CATS.filter(category => category === mealCat || meals.some(meal => meal.category === category));
   return <section className="freezer-inventory-filters" aria-label="Bestand filtern">
     <div className="list-head freezer-filter-search">
-      <h2>Bestand ({meals.length})</h2>
+      <h2>Bestand ({meals.length + stock.length})</h2>
       {searchControl}
     </div>
     <div className="freezer-status-filter" role="group" aria-label="Bestandsstatus">
       {[
-        ['all', 'Alle'], ['in', 'Vorrätig'], ['empty', `Leer (${meals.filter(meal => meal.portions <= 0).length})`]
+        ['all', 'Alle'], ['in', 'Vorrätig'], ['empty', `Leer (${meals.filter(meal => meal.portions <= 0).length + stock.filter(item => freezerStockPackageCount(item) <= 0).length})`]
       ].map(([value, label]) => <button key={value} type="button" className="secondary"
         aria-pressed={mealStatus === value} onClick={() => setMealStatus(value)}>{label}</button>)}
     </div>

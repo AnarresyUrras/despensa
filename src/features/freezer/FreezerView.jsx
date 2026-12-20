@@ -19,6 +19,7 @@ import { freezerLocationLabel } from './freezerLayoutRules.js';
 import { FreezerInventoryBoard } from './FreezerInventoryBoard.jsx';
 import { FreezerInventoryFilters } from './FreezerInventoryFilters.jsx';
 import { resolveFreezerInventoryLocation } from './freezerInventoryProjection.js';
+import { selectFreezerInventoryStock } from './freezerStockPresentation.js';
 import './freezerInventory.css';
 
 const MEAL_FIELDS = [
@@ -63,6 +64,8 @@ export function FreezerView({
   const [locationFilter, setLocationFilter] = useState('all');
   const selectedLocation = resolveFreezerInventoryLocation(layouts, locationFilter);
   const activeSearch = searchQuery.trim();
+  const assignedStock = stockForFreezerPlan.filter(item => item.freezerBoxId);
+  const visibleStock = selectFreezerInventoryStock(assignedStock, { search: activeSearch, status: mealStatus, category: mealCat, sort: mealSort });
   const filterKey = JSON.stringify([selectedLocation, mealStatus, mealCat, activeSearch]);
   return (
     <div className="freezer-page">
@@ -244,11 +247,12 @@ export function FreezerView({
           </form>
           )}
 
-          <FreezerInventoryFilters meals={meals} layouts={layouts} searchControl={searchBox('Gericht suchen…')}
+          <FreezerInventoryFilters meals={meals} stock={assignedStock} layouts={layouts}
+            searchControl={searchBox(assignedStock.length ? 'Gericht oder Zutat suchen…' : 'Gericht suchen…')}
             mealStatus={mealStatus} setMealStatus={setMealStatus} mealCat={mealCat} setMealCat={setMealCat}
             mealSort={mealSort} setMealSort={setMealSort} location={selectedLocation} setLocation={setLocationFilter}/>
 
-          <FreezerInventoryBoard layouts={layouts} meals={mealsView} isEditing={isEditing}
+          <FreezerInventoryBoard layouts={layouts} meals={mealsView} stock={visibleStock} isEditing={isEditing}
             location={selectedLocation} filterKey={filterKey}
             revealMatches={selectedLocation !== 'all' || mealStatus !== 'all' || Boolean(mealCat) || Boolean(activeSearch)}
             renderMeal={(entry, columnId) => {

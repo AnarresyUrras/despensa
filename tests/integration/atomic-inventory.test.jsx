@@ -852,7 +852,7 @@ describe('Explicit recipe-to-stock assignment', () => {
     await openTab('Übersicht');
     fireEvent.click(screen.getByRole('button', { name: 'Zutaten und Vorrat' }));
     fireEvent.click(screen.getByRole('button', { name: /Aus Vorrat auswählen.*Nudelsoße/ }));
-    fireEvent.change(screen.getByRole('combobox', { name: 'Vorratsprodukt' }), { target: { value: stock.id } });
+    fireEvent.click(screen.getByRole('radio', { name: /Gemischtes Hackfleisch/ }));
   }
 
   test('saves only the recipe ingredient array through the guarded meal edit and updates confirmed availability', async () => {

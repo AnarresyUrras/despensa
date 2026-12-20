@@ -382,12 +382,16 @@ test('finds and assigns a freezer product to a differently named missing ingredi
   const before = await readDemo(page);
   await button(firstSlot(page), 'Zutaten und Vorrat').click();
   await button(page, `Aus Vorrat auswählen: ${ingredientName} – ${name}`).click();
-  const select = page.getByRole('combobox', { name: 'Vorratsprodukt', exact: true });
+  const hits = page.getByRole('group', { name: 'Passende Produkte', exact: true });
+  await expect(page.getByRole('combobox', { name: 'Vorratsprodukt', exact: true })).toHaveCount(0);
   await expect(button(page, 'Zuordnung speichern')).toBeDisabled();
   await page.getByRole('searchbox', { name: 'Vorrat und TK durchsuchen', exact: true }).fill('TK beans');
-  await expect(select.getByRole('option', { name: /browser rice/ })).toHaveCount(0);
-  await expect(select.getByRole('option', { name: /browser beans.*Gefrierschrank/ })).toHaveCount(1);
-  await select.selectOption('e2e-cooking-beans');
+  await expect(hits.getByRole('radio', { name: /browser rice/ })).toHaveCount(0);
+  const hit = hits.getByRole('radio', { name: /browser beans.*Gefrierschrank/ });
+  await expect(hit).toBeVisible();
+  await hit.check();
+  await expect(hit).toBeChecked();
+  expect((await readDemo(page)).freezerMeals[0].recipeIngredients[0]).not.toHaveProperty('stockId');
   await button(page, 'Zuordnung speichern').click();
   await expect(firstSlot(page).getByText('Alle Zutaten vorhanden', { exact: true })).toBeVisible();
   await expect.poll(async () => (await readDemo(page)).freezerMeals[0].recipeIngredients).toEqual([

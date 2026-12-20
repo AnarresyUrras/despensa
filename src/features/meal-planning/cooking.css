@@ -170,7 +170,56 @@
   background: var(--color-surface);
   color: var(--color-text);
 }
-.dashboard-recipe-stock-assignment :is(select, input[type="search"]) { width: 100%; min-width: 0; }
+.dashboard-recipe-stock-assignment input[type="search"] { width: 100%; min-width: 0; }
+.recipe-stock-results {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+.recipe-stock-group { min-width: 0; }
+.recipe-stock-group-title {
+  color: var(--color-muted);
+  font-size: var(--text-supporting);
+  font-weight: 700;
+}
+.recipe-stock-group ul {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.recipe-stock-hit {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  min-height: var(--touch-target);
+  margin: 0;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+.recipe-stock-hit[data-selected="true"] { border-color: var(--color-success); }
+.recipe-stock-hit:has(input:focus-visible) {
+  outline: 2px solid var(--color-success);
+  outline-offset: 2px;
+}
+.recipe-stock-hit input[type="radio"] {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--color-success);
+}
+.recipe-stock-hit-text { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.recipe-stock-hit-text small, .recipe-stock-hint { color: var(--color-muted); font-weight: 400; }
+.recipe-stock-more { justify-self: start; }
+
 .dashboard-recipe-stock-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 
 .cooking-ingredient-review { padding-top: var(--space-2); }
