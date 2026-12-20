@@ -627,3 +627,11 @@
   background: var(--color-surface);
   cursor: default;
 }
+
+.freezer-inventory-board .freezer-compact-stock {
+  display: grid;
+  gap: var(--space-1);
+}
+.freezer-compact-stock .freezer-compact-sizes {
+  color: var(--color-freezer);
+}

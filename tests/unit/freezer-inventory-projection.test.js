@@ -123,3 +123,18 @@ test('keeps unassigned and empty groups individually selectable and falls back f
   assert.equal(resolveFreezerInventoryLocation([layout], 'freezer:removed'), 'all');
   assert.deepEqual(filterFreezerInventory(projection, 'freezer:removed'), filterFreezerInventory(projection));
 });
+
+
+test('puts frozen stock in its stable box without turning it into meal portions', () => {
+  const layout = freezer('A', 2, 1, 1);
+  const [first, second] = layout.compartments;
+  const item = { id: 'measured', name: 'Fictional beans', freezerBoxId: second.id, closed: 1, packSize: 700, packUnit: 'g' };
+  const stale = { ...item, id: 'unassigned-stock', freezerBoxId: 'freezer-box:removed' };
+  const view = projectFreezerInventory([layout], [meal('soup', first.id, 20, 0)], [item, stale]);
+  assert.deepEqual(view.freezers[0].columns[1].stock, [{ product: item, boxName: second.name }]);
+  assert.equal(view.freezers[0].columns[1].portions, 0);
+  assert.equal(view.freezers[0].stockCount, 1);
+  assert.deepEqual(view.unassigned.stock, [{ product: stale, boxName: '' }]);
+  assert.equal(filterFreezerInventory(view, 'unassigned').loose.length, 1);
+  assert.equal(sum(view), 20);
+});

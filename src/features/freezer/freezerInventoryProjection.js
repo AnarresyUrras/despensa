@@ -11,7 +11,7 @@ function columnAxis(layout) {
 }
 
 function createColumn(id, name) {
-  return { id, name, entries: new Map(), portions: 0, small: 0 };
+  return { id, name, entries: new Map(), stock: [], portions: 0, small: 0 };
 }
 
 function addAllocation(column, tile, original, compartment = null) {
@@ -37,10 +37,11 @@ function finishColumn(column, order) {
 
 // Pass the already filtered/sorted mealsView. Keep real allocation quantities
 // intact, use stable compartment IDs, and never infer assignments from names.
-export function projectFreezerInventory(layouts, meals) {
+export function projectFreezerInventory(layouts, meals, stock = []) {
   const originals = new Map(meals.map(meal => [meal.id, meal]));
   const order = new Map(meals.map((meal, index) => [meal.id, index]));
-  const grouped = groupFreezerMeals(layouts, meals);
+  const grouped = groupFreezerMeals(layouts, meals, '', stock);
+  const assignedStock = new Set();
   const freezers = grouped.freezers.map(layout => {
     const axis = columnAxis(layout);
     const columns = Array.from({ length: axis.count }, (_, index) => createColumn(
@@ -51,15 +52,24 @@ export function projectFreezerInventory(layouts, meals) {
       for (const tile of compartment.meals) {
         addAllocation(column, tile, originals.get(tile.id), compartment);
       }
+      for (const product of compartment.stock ?? []) {
+        assignedStock.add(product.id);
+        column.stock.push({ product, boxName: compartment.name });
+      }
     }
     return { id: layout.id, name: layout.name, preferred: layout.preferred === true,
       compartmentCount: layout.compartments.length, axis: axis.coordinate,
       portions: columns.reduce((total, column) => total + column.portions, 0),
       small: columns.reduce((total, column) => total + column.small, 0),
+      stockCount: columns.reduce((total, column) => total + column.stock.length, 0),
       columns: columns.map(column => finishColumn(column, order)) };
   });
   const unassigned = createColumn('unassigned', 'Nicht zugeordnet');
   for (const tile of grouped.unassigned) addAllocation(unassigned, tile, originals.get(tile.id));
+  // Do not hide stock if an old local snapshot temporarily lacks its box.
+  for (const product of stock) if (product.freezerBoxId && !assignedStock.has(product.id)) {
+    unassigned.stock.push({ product, boxName: '' });
+  }
   // Empty recipes are still available for recooking and editing, but they do
   // not occupy any physical compartment, even if they retain its old ID.
   const empty = createColumn('empty', 'Leere Gerichte');
@@ -81,6 +91,6 @@ export function filterFreezerInventory(projection, value = 'all') {
   return {
     freezers: projection.freezers.filter(freezer => location === 'all' || location === `freezer:${freezer.id}`),
     loose: [projection.unassigned, projection.empty].filter(column =>
-      (location === 'all' || location === column.id) && column.entries.length > 0)
+      (location === 'all' || location === column.id) && (column.entries.length > 0 || column.stock.length > 0))
   };
 }

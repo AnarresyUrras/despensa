@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { CookingPot, Package, Pencil, Trash2 } from 'lucide-react';
-import { getAvailableQuantity } from '../../domain/stockPackageRules.js';
+import { freezerStockAmount } from './freezerStockPresentation.js';
 import { hasStockInFreezerBoxes } from '../../domain/stockFreezerPlacement.js';
 import { FreezerLocationPicker } from './FreezerLocationPicker.jsx';
 import { beginFreezerPointerDrag } from './freezerPointerDrag.js';
@@ -193,16 +193,11 @@ function MealTile({ meal, url, disabled, onClick, onPointerDrop, onPointerTarget
 }
 
 function FrozenStockTile({ product, matched }) {
-  const available = getAvailableQuantity(product);
-  const packages = Number(product.closed) + Number(product.opened);
-  const amount = available.status === 'known' && ['g', 'ml', 'Stk'].includes(available.unit)
-    ? `${available.estimated ? 'ca. ' : ''}${available.quantity.toLocaleString('de-DE', { maximumFractionDigits: 2 })} ${available.unit}`
-    : `${packages} ${packages === 1 ? 'Packung' : 'Packungen'}`;
   return <div className="freezer-plan-meal freezer-plan-stock-tile" data-match={matched}>
     <Package className="freezer-plan-tile-icon" size={14} aria-hidden="true"/>
     <span className="freezer-plan-tile-text">
       <span className="freezer-plan-tile-name">{product.name}</span>
-      <small>Zutat · {amount}</small>
+      <small>Zutat · {freezerStockAmount(product)}</small>
     </span>
   </div>;
 }

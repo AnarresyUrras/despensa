@@ -169,7 +169,13 @@ test('places a measured pantry ingredient in the freezer map without counting it
       packSize: 700, packUnit: 'g', closed: 1 })
   ]);
   await page.reload();
-  await openFreezer(page, 'Lagerorte');
+  await openFreezer(page);
+  const inventory = page.getByRole('group', { name: `Bestand – ${freezerName}`, exact: true });
+  await expect(inventory.getByText('Fictional frozen peas', { exact: true })).toBeVisible();
+  await expect(inventory.getByText('Zutat · 700 g · Box 2', { exact: true })).toBeVisible();
+  await page.getByRole('textbox', { name: 'Gericht oder Zutat suchen…', exact: true }).fill('frozen peas');
+  await expect(inventory.getByText('Fictional frozen peas', { exact: true })).toBeVisible();
+  await button(page, 'Lagerorte').click();
   await expect(boxRegion(page, 'Box 2', 0).getByText('Fictional frozen peas', { exact: true })).toBeVisible();
   await expect(boxRegion(page, 'Box 2', 0).getByText('Zutat · 700 g', { exact: true })).toBeVisible();
   await expect(page.getByText('0 Portionen fertiger Gerichte', { exact: true })).toBeVisible();

@@ -10,6 +10,7 @@ const normalizeSearch = (value = '') => String(value ?? '').toLocaleLowerCase('d
 
 const standardFreezers = [LOC_FREEZER, ...MEAL_LOCATIONS];
 const searchGroups = ['Vorrat', 'TK'];
+const initialResultsPerGroup = 4;
 
 function getSearchLocation(item, freezerNames, layouts) {
   const stored = String(item.location ?? '').trim();
@@ -23,6 +24,7 @@ export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [
   const [expected, setExpected] = useState(null);
   const [stockId, setStockId] = useState('');
   const [query, setQuery] = useState('');
+  const [showAll, setShowAll] = useState(false);
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
   const trigger = useRef(null);
@@ -41,6 +43,15 @@ export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [
   });
   const results = options.filter(option => words.every(word => option.contents.includes(word)));
   const selectable = results.some(({ item }) => item.id === stockId);
+  const groups = searchGroups.map(group => {
+    const matches = results.filter(option => option.group === group);
+    const initial = matches.slice(0, initialResultsPerGroup);
+    const selected = matches.find(option => option.item.id === stockId);
+    // Keep an existing visible selection available when collapsing a long list.
+    if (selected && !initial.includes(selected)) initial[initial.length - 1] = selected;
+    return { group, matches, initial };
+  }).filter(({ matches }) => matches.length > 0);
+  const moreCount = groups.reduce((total, { matches, initial }) => total + matches.length - initial.length, 0);
   if (!options.length && !expected) return null;
 
   function close(restoreFocus) {
@@ -66,6 +77,7 @@ export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [
       onClick={() => {
         if (expected) return close(true);
         setQuery('');
+        setShowAll(false);
         setStockId(ingredient.stockId || '');
         setExpected(structuredClone(meal.recipeIngredients));
       }}>
@@ -75,21 +87,42 @@ export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [
     <div id={panelId} hidden={!expected}>
       {expected && <>
         <FormField type="search" label="Vorrat und TK durchsuchen" value={query} disabled={saving}
-          placeholder="z. B. TK Erbsen" onChange={event => setQuery(event.target.value)}/>
-        {results.length === 0 && <small role="status">Keine Produkte gefunden.</small>}
-        <FormField as="select" label="Vorratsprodukt" value={selectable ? stockId : ''} disabled={saving || !results.length}
-          hint="Ändert nur diese Rezeptzutat, nicht die Vorratsmenge."
-          onChange={event => setStockId(event.target.value)}>
-          <option value="">Produkt auswählen</option>
-          {searchGroups.map(group => {
-            const matches = results.filter(option => option.group === group);
-            return matches.length > 0 && <optgroup key={group} label={group}>
-              {matches.map(({ item, label }) => <option key={item.id} value={item.id}>
-                {[item.name, label, item.packSize && item.packUnit ? `${item.packSize} ${item.packUnit}` : ''].filter(Boolean).join(' · ')}
-              </option>)}
-            </optgroup>;
-          })}
-        </FormField>
+          placeholder="z. B. TK Erbsen" onChange={event => {
+            setQuery(event.target.value);
+            setShowAll(false);
+          }}/>
+        <small className="recipe-stock-hint" role="status">{results.length === 0
+          ? 'Keine Produkte gefunden.'
+          : `${results.length} Treffer`}</small>
+        {results.length > 0 && <>
+          <fieldset id={`${panelId}-results`} className="recipe-stock-results" aria-label="Passende Produkte" disabled={saving}>
+            {groups.map(({ group, matches, initial }) => (
+              <div className="recipe-stock-group" key={group} role="group" aria-label={group}>
+                <span aria-hidden="true" className="recipe-stock-group-title">{group}</span>
+                <ul role="list">
+                  {(showAll ? matches : initial).map(({ item, label }) => (
+                    <li key={item.id}>
+                      <label className="recipe-stock-hit" data-selected={stockId === item.id}>
+                        <input type="radio" name={`${panelId}-stock`} value={item.id}
+                          checked={stockId === item.id} onChange={() => setStockId(item.id)}/>
+                        <span className="recipe-stock-hit-text">
+                          <strong>{item.name}</strong>
+                          <small>{[label, item.packSize && item.packUnit ? `${item.packSize} ${item.packUnit}` : ''].filter(Boolean).join(' · ')}</small>
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </fieldset>
+          {moreCount > 0 && <Button variant="ghost" className="recipe-stock-more"
+            aria-controls={`${panelId}-results`} aria-expanded={showAll} disabled={saving}
+            onClick={() => setShowAll(previous => !previous)}>
+            {showAll ? 'Weniger Treffer anzeigen' : `Weitere Treffer anzeigen (${moreCount})`}
+          </Button>}
+          <small className="recipe-stock-hint">Ändert nur diese Rezeptzutat, nicht die Vorratsmenge.</small>
+        </>}
         <div className="dashboard-recipe-stock-actions">
           <Button onClick={save} pending={saving} disabled={!selectable}>Zuordnung speichern</Button>
           <Button variant="secondary" disabled={saving} onClick={() => close(true)}>Abbrechen</Button>
