@@ -9,10 +9,18 @@ export function planRecipeStockAssignment(data, { mealId, index, expectedIngredi
       JSON.stringify(ingredients) !== JSON.stringify(expectedIngredients)) {
     throw new Error('Das Rezept wurde geändert. Bitte öffne die Zuordnung erneut.');
   }
-  const link = selectionReference(data.stock.find(item => item.id === stockId));
-  if (!link.stockId) throw new Error('Dieses Produkt ist nicht mehr im Vorrat. Bitte wähle ein anderes.');
+  const stock = data.stock.find(item => item.id === stockId);
+  const normalized = data.storageVersion === 2;
+  const product = normalized && stock ? data.products?.find(item => item.id === stock.productId) : null;
+  const link = selectionReference(normalized && product ? { ...stock, ean: product.ean } : stock,
+    { storageVersion: data.storageVersion });
+  if (!link.stockId || (normalized && (!product || !link.productId))) {
+    throw new Error('Dieses Produkt ist nicht mehr im Vorrat. Bitte wähle ein anderes.');
+  }
   const ingredient = ingredients[index];
-  if (ingredient.stockId === link.stockId) return { meal, ingredients };
+  if (ingredient.stockId === link.stockId && (!normalized || ingredient.productId === link.productId)) {
+    return { meal, ingredients };
+  }
   const next = { ...ingredient };
   for (const key of ['stockId', 'productId', 'productEan', 'catalogProductId', 'reuseMapping']) delete next[key];
   return { meal, ingredients: ingredients.map((item, i) => i === index ? { ...next, ...link } : item) };

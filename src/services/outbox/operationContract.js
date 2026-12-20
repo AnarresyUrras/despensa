@@ -13,6 +13,7 @@ const workflowActions = new Set([
   'complete_normalized_cooking',
   'recook_normalized_meal',
   'set_normalized_cooking_slot',
+  'assign_normalized_recipe_stock',
   'register_purchase',
   'register_normalized_purchase',
   'adjust_normalized_closed_stock',
@@ -362,6 +363,18 @@ export function createInventoryOutboxDraft(
     ]);
 
     requireObject(request[payloadKey], 'workflow payload');
+    if (operation.workflow === 'assign_normalized_recipe_stock') {
+      const payload = request[payloadKey];
+      requireExactKeys(payload, ['mealId', 'stockId', 'index', 'expectedIngredients']);
+      requireNonEmptyString(payload.mealId, 'recipe ID');
+      requireNonEmptyString(payload.stockId, 'stock ID');
+      if (!Number.isInteger(payload.index) || payload.index < 0 ||
+          !Array.isArray(payload.expectedIngredients) || payload.index >= payload.expectedIngredients.length) {
+        throw new TypeError('Invalid ingredient index');
+      }
+      requireObject(payload.expectedIngredients[payload.index], 'expected ingredient');
+    }
+
     if (operation.workflow === 'set_normalized_cooking_slot') {
       const payload = request[payloadKey];
       requireExactKeys(payload, ['slot', 'mealId', 'expected']);

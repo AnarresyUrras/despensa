@@ -785,3 +785,24 @@ test('v2 cooking slot uses an exact receipt and reconciles removal from authorit
     .resolves.toBeDefined();
   expect(inQuery).toHaveBeenCalledWith('id', ['cook:1']);
 });
+
+test('v2 ingredient assignment accepts only a receipt for the selected stock, ingredient and recipe', async () => {
+  const { context, rpc } = setup();
+  const action = 'assign_normalized_recipe_stock';
+  const ingredients = [{ name: 'Beans', qty: 400, unit: 'g' }];
+  const draft = createInventoryOutboxDraft(scope, {
+    confirmed: false, workflow: action,
+    request: { p_household_id: HOUSEHOLD, p_operation_id: OPERATION,
+      p_payload: { mealId: 'stew', stockId: 'frozen', index: 0, expectedIngredients: ingredients } }
+  }, NOW);
+  const receipt = { action, replayed: false, mealId: 'stew', stockId: 'frozen', index: 0,
+    productId: 'product-00000000-0000-4000-8000-000000000003', records: [{ id: 'stew', kind: 'meal' }] };
+  rpc.mockResolvedValueOnce({ data: receipt, error: null })
+    .mockResolvedValueOnce({ data: { ...receipt, stockId: 'somewhere-else' }, error: null })
+    .mockResolvedValueOnce({ data: { ...receipt, records: [{ id: 'frozen', kind: 'stock' }] }, error: null });
+  const operation = processing(draft);
+  await expect(submitOutboxOperation(context, operation)).resolves.toEqual(receipt);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, draft.payload.request);
+  await expect(submitOutboxOperation(context, operation)).rejects.toThrow('Invalid normalized recipe assignment receipt');
+  await expect(submitOutboxOperation(context, operation)).rejects.toThrow('Receipt records do not match request');
+});
