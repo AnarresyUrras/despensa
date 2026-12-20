@@ -58,6 +58,14 @@ describe('I18N-01B locale-aware display formatting', () => {
     ]) expect(formatDate(value)).toBe('');
   });
 
+  test('localizes a compact weekday label without changing its canonical calendar day', () => {
+    const german = createLocaleFormatters();
+    expect(german.formatWeekdayDate('2026-01-03')).toBe('Sa, 03.01.');
+    expect(createLocaleFormatters('es-ES').formatWeekdayDate('2026-01-03')).toBe('sáb, 03/01');
+    expect(german.formatWeekdayDate('2024-02-30')).toBe('');
+    expect(german.formatWeekdayDate('2026-01-03T23:30:00Z')).toBe('');
+  });
+
   test('formats a timestamp in its display zone without shifting a date-only value', () => {
     const utc = createLocaleFormatters('de-DE', { timeZone: 'UTC' });
     const berlin = createLocaleFormatters('de-DE', { timeZone: 'Europe/Berlin' });

@@ -145,6 +145,19 @@ another language. Until #178, existing callers use the German defaults.
   chosen locale without modifying underlying timestamps or counts. Keep
   submitted field values, location IDs, user-entered names and units unchanged.
 
+## Dashboard (I18N-04)
+
+[#169](https://github.com/AnarresyUrras/despensa/issues/169) localizes the
+dashboard's page heading, summary cards, today's meal, expiry alerts,
+shopping preview and savings tip. It uses locale-aware display numbers and
+calendar dates; `formatWeekdayDate` keeps the compact German date label.
+The composed cooking and meal-plan views are left to their own tickets.
+
+Use expiry status and the number of days for presentation; do not infer
+severity from translated text. Keep canonical item and meal names, units,
+navigation IDs, availability thresholds, preview limits, and plan dates
+unchanged.
+
 ## Validation
 
 ```sh

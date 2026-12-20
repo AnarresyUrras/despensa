@@ -1,38 +1,39 @@
 import { CalendarDays, Pencil, Plus, Utensils } from 'lucide-react';
 import { Button } from '../../components/ui/Button.jsx';
-import { dayLabel } from '../../utils/dates.js';
+import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
+import { dashboardAmount } from './dashboardFormatting.js';
 
-export function TodayMeal({ date, entry, meals, fileUrls, disabled, onPlan }) {
+export function TodayMeal({ date, entry, meals, fileUrls, disabled, onPlan, t = defaultTranslator.t, formats = defaultFormatters }) {
   if (!date) return null;
 
   const meal = entry && meals.find(item => item.id === entry.mealId);
   const photo = meal?.photoPath ? fileUrls[meal.photoPath] : undefined;
-  const name = meal?.name || entry?.mealName || 'Gericht nicht verfügbar';
+  const name = meal?.name || entry?.mealName || t('dashboard.today.unavailableMeal');
 
   return (
     <section className={`dashboard-today${photo ? ' dashboard-today--with-photo' : ''}`} aria-labelledby="dashboard-today-heading">
       <div className="dashboard-today-copy">
         <p className="dashboard-today-date">
-          <CalendarDays size={16} aria-hidden="true"/> {dayLabel(date)}
+          <CalendarDays size={16} aria-hidden="true"/> {formats.formatWeekdayDate(date)}
           {!photo && <Utensils className="dashboard-today-icon" size={24} aria-hidden="true"/>}
         </p>
-        <h2 id="dashboard-today-heading">Heute auf dem Tisch</h2>
+        <h2 id="dashboard-today-heading">{t('dashboard.today.heading')}</h2>
         {entry ? (
           <>
             <h3>{name}</h3>
-            <p>Geplante Portionen: {entry.portions}</p>
-            {!meal && <p className="dashboard-today-warning">Das geplante Gericht ist nicht mehr verfügbar.</p>}
-            {entry.done && <p>Bereits abgebucht</p>}
+            <p>{t('dashboard.today.portions', { count: dashboardAmount(formats, entry.portions) })}</p>
+            {!meal && <p className="dashboard-today-warning">{t('dashboard.today.unavailableWarning')}</p>}
+            {entry.done && <p>{t('dashboard.today.done')}</p>}
           </>
         ) : (
           <>
-            <h3>Noch nichts geplant</h3>
-            <p>Wähle ein Gericht aus deinem Gefrierschrank.</p>
+            <h3>{t('dashboard.today.empty')}</h3>
+            <p>{t('dashboard.today.emptyHint')}</p>
           </>
         )}
         <Button disabled={disabled} onClick={() => onPlan(date)}>
           {entry ? <Pencil size={16} aria-hidden="true"/> : <Plus size={16} aria-hidden="true"/>}
-          {entry ? 'Heutigen Plan ändern' : 'Für heute planen'}
+          {t(entry ? 'dashboard.today.change' : 'dashboard.today.plan')}
         </Button>
       </div>
       {photo && (

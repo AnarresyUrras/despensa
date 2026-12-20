@@ -4,6 +4,8 @@ import { CookingView } from '../meal-planning/CookingView.jsx';
 import { TodayMeal } from './TodayMeal.jsx';
 import { DashboardAlerts } from './DashboardAlerts.jsx';
 import { ShoppingPreview } from './ShoppingPreview.jsx';
+import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
+import { dashboardAmount } from './dashboardFormatting.js';
 import './dashboard.css';
 
 function SummaryCard({ section, icon: Icon, label, value, children, disabled, onClick }) {
@@ -33,31 +35,33 @@ export function DashboardView({
   mealCount, catalogCount, shopping, expiring, days, todayDate = days[0],
   planByDate, meals, fileUrls, fillPlan, setPickerDay,
   removePlan, stock, cookBySlot, resolveIngredientStock, needs, editRecipeIngredients,
-  cookDone, setCookPicker, removeCook, addMissingRecipeIngredients, onStartCooking, cookingModeDisabled, onAssignRecipeStock, freezerLocations
+  cookDone, setCookPicker, removeCook, addMissingRecipeIngredients, onStartCooking, cookingModeDisabled, onAssignRecipeStock, freezerLocations,
+  t = defaultTranslator.t, formats = defaultFormatters
 }) {
   const actionsDisabled = navigationDisabled || editingDisabled || quickActionsDisabled;
+  const units = dashboardAmount(formats, totalStockUnits);
+  const pantrySummary = lowCount > 0
+    ? t('dashboard.summary.pantryWithLow', { units, low: dashboardAmount(formats, lowCount) })
+    : t('dashboard.summary.pantry', { units });
 
   return (
     <div className="dashboard-page">
       <div className="page-title">
         <div>
-          <p className="eyebrow">ÜBERSICHT</p>
-          <h1>Was haben wir zu Hause?</h1>
-          <p>
-            Ein schneller Überblick über Vorrat,
-            Gefrierschrank und Einkäufe.
-          </p>
+          <p className="eyebrow">{t('dashboard.header.eyebrow')}</p>
+          <h1>{t('dashboard.header.title')}</h1>
+          <p>{t('dashboard.header.description')}</p>
         </div>
       </div>
 
       <TodayMeal
         date={todayDate} entry={planByDate[todayDate]} meals={meals}
         fileUrls={fileUrls} disabled={actionsDisabled}
-        onPlan={setPickerDay}
+        onPlan={setPickerDay} t={t} formats={formats}
       />
 
       <div className="dashboard-layout">
-        <fieldset className="dashboard-content" disabled={actionsDisabled} aria-label="Essens- und Kochplanung">
+        <fieldset className="dashboard-content" disabled={actionsDisabled} aria-label={t('dashboard.planning.label')}>
           <CookingView
             cookBySlot={cookBySlot} stock={stock} meals={meals} fileUrls={fileUrls}
             resolveIngredientStock={resolveIngredientStock} needs={needs} editRecipeIngredients={editRecipeIngredients}
@@ -74,47 +78,46 @@ export function DashboardView({
 
         <div className="stats dashboard-summary">
           <SummaryCard
-            section="pantry" icon={Archive} label="Erfasste Produkte" value={stockCount}
+            section="pantry" icon={Archive} label={t('dashboard.summary.pantryTitle')} value={dashboardAmount(formats, stockCount)}
             disabled={navigationDisabled} onClick={() => onNavigate('stock')}
           >
-            ca. {totalStockUnits} Einheiten
-            {lowCount > 0 ? ` · ${lowCount} unter Mindestbestand` : ''}
+            {pantrySummary}
           </SummaryCard>
           <SummaryCard
-            section="freezer" icon={Snowflake} label="Eingefrorene Portionen" value={totalPortions}
+            section="freezer" icon={Snowflake} label={t('dashboard.summary.freezerTitle')} value={dashboardAmount(formats, totalPortions)}
             disabled={navigationDisabled} onClick={() => onNavigate('freezer')}
           >
-            {availableMealCount} vorrätig · {mealCount} Gerichte gesamt
+            {t('dashboard.summary.freezer', {
+              available: dashboardAmount(formats, availableMealCount),
+              total: dashboardAmount(formats, mealCount)
+            })}
           </SummaryCard>
           <SummaryCard
-            section="offers" icon={Tags} label="Produkte im Katalog" value={catalogCount}
+            section="offers" icon={Tags} label={t('dashboard.summary.catalogTitle')} value={dashboardAmount(formats, catalogCount)}
             disabled={navigationDisabled} onClick={() => onNavigate('offers')}
           >
-            Mit Referenzpreisen
+            {t('dashboard.summary.catalog')}
           </SummaryCard>
           <SummaryCard
-            section="shopping" icon={ShoppingCart} label="Einkaufsliste"
-            value={shopping.filter(x => !x.done).length}
+            section="shopping" icon={ShoppingCart} label={t('dashboard.summary.shoppingTitle')}
+            value={dashboardAmount(formats, shopping.filter(x => !x.done).length)}
             disabled={navigationDisabled} onClick={() => onNavigate('shopping')}
           >
-            Offen
+            {t('dashboard.summary.shopping')}
           </SummaryCard>
         </div>
 
         <aside className="dashboard-sidebar">
           <DashboardAlerts expiring={expiring} lowCount={lowCount}
-            navigationDisabled={navigationDisabled} onNavigate={onNavigate}/>
+            navigationDisabled={navigationDisabled} onNavigate={onNavigate} t={t} formats={formats}/>
           <ShoppingPreview shopping={shopping} navigationDisabled={navigationDisabled}
-            onNavigate={onNavigate}/>
+            onNavigate={onNavigate} t={t} formats={formats}/>
 
           <div className="card tip dashboard-saving-tip">
             <AlertTriangle size={18} aria-hidden="true"/>
             <div>
-              <b>Spartipp</b>
-              <p>
-                Prüft vor dem Kauf eines Angebots den Bestand.
-                Die App zeigt den erfassten Vorrat neben dem Zielpreis an.
-              </p>
+              <b>{t('dashboard.tip.title')}</b>
+              <p>{t('dashboard.tip.description')}</p>
             </div>
           </div>
         </aside>
