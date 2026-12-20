@@ -129,3 +129,21 @@ stays on the same stock record in v2. If no legacy location named
 explicit stock placement. An unknown legacy location without explicit freezer
 placement is not implicitly reassigned. The map can read the preserved
 assignment; creating or changing assignments uses the v1 stock workflow.
+
+## Pre-activation rehearsal and abort
+
+The v2 cooking RPCs complete a scheduled recipe or cook it again, resolve
+product metadata without copying it into stock rows, and reconcile stock,
+movement history and freezer portions in the same transaction. Installing the
+RPCs does not change any household's storage version. The SQL fixtures
+`supabase/tests/normalized_cooking.sql` and
+`supabase/tests/legacy_receipt_v2_transition.sql` cover atomic rejection,
+idempotency and the staging abort, not browser-level sync.
+
+Before any actual cutover, validate purchases, cooking and sync with two
+independent sessions in a disposable environment. Pause writes for the chosen
+production household only after separate authorization and verify there are
+no outstanding writes to replay. Recheck the live snapshot and invariants
+while writes remain paused. On any failure, abort before accepting v2
+writes, verify v1 data and receipts are unchanged, and release the v1
+maintenance pause. The rehearsal is not a downgrade after activation.

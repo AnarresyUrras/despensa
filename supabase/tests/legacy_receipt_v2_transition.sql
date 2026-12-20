@@ -48,6 +48,23 @@ BEGIN
     IF SQLERRM <> 'Invalid historical expense conversion' THEN RAISE; END IF;
   END;
   UPDATE public.household_storage_contracts SET writes_paused=true WHERE household_id=h;
+  -- Exercise the real abort path before enabling any v2 writes. The
+  -- outer maintenance pause is still present while the inner test rolls back.
+  BEGIN
+    PERFORM public._stage_storage_migration(h,source,target,'{}','{}');
+    RAISE EXCEPTION 'Staging returned instead of aborting' USING ERRCODE='XX000';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'Migration staging completed; intentional rollback pending v2 cutover' THEN RAISE; END IF;
+  END;
+  IF public._storage_migration_source(h) IS DISTINCT FROM source
+    OR NOT EXISTS (SELECT 1 FROM public.household_storage_contracts
+      WHERE household_id=h AND version=1 AND writes_paused)
+    OR EXISTS (SELECT 1 FROM public.household_storage_migration_journal WHERE household_id=h)
+    OR EXISTS (SELECT 1 FROM public.household_storage_migration_transactions WHERE household_id=h)
+    OR (SELECT result->'receiptFingerprint' FROM public.inventory_operations
+      WHERE household_id=h AND operation_id=previous_op) IS DISTINCT FROM marker THEN
+    RAISE EXCEPTION 'Aborted staging left changes to rows, receipts or contract';
+  END IF;
   PERFORM public._apply_storage_migration_paused(h,source,target,'{}','{}');
   -- Fixture-only activation, inside the rollback transaction.
   UPDATE public.household_storage_contracts SET writes_paused=false WHERE household_id=h AND version=2;
@@ -94,4 +111,4 @@ $purchase$;
 RESET ROLE;
 
 ROLLBACK;
-SELECT 'PASS: historical receipt migration, v2 confirmation and idempotent retry' AS result;
+SELECT 'PASS: historical receipt staging abort, v2 confirmation and idempotent retry' AS result;

@@ -231,6 +231,25 @@ function expectedReceiptRecords(record, operation, receipt) {
     requireExactRecords(actual, expected);
     return actual;
   }
+  if (operation.workflow === 'complete_normalized_cooking' || operation.workflow === 'recook_normalized_meal') {
+    const { p_payload: payload, p_operation_id: op } = operation.request;
+    const complete = operation.workflow === 'complete_normalized_cooking';
+    const mealId = complete ? payload.cook?.mealId : payload.mealId;
+    if (typeof receipt.replayed !== 'boolean' || !mealId || actual.get(mealId) !== 'meal' ||
+        (complete && actual.get(payload.cook.id) !== 'cook') ||
+        !Array.isArray(receipt.used) || receipt.used.some(value => typeof value !== 'string') ||
+        !Array.isArray(receipt.missing) || receipt.missing.some(value =>
+          !value || typeof value.name !== 'string' || !Number.isFinite(value.qty) || value.qty <= 0) ||
+        !Array.isArray(receipt.review) || receipt.review.some(value => typeof value !== 'string') ||
+        ['cookedServings', 'freezerLayoutId', 'freezerBoxId'].some(key => receipt[key] !== payload[key]) ||
+        [...actual].some(([id, kind]) => !(
+          (id === mealId && kind === 'meal') || (complete && id === payload.cook.id && kind === 'cook') ||
+          kind === 'stock' || (kind === 'log' && id.startsWith('workflow:' + op + ':'))
+        ))) {
+      throw new Error('Invalid normalized cooking receipt');
+    }
+    return actual;
+  }
   validateProductConsumptionReceipt(operation, receipt);
   validateRestockShoppingReceipt(operation, receipt);
   if (operation.workflow === 'confirm_reviewed_shopping_purchase') validateReviewedShoppingReceipt(operation, receipt);
