@@ -7,10 +7,10 @@ export const verdictFor = (p, v, size) => {
   const usualU = p.usualPrice / ps;
   const targetU = p.targetPrice / ps;
 
-  if (offerU <= targetU) return { kind: 'good', label: 'Top-Preis' };
-  if (offerU <= usualU * 0.92) return { kind: 'mid', label: 'Guter Preis' };
-  if (offerU < usualU) return { kind: 'mid', label: 'Kleiner Rabatt' };
-  return { kind: 'bad', label: 'Kein Angebot' };
+  if (offerU <= targetU) return { kind: 'good', rating: 'top' };
+  if (offerU <= usualU * 0.92) return { kind: 'mid', rating: 'good' };
+  if (offerU < usualU) return { kind: 'mid', rating: 'smallDiscount' };
+  return { kind: 'bad', rating: 'notAnOffer' };
 };
 
 // Letzter bekannter Preis pro Geschäft

@@ -1,3 +1,4 @@
+import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { num } from '../../utils/numbers.js';
 import { parsePrice } from '../../utils/prices.js';
 import { purchasePackPrice, applyLocalPurchase } from './purchaseRules.js';
@@ -10,7 +11,9 @@ export function createPurchaseActions({
   runInventoryWorkflow,
   update,
   logMove,
-  formRetry
+  formRetry,
+  t = defaultTranslator.t,
+  formats = defaultFormatters
 }) {
 
   const addPurchaseFree = e => {
@@ -32,20 +35,21 @@ export function createPurchaseActions({
 
   // „Gekauft“ in der Preistabelle: Ausgabe + Ersparnis erfassen, Vorrat erhöhen
   const buyProduct = (p, shop, last) => {
-    const a = prompt(`Wie viele Packungen „${p.name}“ bei ${shop} gekauft?`, '1');
+    const a = prompt(t('catalog.purchase.quantity', { name: p.name, shop }), '1');
     const n = Math.round(num(a));
     if (!n) return;
 
     const price = purchasePackPrice(p, last);
+    const reportPurchase = () => setMessage(t('catalog.purchase.saved', {
+      count: formats.formatNumber(n, { useGrouping: false }),
+      name: p.name,
+      shop
+    }));
 
     if (supabase) {
-      return runInventoryWorkflow('register_purchase', { productId: p.id, shop, qty: n, observation: last }, () => {
-        setMessage(`${n}× ${p.name} bei ${shop} erfasst und zum Vorrat hinzugefügt.`);
-      });
+      return runInventoryWorkflow('register_purchase', { productId: p.id, shop, qty: n, observation: last }, reportPurchase);
     }
-    update(d => applyLocalPurchase(d, p, shop, n, price, logMove), () => {
-      setMessage(`${n}× ${p.name} bei ${shop} erfasst und zum Vorrat hinzugefügt.`);
-    }, formRetry('buy-' + p.id + '-' + shop, [n, price]));
+    update(d => applyLocalPurchase(d, p, shop, n, price, logMove), reportPurchase, formRetry('buy-' + p.id + '-' + shop, [n, price]));
   };
 
   const deletePurchase = id => update(d => {

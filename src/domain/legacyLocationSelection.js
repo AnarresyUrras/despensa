@@ -17,11 +17,17 @@ export function effectiveLocationId(selectedId, locations) {
   return selectedId || locations[0]?.id || '';
 }
 
+export class InvalidLegacyLocationError extends RangeError {
+  constructor() {
+    super('Bitte einen eindeutigen, vorhandenen Lagerort auswählen.');
+  }
+}
+
 export function legacyLocationName(locations, id) {
   const matches = nonEmpty(id) ? locations.filter(location => location.id === id) : [];
   if (matches.length !== 1 || !nonEmpty(matches[0].name) ||
       legacyLocationId(locations, matches[0].name) !== id) {
-    throw new RangeError('Bitte einen eindeutigen, vorhandenen Lagerort auswählen.');
+    throw new InvalidLegacyLocationError();
   }
   return matches[0].name;
 }

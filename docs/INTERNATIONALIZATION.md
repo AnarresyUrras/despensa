@@ -187,6 +187,18 @@ labels. The freezer location picker can use the current inventory
 translator when embedded in Vorrat. Recipe editors and other cooking
 workflows are not migrated here.
 
+## Catalog and offers (I18N-07)
+
+[#172](https://github.com/AnarresyUrras/despensa/issues/172) localizes catalog
+forms and validation, price comparison and history, offer filters, catalog
+scan results, and the purchase prompt reached from offers. Prices in euros,
+per-unit prices, quantities and calendar dates are formatted only for display.
+Mobile comparison labels and accessibility names use the same catalog.
+
+Keep rating, filter and location IDs independent of translated labels. Preserve
+product, retailer and location names, canonical units and barcodes, price
+input parsing, thresholds and persisted purchase and history records.
+
 ## Validation
 
 ```sh

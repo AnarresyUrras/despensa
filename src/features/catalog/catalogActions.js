@@ -1,5 +1,6 @@
-import { effectiveLocationId, legacyLocationName } from '../../domain/legacyLocationSelection.js';
+import { effectiveLocationId, InvalidLegacyLocationError, legacyLocationName } from '../../domain/legacyLocationSelection.js';
 import { assertFormUnchanged } from '../../services/outbox/outboxReview.js';
+import { defaultTranslator } from '../../i18n/index.js';
 import { num } from '../../utils/numbers.js';
 import { parsePrice } from '../../utils/prices.js';
 import { addCatalogProductToStock, catalogPackageMetadata } from '../inventory/catalogStockRules.js';
@@ -25,7 +26,8 @@ export function createCatalogActions({
   runInventoryWorkflow,
   update,
   logMove,
-  formRetry
+  formRetry,
+  t = defaultTranslator.t
 }) {
 
   const addCatalog = e => {
@@ -37,7 +39,7 @@ export function createCatalogActions({
       const locations = dataRef.current.categories;
       defaultLocation = legacyLocationName(locations, effectiveLocationId(catalogForm.defaultLocationId, locations));
     } catch (error) {
-      setMessage(error.message);
+      setMessage(error instanceof InvalidLegacyLocationError ? t('catalog.validation.location') : error.message);
       return false;
     }
 
@@ -65,7 +67,7 @@ export function createCatalogActions({
     try {
       defaultLocation = legacyLocationName(dataRef.current.categories, f.defaultLocationId);
     } catch (error) {
-      setMessage(error.message);
+      setMessage(error instanceof InvalidLegacyLocationError ? t('catalog.validation.location') : error.message);
       return false;
     }
     update(d => {
@@ -105,7 +107,7 @@ export function createCatalogActions({
     update(d => removePrice(d, p, entry));
 
   const deleteCatalog = p => {
-    if (!confirm(`„${p.name}“ aus der Beobachtung entfernen?`)) return;
+    if (!confirm(t('catalog.action.remove', { name: p.name }))) return;
     update(d => {
       d.catalog = d.catalog.filter(x => x.id !== p.id);
     });
