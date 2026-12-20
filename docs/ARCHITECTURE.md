@@ -1917,3 +1917,17 @@ household independently of the existing consumption preference. No data
 migration or backfill is required for existing preferences.
 
 See [deployment and SQL validation instructions](../supabase/README.md#bug-149-149-cooking-destination-and-compartment-selection).
+
+### Frozen pantry stock
+
+A measured ingredient entered in Vorrat can use a box from the TK map. It
+remains a single stock row (including package size, quantity, and optional
+stable compartment ID), not a meal or a second inventory entry. In v1,
+`Gefrierschrank` is the storage location; the compartment ID is the physical
+assignment. The map, pantry and recipe picker read projections of the same
+entry. Existing portion-based freezer entries are not converted or guessed
+from their names. Reassignment and clearing use the existing guarded stock
+edit; an assigned box cannot be removed before its stock is reassigned or
+removed. The database validates ownership and compartment existence under
+the household lock. Install the stock freezer compartment migration before
+deploying this UI. It needs no production inventory backfill.

@@ -152,3 +152,26 @@ test('cancels a freezer transfer without writes, then moves only the selected po
   expect((await readDemo(page)).freezerMeals).toEqual([expectedMeal]);
   expect((await readDemo(page)).freezerLog).toEqual(before.freezerLog);
 });
+
+test('places a measured pantry ingredient in the freezer map without counting it as a cooked portion', async ({ page }) => {
+  const layout = await createFreezer(page);
+  await button(page.getByRole('navigation', { name: 'Hauptnavigation' }), 'Vorrat').click();
+  await button(page, 'Manuell hinzufügen').click();
+  const form = page.getByRole('form', { name: 'Produkt manuell hinzufügen' });
+  await form.getByRole('textbox', { name: 'Produkt', exact: true }).fill('Fictional frozen peas');
+  await form.getByRole('combobox', { name: 'Lagerort', exact: true }).selectOption({ label: 'Tiefkühlfach (TK)' });
+  await button(form, 'Box auswählen: Box 2').click();
+  await form.getByRole('spinbutton', { name: 'Füllmenge', exact: true }).fill('700');
+  await form.getByRole('combobox', { name: 'Füllmengeneinheit', exact: true }).selectOption('g');
+  await button(form, 'Im Bestand speichern').click();
+  await expect.poll(async () => (await readDemo(page)).stock).toEqual([
+    expect.objectContaining({ name: 'Fictional frozen peas', freezerBoxId: layout.compartments[1].id,
+      packSize: 700, packUnit: 'g', closed: 1 })
+  ]);
+  await page.reload();
+  await openFreezer(page, 'Lagerorte');
+  await expect(boxRegion(page, 'Box 2', 0).getByText('Fictional frozen peas', { exact: true })).toBeVisible();
+  await expect(boxRegion(page, 'Box 2', 0).getByText('Zutat · 700 g', { exact: true })).toBeVisible();
+  await expect(page.getByText('0 Portionen fertiger Gerichte', { exact: true })).toBeVisible();
+  expect((await readDemo(page)).freezerMeals).toEqual([]);
+});

@@ -1,3 +1,4 @@
+import { isFreezerBoxId } from './stockFreezerPlacement.js';
 import { createPurchaseHeader } from './purchaseHeader.js';
 import { normalizeRetailerName } from './retailerAliases.js';
 import { getStorageLocationLabel } from './storageLocations.js';
@@ -142,8 +143,9 @@ function validateStock(stocks, products, locations) {
       (stock.remainingEstimated === undefined || typeof stock.remainingEstimated === 'boolean') &&
       (stock.expiry === undefined || stock.expiry === null || typeof stock.expiry === 'string') &&
       (stock.notes === undefined || stock.notes === null || typeof stock.notes === 'string') &&
+      (stock.freezerBoxId === undefined || stock.freezerBoxId === '' || isFreezerBoxId(stock.freezerBoxId)) &&
       onlyFields(stock, ['id', 'productId', 'locationId', 'closed', 'opened', 'openedRemaining',
-        'remainingEstimated', 'min', 'expiry', 'notes']), 'stock');
+        'remainingEstimated', 'min', 'expiry', 'notes', 'freezerBoxId']), 'stock');
     const remainder = stock.openedRemaining;
     requireValid(remainder === null || (quantity(remainder) && product.packSize !== null &&
       remainder <= stock.opened * product.packSize && (product.packUnit !== 'pieces' || count(remainder))), 'opened amount');

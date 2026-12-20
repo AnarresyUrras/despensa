@@ -1,4 +1,4 @@
-import { LEGACY_STORAGE_NAME_ALIASES } from '../constants/locations.js';
+import { LEGACY_STORAGE_NAME_ALIASES, LOC_FREEZER } from '../constants/locations.js';
 import { translateStorageLocationGerman } from '../constants/storageLocationLabels.js';
 import { collectLegacyRecordIds, deriveMigrationId } from './migrationIdentity.js';
 
@@ -133,9 +133,12 @@ export async function planStorageLocationMigration(snapshot) {
   const recoveredByName = new Map();
   // Older households may have stock but no persisted category definitions.
   // Recover exact labels only; never guess an explicit ID or merge aliases.
-  if (snapshot.categories.length === 0) {
+  {
+    const implicitFrozenStorage = !snapshot.categories.some(record => record.name === LOC_FREEZER);
     const names = [...new Set(snapshot.stock
-      .filter(record => record.locationId == null && isNonEmptyString(record.location))
+      .filter(record => record.locationId == null && isNonEmptyString(record.location) &&
+        (snapshot.categories.length === 0 ||
+          (implicitFrozenStorage && record.location === LOC_FREEZER && /^freezer-box:.+$/u.test(record.freezerBoxId ?? ''))))
       .map(record => record.location))].sort();
     for (const name of names) {
       const id = await deriveMigrationId('loc', 'recovered-stock-name', name);

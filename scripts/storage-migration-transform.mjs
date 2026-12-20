@@ -13,7 +13,7 @@ const byId = (a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 const stockMasterFields = ['name', 'ean', 'location', 'unit', 'packSize', 'packUnit'];
 const stockFields = new Set([
   'id', 'productId', 'locationId', ...stockMasterFields, 'closed', 'opened',
-  'openedRemaining', 'remainingEstimated', 'min', 'expiry', 'notes'
+  'openedRemaining', 'remainingEstimated', 'min', 'expiry', 'notes', 'freezerBoxId'
 ]);
 
 function numeric(value) {

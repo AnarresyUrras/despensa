@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { legacyLocationId } from '../../domain/legacyLocationSelection.js';
+import { stockPlacementForm } from '../../domain/stockFreezerPlacement.js';
+import { StockPlacementFields } from './StockPlacementFields.jsx';
 import { StockPackageFields } from './StockPackageFields.jsx';
 import { stockPackageFormValues } from './stockPackageForm.js';
 import { EditForm } from '../../components/ui/EditForm.jsx';
@@ -9,7 +10,7 @@ import { useConsumptionRule } from './ConnectedConsumptionRule.jsx';
 import { buildProductConsumptionChange, createConsumptionDraft } from '../../domain/inventory/productConsumptionChange.js';
 import { today } from '../../utils/dates.js';
 
-export function ProductEditForm({ product, fields, onCancel, onSave, connection }) {
+export function ProductEditForm({ product, fields, onCancel, onSave, connection, freezerLayouts = [] }) {
   const available = Boolean(connection?.available && globalThis.navigator?.onLine !== false);
   const { rule, error: lookupError, confirmed, retry } = useConsumptionRule({
     client: connection?.client, householdId: connection?.householdId, stockId: product.id, refresh: available, snapshot: connection?.snapshot
@@ -43,8 +44,13 @@ export function ProductEditForm({ product, fields, onCancel, onSave, connection 
   }
 
   const locations = fields.find(([key]) => key === 'locationId')?.[3] ?? [];
-  return <EditForm fields={fields} initial={{ ...product, locationId: legacyLocationId(locations, product.location), ...stockPackageFormValues(product) }}
+  return <EditForm fields={[...fields, ['freezerBoxId']]} initial={{ ...product, ...stockPlacementForm(product, locations), ...stockPackageFormValues(product) }}
     renderField={(key, values, setValues) => {
+      if (key === 'locationId') return <StockPlacementFields key="placement" locations={locations}
+        layouts={freezerLayouts} selected={values.locationId} boxId={values.freezerBoxId}
+        onSelect={locationId => setValues(previous => ({ ...previous, locationId, freezerBoxId: '' }))}
+        onBox={freezerBoxId => setValues(previous => ({ ...previous, freezerBoxId }))}/>;
+      if (key === 'freezerBoxId') return null;
       if (key === 'packSize') return <StockPackageFields key="package-fields" values={values} onChange={setValues}/>;
       if (key === 'packUnit' || key === 'remainingPercent') return null;
       return undefined;
