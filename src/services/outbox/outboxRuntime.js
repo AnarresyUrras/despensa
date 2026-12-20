@@ -1,5 +1,7 @@
 import { readStorageSnapshot } from '../../domain/storageSnapshot.js';
 import { createClient } from '@supabase/supabase-js';
+import { fetchHouseholdStorageContract } from '../storageContract.js';
+import { isNormalizedInventoryWorkflow } from '../inventoryWorkflows.js';
 
 import {
   createOutboxScope
@@ -86,7 +88,8 @@ export function createOutboxRuntime({
   clientFactory = createClient,
   loadRows = loadHouseholdPages,
   persistSnapshot,
-  storageVersion = 1
+  storageVersion = 1,
+  verifyStorageVersion = false
 }) {
   if (
     typeof authClient?.auth?.getSession !== 'function' ||
@@ -155,6 +158,8 @@ export function createOutboxRuntime({
       clientFactory
     );
 
+    let storageContractChanged = false;
+
     async function verifyAuthorization() {
       if (!isCurrent()) return false;
 
@@ -194,8 +199,16 @@ export function createOutboxRuntime({
         throw membership.error;
       }
 
-      return membership.data?.household_id === owner.householdId &&
-        membership.data?.user_id === owner.userId;
+      if (membership.data?.household_id !== owner.householdId ||
+          membership.data?.user_id !== owner.userId) return false;
+
+      if (verifyStorageVersion) {
+        const contract = await fetchHouseholdStorageContract(client, owner.householdId, [storageVersion]);
+        if (!isCurrent()) return false;
+        storageContractChanged = contract.status !== 'ready';
+        if (storageContractChanged) return false;
+      }
+      return true;
     }
 
     async function reconcileConfirmed() {
@@ -306,7 +319,7 @@ export function createOutboxRuntime({
 
           if (!authorized) {
             return {
-              outcome: 'authorization_required'
+              outcome: storageContractChanged ? 'storage_contract_changed' : 'authorization_required'
             };
           }
 
@@ -338,11 +351,17 @@ export function createOutboxRuntime({
         scope: owner,
         isCurrent,
         verifyAuthorization,
-        reconcileConfirmed
+        reconcileConfirmed,
+        acceptsOperation: verifyStorageVersion
+          ? record => (isNormalizedInventoryWorkflow(record.payload.rpc) ? 2 : 1) === storageVersion
+          : undefined
       }
     });
 
-    return worker.processNext();
+    const result = await worker.processNext();
+    return result.outcome === 'authorization_required' && storageContractChanged
+      ? { ...result, outcome: 'storage_contract_changed' }
+      : result;
   }
 
   return Object.freeze({

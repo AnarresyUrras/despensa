@@ -5,6 +5,8 @@ import {
 
 const blockedOutcomes = new Set([
   'authorization_required',
+  'storage_contract_changed',
+  'storage_format_mismatch',
   'auth_required',
   'conflict',
   'failed',
