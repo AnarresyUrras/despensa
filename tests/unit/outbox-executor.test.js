@@ -830,3 +830,26 @@ test('normalized stock transfer expects only the selected stock and freezer loca
   await expect(submitOutboxOperation(context, operation)).rejects.toThrow('Invalid normalized freezer placement receipt');
   await expect(submitOutboxOperation(context, operation)).rejects.toThrow('Receipt records do not match request');
 });
+
+test('v2 manual stock validates its exact destination and product, stock and movement IDs', async () => {
+  const { context, rpc } = setup();
+  const action = 'create_normalized_manual_stock';
+  const locationId = 'loc-' + OPERATION;
+  const stockId = 'stock-' + OPERATION;
+  const productId = 'product-' + OPERATION;
+  const p_payload = { name: 'Beans', ean: '', locationId, freezerLayoutId: null, freezerBoxId: null,
+    stockUnit: 'cans', packSize: 400, packUnit: 'g', closed: 2, opened: 1,
+    openedRemaining: 150, remainingEstimated: true, min: 1, expiry: '' };
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION, p_payload };
+  const record = processing(createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW));
+  const result = { action, replayed: false, locationId, stockId, productId, freezerBoxId: null,
+    records: [{ id: productId, kind: 'product' }, { id: stockId, kind: 'stock' }, { id: 'op:' + OPERATION, kind: 'log' }] };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: result.records.slice(1) }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, request);
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+  expect(() => createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request: {
+    ...request, p_payload: { ...p_payload, locationId: null }
+  } }, NOW)).toThrow('Invalid manual stock payload');
+});

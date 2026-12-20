@@ -1,3 +1,4 @@
+import { isManualStockPayload } from '../../domain/normalizedManualStock.js';
 import { COOK_SLOTS } from '../../constants/mealPlanning.js';
 
 export const OUTBOX_SCHEMA_VERSION = 1;
@@ -15,6 +16,7 @@ const workflowActions = new Set([
   'set_normalized_cooking_slot',
   'assign_normalized_recipe_stock',
   'move_normalized_stock_to_freezer',
+  'create_normalized_manual_stock',
   'register_purchase',
   'register_normalized_purchase',
   'adjust_normalized_closed_stock',
@@ -364,6 +366,9 @@ export function createInventoryOutboxDraft(
     ]);
 
     requireObject(request[payloadKey], 'workflow payload');
+    if (operation.workflow === 'create_normalized_manual_stock' && !isManualStockPayload(request[payloadKey])) {
+      throw new TypeError('Invalid manual stock payload');
+    }
     if (operation.workflow === 'move_normalized_stock_to_freezer') {
       const payload = request[payloadKey];
       requireExactKeys(payload, ['stockId', 'freezerLayoutId', 'freezerBoxId', 'expectedLocationId', 'expectedFreezerBoxId']);

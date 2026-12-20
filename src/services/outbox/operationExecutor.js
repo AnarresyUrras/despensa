@@ -1,3 +1,4 @@
+import { isNormalizedLocationId } from '../../domain/normalizedManualStock.js';
 import { normalizedRecipePurchaseRemaining } from '../../domain/normalizedRecipePurchase.js';
 
 import {
@@ -187,6 +188,23 @@ function expectedReceiptRecords(record, operation, receipt) {
   }
 
   const actual = validateRecords(receipt);
+  if (operation.workflow === 'create_normalized_manual_stock') {
+    const { p_payload: payload, p_operation_id: op } = operation.request;
+    const stockId = 'stock-' + op;
+    const productId = 'product-' + op;
+    if (typeof receipt.replayed !== 'boolean' || receipt.stockId !== stockId ||
+        receipt.productId !== productId || receipt.freezerBoxId !== payload.freezerBoxId ||
+        !isNormalizedLocationId(receipt.locationId) ||
+        (payload.locationId !== null && receipt.locationId !== payload.locationId)) {
+      throw new Error('Invalid normalized manual stock receipt');
+    }
+    const expected = new Map([[stockId, 'stock'], [productId, 'product']]);
+    if (payload.freezerBoxId !== null) expected.set(receipt.locationId, 'location');
+    if (payload.closed + payload.opened > 0) expected.set('op:' + op, 'log');
+    requireExactRecords(actual, expected);
+    return actual;
+  }
+
   if (operation.workflow === 'move_normalized_stock_to_freezer') {
     const { p_payload: { stockId, freezerLayoutId, freezerBoxId } } = operation.request;
     if (typeof receipt.replayed !== 'boolean' || receipt.stockId !== stockId ||

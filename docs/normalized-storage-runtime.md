@@ -184,3 +184,18 @@ or transfer of cooked portions. A retry cannot undo a later box change.
 
 Verification: `supabase/tests/normalized_stock_freezer_placement.sql`.
 This RPC does not create new products, handle quantity splits, or activate v2.
+
+## Manual creation of new stock
+
+The Vorrat form can create a **new product** and its first stock record through
+`create_normalized_manual_stock`. Choose an existing storage location or a box
+in the TK map. Product metadata and package quantities are persisted separately,
+and the starting inventory movement is recorded without creating a purchase.
+The server rejects an existing product name or barcode rather than merging
+different products. Identical outbox retries return the saved receipt without
+duplicating inventory. The receipt is scoped to the exact new rows.
+
+Manual edits, changes to opened packs after creation, adding a new placement
+for an existing product, rules on creation, and returning stock from TK to
+Vorrat are outside this change. v1 is unchanged; nothing activates v2.
+Verify on a disposable DB with `supabase/tests/normalized_manual_stock.sql`.

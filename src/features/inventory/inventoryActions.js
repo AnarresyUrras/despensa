@@ -4,6 +4,7 @@ import { normName } from '../../utils/names.js';
 import { inventoryEditPayload } from '../../services/inventoryWorkflows.js';
 import { defaultStock } from './stockRules.js';
 import { consumeStockPackage } from './stockPackageRules.js';
+import { normalizedManualStockForm } from './normalizedManualStockForm.js';
 import {
   stockPackageFromForm,
   stockPackageFormValues
@@ -35,6 +36,27 @@ export function createInventoryActions({
       return false;
     }
 
+    const onSaved = () => {
+      setStockForm({ ...stockForm, name: '', closed: '1', opened: '0', expiry: '', min: '0', ean: '', packSize: '', packUnit: '', remainingPercent: '', ...(stockForm.consumptionDraft !== undefined ? { consumptionDraft: null } : {}) });
+      setShowStockForm(false);
+      setScanned(null);
+      setMessage('Produkt erfolgreich gespeichert.');
+    };
+
+    if (supabase && dataRef.current.storageVersion === 2) {
+      if (consumptionRuleChange) {
+        setMessage('Automatischer Verbrauch kann noch nicht beim Anlegen hinzugefügt werden.');
+        return false;
+      }
+      try {
+        return runInventoryWorkflow('create_normalized_manual_stock',
+          normalizedManualStockForm(stockForm, dataRef.current), onSaved);
+      } catch (error) {
+        setMessage(error.message);
+        return false;
+      }
+    }
+
     let packageMetadata, placement;
 
     try {
@@ -52,12 +74,6 @@ export function createInventoryActions({
       ...packageMetadata,
       closed: Math.max(0, +stockForm.closed || 0), opened: Math.max(0, +stockForm.opened || 0),
       unit: stockForm.unit, expiry: stockForm.expiry, min: Math.max(0, +stockForm.min || 0), ean: stockForm.ean
-    };
-    const onSaved = () => {
-      setStockForm({ ...stockForm, name: '', closed: '1', opened: '0', expiry: '', min: '0', ean: '', packSize: '', packUnit: '', remainingPercent: '', ...(stockForm.consumptionDraft !== undefined ? { consumptionDraft: null } : {}) });
-      setShowStockForm(false);
-      setScanned(null);
-      setMessage('Produkt erfolgreich gespeichert.');
     };
     if (supabase) return runInventoryWorkflow('create_stock', { stock, ...(consumptionRuleChange ? { consumptionRuleChange } : {}) }, onSaved);
     update(d => {

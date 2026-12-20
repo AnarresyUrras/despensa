@@ -1,0 +1,44 @@
+import { useState } from 'react';
+import { expect, test, vi } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { InventoryView } from '../../src/features/inventory/InventoryView.jsx';
+import { createInventoryActions } from '../../src/features/inventory/inventoryActions.js';
+import { createFreezerLayout } from '../../src/features/freezer/freezerLayoutRules.js';
+import { STOCK_FREEZER_OPTION } from '../../src/domain/stockFreezerPlacement.js';
+
+const location = { id: 'loc-10000000-0000-4000-8000-000000000001', name: 'Vorrat' };
+const freezer = createFreezerLayout({ name: 'Test-TK', levels: 1, rows: 1, columns: 1 });
+const box = freezer.compartments[0];
+
+function Harness({ run }) {
+  const [stockForm, setStockForm] = useState({
+    name: '', locationId: location.id, unit: 'Beutel', closed: '2', opened: '0',
+    min: '0', expiry: '', ean: '', packSize: '', packUnit: ''
+  });
+  const [showStockForm, setShowStockForm] = useState(false);
+  const { addStock } = createInventoryActions({
+    supabase: {}, stockForm, setStockForm, setShowStockForm, setScanned: () => {}, setMessage: () => {},
+    dataRef: { current: { storageVersion: 2, locations: [location], freezerLayouts: [freezer] } },
+    runInventoryWorkflow: run
+  });
+  return <InventoryView stockView="stock" searchBox={() => null} stockCount={0} stockGroups={[]}
+    locations={[location]} normalizedFreezerLayouts={[freezer]} onMoveStockToFreezer={() => {}}
+    {...{ showStockForm, setShowStockForm, stockForm, setStockForm, addStock }}/>;
+}
+
+test('the v2 manual Vorrat form sends the actual box selected on the TK map', () => {
+  const run = vi.fn(() => true);
+  render(<Harness run={run}/>);
+  fireEvent.click(screen.getByRole('button', { name: 'Manuell hinzufügen' }));
+  const form = within(screen.getByRole('form', { name: 'Produkt manuell hinzufügen' }));
+  fireEvent.change(form.getByLabelText('Produkt'), { target: { value: 'TK-Erbsen' } });
+  fireEvent.change(form.getByLabelText('Lagerort'), { target: { value: STOCK_FREEZER_OPTION } });
+  fireEvent.click(form.getByRole('button', { name: 'Im Bestand speichern' }));
+  expect(run).not.toHaveBeenCalled();
+  fireEvent.click(form.getByRole('button', { name: `Box auswählen: ${box.name}` }));
+  fireEvent.click(form.getByRole('button', { name: 'Im Bestand speichern' }));
+  expect(run).toHaveBeenCalledExactlyOnceWith('create_normalized_manual_stock', expect.objectContaining({
+    name: 'TK-Erbsen', locationId: null, freezerLayoutId: freezer.id, freezerBoxId: box.id,
+    stockUnit: 'bags', closed: 2, opened: 0
+  }), expect.any(Function));
+});

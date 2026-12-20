@@ -354,7 +354,7 @@ export function InventoryView({
                     />
                   </label>
 
-                  <StockPlacementFields locations={locations} layouts={freezerLayouts}
+                  <StockPlacementFields locations={locations} layouts={placements}
                     selected={effectiveLocationId(stockForm.locationId, locations)} boxId={stockForm.freezerBoxId}
                     onSelect={locationId => setStockForm(previous => ({ ...previous, locationId, freezerBoxId: '' }))}
                     onBox={freezerBoxId => setStockForm(previous => ({ ...previous, freezerBoxId }))}/>
@@ -428,7 +428,7 @@ export function InventoryView({
                   <small className="muted">Barcode: {stockForm.ean}</small>
                 )}
 
-                {consumptionConnection && <ConsumptionRuleFields unit={stockForm.unit} startDate={today()}
+                {consumptionConnection && !onMoveStockToFreezer && <ConsumptionRuleFields unit={stockForm.unit} startDate={today()}
                   draft={stockForm.consumptionDraft ?? null} available={consumptionConnection.available && globalThis.navigator?.onLine !== false}
                   onChange={draft => { setStockForm(previous => ({ ...previous, consumptionDraft: draft })); setConsumptionError(''); }}/>}
                 {consumptionError && <p role="alert" className="inventory-consumption-error">{consumptionError}</p>}
