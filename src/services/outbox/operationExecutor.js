@@ -187,6 +187,17 @@ function expectedReceiptRecords(record, operation, receipt) {
   }
 
   const actual = validateRecords(receipt);
+  if (operation.workflow === 'set_normalized_cooking_slot') {
+    const { p_payload: { slot, mealId }, p_operation_id: op } = operation.request;
+    const slotId = 'cook:' + slot;
+    if (typeof receipt.replayed !== 'boolean' || receipt.slotId !== slotId ||
+        receipt.mealId !== mealId || receipt.instanceId !== (mealId === null ? null : op)) {
+      throw new Error('Invalid normalized cooking slot receipt');
+    }
+    requireExactRecords(actual, new Map([[slotId, 'cook']]));
+    return actual;
+  }
+
   if (operation.workflow === 'adjust_normalized_closed_stock') {
     const { p_payload, p_operation_id } = operation.request;
     if (typeof receipt.replayed !== 'boolean' || !Number.isSafeInteger(receipt.closed) || receipt.closed < 0) {

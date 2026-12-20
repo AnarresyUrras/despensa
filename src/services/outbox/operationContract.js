@@ -1,3 +1,5 @@
+import { COOK_SLOTS } from '../../constants/mealPlanning.js';
+
 export const OUTBOX_SCHEMA_VERSION = 1;
 
 export const OPERATION_TYPES = Object.freeze({
@@ -10,6 +12,7 @@ const workflowActions = new Set([
   'complete_cooking',
   'complete_normalized_cooking',
   'recook_normalized_meal',
+  'set_normalized_cooking_slot',
   'register_purchase',
   'register_normalized_purchase',
   'adjust_normalized_closed_stock',
@@ -359,6 +362,21 @@ export function createInventoryOutboxDraft(
     ]);
 
     requireObject(request[payloadKey], 'workflow payload');
+    if (operation.workflow === 'set_normalized_cooking_slot') {
+      const payload = request[payloadKey];
+      requireExactKeys(payload, ['slot', 'mealId', 'expected']);
+      if (!Number.isInteger(payload.slot) || payload.slot < 1 || payload.slot > COOK_SLOTS) {
+        throw new TypeError('Invalid cooking slot');
+      }
+      if (payload.mealId !== null) requireNonEmptyString(payload.mealId, 'recipe ID');
+      if (payload.expected !== null) {
+        requireObject(payload.expected, 'expected cooking slot');
+        if (payload.expected.id !== 'cook:' + payload.slot) throw new TypeError('Wrong expected cooking slot');
+      } else if (payload.mealId === null) {
+        throw new TypeError('Cannot remove an empty cooking slot');
+      }
+    }
+
     if (operation.workflow === 'adjust_normalized_closed_stock') {
       const payload = request[payloadKey];
       requireExactKeys(payload, ['stockId', 'delta']);
