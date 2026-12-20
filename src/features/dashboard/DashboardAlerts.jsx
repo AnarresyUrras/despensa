@@ -1,46 +1,53 @@
 import { AlertTriangle, ArrowUpRight, CheckCircle, Clock } from 'lucide-react';
 import { Button } from '../../components/ui/Button.jsx';
-import { fmtDate } from '../../utils/dates.js';
-import { expiryInfo } from '../../utils/expiry.js';
+import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
+import { expiryStatus } from '../../utils/expiry.js';
+import { dashboardAmount } from './dashboardFormatting.js';
 
-export function DashboardAlerts({ expiring, lowCount, navigationDisabled, onNavigate }) {
+export function DashboardAlerts({ expiring, lowCount, navigationDisabled, onNavigate, t = defaultTranslator.t, formats = defaultFormatters }) {
   const hasAlerts = expiring.length > 0 || lowCount > 0;
 
   return (
     <section className="card dashboard-alerts" aria-labelledby="dashboard-alerts-heading">
       <div className="dashboard-alerts-heading">
-        <h2 id="dashboard-alerts-heading"><Clock size={20} aria-hidden="true"/> Läuft bald ab</h2>
+        <h2 id="dashboard-alerts-heading"><Clock size={20} aria-hidden="true"/> {t('dashboard.alerts.heading')}</h2>
         {hasAlerts && (
           <Button variant="secondary" disabled={navigationDisabled} onClick={() => onNavigate('stock')}>
-            Vorrat ansehen <ArrowUpRight size={16} aria-hidden="true"/>
+            {t('dashboard.alerts.viewStock')} <ArrowUpRight size={16} aria-hidden="true"/>
           </Button>
         )}
       </div>
       {expiring.length > 0 ? (
         <ul className="dashboard-expiry-list">
           {expiring.map(item => {
-            const info = expiryInfo(item.expiry);
+            const info = expiryStatus(item.expiry);
+            const statusKey = info?.days < 0 ? 'dashboard.alerts.expired'
+              : info?.days === 0 ? 'dashboard.alerts.today' : 'dashboard.alerts.remaining';
             return (
               <li key={item.id} className="dashboard-expiry-item" data-severity={info?.kind === 'bad' ? 'danger' : 'warning'}>
                 <AlertTriangle size={20} aria-hidden="true"/>
                 <div className="dashboard-expiry-copy">
                   <b>{item.name}</b>
-                  <small>MHD {fmtDate(item.expiry)} · {item.closed + item.opened} {item.unit}</small>
+                  <small>{t('dashboard.alerts.itemDetails', {
+                    date: formats.formatDate(item.expiry),
+                    amount: dashboardAmount(formats, item.closed + item.opened),
+                    unit: String(item.unit ?? '')
+                  })}</small>
                 </div>
-                {info && <span className="dashboard-expiry-status">{info.text}</span>}
+                {info && <span className="dashboard-expiry-status">{t(statusKey, { days: dashboardAmount(formats, Math.abs(info.days)) })}</span>}
               </li>
             );
           })}
         </ul>
       ) : (
-        <p className="dashboard-alert-empty"><CheckCircle size={18} aria-hidden="true"/> In den nächsten 14 Tagen läuft nichts ab.</p>
+        <p className="dashboard-alert-empty"><CheckCircle size={18} aria-hidden="true"/> {t('dashboard.alerts.empty')}</p>
       )}
       {lowCount > 0 && (
         <div className="dashboard-low-stock">
           <AlertTriangle size={20} aria-hidden="true"/>
           <div>
-            <b>{lowCount} {lowCount === 1 ? 'Produkt' : 'Produkte'} unter Mindestbestand</b>
-            <small>Prüft euren Vorrat vor dem nächsten Einkauf.</small>
+            <b>{t('dashboard.alerts.lowStock', { count: lowCount, formattedCount: dashboardAmount(formats, lowCount) })}</b>
+            <small>{t('dashboard.alerts.lowStockHint')}</small>
           </div>
         </div>
       )}

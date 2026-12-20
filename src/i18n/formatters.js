@@ -28,6 +28,10 @@ export function createLocaleFormatters(locale, { timeZone } = {}) {
   const day = new Intl.DateTimeFormat(resolved, {
     day: 'numeric', month: 'numeric', year: 'numeric', calendar: 'gregory', timeZone: 'UTC'
   });
+  const weekdayDay = new Intl.DateTimeFormat(resolved, {
+    weekday: 'short', day: '2-digit', month: '2-digit', calendar: 'gregory', timeZone: 'UTC'
+  });
+  const germanWeekdays = resolved.split('-')[0] === 'de';
   const timestampDay = new Intl.DateTimeFormat(resolved, {
     day: 'numeric', month: 'numeric', year: 'numeric', calendar: 'gregory', timeZone
   });
@@ -41,6 +45,15 @@ export function createLocaleFormatters(locale, { timeZone } = {}) {
   function formatDate(value) {
     const date = parseCalendarDay(value);
     return date ? day.format(date) : '';
+  }
+
+  function formatWeekdayDate(value) {
+    const date = parseCalendarDay(value);
+    if (!date) return '';
+    if (!germanWeekdays) return weekdayDay.format(date);
+    // Keep the existing German short weekday spelling: "Sa, 03.01.".
+    return weekdayDay.formatToParts(date).map(({ type, value: part }) =>
+      type === 'weekday' ? part.replace(/\.$/u, '') : part).join('');
   }
 
   // Unlike a canonical calendar day, a movement timestamp is an instant.
@@ -64,5 +77,5 @@ export function createLocaleFormatters(locale, { timeZone } = {}) {
     return Number.isFinite(value) ? currency.format(value) : '';
   }
 
-  return Object.freeze({ locale: resolved, formatDate, formatTimestamp, formatNumber, formatEur });
+  return Object.freeze({ locale: resolved, formatDate, formatWeekdayDate, formatTimestamp, formatNumber, formatEur });
 }

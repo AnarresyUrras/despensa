@@ -5,14 +5,20 @@ const ageKey = d => {
   return n > 180 ? 'old' : n > 90 ? 'mid' : 'new';
 };
 
-const expiryInfo = d => {
+const expiryStatus = d => {
   if (!d) return null;
-  const n = daysUntil(d);
-  if (n < 0) return { kind: 'bad', text: `abgelaufen (${-n} T.)` };
-  if (n === 0) return { kind: 'bad', text: 'läuft heute ab' };
-  if (n <= 3) return { kind: 'bad', text: `noch ${n} T.` };
-  if (n <= 14) return { kind: 'warn', text: `noch ${n} T.` };
-  return null;
+  const days = daysUntil(d);
+  return days <= 14 ? { kind: days <= 3 ? 'bad' : 'warn', days } : null;
 };
 
-export { ageKey, expiryInfo };
+// Keep legacy German consumers unchanged until their own UI is migrated.
+const expiryInfo = d => {
+  const status = expiryStatus(d);
+  if (!status) return null;
+  const { kind, days } = status;
+  const text = days < 0 ? `abgelaufen (${-days} T.)`
+    : days === 0 ? 'läuft heute ab' : `noch ${days} T.`;
+  return { kind, text };
+};
+
+export { ageKey, expiryInfo, expiryStatus };
