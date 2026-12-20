@@ -368,3 +368,34 @@ test('keeps planned portions through Cooking Mode and stores the actual yield in
   await expect(page.getByText('1× M · 1× S', { exact: true })).toBeVisible();
   expect(unexpectedDialogs).toEqual([]);
 });
+
+test('assigns a differently named product directly from a missing ingredient and retains it on reload', async ({ page }) => {
+  const name = 'Fictional browser ingredient link';
+  const ingredientName = 'Risotto grain or equivalent';
+  await openNewRecipe(page, name);
+  const editor = page.getByRole('region', { name: 'Kochrezept', exact: true });
+  await button(editor, 'Rezeptzutat hinzufügen').click();
+  await editor.getByRole('textbox', { name: 'Rezeptzutat 1', exact: true }).fill(ingredientName);
+  await editor.getByRole('textbox', { name: 'Menge der Rezeptzutat 1', exact: true }).fill('500');
+  await editor.getByRole('textbox', { name: 'Einheit der Rezeptzutat 1', exact: true }).fill('g');
+  await saveAndChooseRecipe(page, name);
+  const before = await readDemo(page);
+  await button(page, 'Fehlende Zutaten (1)').click();
+  await button(page, `Aus Vorrat auswählen: ${ingredientName} – ${name}`).click();
+  const select = page.getByRole('combobox', { name: 'Vorratsprodukt', exact: true });
+  await expect(button(page, 'Zuordnung speichern')).toBeDisabled();
+  await select.selectOption(stockId);
+  await button(page, 'Zuordnung speichern').click();
+  await expect(button(page, 'Fehlende Zutaten (1)')).toHaveCount(0);
+  await expect.poll(async () => (await readDemo(page)).freezerMeals[0].recipeIngredients).toEqual([
+    { name: ingredientName, qty: 500, unit: 'g', stockId }
+  ]);
+  const after = await readDemo(page);
+  expect(after.stock).toEqual(before.stock);
+  expect(after.shopping).toEqual(before.shopping);
+  expect(after.freezerLog).toEqual(before.freezerLog);
+  await page.reload();
+  await expect(firstSlot(page).getByText('Alle Zutaten vorhanden', { exact: true })).toBeVisible();
+  await button(firstSlot(page), 'Zutaten und Vorrat').click();
+  await expect(firstSlot(page).getByText('Vorrat: 1750 g', { exact: true })).toBeVisible();
+});

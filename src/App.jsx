@@ -25,6 +25,7 @@ import { createWriteCoordinator } from './features/sync/writeCoordinator.js';
 import { createFileStorage } from './features/sync/fileStorage.js';
 import { useSignedFileUrls } from './features/sync/useSignedFileUrls.js';
 import { readStorageSnapshot } from './domain/storageSnapshot.js';
+import { inventoryEditPayload } from './services/inventoryWorkflows.js';
 import { useCloudSync } from './features/sync/useCloudSync.js';
 import { createDurableWriteCoordinator, readPendingOutbox } from './features/sync/durableWriteCoordinator.js';
 import { OutboxReview } from './features/sync/OutboxReview.jsx';
@@ -55,6 +56,7 @@ import { createCookingActions } from './features/meal-planning/cookingActions.js
 import { createFreezerActions } from './features/freezer/freezerActions.js';
 import { createRecipeActions } from './features/recipes/recipeActions.js';
 import { isStructuredRecipeEditingEnabled } from './features/recipes/recipeDetails.js';
+import { planRecipeStockAssignment } from './features/recipes/recipeStockAssignment.js';
 import { usePlanScheduler } from './features/meal-planning/usePlanScheduler.js';
 
 import { ShoppingView } from './features/shopping/ShoppingView.jsx';
@@ -859,6 +861,27 @@ function App() {
     startEdit('meal', mealId);
   };
 
+  const recipeStockAssignmentEnabled = data.storageVersion !== 2 &&
+    isStructuredRecipeEditingEnabled(Boolean(supabase), import.meta.env.VITE_STRUCTURED_RECIPE_EDITING);
+
+  function saveRecipeStockAssignment(request) {
+    if (!recipeStockAssignmentEnabled) return false;
+    try {
+      const { meal, ingredients } = planRecipeStockAssignment(actionDataRef.current, request);
+      if (ingredients === meal.recipeIngredients) return true;
+      if (supabase) {
+        return runInventoryWorkflow('edit_inventory_item',
+          inventoryEditPayload('meal', meal, { recipeIngredients: ingredients }));
+      }
+      return update(draft => {
+        draft.freezerMeals.find(item => item.id === meal.id).recipeIngredients = ingredients;
+      });
+    } catch (error) {
+      setMessage(error.message);
+      return false;
+    }
+  }
+
   const searchBox = placeholder => (
     <SearchBox placeholder={placeholder} search={search} setSearch={setSearch} />
   );
@@ -1121,6 +1144,7 @@ function App() {
             fileUrls={fileUrls} fillPlan={fillPlan} setPickerDay={setPickerDay}
             removePlan={removePlan} stock={resolvedStock} cookBySlot={cookBySlot} resolveIngredientStock={ing => resolveStock(resolvedStock, ing)}
             needs={needs} editRecipeIngredients={editRecipeIngredients} cookDone={openPlannedCookingCompletion}
+            onAssignRecipeStock={recipeStockAssignmentEnabled ? saveRecipeStockAssignment : undefined}
             setCookPicker={setCookPicker} removeCook={removeCook}
             addMissingRecipeIngredients={addMissingRecipeIngredients}
             onStartCooking={openCookingMode} cookingModeDisabled={dashboardActionsDisabled || !cookingScope}
