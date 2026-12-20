@@ -7,6 +7,7 @@ import { useLogout } from './features/auth/useLogout.js';
 import { useHousehold } from './features/household/useHousehold.js';
 import { AppHeader, AppNavigation, AppNotices, AppFooter } from './components/layout/AppShell.jsx';
 import { AppStyles } from './components/layout/AppStyles.jsx';
+import { defaultTranslator } from './i18n/index.js';
 import { SearchBox, InventoryViewSwitch } from './components/ui/ViewControls.jsx';
 import { AuthView } from './features/auth/AuthView.jsx';
 import { HouseholdSetup } from './features/household/HouseholdSetup.jsx';
@@ -90,6 +91,7 @@ import {
   hasRestockShoppingItem
 } from './features/shopping/shoppingRequirements.js';
 
+const { t: translateShell } = defaultTranslator;
 const OUTBOX_ENABLED = import.meta.env.VITE_OUTBOX_ENABLED === 'true';
 const CLIENT_ID = crypto.randomUUID(); // um eigene Realtime-Echos zu ignorieren
 
@@ -531,10 +533,10 @@ function App() {
   }
 
   function resetDemo() {
-  if (confirm('Ausgangsdaten wiederherstellen? Lokale Ã„nderungen gehen verloren.')) {
-    commit(demoData());
+    if (confirm(translateShell('shell.footer.confirmResetDemo'))) {
+      commit(demoData());
+    }
   }
-}
 
   /* ----- Dateien (Rezeptfoto / PDF) ----- */
 
@@ -1087,6 +1089,7 @@ function App() {
       <AppStyles />
 
       <AppHeader
+        t={translateShell}
         cloudEnabled={!!supabase}
         cloudReady={cloudReady}
         cloudLoading={cloudLoading}
@@ -1113,6 +1116,7 @@ function App() {
       )}
 
       <AppNavigation
+        t={translateShell}
         tab={tab}
         disabled={navigationDisabled}
         onNavigate={navigateTo}
@@ -1120,6 +1124,7 @@ function App() {
 
       <main inert={receiptOpen}>
         <AppNotices
+          t={translateShell}
           message={message} pickerDay={pickerDay} cookPicker={cookPicker}
           cacheWarning={cacheWarning} cloudEnabled={!!supabase} offlineReady={offlineReady}
           household={household} cloudReady={cloudReady}
@@ -1295,6 +1300,7 @@ function App() {
       </main>
 
       <AppFooter
+        t={translateShell}
         cloudEnabled={!!supabase}
         household={household} resetDemo={resetDemo} disabled={receiptOpen || Boolean(cookingCompletion || cookingDestination)}
       />

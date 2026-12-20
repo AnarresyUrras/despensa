@@ -23,9 +23,9 @@ const icons = {
   error: AlertCircle
 };
 
-export function SyncStatus(props) {
+export function SyncStatus({ t, ...props }) {
   const online = useSyncExternalStore(subscribeOnline, getOnline, getServerOnline);
-  const { kind, label } = resolveSyncStatus({ ...props, online });
+  const { kind, label } = resolveSyncStatus({ ...props, online }, t);
   const Icon = icons[kind];
   return (
     <span className={`sync app-sync-status app-sync-status--${kind}`} aria-live="polite" aria-atomic="true" data-sync-state={kind}>

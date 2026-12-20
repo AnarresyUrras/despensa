@@ -106,6 +106,27 @@ formats.formatEur(12345.5);                          // 12.345,50 €
   screen-specific placeholder if needed. Zero is valid. Do not feed localized
   output back into form parsers, inventory records, or API payloads.
 
+## Navigation and application shell (I18N-02)
+
+[#167](https://github.com/AnarresyUrras/despensa/issues/167) is the first
+migration to the catalog. The app binds the default German translator and passes
+it to its header, navigation, global notices and footer. The header uses the
+same translator for sync labels. Locale selection is still out of scope (#178).
+
+- Use `shell.nav.*` for full accessible labels and dedicated shorter mobile
+  labels where needed. Keep tab IDs, focus, disclosure and navigation guards
+  independent of display text.
+- The shell translates the notices it owns, not messages supplied by a feature.
+  Sync status identifiers and write/read-only rules do not depend on the label.
+- Insert the user's household name as plain text with interpolation. Keep the
+  Squiroo name, user content, and persisted values unchanged. Auth, household
+  setup, feature views and generic control text are not migrated here.
+
+Run `npx vitest run tests/integration/i18n-app-shell.test.jsx` for coverage of
+localized accessible names, compact labels, canonical tab IDs, per-message
+fallback, sync states and literal household text. The Spanish catalog in that
+test is a fixture, not a released language.
+
 ## Validation
 
 ```sh
@@ -115,7 +136,7 @@ npx vitest run tests/unit/i18n.test.js tests/unit/i18n-formatters.test.js
 The focused tests run in Node and cover the German default, regional and
 per-message fallback, safe missing-message handling, strict diagnostics,
 malformed resources, literal input, plural categories,
-and isolated translators. Because #165 does not wire translations into live
-views, existing UI and synchronization tests still run unchanged as regression
-checks. Hosted verification and screen-by-screen language coverage are tracked
+and isolated translators. Existing UI and synchronization tests also run as
+regression checks while individual screens move to the catalog. Hosted
+verification and screen-by-screen language coverage are tracked
 separately in [#179](https://github.com/AnarresyUrras/despensa/issues/179).
