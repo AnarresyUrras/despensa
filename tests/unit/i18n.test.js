@@ -51,12 +51,26 @@ describe('I18N-01A translation infrastructure', () => {
     expect(engine.forLocale().locale).toBe('de');
   });
 
-  test('is deterministic for missing keys and does not resolve prototype properties', () => {
+  test('falls back to German for individual missing Spanish messages', () => {
+    const engine = createI18n({ ...fixture, es: { common: { greeting: '¡Hola, {name}!' } } });
+    const spanish = engine.forLocale('es-ES');
+    expect(spanish.t('common.greeting', { name: 'Byte' })).toBe('¡Hola, Byte!');
+    expect(spanish.t('extra.ready')).toBe('Bereit');
+    expect(spanish.t('common.unknown')).toBe('Text nicht verfügbar');
+  });
+
+  test('uses safe display text for unknown and prototype keys in non-strict mode', () => {
     const german = createI18n(fixture).forLocale('de');
-    expect(german.t('common.unknown')).toBe('common.unknown');
-    expect(german.t('common.constructor')).toBe('common.constructor');
-    expect(german.t('constructor.toString')).toBe('constructor.toString');
-    expect(german.t('toString')).toBe('toString');
+    for (const key of ['common.unknown', 'common.constructor', 'constructor.toString', 'toString']) {
+      expect(german.t(key)).toBe('Text nicht verfügbar');
+    }
+  });
+
+  test('diagnoses unresolved keys and invalid plural counts in strict mode', () => {
+    const german = createI18n(fixture, { strict: true }).forLocale();
+    expect(() => german.t('common.unknown')).toThrow(/Missing translation: common\.unknown/);
+    expect(() => german.t('common.count')).toThrow(/Invalid plural count: common\.count/);
+    expect(german.t('common.count', { count: 1 })).toBe('1 Eintrag');
   });
 
   test('interpolates own finite scalar values once without rewriting literal text', () => {
@@ -83,9 +97,9 @@ describe('I18N-01A translation infrastructure', () => {
     const arabic = engine.forLocale('ar');
     expect([0, 1, 2, 4, 17, 100].map(count => arabic.t('common.count', { count })))
       .toEqual(['zero', 'one', 'two', 'few', 'many', 'other']);
-    expect(german.t('common.count', { count: '1' })).toBe('common.count');
-    expect(german.t('common.count')).toBe('common.count');
-    expect(german.t('common.count', Object.create({ count: 1 }))).toBe('common.count');
+    expect(german.t('common.count', { count: '1' })).toBe('Text nicht verfügbar');
+    expect(german.t('common.count')).toBe('Text nicht verfügbar');
+    expect(german.t('common.count', Object.create({ count: 1 }))).toBe('Text nicht verfügbar');
   });
 
   test('uses the message other form when the selected category is not present', () => {

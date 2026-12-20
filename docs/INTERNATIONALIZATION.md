@@ -55,15 +55,19 @@ german.t('sync.pendingOperations', { count: 3 });     // 3 ausstehende Vorgänge
 
 - A translator resolves the requested locale, then any registered parent of
   that locale, and finally German. Unknown or invalid locale tags use German.
-  An unresolved key returns the key itself so a missing message remains visible
-  and testable. Concurrent translators do not modify each other's locale.
+  If a key is absent in all those catalogs, the app throws a diagnostic in
+  development and returns German “Text nicht verfügbar” in production. Internal
+  keys never become display text. A bare `createI18n(resources)` uses safe
+  display text; use `{ strict: true }` in tests to assert diagnostics.
+  Concurrent translators do not modify each other's locale.
 - Use `{name}` for interpolation. Only own string and finite numeric values are
   substituted. Missing or invalid values leave the placeholder visible.
   Replacements are plain text and are not expanded again. Render them as normal
   React text, not markup.
 - A plural message is a map of cardinal categories such as `one` and `other`;
   `other` is required. Pass a finite numeric `count`. A missing or invalid count
-  returns the key. If the selected category is absent, use that message's
+  follows the same diagnostic/display-text policy as an unresolved key.
+  If the selected category is absent, use that message's
   `other` form. Apply plural rules for the language supplying the message, not
   the language that requested it.
 - Pass product, recipe, retailer, or location names through untouched only when
@@ -78,7 +82,8 @@ npx vitest run tests/unit/i18n.test.js
 ```
 
 The focused tests run in Node and cover the German default, regional and
-per-message fallback, malformed resources, literal input, plural categories,
+per-message fallback, safe missing-message handling, strict diagnostics,
+malformed resources, literal input, plural categories,
 and isolated translators. Because #165 does not wire translations into live
 views, existing UI and synchronization tests still run unchanged as regression
 checks. Hosted verification and screen-by-screen language coverage are tracked

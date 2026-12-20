@@ -1,3 +1,5 @@
+import { unavailableTranslation } from './locales/de.js';
+
 export const DEFAULT_LOCALE = 'de';
 
 const namespacePattern = /^[a-z][A-Za-z0-9]*$/u;
@@ -81,7 +83,7 @@ function interpolate(template, params) {
 
 // Copies the translation tables into private lookup maps. Neither loading a
 // catalog nor binding a translator sets a global, browser or household locale.
-export function createI18n(resources) {
+export function createI18n(resources, { strict = false } = {}) {
   if (!isPlainObject(resources) || !Object.hasOwn(resources, DEFAULT_LOCALE)) {
     throw new TypeError('A German fallback catalog is required');
   }
@@ -111,6 +113,11 @@ export function createI18n(resources) {
     }
   }
 
+  function translationFailure(reason, key) {
+    if (strict) throw new TypeError(reason + ': ' + String(key));
+    return unavailableTranslation;
+  }
+
   const pluralRules = new Map();
   const locales = Object.freeze([...catalogs.keys()]);
   function forLocale(requested) {
@@ -130,7 +137,7 @@ export function createI18n(resources) {
         if (!message.forms) return interpolate(message.template, params);
 
         const count = ownValue(params, 'count');
-        if (!Number.isFinite(count)) return key;
+        if (!Number.isFinite(count)) return translationFailure('Invalid plural count', key);
 
         if (!pluralRules.has(messageLocale)) {
           pluralRules.set(messageLocale, new Intl.PluralRules(messageLocale, { maximumFractionDigits: 20 }));
@@ -138,7 +145,7 @@ export function createI18n(resources) {
         const category = pluralRules.get(messageLocale).select(count);
         return interpolate(message.forms.get(category) ?? message.forms.get('other'), params);
       }
-      return key;
+      return translationFailure('Missing translation', key);
     }
 
     return Object.freeze({ locale: chain[0], t });
