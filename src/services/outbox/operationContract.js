@@ -63,6 +63,8 @@ const workflowActions = new Set([
   'add_catalog_stock',
   'transfer_meal_portions',
   'save_kitchen_layout',
+  'save_normalized_kitchen_layout',
+  'mutate_normalized_freezer_layout',
   'add_restock_shopping_item'
 ]);
 
@@ -396,6 +398,26 @@ export function createInventoryOutboxDraft(
     ]);
 
     requireObject(request[payloadKey], 'workflow payload');
+    if (operation.workflow === 'save_normalized_kitchen_layout') {
+      const payload = request[payloadKey];
+      requireExactKeys(payload, ['expected', 'next']);
+      if (payload.next?.id !== 'kitchen-layout:household' || !Array.isArray(payload.next.walls) ||
+          (payload.expected !== null && payload.expected?.id !== 'kitchen-layout:household')) {
+        throw new TypeError('Invalid normalized kitchen layout');
+      }
+    }
+    if (operation.workflow === 'mutate_normalized_freezer_layout') {
+      const payload = request[payloadKey];
+      requireExactKeys(payload, ['id', 'expectedLayouts', 'next']);
+      const layoutId = id => typeof id === 'string' && id.startsWith('freezer-layout:') && id.length >= 16;
+      if (!layoutId(payload.id) || !Array.isArray(payload.expectedLayouts) || payload.expectedLayouts.length > 100 ||
+          payload.expectedLayouts.some(layout => !layoutId(layout?.id)) ||
+          new Set(payload.expectedLayouts.map(layout => layout.id)).size !== payload.expectedLayouts.length ||
+          (payload.next === null ? !payload.expectedLayouts.some(layout => layout.id === payload.id) :
+            payload.next?.id !== payload.id || !Array.isArray(payload.next.compartments))) {
+        throw new TypeError('Invalid normalized freezer layout');
+      }
+    }
     if (['rename_normalized_pantry_location', 'rename_pantry_location'].includes(operation.workflow) && !isLocationRenamePayload(request[payloadKey])) {
       throw new TypeError('Invalid pantry location rename payload');
     }

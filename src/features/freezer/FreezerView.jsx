@@ -60,7 +60,7 @@ export function FreezerView({ t: translator, formats: formatters, unifiedPortion
 
 function FreezerContents({
   totalPortions, freezerView, viewControl, showMealForm, setShowMealForm,
-  layouts = [], updateLayouts, setMessage, onMoveLayoutMeal, onTransferPortions,
+  layouts = [], updateLayouts, onMutateLayout, setMessage, onMoveLayoutMeal, onTransferPortions,
   addMeal, mealForm, setMealForm, mealFileKey, setMealPhotoFile,
   setMealPdfFile, stock, stockForFreezerPlan = [], mealIngredients, setMealIngredients, mealPhotoPreview,
   setMealFileKey, mealBusy, meals, searchBox, searchQuery = '', mealStatus,
@@ -102,7 +102,7 @@ function FreezerContents({
       <div className="freezer-view-navigation">{viewControl}</div>
 
       {freezerView === 'layout' && (
-        <FreezerLayoutView layouts={layouts} meals={meals} stock={stockForFreezerPlan} update={updateLayouts} setMessage={setMessage}
+        <FreezerLayoutView layouts={layouts} meals={meals} stock={stockForFreezerPlan} update={updateLayouts} onMutateLayout={onMutateLayout} setMessage={setMessage}
           onMoveMeal={onMoveLayoutMeal} onTransferPortions={onTransferPortions} fileUrls={fileUrls}/>
       )}
 

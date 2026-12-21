@@ -529,7 +529,7 @@ function App({ localeCatalogs } = {}) {
         setMessage(translateShell('inventory.kitchen.cloudRequired'));
         return false;
       }
-      return runInventoryWorkflow('save_kitchen_layout', {
+      return runInventoryWorkflow(dataRef.current.storageVersion === 2 ? 'save_normalized_kitchen_layout' : 'save_kitchen_layout', {
         expected: expectedLayout ?? null, next: next.kitchenLayouts[0]
       }, onSaved);
     } catch {
@@ -1280,6 +1280,8 @@ function App({ localeCatalogs } = {}) {
           <FreezerView unifiedPortions={data.storageVersion === 2}
             totalPortions={totalPortions} freezerView={freezerView} viewControl={viewSwitch(freezerView, setFreezerView, freezerLogAll.length, true, true)}
             layouts={data.freezerLayouts} updateLayouts={update} setMessage={setMessage}
+            onMutateLayout={data.storageVersion === 2 ? (payload, onSaved) =>
+              runInventoryWorkflow('mutate_normalized_freezer_layout', payload, onSaved) : undefined}
             onMoveLayoutMeal={moveMeal} onTransferPortions={transferPortions}
             showMealForm={showMealForm} setShowMealForm={setShowMealForm} addMeal={addMeal}
             mealForm={mealForm} setMealForm={setMealForm} mealFileKey={mealFileKey}
