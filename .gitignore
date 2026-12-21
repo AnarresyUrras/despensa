@@ -27,3 +27,5 @@ playwright-report/
 test-results/
 
 /dist-e2e-cloud/
+
+/dist-e2e-v2/

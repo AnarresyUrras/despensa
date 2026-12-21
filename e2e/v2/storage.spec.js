@@ -1,0 +1,154 @@
+import { randomUUID } from 'node:crypto';
+import { test, expect, signIn, nav } from './fixture.mjs';
+
+const button = (root, name) => root.getByRole('button', { name, exact: true });
+
+async function items({ a, shared }, kind, name) {
+  let query = a.client.from('household_items').select('data').eq('household_id', shared.id).eq('kind', kind);
+  if (name !== undefined) query = query.eq('data->>name', name);
+  const { data, error } = await query;
+  expect(error).toBeNull();
+  return data.map(row => row.data);
+}
+
+async function freezer(page, tab = 'Lagerorte') {
+  await nav(page, 'Gefrierschrank');
+  await button(page, tab).click();
+}
+
+const box = (page, name, portions) => page.getByRole('region', { name: name + ', ' + portions + ' Portionen', exact: true });
+
+test('freezer plan and prepared batch: create, consume, move, edit and clear without deleting the recipe', async ({ page, households }) => {
+  const name = 'Fixture frozen stew';
+  await signIn(page, households.a);
+  await freezer(page);
+  await button(page, 'Gefrierschrank hinzufügen').click();
+  await page.getByLabel('Name des Gefrierschranks', { exact: true }).fill('Fixture freezer');
+  await button(page, 'Spalten erhöhen').click();
+  await button(page, 'Speichern').click();
+  await expect(box(page, 'Box 2', 0)).toBeVisible();
+  const [layout] = await items(households, 'freezer_layout', 'Fixture freezer');
+  expect(layout.compartments).toHaveLength(2);
+
+  await button(page, 'Bestand').click();
+  await button(page, 'Zubereitung erfassen').click();
+  await page.getByLabel('Name des Gerichts', { exact: true }).fill(name);
+  await page.getByRole('spinbutton', { name: 'Portionen', exact: true }).fill('3');
+  await button(page, 'Box auswählen: Box 1').click();
+  await button(page, 'Gericht speichern').click();
+  await expect.poll(async () => (await items(households, 'meal', name))[0]).toMatchObject({
+    portions: 3, small: 0, box: layout.compartments[0].id
+  });
+  await page.getByRole('textbox', { name: /Gericht.*suchen/ }).fill(name);
+  await button(page, `Details: ${name}`).click();
+  await button(page, '1 entnehmen').click();
+  await expect.poll(async () => (await items(households, 'meal', name))[0]?.portions).toBe(2);
+
+  await button(page, 'Lagerorte').click();
+  await box(page, 'Box 1', 2).getByRole('button', { name: /Fixture frozen stew.*verschieben/ }).click();
+  const move = page.getByRole('form', { name: 'Gericht verschieben' });
+  await button(move, 'Box auswählen: Box 2').click();
+  await button(move, 'Speichern').click();
+  await expect(box(page, 'Box 2', 2)).toBeVisible();
+  await expect.poll(async () => (await items(households, 'meal', name))[0]?.box).toBe(layout.compartments[1].id);
+
+  const plan = page.getByRole('region', { name: 'Fixture freezer', exact: true });
+  await button(plan, 'Konfiguration bearbeiten').click();
+  await page.getByLabel('Box 1.2 – Name', { exact: true }).fill('Fixture compartment');
+  await button(page, 'Speichern').click();
+  await expect(box(page, 'Fixture compartment', 2)).toBeVisible();
+
+  await button(page, 'Bestand').click();
+  await page.getByRole('textbox', { name: /Gericht.*suchen/ }).fill(name);
+  const row = page.locator('[data-freezer-meal-id]').filter({ hasText: name }).first();
+  const open = button(row, `Details: ${name}`);
+  if (await open.getAttribute('aria-expanded') !== 'true') await open.click();
+  await button(row, 'Bearbeiten').click();
+  await page.getByLabel('Name des Gerichts', { exact: true }).fill('Fixture renamed stew');
+  await button(page, 'Speichern').click();
+  await expect.poll(async () => (await items(households, 'meal', 'Fixture renamed stew'))[0]?.portions).toBe(2);
+
+  await page.getByRole('textbox', { name: /Gericht.*suchen/ }).fill('Fixture renamed stew');
+  const renamed = page.locator('[data-freezer-meal-id]').filter({ hasText: 'Fixture renamed stew' }).first();
+  const details = button(renamed, 'Details: Fixture renamed stew');
+  if (await details.getAttribute('aria-expanded') !== 'true') await details.click();
+  page.once('dialog', dialog => dialog.accept());
+  await button(renamed, 'Tiefkühlportionen entfernen').click();
+  await expect.poll(async () => (await items(households, 'meal', 'Fixture renamed stew'))[0]).toMatchObject({ portions: 0, small: 0, box: '' });
+});
+
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+WqkUAAAAASUVORK5CYII=', 'base64');
+const emptyPdf = (() => {
+  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>'];
+  const offsets = [];
+  let doc = '%PDF-1.4\n';
+  objects.forEach((value, i) => { offsets.push(doc.length); doc += `${i + 1} 0 obj\n${value}\nendobj\n`; });
+  return Buffer.from(doc + 'xref\n0 4\n0000000000 65535 f \n' +
+    offsets.map(value => String(value).padStart(10, '0') + ' 00000 n \n').join('') +
+    `trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n${doc.length}\n%%EOF\n`);
+})();
+
+test('recipes: creates and opens private photo/PDF, edits, and deletes the empty recipe', async ({ page, households }) => {
+  await signIn(page, households.a);
+  await nav(page, 'Rezepte');
+  await button(page, 'Neues Rezept').click();
+  const name = page.getByLabel('Name des Rezepts', { exact: true });
+  await name.fill('Fixture recipe with files');
+  await page.getByLabel('Foto (optional)', { exact: true }).setInputFiles({ name: 'fixture.png', mimeType: 'image/png', buffer: png });
+  await page.getByLabel('PDF (optional)', { exact: true }).setInputFiles({ name: 'fixture.pdf', mimeType: 'application/pdf', buffer: emptyPdf });
+  const skipImport = button(page, 'Ohne Übernahme fortfahren');
+  if (await skipImport.isVisible()) await skipImport.click();
+  await button(page, 'Speichern').click();
+  const pdf = page.getByRole('link', { name: 'Rezept (PDF)', exact: true });
+  await expect(pdf).toBeVisible();
+  const signedUrl = await pdf.getAttribute('href');
+  const response = await page.evaluate(async url => {
+    const result = await fetch(url);
+    return { ok: result.ok, bytes: Array.from(new Uint8Array(await result.arrayBuffer())) };
+  }, signedUrl);
+  expect(response.ok).toBe(true);
+  expect(Buffer.from(response.bytes)).toEqual(emptyPdf);
+  await expect.poll(() => page.locator('.recipe-library-detail img').evaluate(image => image.naturalWidth)).toBe(1);
+
+  await button(page, 'Rezept bearbeiten').click();
+  await name.fill('Fixture edited recipe');
+  await button(page, 'Speichern').click();
+  await expect(page.getByRole('heading', { name: 'Fixture edited recipe', exact: true })).toBeVisible();
+  await expect(pdf).toBeVisible();
+  await page.getByText('Weitere Aktionen', { exact: true }).click();
+  page.once('dialog', dialog => dialog.accept());
+  await button(page, 'Rezept löschen').click();
+  await expect.poll(() => items(households, 'meal', 'Fixture edited recipe')).toEqual([]);
+});
+
+test('kitchen plan: saves a renamed wall and new furniture, then restores it after reload', async ({ page, households }) => {
+  const id = randomUUID();
+  const { error } = await households.a.client.rpc('manage_normalized_pantry_location', {
+    p_household_id: households.shared.id,
+    p_operation_id: id,
+    p_payload: { mode: 'create', name: 'Fixture cabinet location' }
+  });
+  expect(error).toBeNull();
+  await signIn(page, households.a);
+  await nav(page, 'Vorrat');
+  await button(page, 'Meine Küche').click();
+  await button(page, 'Küchenlayout bearbeiten').click();
+  await button(page, 'Wand bearbeiten').click();
+  await page.getByLabel('Name', { exact: true }).fill('Fixture kitchen wall');
+  await button(page, 'Wand übernehmen').click();
+  await button(page, 'Unterschrank hinzufügen').click();
+  await button(page, 'Unterschrank bearbeiten').click();
+  await page.getByRole('combobox', { name: 'Lagerort zuordnen', exact: true }).selectOption({ label: 'Fixture cabinet location' });
+  await button(page, 'Möbel übernehmen').click();
+  await button(page, 'Küchenlayout speichern').click();
+  await expect(button(page, 'Fixture kitchen wall')).toBeVisible();
+  await expect.poll(() => items(households, 'kitchen_layout')).toEqual([expect.objectContaining({
+    walls: [expect.objectContaining({ name: 'Fixture kitchen wall', furniture: [expect.objectContaining({ type: 'lower-cabinet', locationId: 'loc-' + id })] })]
+  })]);
+  await page.reload();
+  await nav(page, 'Vorrat');
+  await button(page, 'Meine Küche').click();
+  await expect(button(page, 'Fixture kitchen wall')).toBeVisible();
+  await expect(page.getByText('Unterschrank', { exact: true }).first()).toBeVisible();
+});
