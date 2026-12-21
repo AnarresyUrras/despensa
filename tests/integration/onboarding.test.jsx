@@ -1,5 +1,6 @@
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
+import { i18n } from '../../src/i18n/index.js';
 import App from '../../src/App.jsx';
 import { fixture, KEY, seed, state } from '../helpers.jsx';
 import { useOnboarding } from '../../src/features/onboarding/useOnboarding.js';
@@ -44,6 +45,11 @@ test('manual product navigation uses the existing form and marks completion only
   const view = render(<App/>);
   fireEvent.click(button('Anleitung starten'));
   open('Erstes Produkt im Vorrat');
+  const entry = screen.getByRole('region', { name: 'Produkt hinzufügen' });
+  expect(entry).toBe(document.activeElement);
+  expect(within(entry).getByRole('button', { name: 'Barcode scannen' })).toBeTruthy();
+  expect(screen.queryByRole('form', { name: 'Produkt manuell hinzufügen' })).toBeNull();
+  fireEvent.click(within(entry).getByRole('button', { name: 'Manuell hinzufügen' }));
   const manual = within(screen.getByRole('form', { name: 'Produkt manuell hinzufügen' }));
   const input = manual.getByLabelText('Produkt');
   expect(document.activeElement).toBe(input);
@@ -92,11 +98,15 @@ test('guide visits use real existing kitchen/freezer/recipe/shopping screens wit
     ['Lagerorte kennenlernen', 'Vorrat'],
     ['Küche erkunden', 'Vorrat'],
     ['Gefrierschrank organisieren', 'Gefrierbestand'],
-    ['Rezepte entdecken', 'Gefrierbestand'],
+    ['Rezepte entdecken', 'Beispielrezept: Pasta mit Tomatensauce'],
     ['Einkaufsliste kennenlernen', 'Einkaufsliste']
   ]) {
     open(title);
     expect(screen.getByRole('heading', { name: heading, exact: true })).toBe(document.activeElement);
+    if (title === 'Küche erkunden') {
+      expect(screen.getByRole('button', { name: 'Küchenlayout bearbeiten' })).toBeTruthy();
+      expect(screen.getByText('Beispielansicht – noch nicht eingerichtet. Deine Lagerorte sind noch nicht zugeordnet.')).toBeTruthy();
+    }
     fireEvent.click(button('Angesehen'));
     fireEvent.click(button('Zurück zur Anleitung'));
   }
@@ -153,4 +163,59 @@ test('a stale callback cannot cross an account, household, offline or session bo
   expect(result.current.progress.steps).toEqual({});
   act(() => oldCompletion({ type: 'complete', step: 'firstProduct' }));
   expect(result.current.progress.steps).toEqual({});
+});
+
+test.each(['de', 'es', 'en'])('the %s sample recipe uses real cooking mode without changing stock', locale => {
+  localStorage.setItem('squiroo:locale:v1:guest', locale);
+  const { t } = i18n.forLocale(locale);
+  render(<App/>);
+  const before = state();
+  fireEvent.click(button(t('onboarding.start')));
+  fireEvent.click(button(t('onboarding.openStep', { title: t('onboarding.steps.recipes.title') })));
+  expect(screen.getByRole('heading', { name: t('onboarding.demo.recipeName') })).toBeTruthy();
+  fireEvent.click(button(t('onboarding.demo.start')));
+  expect(screen.getByRole('main', { name: t('recipes.cook.heading') })).toBeTruthy();
+  expect(screen.getByText(t('onboarding.demo.step1'))).toBeTruthy();
+  fireEvent.click(screen.getByRole('checkbox', { name: new RegExp(t('onboarding.demo.pasta')) }));
+  fireEvent.click(button(t('recipes.cook.moreServings')));
+  fireEvent.click(button(t('recipes.cook.next')));
+  expect(screen.getByText(t('onboarding.demo.step2'))).toBeTruthy();
+  fireEvent.click(button(t('recipes.cook.next')));
+  fireEvent.click(button(t('onboarding.demo.finish')));
+  expect(stored().steps.recipes).toBe('completed');
+  expect(screen.getByRole('heading', { name: t('onboarding.demo.recipeName') })).toBeTruthy();
+  expect(state()).toEqual(before);
+});
+
+test('Spanish product validation and default names do not rewrite stored location names', () => {
+  localStorage.setItem('squiroo:locale:v1:guest', 'es');
+  const { t } = i18n.forLocale('es');
+  render(<App/>);
+  fireEvent.click(button(t('onboarding.start')));
+  fireEvent.click(button(t('onboarding.openStep', { title: t('onboarding.steps.firstProduct.title') })));
+  fireEvent.click(button(t('inventory.entry.manualButton')));
+  const form = within(screen.getByRole('form', { name: t('inventory.entry.manualTitle') }));
+  const input = form.getByLabelText(t('inventory.form.product'), { exact: true });
+  fireEvent.invalid(input);
+  expect(input.validationMessage).toBe(t('inventory.validation.requiredField'));
+  fireEvent.input(input, { target: { value: 'Arroz' } });
+  expect(input.validationMessage).toBe('');
+  expect(form.getByRole('option', { name: 'Armario 1' }).value).toBe('cat:schrank-1');
+  expect(form.getByRole('option', { name: 'Envases' }).value).toBe('Packungen');
+  expect(state().categories.find(location => location.id === 'cat:schrank-1').name).toBe('Schrank 1');
+});
+
+test('Spanish freezer editor uses localized proposals without storing unsaved layouts', () => {
+  localStorage.setItem('squiroo:locale:v1:guest', 'es');
+  const { t } = i18n.forLocale('es');
+  render(<App/>);
+  const before = state();
+  fireEvent.click(button(t('onboarding.start')));
+  fireEvent.click(button(t('onboarding.openStep', { title: t('onboarding.steps.freezer.title') })));
+  fireEvent.click(button(t('freezer.layout.create')));
+  expect(screen.getByLabelText(t('freezer.layout.name')).value).toBe('Nuevo congelador');
+  expect(screen.getByDisplayValue('Caja 1')).toBeTruthy();
+  fireEvent.click(button(t('freezer.layout.increment', { label: t('freezer.layout.columns') })));
+  expect(screen.getByDisplayValue('Caja 2')).toBeTruthy();
+  expect(state()).toEqual(before);
 });

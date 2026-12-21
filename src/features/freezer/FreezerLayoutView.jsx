@@ -29,9 +29,10 @@ const sameLayout = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function LayoutEditor({ original, meals, stock, onSave, onCancel }) {
   const { t, formats } = useFreezerLocale();
   const quantity = value => freezerQuantity(formats, value);
+  const boxName = number => t('freezer.layout.defaultBoxName', { number });
   const [draft, setDraft] = useState(() => original
     ? structuredClone(original)
-    : createFreezerLayout({ name: 'Neuer Gefrierschrank', levels: 1, rows: 1, columns: 1 }));
+    : createFreezerLayout({ name: t('freezer.layout.defaultName'), levels: 1, rows: 1, columns: 1 }, undefined, boxName));
   const [level, setLevel] = useState(0);
   const [showPreferenceHelp, setShowPreferenceHelp] = useState(false);
   const preferenceHelpId = useId();
@@ -39,7 +40,7 @@ function LayoutEditor({ original, meals, stock, onSave, onCancel }) {
   function resize(field, value) {
     try {
       const next = updateFreezerLayout(draft, { ...draft, [field]: Number(value),
-        name: draft.name.trim() || 'Neuer Gefrierschrank' }, meals, undefined, stock);
+        name: draft.name.trim() || t('freezer.layout.defaultName') }, meals, undefined, stock, boxName);
       setDraft({ ...next, name: draft.name });
       setLevel(Math.min(level, next.levels - 1));
       setError('');
@@ -49,7 +50,7 @@ function LayoutEditor({ original, meals, stock, onSave, onCancel }) {
   }
   function toggleCompartment(position, enabled) {
     try {
-      setDraft(setFreezerCompartmentEnabled(draft, position, enabled, meals, undefined, stock));
+      setDraft(setFreezerCompartmentEnabled(draft, position, enabled, meals, undefined, stock, boxName));
       setError('');
     } catch {
       setError(t('freezer.validation.occupiedBox'));

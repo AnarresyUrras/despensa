@@ -67,6 +67,7 @@ import { InventoryView } from './features/inventory/InventoryView.jsx';
 import { replaceKitchenLayout } from './features/inventory/kitchenLayoutPersistence.js';
 import { FreezerView } from './features/freezer/FreezerView.jsx';
 import { CookingCompletionDialog } from './features/cooking-mode/CookingCompletionDialog.jsx';
+import { OnboardingRecipeDemo, createExampleRecipe } from './features/onboarding/OnboardingRecipeDemo.jsx';
 import { CookingModeView } from './features/cooking-mode/CookingModeView.jsx';
 import { CookingFreezerDialog } from './features/freezer/CookingFreezerDialog.jsx';
 import { cookingYieldKey, hasCookingYield } from './features/recipes/cookingYield.js';
@@ -103,6 +104,7 @@ function App({ localeCatalogs } = {}) {
   const [message, setMessage] = useState('');
   const [firstLocalVisit] = useState(() => isFirstLocalVisit(Boolean(supabase)));
   const [guideFocus, setGuideFocus] = useState(null);
+  const [demoCookingScope, setDemoCookingScope] = useState(null);
 
   useEffect(() => {
     if (!guideFocus) return;
@@ -290,7 +292,7 @@ function App({ localeCatalogs } = {}) {
     setBusy(false);
     setPassword('');
     setEmail('');
-    setHouseName('Unser Zuhause');
+    setHouseName(null);
     setJoinCode('');
     commit(emptyData());
   }
@@ -595,6 +597,7 @@ function App({ localeCatalogs } = {}) {
     handleScan,
     saveScanned
   } = createBarcodeActions({
+    onStockSaved: () => onboarding.change({ type: 'complete', step: 'firstProduct' }),
     t: translateShell,
     supabase,
     captureScope,
@@ -948,9 +951,10 @@ function App({ localeCatalogs } = {}) {
   const guideOffer = !supabase ? firstLocalVisit ? 'local' : null : householdEntry;
   const guideTarget = {
     locations: 'stock', firstProduct: 'stock', kitchen: 'stock',
-    freezer: 'freezer', recipes: 'freezer', shopping: 'shopping'
+    freezer: 'freezer', recipes: 'home', shopping: 'shopping'
   };
-  const showGuideContext = onboarding.step && guideTarget[onboarding.step] === tab && tab !== 'home';
+  const showRecipeDemo = Boolean(onboarding.key && onboarding.step === 'recipes' && tab === 'home');
+  const showGuideContext = onboarding.step && guideTarget[onboarding.step] === tab && (tab !== 'home' || showRecipeDemo);
   const canOpenReceipt = !receiptOpen && !cookingCompletion && !cookingDestination && !editingDisabled && !adjustmentPending &&
     (!supabase || household) && !scanTarget && !pickerDay && !cookPicker;
 
@@ -1093,6 +1097,7 @@ function App({ localeCatalogs } = {}) {
   function navigateTo(id) {
     if (receiptOpen || cookingCompletion || cookingDestination) return false;
     onboarding.clearVisit();
+    setDemoCookingScope(null);
     setTab(id);
     setSearch('');
     setMessage('');
@@ -1120,13 +1125,10 @@ function App({ localeCatalogs } = {}) {
   function openGuideStep(step) {
     if (guideDisabled || !guideTarget[step] || !navigateTo(guideTarget[step])) return;
     if (!onboarding.visit(step)) return;
-    if (guideTarget[step] === 'stock') setStockView(step === 'kitchen' ? 'kitchen' : 'stock');
+    if (guideTarget[step] === 'stock') setStockView('stock');
     if (guideTarget[step] === 'freezer') setFreezerView(step === 'freezer' ? 'layout' : 'stock');
-    if (step === 'firstProduct' && locations.length > 0) {
-      // Use the existing manual form and its current draft, not a second writer.
-      setStockForm(previous => ({ ...previous, locationId: effectiveLocationId(previous.locationId, locations) }));
-      setShowStockForm(true);
-      focusGuide('[data-onboarding-product-name]');
+    if (step === 'firstProduct') {
+      focusGuide('[data-onboarding-stock-entry]');
     } else {
       focusGuide('main h1');
     }
@@ -1138,7 +1140,7 @@ function App({ localeCatalogs } = {}) {
 
   function resolveGuideStep(type, step) {
     if (guideDisabled || !onboarding.change({ type, step })) return;
-    focusGuide(tab === 'home' ? '[data-onboarding-heading]' : '[data-onboarding-context-heading]');
+    focusGuide(tab === 'home' && !showRecipeDemo ? '[data-onboarding-heading]' : '[data-onboarding-context-heading]');
   }
 
   if (supabase && !session) {
@@ -1157,6 +1159,20 @@ function App({ localeCatalogs } = {}) {
       disabled={editingDisabled || adjustmentPending} onClose={closeCookingDestination}
       onConfirm={confirmCookingDestination}/>
   );
+
+  if (showRecipeDemo && demoCookingScope === onboarding.key) {
+    const exitDemo = () => {
+      setDemoCookingScope(null);
+      focusGuide('[data-onboarding-demo-start]');
+    };
+    return <AppLocale.Provider value={locale}>
+      <CookingModeView meal={createExampleRecipe(translateShell)} onClose={exitDemo}
+        demo onFinish={() => {
+          onboarding.change({ type: 'complete', step: 'recipes' });
+          exitDemo();
+        }} message={translateShell('onboarding.demo.notice')}/>
+    </AppLocale.Provider>;
+  }
 
   if (activeCookingMeal) {
     return <AppLocale.Provider value={locale}>
@@ -1250,7 +1266,10 @@ function App({ localeCatalogs } = {}) {
           onSkip={() => resolveGuideStep('skip', onboarding.step)} onBack={backToGuide}/>}
 
         {/* ÃœBERSICHT */}
-        {tab === 'home' && (
+        {showRecipeDemo && <OnboardingRecipeDemo disabled={guideDisabled}
+          onStart={() => setDemoCookingScope(onboarding.key)}/>}
+
+        {tab === 'home' && !showRecipeDemo && (
           <DashboardView
             onboarding={<OnboardingGuide guide={onboarding} offer={guideOffer} disabled={guideDisabled}
               onStart={() => openGuide()} onDismiss={dismissGuide}
@@ -1289,6 +1308,8 @@ function App({ localeCatalogs } = {}) {
         {tab === 'stock' && (
           <InventoryView
             key={supabase ? `${session?.user?.id ?? 'none'}:${household?.id ?? 'none'}` : 'local'}
+            initialProductView={onboarding.step === 'kitchen' ? 'kitchen' : 'products'}
+            onManualFormOpened={onboarding.step === 'firstProduct' ? () => focusGuide('[data-onboarding-product-name]') : undefined}
             stockView={stockView} viewControl={viewSwitch(stockView, setStockView, stockLogAll.length)}
             renderDesktopViewControl={(view, setView) => <InventoryViewSwitch view={view} setView={next => {
               setView(next);
@@ -1310,6 +1331,7 @@ function App({ localeCatalogs } = {}) {
               save: (payload, close) => runInventoryWorkflow('create_existing_normalized_stock', payload, () => {
                 close();
                 setMessage(translateShell('inventory.existing.saved'));
+                onboarding.change({ type: 'complete', step: 'firstProduct' });
               })
             } : undefined}
             freezerLayouts={data.storageVersion === 2 ? [] : data.freezerLayouts}

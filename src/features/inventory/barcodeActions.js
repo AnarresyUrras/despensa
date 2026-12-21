@@ -28,6 +28,7 @@ export function createBarcodeActions({
   update,
   logMove,
   formRetry,
+  onStockSaved,
   t = defaultTranslator.t
 }) {
 
@@ -122,6 +123,7 @@ export function createBarcodeActions({
         const [action, payload] = normalizedBarcodeStock(dataRef.current, scanLocationId, scanned, scanQty, t);
         return runInventoryWorkflow(action, payload, () => {
           setMessage(t('inventory.scan.saved', { name: scanned.name }));
+          onStockSaved?.();
           setScanned(null);
         });
       } catch (error) {
@@ -167,6 +169,7 @@ export function createBarcodeActions({
     if (supabase && scanned.knownId) {
       return adjustInventory(scanned.knownId, 'closed', n, () => {
         setMessage(t('inventory.scan.saved', { name: scanned.name }));
+        onStockSaved?.();
         setScanned(null);
       });
     }
@@ -180,6 +183,7 @@ export function createBarcodeActions({
       };
       return runInventoryWorkflow('create_stock', { stock, ...(consumptionRuleChange ? { consumptionRuleChange } : {}) }, () => {
         setMessage(t('inventory.scan.saved', { name: scanned.name }));
+        onStockSaved?.();
         setScanned(null);
       });
     }
@@ -202,6 +206,7 @@ export function createBarcodeActions({
       }
     }, () => {
       setMessage(t('inventory.scan.saved', { name: scanned.name }));
+      onStockSaved?.();
       setScanned(null);
     }, formRetry('scan-stock', [scanned, scanQty, loc]));
   };

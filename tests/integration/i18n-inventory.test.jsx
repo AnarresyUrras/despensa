@@ -70,7 +70,7 @@ describe('I18N-05 inventory', () => {
     expect(onSelect).toHaveBeenCalledExactlyOnceWith(STOCK_FREEZER_OPTION);
   });
 
-  test('localizes preset controls without storing their translated labels', () => {
+  test('localizes new kitchen furniture proposals without changing their type', () => {
     const onApply = vi.fn();
     render(<InventoryLocale.Provider value={locale()}>
       <KitchenLayoutEditor categories={[]} onCancel={vi.fn()} onApply={onApply} />
@@ -80,7 +80,7 @@ describe('I18N-05 inventory', () => {
     fireEvent.click(editor.getByRole('button', { name: 'Aplicar borrador' }));
     expect(onApply).toHaveBeenCalledTimes(1);
     expect(onApply.mock.calls[0][0].walls[0].furniture[0]).toMatchObject({
-      type: 'upper-cabinet', name: 'Oberschrank', locationId: null
+      type: 'upper-cabinet', name: 'Armario alto', locationId: null
     });
   });
 

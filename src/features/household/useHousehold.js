@@ -12,7 +12,8 @@ const PROJECT_URL = import.meta.env.VITE_SUPABASE_URL;
 export function useHousehold({ userId, sessionVersion, activeUserRef, sessionEpochRef, setBusy, setMessage, loadCloud, isHouseholdChangeBlocked, offlineSnapshotsEnabled = false, t = defaultTranslator.t }) {
   const membershipRequestRef = useRef(0);
   const [household, setHousehold] = useState(null);
-  const [houseName, setHouseName] = useState('Unser Zuhause');
+  const [houseNameDraft, setHouseName] = useState(null);
+  const houseName = houseNameDraft ?? t('onboarding.setup.defaultHousehold');
   const [joinCode, setJoinCode] = useState('');
   const [membershipResult, setMembershipResult] = useState(null);
   const [membershipLookupVersion, setMembershipLookupVersion] = useState(0);

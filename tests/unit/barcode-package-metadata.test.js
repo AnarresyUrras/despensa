@@ -409,6 +409,7 @@ describe('v2 barcode stock registration', () => {
         { id: freezer, type: 'custom', customName: 'Gefrierschrank' }] };
     dependencies.scanLocationId = place;
     dependencies.scanQty = qty;
+    dependencies.onStockSaved = vi.fn();
     return { ...dependencies, actions: createBarcodeActions(dependencies) };
   };
 
@@ -444,6 +445,9 @@ describe('v2 barcode stock registration', () => {
     expect(state.runInventoryWorkflow).toHaveBeenCalledWith('create_normalized_manual_stock', expect.objectContaining({
       ean: EAN, locationId: first, closed: 2, packSize: 6, packUnit: 'pieces'
     }), expect.any(Function));
+    expect(state.onStockSaved).not.toHaveBeenCalled();
+    state.runInventoryWorkflow.mock.calls[0][2]();
+    expect(state.onStockSaved).toHaveBeenCalledTimes(1);
   });
 
   test('offers manual entry with the barcode and a valid normalized location when lookup fails', async () => {

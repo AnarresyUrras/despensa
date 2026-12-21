@@ -57,10 +57,15 @@ for (const [locale, heading] of [
       await settings();
       await button(guide, 'onboarding.resume').click();
       await button(guide, 'onboarding.openStep', { title: t('onboarding.steps.firstProduct.title') }).click();
+      await expect(button(page, 'inventory.scan.title')).toBeVisible();
+      await button(page, 'inventory.entry.manualButton').click();
       const form = page.getByRole('form', { name: t('inventory.entry.manualTitle') });
       const product = form.getByLabel(t('inventory.form.product'), { exact: true });
       await expect(product).toBeFocused();
+      await button(form, 'inventory.entry.save').click();
+      await expect.poll(() => product.evaluate(field => field.validationMessage)).toBe(t('inventory.validation.requiredField'));
       await product.fill(productName);
+      await expect.poll(() => product.evaluate(field => field.validationMessage)).toBe('');
       await form.getByRole('combobox', { name: t('inventory.form.location'), exact: true }).selectOption('cat:schrank-1');
       await noOverflow();
       expect(await readDemo()).toEqual(before);
@@ -72,6 +77,18 @@ for (const [locale, heading] of [
       const after = await readDemo();
       await button(page, 'onboarding.back').click();
       await expect(guide.getByText(t('onboarding.state.completed'), { exact: true })).toBeVisible();
+      await button(guide, 'onboarding.openStep', { title: t('onboarding.steps.kitchen.title') }).click();
+      await expect(button(page, 'inventory.kitchen.editLayout')).toBeVisible();
+      await expect(button(page, 'inventory.kitchen.defaultWall', { number: 1 })).toBeVisible();
+      await button(page, 'onboarding.back').click();
+      await button(guide, 'onboarding.openStep', { title: t('onboarding.steps.recipes.title') }).click();
+      await button(page, 'onboarding.demo.start').click();
+      await expect(page.getByRole('heading', { name: t('onboarding.demo.recipeName') })).toBeVisible();
+      await button(page, 'recipes.cook.next').click();
+      await button(page, 'recipes.cook.next').click();
+      await button(page, 'onboarding.demo.finish').click();
+      expect(await readDemo()).toEqual(after);
+      await button(page, 'onboarding.back').click();
       await settings();
       await button(guide, 'onboarding.restart').click();
       await expect(guide).toBeVisible();
@@ -81,3 +98,16 @@ for (const [locale, heading] of [
     });
   });
 }
+
+test('Spanish guide uses Spanish validation even in a German browser', async ({ page }) => {
+  const { t } = i18n.forLocale('es');
+  await page.addInitScript(() => localStorage.setItem('squiroo:locale:v1:guest', 'es'));
+  await page.goto('/');
+  const button = key => page.getByRole('button', { name: t(key), exact: true });
+  await button('onboarding.start').click();
+  await page.getByRole('button', { name: t('onboarding.openStep', { title: t('onboarding.steps.firstProduct.title') }) }).click();
+  await button('inventory.entry.manualButton').click();
+  const product = page.getByLabel(t('inventory.form.product'), { exact: true });
+  await button('inventory.entry.save').click();
+  await expect.poll(() => product.evaluate(field => field.validationMessage)).toBe('Rellena este campo.');
+});

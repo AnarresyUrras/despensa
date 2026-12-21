@@ -18,15 +18,15 @@ function webUrl(value) {
   }
 }
 
-export function CookingModeView({ meal, fileUrls = {}, onClose, initialServings, onCancel, onFinish, completionDisabled, requiresYield, requiresFrozen, message, t: translator, formats: formatters }) {
+export function CookingModeView({ meal, fileUrls = {}, onClose, initialServings, onCancel, onFinish, completionDisabled, requiresYield, requiresFrozen, message, demo = false, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const recipe = getCookingRecipe(meal);
   const initial = changeServings(recipe, createCookingSession(recipe), initialServings);
   return <CookingModeSession key={JSON.stringify([recipe.id, initial.revision])}
-    recipe={recipe} initial={initial} fileUrls={fileUrls} onClose={onClose} onCancel={onCancel} onFinish={onFinish} completionDisabled={completionDisabled} requiresYield={requiresYield} requiresFrozen={requiresFrozen} message={message} t={t} formats={formats}/>;
+    recipe={recipe} initial={initial} fileUrls={fileUrls} onClose={onClose} onCancel={onCancel} onFinish={onFinish} completionDisabled={completionDisabled} requiresYield={requiresYield} requiresFrozen={requiresFrozen} message={message} demo={demo} t={t} formats={formats}/>;
 }
 
-function CookingModeSession({ recipe, initial, fileUrls, onClose, onCancel, onFinish, completionDisabled, requiresYield, requiresFrozen, message, t, formats }) {
+function CookingModeSession({ recipe, initial, fileUrls, onClose, onCancel, onFinish, completionDisabled, requiresYield, requiresFrozen, message, demo, t, formats }) {
   const number = value => formats.formatNumber(value, { maximumFractionDigits: 2, useGrouping: false });
   const [session, setSession] = useState(initial);
   const [panel, setPanel] = useState('steps');
@@ -159,7 +159,7 @@ function CookingModeSession({ recipe, initial, fileUrls, onClose, onCancel, onFi
                 <ChevronLeft size={22} aria-hidden="true"/> {t('recipes.cook.back')}
               </Button>
               {lastStep && onFinish
-                ? <Button disabled={completionDisabled} onClick={() => setCompletionOpen(true)}>{t('recipes.cook.done')}</Button>
+                ? <Button disabled={completionDisabled} onClick={() => demo ? onFinish() : setCompletionOpen(true)}>{t(demo ? 'onboarding.demo.finish' : 'recipes.cook.done')}</Button>
                 : <Button disabled={lastStep}
                   onClick={() => { setOverview(false); setSession(previous => moveStep(recipe, previous, 1)); }}>
                   {t('recipes.cook.next')} <ChevronRight size={22} aria-hidden="true"/>

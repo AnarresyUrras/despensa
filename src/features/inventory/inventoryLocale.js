@@ -23,3 +23,20 @@ const validationKeys = Object.freeze({
 export function inventoryValidationText(error, t) {
   return Object.hasOwn(validationKeys, error.code) ? t(validationKeys[error.code]) : error.message;
 }
+
+// Browser validity states are language-neutral; the native tooltip is not.
+export function localizeConstraint(event, t) {
+  const field = event.target;
+  if (typeof field.setCustomValidity !== 'function') return;
+  field.setCustomValidity('');
+  const validity = field.validity;
+  if (validity.valid) return;
+  const key = validity.valueMissing ? 'requiredField'
+    : validity.rangeUnderflow ? 'minimumField'
+    : validity.rangeOverflow ? 'maximumField' : 'invalidField';
+  field.setCustomValidity(t('inventory.validation.' + key, { min: field.min, max: field.max }));
+}
+
+export function clearConstraint(event) {
+  event.target.setCustomValidity?.('');
+}

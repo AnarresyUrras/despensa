@@ -64,10 +64,10 @@ or a time limit. Do not use decorative badges or repeated explanations.
 | ID | User-facing purpose | Existing destination | Completion evidence |
 | --- | --- | --- | --- |
 | `locations` | Understand where food is stored | Inventory (stock view) | User confirms that they reviewed existing locations. |
-| `firstProduct` | Add or understand the first stored product | Existing manual product form | Confirmed successful stock write in current scope, or explicit acknowledgement of existing stock for an invited/returning member. Do not treat opening or submitting a form as success. |
+| `firstProduct` | Add or understand the first stored product | Existing inventory entry actions (barcode or manual) | Confirmed successful stock write in current scope, or explicit acknowledgement of existing stock for an invited/returning member. Do not treat opening or submitting a form as success. |
 | `kitchen` | Optionally explore kitchen layout and mappings | Inventory (kitchen view) | User confirms review; never implicitly create a layout. |
 | `freezer` | Optionally explore freezer organization | Freezer view / existing layout view | User confirms review; never implicitly create compartments. |
-| `recipes` | Find recipes and understand cooking | Existing recipe/freezer and cooking entry points | User confirms review; never create a recipe or consume portions for the guide. |
+| `recipes` | Find recipes and understand cooking | Dedicated localized example recipe and existing cooking mode | User confirms review or finishes the isolated example; never create a household recipe or consume portions for the guide. |
 | `shopping` | Understand shared shopping | Shopping view | User confirms review; never auto-add or mark an item. |
 
 All steps are optional, including the recommended first product. Skipping
@@ -166,12 +166,20 @@ installation beyond existing project dependencies is required.
 - Connected households with unconfirmed snapshots (including offline mode)
   temporarily hide the guide. After confirmation, device-local progress is
   restored for the same scope. There is no cross-device progress sync.
-- Review locations, the kitchen, freezer, recipes and shopping using their
-  existing screens. When possible, the first-product step opens the existing
-  inventory form. Saving a valid product completes the step only on the
-  existing successful-save callback; members can also acknowledge existing
+- Review locations, the kitchen, freezer and shopping using their existing
+  screens. The first-product step offers the existing barcode and manual
+  entry actions, including the supported normalized v2 barcode workflow.
+  Saving a valid product completes the step only on the existing successful-save callback; members can also acknowledge existing
   stock. All steps can be skipped. No existing record or protected storage-v2
   workflow is unlocked by the guide.
+- The recipes step displays a localized sample recipe, separate from freezer
+  stock. It launches the existing cooking mode with a demo-only finish action.
+  Ingredient checkmarks, portions and timers stay in the demo; leaving or
+  finishing cannot save a meal, complete cooking or consume stock.
+- Unsaved example kitchen names and proposed freezer/compartment names use
+  the active language. Typed pantry defaults use their existing stable IDs
+  and translated labels. User-defined names and persisted identities are
+  never rewritten for another viewer's language.
 - Hide the guide on the dashboard or reopen it under Settings. Restart resets
   only the device-local checklist, not pantry, location, recipe or other data.
   After all steps are resolved, the dashboard card disappears and Settings

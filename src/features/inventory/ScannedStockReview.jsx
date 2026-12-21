@@ -1,4 +1,4 @@
-import { inventoryValidationText, useInventoryLocale } from './inventoryLocale.js';
+import { inventoryValidationText, useInventoryLocale, localizeConstraint, clearConstraint } from './inventoryLocale.js';
 import { useState } from 'react';
 import { LocationSelect } from '../../components/ui/LocationSelect.jsx';
 import { StockPackageFields } from './StockPackageFields.jsx';
@@ -26,7 +26,7 @@ export function ScannedStockReview({ scanned, effectiveScanLocationId, setScanLo
     saveScanned(change);
   }
   return (
-    <form className="inventory-scan-review" role="group" aria-label={t('inventory.scan.review')} onSubmit={submit}>
+    <form className="inventory-scan-review" role="group" aria-label={t('inventory.scan.review')} onSubmit={submit} onInvalid={event => localizeConstraint(event, t)} onInput={clearConstraint}>
       <div className="inventory-scan-product">
         <b>{scanned.name}</b>{' '}
         <small className="muted">{t('inventory.scan.ean', { code: scanned.ean })}</small>

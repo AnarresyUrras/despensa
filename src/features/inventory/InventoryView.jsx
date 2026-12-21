@@ -1,7 +1,7 @@
 import { pantryBarcodeLocations } from './normalizedBarcodeStock.js';
 import { ExistingStockForm } from './ExistingStockForm.jsx';
 import { useAppLocale } from '../../i18n/appLocale.js';
-import { inventoryValidationText, InventoryLocale, inventoryQuantity, useInventoryLocale } from './inventoryLocale.js';
+import { inventoryValidationText, InventoryLocale, inventoryQuantity, useInventoryLocale, localizeConstraint, clearConstraint } from './inventoryLocale.js';
 import { stockFields } from './formFields.js';
 import { NormalizedProductEditForm } from './NormalizedProductEditForm.jsx';
 import { useId, useRef, useState, useSyncExternalStore } from 'react';
@@ -10,6 +10,7 @@ import { StockFreezerTransfer } from './StockFreezerTransfer.jsx';
 import { STOCK_FREEZER_OPTION, stockFreezerBox } from '../../domain/stockFreezerPlacement.js';
 import { effectiveLocationId } from '../../domain/legacyLocationSelection.js';
 import { ScanLine, Plus, X, Minus, Archive, ChevronDown, ChevronUp, ChevronRight, FolderPlus, SlidersHorizontal, Package, PackageOpen, House } from 'lucide-react';
+import { locationDisplayName, stockUnitLabel } from './inventoryDefaults.js';
 import { STOCK_UNITS } from '../../constants/units.js';
 import { normName } from '../../utils/names.js';
 import { StockPackageFields } from './StockPackageFields.jsx';
@@ -47,6 +48,7 @@ export function InventoryView({ t: translator, formats: formatters, ...props }) 
 
 function InventoryContents({
   stockView, viewControl, renderDesktopViewControl, setStockView, onScan, showStockForm, setShowStockForm,
+  initialProductView = 'products', onManualFormOpened,
   effectiveScanLocationId, setScanLocationId, locations, freezerLayouts = [], scanned, saveScanned, scanQty, setScanQty, setScanned,
   stockForm, setStockForm, addStock, existingPantryStock, stockCount, search = '', searchBox, addCategory,
   stockGroups, deleteCategory, renameLocation, isEditing, fields, cancelEdit, saveStock, normalizedStockEdit, normalizedFreezerLayouts = [], onMoveStockToFreezer,
@@ -57,15 +59,19 @@ function InventoryContents({
   const groupName = ({ cat, virtual }) => {
     if (virtual && cat.id === '_other') return t('inventory.location.other');
     if (virtual && cat.id === STOCK_FREEZER_OPTION) return t('inventory.location.frozenStock');
-    return cat.name;
+    return locationDisplayName(cat, t);
   };
-  const editFields = fields ?? stockFields(locations, t);
+  const displayLocations = locations.map(location => ({
+    ...location, name: locationDisplayName(stockGroups.find(group => group.cat.id === location.id)?.cat ?? location, t)
+  }));
+  const displayGroups = stockGroups.map(group => ({ ...group, cat: { ...group.cat, name: groupName(group) } }));
+  const editFields = fields ?? stockFields(displayLocations, t);
   const [showExistingForm, setShowExistingForm] = useState(false);
   const [renameDraft, setRenameDraft] = useState(null);
   const [expandedLocations, setExpandedLocations] = useState([]);
   const placements = onMoveStockToFreezer ? normalizedFreezerLayouts : freezerLayouts;
   const canMoveToFreezer = Boolean(onMoveStockToFreezer && placements.some(layout => layout.compartments.length > 0));
-  const [productView, setProductView] = useState('products');
+  const [productView, setProductView] = useState(initialProductView);
   const desktop = useSyncExternalStore(subscribeDesktop, isDesktop, mobileSnapshot);
   const desktopKitchen = desktop && productView === 'kitchen' && stockView === 'stock';
   const kitchenActive = productView === 'kitchen';
@@ -203,11 +209,11 @@ function InventoryContents({
                   <span className="inventory-mobile-label">{expanded ? <ChevronDown size={18} aria-hidden="true"/> : <ChevronRight size={18} aria-hidden="true"/>}</span>
                 </button>
                 {!virtual && (
-                  <InventoryLocationActions name={cat.name}
+                  <InventoryLocationActions name={name}
                     onScan={() => { setScanLocationId(cat.id); onScan(); }}
                     onDelete={() => deleteCategory(cat)}
                     onRename={renameLocation && canRenamePantryLocation(cat)
-                      ? () => setRenameDraft({ id: cat.id, name: cat.name }) : undefined}
+                      ? () => setRenameDraft({ id: cat.id, name: cat.name, displayName: name }) : undefined}
                     renameDisabled={Boolean(renameDraft)}/>
                 )}
               </div>
@@ -333,7 +339,7 @@ function InventoryContents({
           {desktopStock && <div className="inventory-stock-heading">{stockHeading}</div>}
           <div className="inventory-stock-composition" data-action-column={desktopStock && !scanned}>
             <div className="inventory-stock-actions">
-              <section className="card inventory-entry" aria-label={t('inventory.entry.title')}>
+              <section className="card inventory-entry" tabIndex={-1} data-onboarding-stock-entry aria-label={t('inventory.entry.title')}>
                 {desktopStock && <h2 className="inventory-entry-title">{t('inventory.entry.title')}</h2>}
                 <div className="inventory-entry-actions">
                   <button
@@ -353,6 +359,7 @@ function InventoryContents({
                       setStockForm(previous => ({ ...previous, locationId: effectiveLocationId(previous.locationId, locations) }));
                       setShowExistingForm(false);
                       setShowStockForm(true);
+                      onManualFormOpened?.();
                     }}
                   >
                     <Plus size={18} aria-hidden="true"/> <span className="inventory-desktop-label">{t('inventory.entry.manualButton')}</span><span className="inventory-mobile-label" aria-hidden="true">{t('inventory.entry.compact')}</span>
@@ -367,17 +374,17 @@ function InventoryContents({
                 </div>
 
                 {scanned && <ScannedStockReview key={scanned.ean} scanned={scanned} effectiveScanLocationId={effectiveScanLocationId} setScanLocationId={setScanLocationId}
-                  locations={scanned.normalized ? pantryBarcodeLocations(locations) : locations} scanQty={scanQty} setScanQty={setScanQty} setScanned={setScanned}
+                  locations={scanned.normalized ? pantryBarcodeLocations(displayLocations) : displayLocations} scanQty={scanQty} setScanQty={setScanQty} setScanned={setScanned}
                   saveScanned={saveScanned} connection={consumptionConnection}/>}
               </section>
               {desktopStock && addLocation}
               {desktopStock && addPetLocation}
             </div>
 
-            {showExistingForm && existingPantryStock && <ExistingStockForm {...existingPantryStock} close={() => setShowExistingForm(false)}/>}
+            {showExistingForm && existingPantryStock && <ExistingStockForm {...existingPantryStock} locations={displayLocations.filter(location => existingPantryStock.locations.some(item => item.id === location.id))} close={() => setShowExistingForm(false)}/>}
 
             {showStockForm && (
-              <form className="form-card card inventory-manual-form" aria-label={t('inventory.entry.manualTitle')} onSubmit={submitStock}>
+              <form className="form-card card inventory-manual-form" aria-label={t('inventory.entry.manualTitle')} onSubmit={submitStock} onInvalid={event => localizeConstraint(event, t)} onInput={clearConstraint}>
                 <h2><Plus size={18}/> {t('inventory.entry.manualTitle')}</h2>
 
                 <div className="form-grid">
@@ -394,7 +401,7 @@ function InventoryContents({
                     />
                   </label>
 
-                  <StockPlacementFields locations={locations} layouts={placements} kitchenLayout={kitchenLayout}
+                  <StockPlacementFields locations={displayLocations} layouts={placements} kitchenLayout={kitchenLayout}
                     selected={effectiveLocationId(stockForm.locationId, locations)} boxId={stockForm.freezerBoxId}
                     onSelect={locationId => setStockForm(previous => ({ ...previous, locationId, freezerBoxId: '' }))}
                     onBox={freezerBoxId => setStockForm(previous => ({ ...previous, freezerBoxId }))}/>
@@ -431,7 +438,7 @@ function InventoryContents({
                         setStockForm({ ...stockForm, unit: e.target.value })
                       }
                     >
-                      {STOCK_UNITS.map(u => <option key={u}>{u}</option>)}
+                      {STOCK_UNITS.map(u => <option key={u} value={u}>{stockUnitLabel(u, t)}</option>)}
                     </select>
                   </label>
 
@@ -516,7 +523,7 @@ function InventoryContents({
                 layout={kitchenDraft ?? kitchenLayout} isPreview={!kitchenDraft && !kitchenLayout}
                 onApplyLayout={onSaveKitchenLayout ?? (next => { setKitchenDraft(next); return true; })}
                 temporary={Boolean(kitchenDraft)} persistent={Boolean(onSaveKitchenLayout)}
-                groups={stockGroups} search={search} selectedLocationId={selectedLocation === 'all' ? null : selectedLocation.slice('location:'.length)}
+                groups={displayGroups} search={search} selectedLocationId={selectedLocation === 'all' ? null : selectedLocation.slice('location:'.length)}
                 onSelectLocation={id => setLocationFilter(id === null ? 'all' : `location:${id}`)}>
                 {inventoryResults}
               </KitchenLayoutView>
