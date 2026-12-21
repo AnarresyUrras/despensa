@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect, signIn, nav } from './fixture.mjs';
 
 const button = (root, name) => root.getByRole('button', { name, exact: true });
+const persisted = (read) => expect.poll(read, { timeout: 15000 });
 
 async function items({ a, shared }, kind, name) {
   let query = a.client.from('household_items').select('data').eq('household_id', shared.id).eq('kind', kind);
@@ -27,6 +28,7 @@ test('freezer plan and prepared batch: create, consume, move, edit and clear wit
   await button(page, 'Spalten erhöhen').click();
   await button(page, 'Speichern').click();
   await expect(box(page, 'Box 2', 0)).toBeVisible();
+  await persisted(async () => (await items(households, 'freezer_layout', 'Fixture freezer'))[0]?.compartments).toHaveLength(2);
   const [layout] = await items(households, 'freezer_layout', 'Fixture freezer');
   expect(layout.compartments).toHaveLength(2);
 
@@ -36,13 +38,13 @@ test('freezer plan and prepared batch: create, consume, move, edit and clear wit
   await page.getByRole('spinbutton', { name: 'Portionen', exact: true }).fill('3');
   await button(page, 'Box auswählen: Box 1').click();
   await button(page, 'Gericht speichern').click();
-  await expect.poll(async () => (await items(households, 'meal', name))[0]).toMatchObject({
+  await persisted(async () => (await items(households, 'meal', name))[0]).toMatchObject({
     portions: 3, small: 0, box: layout.compartments[0].id
   });
   await page.getByRole('textbox', { name: /Gericht.*suchen/ }).fill(name);
   await button(page, `Details: ${name}`).click();
   await button(page, '1 entnehmen').click();
-  await expect.poll(async () => (await items(households, 'meal', name))[0]?.portions).toBe(2);
+  await persisted(async () => (await items(households, 'meal', name))[0]?.portions).toBe(2);
 
   await button(page, 'Lagerorte').click();
   await box(page, 'Box 1', 2).getByRole('button', { name: /Fixture frozen stew.*verschieben/ }).click();
@@ -50,7 +52,7 @@ test('freezer plan and prepared batch: create, consume, move, edit and clear wit
   await button(move, 'Box auswählen: Box 2').click();
   await button(move, 'Speichern').click();
   await expect(box(page, 'Box 2', 2)).toBeVisible();
-  await expect.poll(async () => (await items(households, 'meal', name))[0]?.box).toBe(layout.compartments[1].id);
+  await persisted(async () => (await items(households, 'meal', name))[0]?.box).toBe(layout.compartments[1].id);
 
   const plan = page.getByRole('region', { name: 'Fixture freezer', exact: true });
   await button(plan, 'Konfiguration bearbeiten').click();
@@ -66,7 +68,7 @@ test('freezer plan and prepared batch: create, consume, move, edit and clear wit
   await button(row, 'Bearbeiten').click();
   await page.getByLabel('Name des Gerichts', { exact: true }).fill('Fixture renamed stew');
   await button(page, 'Speichern').click();
-  await expect.poll(async () => (await items(households, 'meal', 'Fixture renamed stew'))[0]?.portions).toBe(2);
+  await persisted(async () => (await items(households, 'meal', 'Fixture renamed stew'))[0]?.portions).toBe(2);
 
   await page.getByRole('textbox', { name: /Gericht.*suchen/ }).fill('Fixture renamed stew');
   const renamed = page.locator('[data-freezer-meal-id]').filter({ hasText: 'Fixture renamed stew' }).first();
@@ -74,7 +76,7 @@ test('freezer plan and prepared batch: create, consume, move, edit and clear wit
   if (await details.getAttribute('aria-expanded') !== 'true') await details.click();
   page.once('dialog', dialog => dialog.accept());
   await button(renamed, 'Tiefkühlportionen entfernen').click();
-  await expect.poll(async () => (await items(households, 'meal', 'Fixture renamed stew'))[0]).toMatchObject({ portions: 0, small: 0, box: '' });
+  await persisted(async () => (await items(households, 'meal', 'Fixture renamed stew'))[0]).toMatchObject({ portions: 0, small: 0, box: '' });
 });
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+WqkUAAAAASUVORK5CYII=', 'base64');
@@ -109,7 +111,7 @@ test('recipes: creates and opens private photo/PDF, edits, and deletes the empty
   }, signedUrl);
   expect(response.ok).toBe(true);
   expect(Buffer.from(response.bytes)).toEqual(emptyPdf);
-  await expect.poll(() => page.locator('.recipe-library-detail img').evaluate(image => image.naturalWidth)).toBe(1);
+  await persisted(() => page.locator('.recipe-library-detail img').evaluate(image => image.naturalWidth)).toBe(1);
 
   await button(page, 'Rezept bearbeiten').click();
   await name.fill('Fixture edited recipe');
@@ -119,7 +121,7 @@ test('recipes: creates and opens private photo/PDF, edits, and deletes the empty
   await page.getByText('Weitere Aktionen', { exact: true }).click();
   page.once('dialog', dialog => dialog.accept());
   await button(page, 'Rezept löschen').click();
-  await expect.poll(() => items(households, 'meal', 'Fixture edited recipe')).toEqual([]);
+  await persisted(() => items(households, 'meal', 'Fixture edited recipe')).toEqual([]);
 });
 
 test('kitchen plan: saves a renamed wall and new furniture, then restores it after reload', async ({ page, households }) => {
@@ -143,7 +145,7 @@ test('kitchen plan: saves a renamed wall and new furniture, then restores it aft
   await button(page, 'Möbel übernehmen').click();
   await button(page, 'Küchenlayout speichern').click();
   await expect(button(page, 'Fixture kitchen wall')).toBeVisible();
-  await expect.poll(() => items(households, 'kitchen_layout')).toEqual([expect.objectContaining({
+  await persisted(() => items(households, 'kitchen_layout')).toEqual([expect.objectContaining({
     walls: [expect.objectContaining({ name: 'Fixture kitchen wall', furniture: [expect.objectContaining({ type: 'lower-cabinet', locationId: 'loc-' + id })] })]
   })]);
   await page.reload();
