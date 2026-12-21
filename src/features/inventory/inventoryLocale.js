@@ -1,11 +1,11 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { createContext, useContext } from 'react';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 
-const defaults = { t: defaultTranslator.t, formats: defaultFormatters };
-export const InventoryLocale = createContext(defaults);
+export const InventoryLocale = createContext(null);
 
 export function useInventoryLocale() {
-  return useContext(InventoryLocale);
+  const app = useAppLocale();
+  return useContext(InventoryLocale) ?? app;
 }
 
 const quantityOptions = { useGrouping: false, maximumSignificantDigits: 17 };

@@ -1,10 +1,11 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { useState } from 'react';
-import { defaultTranslator } from '../../i18n/index.js';
 import { Plus, X } from 'lucide-react';
 import { normName } from '../../utils/names.js';
 import { parseIngredients } from './ingredientParsing.js';
 
-export function IngredientsEditor({ stock, value, onChange, t = defaultTranslator.t }) {
+export function IngredientsEditor({ stock, value, onChange, t: translator }) {
+  const { t } = useAppLocale(translator);
   const [paste, setPaste] = useState('');
   const set = (i, patch) =>
     onChange(value.map((x, k) => (k === i ? { ...x, ...patch } : x)));

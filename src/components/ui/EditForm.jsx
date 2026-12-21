@@ -1,11 +1,12 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { useState } from 'react';
 import { Check, Pencil, X } from 'lucide-react';
 import { Button } from './Button.jsx';
 import { FormField } from './FormField.jsx';
 import { LocationSelect } from './LocationSelect.jsx';
-import { defaultTranslator } from '../../i18n/index.js';
 
-export function EditForm({ fields, initial, onSave, onCancel, extra, busy, renderField, renderExtra, t = defaultTranslator.t }) {
+export function EditForm({ fields, initial, onSave, onCancel, extra, busy, renderField, renderExtra, t: translator }) {
+  const { t } = useAppLocale(translator);
   const [f, setF] = useState(() =>
     Object.fromEntries(fields.map(([k]) => [k, initial[k] ?? '']))
   );

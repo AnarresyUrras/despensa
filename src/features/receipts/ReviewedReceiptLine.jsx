@@ -1,10 +1,11 @@
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { LocationSelect } from '../../components/ui/LocationSelect.jsx';
 import { STOCK_UNITS, CATALOG_UNITS } from '../../constants/units.js';
 import { eligibleReceiptShopping, newReceiptStockTarget } from '../../domain/receipts/reviewedReceiptPurchase.js';
 import { reviewedPurchaseRemaining, shoppingPurchaseExpectation, shoppingStockSelection } from '../../domain/reviewedShoppingPurchase.js';
 
-export function ReviewedReceiptLine({ item, items, data, onChange, t = defaultTranslator.t, formats = defaultFormatters }) {
+export function ReviewedReceiptLine({ item, items, data, onChange, t: translator, formats: formatters }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   const shopping = eligibleReceiptShopping(data);
   const target = item.target ?? newReceiptStockTarget(item.description);
   const selectedStock = data.stock.find(entry => entry.id === target.stockId);

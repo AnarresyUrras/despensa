@@ -1,4 +1,5 @@
-import { FreezerLocale, freezerLocaleDefaults, freezerQuantity, useFreezerLocale } from './freezerLocale.js';
+import { useAppLocale } from '../../i18n/appLocale.js';
+import { FreezerLocale, freezerQuantity, useFreezerLocale } from './freezerLocale.js';
 import { useState } from 'react';
 import { X, Plus, CookingPot, Ellipsis, FileText, ExternalLink, Minus, Pencil, Trash2 } from 'lucide-react';
 import { MEAL_LOCATIONS } from '../../constants/locations.js';
@@ -50,7 +51,8 @@ function FreezerItemTypeSelect({ value, onChange }) {
   );
 }
 
-export function FreezerView({ t = freezerLocaleDefaults.t, formats = freezerLocaleDefaults.formats, ...props }) {
+export function FreezerView({ t: translator, formats: formatters, ...props }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   return <FreezerLocale.Provider value={{ t, formats }}><FreezerContents {...props}/></FreezerLocale.Provider>;
 }
 

@@ -1,5 +1,5 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { useState } from 'react';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { ShoppingCart } from 'lucide-react';
 import { Button } from '../../components/ui/Button.jsx';
 import { normalizeIngredientName } from '../recipes/ingredientMatching.js';
@@ -13,7 +13,8 @@ const filters = [
   ['available', 'recipes.availability.available']
 ];
 
-export function CookingIngredientReview({ id, open, rows, meal, stock, freezerLocations, shortages, onAdd, onAssign, t = defaultTranslator.t, formats = defaultFormatters }) {
+export function CookingIngredientReview({ id, open, rows, meal, stock, freezerLocations, shortages, onAdd, onAssign, t: translator, formats: formatters }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   const number = value => formats.formatNumber(value, { maximumSignificantDigits: 17, useGrouping: false });
   const [filter, setFilter] = useState(null);
   const [excluded, setExcluded] = useState([]);

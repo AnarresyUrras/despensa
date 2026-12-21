@@ -1,5 +1,5 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { useEffect, useRef, useState } from 'react';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { ArrowLeft, ChevronLeft, ChevronRight, Minus, Plus, ListOrdered, ChefHat, Sun, SunDim, X } from 'lucide-react';
 import { Button } from '../../components/ui/Button.jsx';
 import { createCookingSession, getCookingRecipe, moveStep, goToStep, toggleIngredient, changeServings, getIngredientQuantity } from './cookingSession.js';
@@ -18,7 +18,8 @@ function webUrl(value) {
   }
 }
 
-export function CookingModeView({ meal, fileUrls = {}, onClose, initialServings, onCancel, onFinish, completionDisabled, requiresYield, requiresFrozen, message, t = defaultTranslator.t, formats = defaultFormatters }) {
+export function CookingModeView({ meal, fileUrls = {}, onClose, initialServings, onCancel, onFinish, completionDisabled, requiresYield, requiresFrozen, message, t: translator, formats: formatters }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   const recipe = getCookingRecipe(meal);
   const initial = changeServings(recipe, createCookingSession(recipe), initialServings);
   return <CookingModeSession key={JSON.stringify([recipe.id, initial.revision])}

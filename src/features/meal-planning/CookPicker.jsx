@@ -1,5 +1,5 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { useRef, useState } from 'react';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { Check, Plus, Snowflake, X } from 'lucide-react';
 import { badgeStyle } from '../../components/ui/presentation.js';
 import { IngredientsEditor } from '../recipes/IngredientsEditor.jsx';
@@ -8,7 +8,8 @@ import { createRecipeDetailsDraft } from '../recipes/recipeDetails.js';
 import { useRecipePdfImport } from '../recipes/import/useRecipePdfImport.js';
 import { RecipePdfReview } from '../recipes/import/RecipePdfReview.jsx';
 
-export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCreate, onClose, message, saving, structuredRecipeEditing = false, t = defaultTranslator.t, formats = defaultFormatters }) {
+export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCreate, onClose, message, saving, structuredRecipeEditing = false, t: translator, formats: formatters }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   const [mode, setMode] = useState('pick'); // 'pick' | 'new'
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);

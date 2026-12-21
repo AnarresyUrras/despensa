@@ -1,7 +1,8 @@
-import { defaultTranslator } from '../../i18n/index.js';
+import { useAppLocale } from '../../i18n/appLocale.js';
 
 // Options carry stable IDs; labels can be translated or renamed independently.
-export function LocationSelect({ locations, value, onChange, required = true, t = defaultTranslator.t, ...props }) {
+export function LocationSelect({ locations, value, onChange, required = true, t: translator, ...props }) {
+  const { t } = useAppLocale(translator);
   const selected = locations.some(location => location.id === value) ? value : '';
   return (
     <select {...props} required={required} value={selected} onChange={onChange}>

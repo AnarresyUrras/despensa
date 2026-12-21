@@ -1,9 +1,10 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { useEffect, useState } from 'react';
-import { defaultTranslator } from '../../i18n/index.js';
 import { Button } from '../../components/ui/Button.jsx';
 import { readRestockEmailPreference, saveRestockEmailPreference } from '../../services/restockEmailPreferences.js';
 
-export function RestockEmailSettings({ client, householdId, disabled, t = defaultTranslator.t }) {
+export function RestockEmailSettings({ client, householdId, disabled, t: translator }) {
+  const { t } = useAppLocale(translator);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState(null);
   const [saving, setSaving] = useState(false);

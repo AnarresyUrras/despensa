@@ -7,7 +7,7 @@ import { useLogout } from './features/auth/useLogout.js';
 import { useHousehold } from './features/household/useHousehold.js';
 import { AppHeader, AppNavigation, AppNotices, AppFooter } from './components/layout/AppShell.jsx';
 import { AppStyles } from './components/layout/AppStyles.jsx';
-import { defaultTranslator } from './i18n/index.js';
+import { AppLocale, useLocalePreference } from './i18n/appLocale.js';
 import { SearchBox, InventoryViewSwitch } from './components/ui/ViewControls.jsx';
 import { AuthView } from './features/auth/AuthView.jsx';
 import { HouseholdSetup } from './features/household/HouseholdSetup.jsx';
@@ -88,7 +88,6 @@ import {
   hasRestockShoppingItem
 } from './features/shopping/shoppingRequirements.js';
 
-const { t: translateShell } = defaultTranslator;
 const OUTBOX_ENABLED = import.meta.env.VITE_OUTBOX_ENABLED === 'true';
 const CLIENT_ID = crypto.randomUUID(); // um eigene Realtime-Echos zu ignorieren
 
@@ -96,7 +95,7 @@ const CLIENT_ID = crypto.randomUUID(); // um eigene Realtime-Echos zu ignorieren
 
 /* ---------- App ---------- */
 
-function App() {
+function App({ localeCatalogs } = {}) {
 
   const [message, setMessage] = useState('');
   const [receiptOpen, setReceiptOpen] = useState(false);
@@ -305,8 +304,12 @@ function App() {
     session, setSession, authMode, setAuthMode, email, setEmail, password, setPassword,
     activeUserRef, sessionEpochRef, sessionVersion, setSessionVersion, isCurrentSession, auth
   } = useAuthSession({
-    setBusy, setMessage, onSessionReset: resetSessionState, onSessionCleanup: cleanupAuthSession
+    setBusy, setMessage, onSessionReset: resetSessionState, onSessionCleanup: cleanupAuthSession,
+    t: (...args) => translateShell(...args)
   });
+
+  const locale = useLocalePreference(session?.user?.id, localeCatalogs);
+  const { t: translateShell, formats } = locale;
 
   const mixedStorageRequested = import.meta.env.VITE_MIXED_STORAGE_ENABLED === 'true';
   const normalizedStorageRequested = import.meta.env.VITE_NORMALIZED_STORAGE_ENABLED === 'true';
@@ -369,6 +372,7 @@ function App() {
     household, setHousehold, houseName, setHouseName, joinCode, setJoinCode,
     membershipRequestRef, createHome, joinHome
   } = useHousehold({
+    t: translateShell,
     offlineSnapshotsEnabled: OUTBOX_ENABLED,
     userId: session?.user?.id, sessionVersion, activeUserRef, sessionEpochRef,
     setBusy, setMessage, loadCloud,
@@ -385,6 +389,7 @@ function App() {
   });
 
   const { logout, logoutPendingRef } = useLogout({
+    t: translateShell,
     activeUserRef, sessionEpochRef, isCurrentSession, queueRef, fileActionRef, processingRef,
     hasDurablePending: async () => {
       if (!OUTBOX_ENABLED) return false;
@@ -517,14 +522,14 @@ function App() {
         return commit(next);
       }
       if (!cloudReady || navigator.onLine === false || adjustmentPending || mutationBusy || outboxStarting) {
-        setMessage(defaultTranslator.t('inventory.kitchen.cloudRequired'));
+        setMessage(translateShell('inventory.kitchen.cloudRequired'));
         return false;
       }
       return runInventoryWorkflow('save_kitchen_layout', {
         expected: expectedLayout ?? null, next: next.kitchenLayouts[0]
       }, onSaved);
     } catch {
-      setMessage(defaultTranslator.t('inventory.kitchen.saveCheckDraft'));
+      setMessage(translateShell('inventory.kitchen.saveCheckDraft'));
       return false;
     }
   }
@@ -568,6 +573,7 @@ function App() {
     handleScan,
     saveScanned
   } = createBarcodeActions({
+    t: translateShell,
     supabase,
     captureScope,
     isCurrentScope,
@@ -598,6 +604,7 @@ function App() {
     consumeStock,
     deleteStock
   } = createInventoryActions({
+    t: translateShell,
     supabase,
     dataRef: actionDataRef,
     stockForm,
@@ -629,6 +636,7 @@ function App() {
     offerMissing,
     reportCookingResult
   } = createShoppingActions({
+    t: translateShell, formats,
     supabase,
     dataRef: actionDataRef,
     shoppingName,
@@ -646,6 +654,7 @@ function App() {
     saveMeal,
     createRecipe
   } = createRecipeActions({
+    t: translateShell,
     supabase,
     dataRef: actionDataRef,
     mealForm,
@@ -687,6 +696,7 @@ function App() {
     moveMeal,
     transferPortions
   } = createFreezerActions({
+    t: translateShell,
     supabase,
     dataRef: actionDataRef,
     adjustInventory,
@@ -708,6 +718,7 @@ function App() {
     deletePrice,
     deleteCatalog
   } = createCatalogActions({
+    t: translateShell,
     supabase,
     dataRef: actionDataRef,
     setMessage,
@@ -729,6 +740,7 @@ function App() {
   const {
     processPlans
   } = createPlanProcessor({
+    t: translateShell, formats,
     supabase,
     readyRef,
     processingRef,
@@ -750,6 +762,7 @@ function App() {
   });
 
   const durablePlanProcessor = createDurablePlanProcessor({
+    t: translateShell, formats,
     readyRef,
     processingRef,
     mutationRef,
@@ -778,6 +791,7 @@ function App() {
     removeCook,
     cookDone
   } = createCookingActions({
+    t: translateShell,
     supabase,
     dataRef: actionDataRef,
     update,
@@ -795,6 +809,7 @@ function App() {
     buyProduct,
     deletePurchase
   } = createPurchaseActions({
+    t: translateShell, formats,
     supabase,
     purchaseForm,
     setPurchaseForm,
@@ -848,6 +863,7 @@ function App() {
     removePlan,
     fillPlan
   } = createPlanActions({
+    t: translateShell,
     dataRef: actionDataRef,
     days,
     planByDate,
@@ -963,19 +979,19 @@ function App() {
     closeDirectCookingCompletion();
     const meal = actionDataRef.current.freezerMeals.find(meal => meal.id === request.mealId);
     if (!meal || cookingYieldKey(meal) !== request.recipeKey) {
-      setMessage(defaultTranslator.t('recipes.completion.recipeChanged'));
+      setMessage(translateShell('recipes.completion.recipeChanged'));
       return false;
     }
     if (request.cook) {
       const current = actionDataRef.current.cooks.find(cook => cook.id === request.cook.id);
       if (!current || current.mealId !== meal.id || current.instanceId !== request.cook.instanceId) {
-        setMessage(defaultTranslator.t('recipes.completion.planChanged'));
+        setMessage(translateShell('recipes.completion.planChanged'));
         return false;
       }
       return cookDone(request.cook.slot, undefined, quantities);
     }
     if (meal.portions > 0) {
-      setMessage(defaultTranslator.t('recipes.completion.noLongerEmpty'));
+      setMessage(translateShell('recipes.completion.noLongerEmpty'));
       return false;
     }
     return recookMeal(meal, undefined, quantities);
@@ -1031,13 +1047,13 @@ function App() {
     const slot = cookingSelection.slot ?? (matchingCooks.length === 1 ? matchingCooks[0].slot : undefined);
     if (slot !== undefined) {
       if (!matchingCooks.some(cook => cook.slot === slot)) {
-        setMessage(defaultTranslator.t('recipes.completion.planChanged'));
+        setMessage(translateShell('recipes.completion.planChanged'));
         return;
       }
       return cookDone(slot, onSaved, quantities);
     }
     if (matchingCooks.length > 1 || activeCookingMeal.portions > 0) {
-      setMessage(defaultTranslator.t('recipes.completion.usePlan'));
+      setMessage(translateShell('recipes.completion.usePlan'));
       return;
     }
     return recookMeal(activeCookingMeal, onSaved, quantities);
@@ -1053,12 +1069,12 @@ function App() {
 
   if (supabase && !session) {
     return (
-      <AuthView
+      <AppLocale.Provider value={locale}><AuthView
         authMode={authMode} setAuthMode={setAuthMode}
         email={email} setEmail={setEmail}
         password={password} setPassword={setPassword}
         busy={busy} auth={auth} message={message}
-      />
+      /></AppLocale.Provider>
     );
   }
 
@@ -1069,7 +1085,7 @@ function App() {
   );
 
   if (activeCookingMeal) {
-    return <>
+    return <AppLocale.Provider value={locale}>
       <CookingModeView key={JSON.stringify([cookingScope, activeCookingMeal.id])}
         meal={activeCookingMeal} fileUrls={fileUrls} onClose={closeCookingMode}
         initialServings={suggestedCookingYield(activeCookingMeal)} onCancel={cancelCookingMode}
@@ -1078,11 +1094,11 @@ function App() {
         requiresFrozen={!data.cooks.some(cook => cook.mealId === activeCookingMeal.id)}
         message={message}/>
       {cookingDestinationDialog}
-    </>;
+    </AppLocale.Provider>;
   }
 
   return (
-    <div className="app">
+    <AppLocale.Provider value={locale}><div className="app">
       <AppStyles />
 
       <AppHeader
@@ -1191,7 +1207,7 @@ function App() {
             normalizedFreezerLayouts={data.storageVersion === 2 ? data.freezerLayouts : []}
             onMoveStockToFreezer={data.storageVersion === 2 ? request =>
               runInventoryWorkflow('move_normalized_stock_to_freezer', request,
-                () => setMessage(defaultTranslator.t('inventory.transfer.saved'))) : undefined}
+                () => setMessage(translateShell('inventory.transfer.saved'))) : undefined}
             stockCount={data.stock.length} search={search} searchBox={searchBox} addCategory={addCategory}
             stockGroups={stockGroups} deleteCategory={deleteCategory}
             isEditing={id => isEditing('stock', id)}
@@ -1202,7 +1218,7 @@ function App() {
             isRestockListed={product => hasRestockShoppingItem(shoppingItems, product)}
             onAddRestock={(product, rule) => runInventoryWorkflow(
               'add_restock_shopping_item', { stockId: product.id, revision: rule.revision },
-              () => setMessage(defaultTranslator.t('inventory.consumption.addedToShopping'))
+              () => setMessage(translateShell('inventory.consumption.addedToShopping'))
             )}
             consumptionConnection={supabase && household?.id ? {
               client: supabase, householdId: household.id, inventoryVersion: data.stock,
@@ -1385,7 +1401,7 @@ function App() {
         />
       )}
 
-    </div>
+    </div></AppLocale.Provider>
   );
 }
 

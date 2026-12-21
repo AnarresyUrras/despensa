@@ -250,6 +250,20 @@ invite codes, and the persisted default household name remain unchanged.
 Backend error details pass through as before. An active membership read
 does not restart merely because the display language changes.
 
+## Selecting a language (I18N-13)
+
+The active locale follows the valid explicit preference for the current
+account on this device, then the first supported browser language (including
+its base language), then German. Guests use a separate preference. Changing
+or signing out of an account does not carry its choice to the next account.
+The preference is browser-local, not shared across devices or households.
+If storage is unavailable, an explicit choice lasts until reload.
+
+App views and actions use the selected translator and display formatters.
+The document language follows the active locale. The picker appears only
+when more than one complete catalog is registered. Production registers
+German only; tests can inject additional catalogs without publishing them.
+
 ## Validation
 
 ```sh

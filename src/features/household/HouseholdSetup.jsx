@@ -1,5 +1,6 @@
-import { defaultTranslator } from '../../i18n/index.js';
-export function HouseholdSetup({ houseName, setHouseName, joinCode, setJoinCode, createHome, joinHome, busy, message, t = defaultTranslator.t }) {
+import { useAppLocale } from '../../i18n/appLocale.js';
+export function HouseholdSetup({ houseName, setHouseName, joinCode, setJoinCode, createHome, joinHome, busy, message, t: translator }) {
+  const { t } = useAppLocale(translator);
   return (
     <div className="setup card">
       <h2>{t('household.setup.heading')}</h2>

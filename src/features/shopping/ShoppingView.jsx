@@ -1,3 +1,4 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { canConfirmNormalizedRecipePurchase } from '../../domain/normalizedRecipePurchase.js';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Plus, Trash2, Check, Minus, Search, X, Sparkles, EyeOff, Undo2 } from 'lucide-react';
@@ -8,7 +9,6 @@ import { ShoppingReceiptEntry } from './ShoppingReceiptEntry.jsx';
 import { ShoppingRowMenu } from './ShoppingRowMenu.jsx';
 import { ReviewedPurchaseForm } from './ReviewedPurchaseForm.jsx';
 import { canReviewShoppingPurchase } from '../../domain/reviewedShoppingPurchase.js';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { shoppingFields } from './formFields.js';
 import { shoppingNumber } from './shoppingPresentation.js';
 import './shopping.css';
@@ -19,8 +19,9 @@ export function ShoppingView({
   changeQty, startEdit, deleteItem, dismissedItems = [], restoreItem,
   onScanReceipt, receiptDisabled, physicalShortages = [], stock = [], locations = [], purchaseData,
   registerReviewedShoppingPurchase, reviewDisabled = false,
-  t = defaultTranslator.t, formats = defaultFormatters
+  t: translator, formats: formatters
 }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   const [query, setQuery] = useState('');
   const canReviewPurchase = purchaseData?.storageVersion === 2
     ? canConfirmNormalizedRecipePurchase : canReviewShoppingPurchase;
