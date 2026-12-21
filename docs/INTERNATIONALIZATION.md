@@ -241,6 +241,15 @@ including loading, verification, saving and retry messages. The preference
 retains its boolean value and household scope. This app-only migration does
 not change the separately delivered German email template or its worker.
 
+## Authentication and household settings (I18N-12)
+
+The `auth.*` and `household.*` catalogs own sign-in, registration, logout
+confirmation, household setup, selection notices, and invitation-code
+controls. Auth modes, email and password values, household membership,
+invite codes, and the persisted default household name remain unchanged.
+Backend error details pass through as before. An active membership read
+does not restart merely because the display language changes.
+
 ## Validation
 
 ```sh

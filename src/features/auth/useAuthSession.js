@@ -1,7 +1,8 @@
+import { defaultTranslator } from '../../i18n/index.js';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { supabase } from '../../services/supabaseClient.js';
 
-export function useAuthSession({ setBusy, setMessage, onSessionReset, onSessionCleanup }) {
+export function useAuthSession({ setBusy, setMessage, onSessionReset, onSessionCleanup, t = defaultTranslator.t }) {
   const activeUserRef = useRef(null);
   const sessionEpochRef = useRef(0);
   const [session, setSession] = useState(null);
@@ -77,7 +78,7 @@ export function useAuthSession({ setBusy, setMessage, onSessionReset, onSessionC
     setMessage(
       error
         ? error.message
-        : 'Konto verarbeitet. Bei einer Registrierung bitte das E-Mail-Postfach prüfen, falls Supabase eine Bestätigung verlangt.'
+        : t('auth.confirmation')
     );
   }
 

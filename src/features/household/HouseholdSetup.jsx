@@ -1,40 +1,39 @@
-
-export function HouseholdSetup({ houseName, setHouseName, joinCode, setJoinCode, createHome, joinHome, busy, message }) {
+import { defaultTranslator } from '../../i18n/index.js';
+export function HouseholdSetup({ houseName, setHouseName, joinCode, setJoinCode, createHome, joinHome, busy, message, t = defaultTranslator.t }) {
   return (
     <div className="setup card">
-      <h2>Haushalt einrichten</h2>
+      <h2>{t('household.setup.heading')}</h2>
 
       <p>
-        Erstelle einen Haushalt und teile den Code mit anderen Haushaltsmitgliedern,
-        oder gib den Code ein, den du erhalten hast.
+        {t('household.setup.description')}
       </p>
 
       <div className="setup-grid">
         <form onSubmit={e => { e.preventDefault(); createHome(); }}>
-          <h3>Haushalt erstellen</h3>
+          <h3>{t('household.setup.create')}</h3>
 
           <input
             value={houseName}
             onChange={e => setHouseName(e.target.value)}
-            placeholder="Name des Haushalts"
+            placeholder={t('household.setup.name')} aria-label={t('household.setup.name')}
           />
 
           <button className="primary" disabled={busy}>
-            Haushalt erstellen
+            {t('household.setup.create')}
           </button>
         </form>
 
         <form onSubmit={e => { e.preventDefault(); joinHome(); }}>
-          <h3>Haushalt beitreten</h3>
+          <h3>{t('household.setup.join')}</h3>
 
           <input
             value={joinCode}
             onChange={e => setJoinCode(e.target.value)}
-            placeholder="Einladungscode"
+            placeholder={t('household.setup.invite')} aria-label={t('household.setup.invite')}
           />
 
           <button className="secondary" disabled={busy}>
-            Beitreten
+            {t('household.setup.joinButton')}
           </button>
         </form>
       </div>

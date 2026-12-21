@@ -1,3 +1,4 @@
+import { defaultTranslator } from '../../i18n/index.js';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { supabase } from '../../services/supabaseClient.js';
 import {
@@ -8,7 +9,7 @@ import {
 
 const PROJECT_URL = import.meta.env.VITE_SUPABASE_URL;
 
-export function useHousehold({ userId, sessionVersion, activeUserRef, sessionEpochRef, setBusy, setMessage, loadCloud, isHouseholdChangeBlocked, offlineSnapshotsEnabled = false }) {
+export function useHousehold({ userId, sessionVersion, activeUserRef, sessionEpochRef, setBusy, setMessage, loadCloud, isHouseholdChangeBlocked, offlineSnapshotsEnabled = false, t = defaultTranslator.t }) {
   const membershipRequestRef = useRef(0);
   const [household, setHousehold] = useState(null);
   const [houseName, setHouseName] = useState('Unser Zuhause');
@@ -20,6 +21,7 @@ export function useHousehold({ userId, sessionVersion, activeUserRef, sessionEpo
 
   const isCurrentMembershipEvent = useEffectEvent(isCurrentMembership);
   const loadMembershipCloud = useEffectEvent(loadCloud);
+  const translateMembershipNotice = useEffectEvent((key, params) => t(key, params));
 
   // Load household membership for the active user.
   useEffect(() => {
@@ -56,7 +58,7 @@ export function useHousehold({ userId, sessionVersion, activeUserRef, sessionEpo
             );
           } else {
             setMessage(
-              'Offline ist kein bekannter Haushalt verf\u00fcgbar.'
+              translateMembershipNotice('household.offlineUnavailable')
             );
           }
 
@@ -95,7 +97,7 @@ export function useHousehold({ userId, sessionVersion, activeUserRef, sessionEpo
         }
       } catch (error) {
         if (active && isCurrentMembershipEvent(userId, epoch) && request === membershipRequestRef.current) {
-          setMessage('Fehler beim Laden: ' + (error.message || error));
+          setMessage(translateMembershipNotice('household.loadError', { reason: String(error.message || error) }));
         }
       }
     })();
@@ -118,7 +120,7 @@ export function useHousehold({ userId, sessionVersion, activeUserRef, sessionEpo
       const { data: h, error: homeError } = await supabase.from('households').select('*').eq('id', hid).single();
       if (!current()) return;
       if (homeError) throw homeError;
-      if (!h || h.id !== hid) throw new Error('Ungültiger Haushalt.');
+      if (!h || h.id !== hid) throw new Error(t('household.invalid'));
       if (offlineSnapshotsEnabled) {
         rememberKnownHousehold(
           PROJECT_URL,
