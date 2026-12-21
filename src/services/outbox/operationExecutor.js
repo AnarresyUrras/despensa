@@ -264,6 +264,15 @@ function expectedReceiptRecords(record, operation, receipt) {
     return actual;
   }
 
+  if (operation.workflow === 'mutate_normalized_recipe') {
+    const { id, changes } = operation.request.p_payload;
+    if (typeof receipt.replayed !== 'boolean' || receipt.recipeId !== id || receipt.deleted !== (changes === null)) {
+      throw new Error('Invalid normalized recipe mutation receipt');
+    }
+    requireExactRecords(actual, new Map([[id, 'meal']]));
+    return actual;
+  }
+
   if (operation.workflow === 'assign_normalized_recipe_stock') {
     const { p_payload: { mealId, stockId, index } } = operation.request;
     if (typeof receipt.replayed !== 'boolean' || receipt.mealId !== mealId ||

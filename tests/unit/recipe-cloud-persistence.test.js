@@ -107,3 +107,56 @@ describe('RECIPE-02: cloud recipe persistence', () => {
     assert.equal(writes.length, 0);
   });
 });
+
+describe('RECIPE-04 normalized recipe library', () => {
+  function normalizedSetup(meal) {
+    const result = setup(meal);
+    result.data.storageVersion = 2;
+    result.data.products = [{ id: 'product:rice', name: 'Rice', ean: '123' }];
+    result.dependencies.runInventoryWorkflow = async (action, payload, onSaved) => {
+      result.requests.push({ action, payload });
+      onSaved?.();
+      return true;
+    };
+    return result;
+  }
+
+  test('creates zero-portion recipe via metadata RPC and never consumes stock', async () => {
+    const { dependencies, requests, writes } = normalizedSetup(legacy);
+    dependencies.getFileDraft = () => ({ id: '12345678-1234-1234-1234-123456789abc' });
+    const id = await createRecipeActions(dependencies).createRecipe({
+      name: 'New soup', category: 'Suppe', ingredients: [], recipeUrl: '', recipeDetails: draft
+    });
+    assert.equal(id, '12345678-1234-1234-1234-123456789abc');
+    assert.equal(requests[0].action, 'mutate_normalized_recipe');
+    assert.equal(requests[0].payload.expected, null);
+    assert.equal(requests[0].payload.changes.category, 'Suppe');
+    assert.ok(!('portions' in requests[0].payload.changes));
+    assert.deepEqual(writes, []);
+  });
+
+  test('retains a product-only ingredient when saving metadata on a recipe with frozen portions', async () => {
+    const recipe = { ...legacy, ingredients: [{ productId: 'product:rice', name: 'Rice', qty: 2 }] };
+    const { dependencies, requests, writes } = normalizedSetup(recipe);
+    const success = await createRecipeActions(dependencies).saveLibraryRecipe(recipe, {
+      ...recipe, name: 'Renamed', ingredients: structuredClone(recipe.ingredients), recipeDetails: draft
+    });
+    assert.equal(success, true);
+    assert.equal(requests[0].action, 'mutate_normalized_recipe');
+    assert.deepEqual(requests[0].payload.changes.ingredients, recipe.ingredients);
+    assert.deepEqual(requests[0].payload.expected, recipe);
+    for (const field of ['portions', 'small', 'box', 'location', 'date']) assert.ok(!(field in requests[0].payload.changes));
+    assert.deepEqual(writes, []);
+  });
+
+  test('only requests deletion for a zero-portion recipe without plan dependencies', async () => {
+    const recipe = { ...legacy, portions: 0, small: 0 };
+    const { dependencies, data, requests } = normalizedSetup(recipe);
+    data.cooks = [{ mealId: recipe.id }];
+    assert.equal(await createRecipeActions(dependencies).deleteLibraryRecipe(recipe), false);
+    assert.equal(requests.length, 0);
+    data.cooks = [];
+    assert.equal(await createRecipeActions(dependencies).deleteLibraryRecipe(recipe), true);
+    assert.deepEqual(requests[0], { action: 'mutate_normalized_recipe', payload: { id: recipe.id, expected: recipe, changes: null } });
+  });
+});

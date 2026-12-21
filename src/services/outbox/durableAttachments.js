@@ -134,6 +134,8 @@ export async function prepareDurableFiles({
 function referencedPaths(draft) {
   const payload = draft.payload.request.p_payload;
 
+  if (draft.payload.rpc === 'mutate_normalized_recipe' && payload.changes !== null) return payload.changes;
+
   if (draft.payload.rpc === 'create_cooked_meal') {
     return payload.meal;
   }

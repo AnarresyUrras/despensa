@@ -1045,3 +1045,32 @@ test('v2 manual shopping removal reconciles the exact deleted row', async () => 
   await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid manual shopping removal receipt');
   await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
 });
+
+test('v2 recipe metadata mutation reconciles only the requested meal and rejects physical changes', async () => {
+  const { context, rpc } = setup();
+  const action = 'mutate_normalized_recipe';
+  const id = 'meal-a';
+  const expected = { id, name: 'Soup', portions: 0, small: 0 };
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION,
+    p_payload: { id, expected, changes: { name: 'New soup' } } };
+  const record = processing(createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW));
+  const result = { action, replayed: false, recipeId: id, deleted: false, records: [{ id, kind: 'meal' }] };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, replayed: true }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, deleted: true }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: [{ id: 'foreign', kind: 'meal' }] }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, request);
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual({ ...result, replayed: true });
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid normalized recipe mutation receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+
+  expect(() => createInventoryOutboxDraft(scope, { confirmed: false, workflow: action,
+    request: { ...request, p_payload: { id, expected, changes: { portions: 1 } } } }, NOW))
+    .toThrow('Invalid normalized recipe mutation');
+  const deletion = { ...request, p_payload: { id, expected, changes: null } };
+  const deleted = { ...result, deleted: true };
+  rpc.mockResolvedValueOnce({ data: deleted, error: null });
+  await expect(submitOutboxOperation(context, processing(createInventoryOutboxDraft(scope,
+    { confirmed: false, workflow: action, request: deletion }, NOW)))).resolves.toEqual(deleted);
+});
