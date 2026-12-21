@@ -1135,6 +1135,8 @@ export const es = {
     'actions.confirmDelete': '¿Eliminar «{name}» definitivamente? Si no lo eliminas, se conserva como plantilla con su receta aunque no queden raciones.',
     'actions.cook': 'Iniciar modo cocina',
     'actions.delete': 'Eliminar',
+    'actions.clearBatch': 'Quitar raciones congeladas',
+    'actions.confirmClearBatch': '¿Quitar todas las raciones congeladas de «{name}» ({count})? Se conservan la receta, los adjuntos y el historial.',
     'actions.deleteMeal': 'Eliminar plato',
     'actions.edit': 'Editar',
     'actions.recook': 'He vuelto a cocinarlo',

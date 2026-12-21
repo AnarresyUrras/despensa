@@ -1,3 +1,4 @@
+import { verifyFreezerBatchReceipt } from '../../features/freezer/freezerBatchReceipt.js';
 import { layoutMutationReceiptRecords } from '../../features/freezer/layoutMutationReceipt.js';
 import { manualShoppingId } from '../../domain/normalizedManualShopping.js';
 import { isNormalizedLocationId } from '../../domain/normalizedManualStock.js';
@@ -191,6 +192,9 @@ function expectedReceiptRecords(record, operation, receipt) {
   }
 
   const actual = validateRecords(receipt);
+  if (['create_normalized_freezer_batch','clear_normalized_freezer_batch','edit_normalized_freezer_ingredient'].includes(operation.workflow)) {
+    return verifyFreezerBatchReceipt(operation.workflow, operation.request, receipt, actual);
+  }
   if (['save_normalized_kitchen_layout', 'mutate_normalized_freezer_layout'].includes(operation.workflow)) {
     requireExactRecords(actual, layoutMutationReceiptRecords(operation.workflow, operation.request.p_payload, receipt));
     return actual;

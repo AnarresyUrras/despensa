@@ -43,6 +43,9 @@ const workflowActions = new Set([
   'register_normalized_purchase',
   'adjust_normalized_closed_stock',
   'adjust_normalized_freezer_portion',
+  'create_normalized_freezer_batch',
+  'clear_normalized_freezer_batch',
+  'edit_normalized_freezer_ingredient',
   'transfer_normalized_freezer_portions',
   'add_normalized_recipe_shortages',
   'add_normalized_manual_shopping_item',
@@ -65,7 +68,8 @@ const workflowActions = new Set([
   'save_kitchen_layout',
   'save_normalized_kitchen_layout',
   'mutate_normalized_freezer_layout',
-  'add_restock_shopping_item'
+  'add_restock_shopping_item',
+  'add_normalized_restock_shopping_item'
 ]);
 
 const quantities = new Set([
@@ -398,6 +402,23 @@ export function createInventoryOutboxDraft(
     ]);
 
     requireObject(request[payloadKey], 'workflow payload');
+    if (operation.workflow === 'create_normalized_freezer_batch') {
+      const payload = request[payloadKey];
+      requireExactKeys(payload, ['meal']);
+      const meal = payload.meal;
+      if (meal?.id !== operationId || !Array.isArray(meal.ingredients) || !Number.isSafeInteger(meal.portions) ||
+          meal.portions < 1 || (meal.small ?? 0) !== 0) throw new TypeError('Invalid new freezer batch');
+    }
+    if (operation.workflow === 'clear_normalized_freezer_batch' || operation.workflow === 'edit_normalized_freezer_ingredient') {
+      const payload = request[payloadKey];
+      const editing = operation.workflow === 'edit_normalized_freezer_ingredient';
+      requireExactKeys(payload, editing ? ['id', 'expected', 'changes'] : ['id', 'expected']);
+      requireNonEmptyString(payload.id, 'freezer batch ID');
+      if (payload.expected?.id !== payload.id) throw new TypeError('Invalid freezer batch snapshot');
+      if (editing) requireExactKeys(payload.changes, ['name','date','category','freezerItemType']);
+      else if (!Number.isSafeInteger(payload.expected.portions) || payload.expected.portions < 1) throw new TypeError('Invalid freezer quantity');
+    }
+
     if (operation.workflow === 'save_normalized_kitchen_layout') {
       const payload = request[payloadKey];
       requireExactKeys(payload, ['expected', 'next']);

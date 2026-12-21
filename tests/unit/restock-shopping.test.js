@@ -16,6 +16,13 @@ describe('PET-01 restock shopping', () => {
     expect(hasRestockShoppingItem([{ name: product.name, unit: 'kg', done: false }], product)).toBe(false);
     expect(hasRestockShoppingItem([{ stockId: 'other', name: product.name, done: false }], product)).toBe(false);
   });
+  test('matches normalized identity and canonical units without conflating different products', () => {
+    const normalized = { ...product, productId: 'product-1', stockUnit: 'cans' };
+    expect(hasRestockShoppingItem([{ name: product.name, unit: 'cans', done: false }], normalized)).toBe(true);
+    expect(hasRestockShoppingItem([{ name: 'Former label', productId: 'product-1', unit: 'Dosen' }], normalized)).toBe(true);
+    expect(hasRestockShoppingItem([{ name: product.name, productId: 'product-2', unit: 'cans' }], normalized)).toBe(false);
+    expect(hasRestockShoppingItem([{ name: product.name, stockId: 'other-placement', productId: 'product-1' }], normalized)).toBe(false);
+  });
   test('does not count purchased or completed entries', () => {
     expect(hasRestockShoppingItem([{ stockId: product.id, done: true }], product)).toBe(false);
   });

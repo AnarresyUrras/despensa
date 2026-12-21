@@ -527,6 +527,8 @@ export const en = {
     'actions.confirmDelete': 'Delete ‘{name}’ permanently? If you keep it, an empty dish stays as a template with its recipe.',
     'actions.cook': 'Start cooking mode',
     'actions.delete': 'Delete',
+    'actions.clearBatch': 'Remove frozen portions',
+    'actions.confirmClearBatch': 'Remove all {count} frozen portions of “{name}”? The recipe, attachments and history will be kept.',
     'actions.deleteMeal': 'Delete dish',
     'actions.edit': 'Edit',
     'actions.recook': 'Cooked again',

@@ -1137,6 +1137,8 @@ export const de = {
     'actions.confirmDelete': '„{name}“ endgültig löschen? Leere Gerichte bleiben sonst als Vorlage erhalten (inkl. Rezept).',
     'actions.cook': 'Kochmodus starten',
     'actions.delete': 'Löschen',
+    'actions.clearBatch': 'Tiefkühlportionen entfernen',
+    'actions.confirmClearBatch': 'Alle {count} Tiefkühlportionen von „{name}“ entfernen? Rezept, Anhänge und Verlauf bleiben erhalten.',
     'actions.deleteMeal': 'Gericht löschen',
     'actions.edit': 'Bearbeiten',
     'actions.recook': 'Neu gekocht',

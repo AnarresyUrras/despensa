@@ -1265,7 +1265,8 @@ function App({ localeCatalogs } = {}) {
             kitchenLayout={data.kitchenLayouts?.[0]} onSaveKitchenLayout={saveKitchenLayout}
             isRestockListed={product => hasRestockShoppingItem(shoppingItems, product)}
             onAddRestock={(product, rule) => runInventoryWorkflow(
-              'add_restock_shopping_item', { stockId: product.id, revision: rule.revision },
+              data.storageVersion === 2 ? 'add_normalized_restock_shopping_item' : 'add_restock_shopping_item',
+              { stockId: product.id, revision: rule.revision },
               () => setMessage(translateShell('inventory.consumption.addedToShopping'))
             )}
             consumptionConnection={supabase && household?.id ? {
