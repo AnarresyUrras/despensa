@@ -1,3 +1,4 @@
+import { isManualShoppingAdd } from '../../domain/normalizedManualShopping.js';
 import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { shoppingNumber } from './shoppingPresentation.js';
 import { normalizedRecipePurchaseRemaining, prepareNormalizedRecipePurchase } from '../../domain/normalizedRecipePurchase.js';
@@ -109,6 +110,16 @@ export function createShoppingActions({
     e.preventDefault();
     const name = shoppingName.trim();
     if (!name) return;
+    if (supabase && dataRef.current.storageVersion === 2) {
+      const payload = { name };
+      if (!isManualShoppingAdd(payload)) {
+        setMessage(t('shopping.add.invalidName'));
+        return false;
+      }
+      return runInventoryWorkflow('add_normalized_manual_shopping_item', payload, () => {
+        setShoppingName(previous => previous.trim() === name ? '' : previous);
+      });
+    }
     return update(d => d.shopping.push({ id: crypto.randomUUID(), name, done: false, qty: 1 }),
       () => setShoppingName(''), formRetry('add-shopping', name));
   };

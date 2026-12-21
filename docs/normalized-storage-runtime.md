@@ -293,3 +293,13 @@ placement. A concurrent change to that placement is rejected by the stock edit
 observation check. The scanner reuses the established inventory RPCs and does
 not need a new migration. Unrecognized codes still open manual entry with the
 code filled in; v1 and catalog scanning keep their existing paths.
+
+### Adding a manual shopping item
+
+The v2 shopping form writes a standalone, open item of quantity one through
+the durable outbox. The operation has no links to stock, purchases, recipes
+or automatic decisions and does not change pre-existing shopping rows, even
+with the same name. Retrying the same operation returns the original item;
+adding the same name as a separate user action still creates a separate item,
+as in v1. This change only restores adding items. Checking, editing quantities
+and clearing completed items are separate workflows.

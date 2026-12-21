@@ -962,3 +962,26 @@ test('existing product placement validates exact stock and movement without a pr
   await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid existing product placement receipt');
   await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
 });
+
+test('v2 manual shopping add accepts only the new shopping row, including replay', async () => {
+  const { context, rpc } = setup();
+  const action = 'add_normalized_manual_shopping_item';
+  const p_payload = { name: 'Café y té' };
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION, p_payload };
+  const record = processing(createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW));
+  const shoppingId = 'manual-shopping:' + OPERATION;
+  const result = { action, replayed: false, shoppingId, records: [{ id: shoppingId, kind: 'shopping' }] };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, replayed: true }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, shoppingId: 'auto:another' }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: [...result.records, { id: 'existing', kind: 'stock' }] }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, request);
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual({ ...result, replayed: true });
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid manual shopping item receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+
+  expect(() => createInventoryOutboxDraft(scope, { confirmed: false, workflow: action,
+    request: { ...request, p_payload: { ...p_payload, stockId: 'unrelated' } } }, NOW))
+    .toThrow('Invalid manual shopping item payload');
+});

@@ -882,6 +882,7 @@ export const de = {
     'action.stockRemaining': '{count} {unit} „{name}“ im Vorrat erfasst. Noch benötigt: {remaining} {remainingUnit}.',
     'action.stockRemoved': '{count} {unit} „{name}“ im Vorrat erfasst. Listeneintrag entfernt.',
     'add.label': 'Produkt hinzufügen',
+    'add.invalidName': 'Der Produktname darf höchstens 300 Zeichen und keine Steuerzeichen enthalten.',
     'add.placeholder': 'Produkt hinzufügen…',
     'add.saving': 'Wird gespeichert…',
     'add.submit': 'Hinzufügen',
