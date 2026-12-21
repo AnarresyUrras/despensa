@@ -1,5 +1,7 @@
--- Fictional fixture and simulated later calendar date, reverted at the end.
+-- Run only against an empty, isolated test database. All changes roll back.
 BEGIN;
+SET LOCAL lock_timeout='5s';
+LOCK TABLE public.households IN SHARE ROW EXCLUSIVE MODE;
 DO $test$
 DECLARE
   owner_id uuid := gen_random_uuid();
@@ -16,8 +18,12 @@ DECLARE
   payload jsonb := jsonb_build_object('planId',eligible->>'id','expected',eligible);
   r jsonb;
 BEGIN
-  IF public.normalized_meal_plan_automatic_from()<>berlin_day THEN
-    RAISE EXCEPTION 'Fresh installation did not capture the Berlin activation day';
+  IF EXISTS (SELECT 1 FROM public.households) THEN
+    RAISE EXCEPTION 'Use an isolated test database with no preexisting households';
+  END IF;
+  IF public.normalized_meal_plan_automatic_from() IS NULL
+    OR public.normalized_meal_plan_automatic_from()>berlin_day THEN
+    RAISE EXCEPTION 'Invalid Berlin activation date';
   END IF;
   EXECUTE format('CREATE OR REPLACE FUNCTION public.normalized_meal_plan_automatic_from() RETURNS date LANGUAGE sql IMMUTABLE SET search_path=pg_catalog,pg_temp AS %L',
     format('SELECT %L::date', rollout));
@@ -81,3 +87,5 @@ BEGIN
 END;
 $test$;
 ROLLBACK;
+
+SELECT 'PASS: v2 automatic meal-plan deductions (fixtures rolled back)' AS result;

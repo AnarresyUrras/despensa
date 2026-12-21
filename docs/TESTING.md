@@ -309,8 +309,16 @@ Before opening any PR, including a draft, run the preflight on the exact branch 
 npm run prepr
 ```
 
-It runs lint, the JavaScript suite, local browser scenarios and the isolated Playwright v2 browser suite. No skipped, filtered or missing scenario counts as full coverage. A failed or unexecuted v2 flow blocks opening the PR. Running after opening the PR or passing in demo mode is not a substitute.
+It runs lint, the JavaScript suite, local browser scenarios, two SQL automation regressions, and the isolated Playwright v2 browser suite (16 scenarios on desktop and mobile Chromium). No skipped, filtered or missing scenario counts as full coverage. A failed or unexecuted v2 flow blocks opening the PR. Running after opening the PR or passing in demo mode is not a substitute.
 
 Install Chromium once with `npx playwright install chromium`. The v2 suite uses a dedicated Supabase test project with the reviewed branch migrations already installed. Set `E2E_V2_SUPABASE_URL`, `E2E_V2_SUPABASE_PUBLISHABLE_KEY` and `E2E_V2_SUPABASE_SECRET_KEY` in the local process environment. Never use production, actual household records or secrets in a browser build, artifacts or Git. The URL allowlist is in `e2e/v2/environment.mjs`; the administrative key is fixture-side only. In place of the administrative key, an operator may supply an ephemeral JSON file via `E2E_V2_FIXTURE_FILE` with `{ projectUrl, groups }` and a fresh triple of pre-confirmed synthetic `{ email, password }` accounts per test. This mode consumes each triple once and the operator must remove the synthetic households and accounts afterward. Do not mix the two modes.
 
 The authenticated browser suite creates clean v2 households through their v2 constructor, not by inspecting existing homes. Actions are performed from the UI; SQL/RPC only seeds prerequisites or asserts persistence. The suite deliberately exercises different households and sessions, reloads and real sync. A typed or synthetic barcode proves the software path; it does not certify a particular phone camera.
+
+### Scheduled work and the physical camera
+
+The Playwright matrix also covers cooking and freezing a yield, removal of an ingredient added from a recipe, image-based receipt OCR with a real save, and loss of a successful response followed by a durable replay without duplicates. The test image is synthetic; it does not exercise a live phone camera.
+
+The clock-sensitive rules run separately against PostgreSQL via `npm run test:sql:v2`, which is required by `npm run prepr`. Install `psql` 17 or newer. Set `E2E_V2_DATABASE_URL` using the connection string of the allowlisted Supabase project (direct or session pooler), **not production**, without query parameters. For a native local PostgreSQL setup, use a loopback database named `squiroo_v2_test` with the branch's Supabase schema and migrations installed. Both SQL scenarios refuse preexisting households and roll back all changes. They test expired meal plans since activation, plans outside that window, repeated execution, and the scheduler's active/paused consumption rules, stock, and restock alert. They invoke the scheduler function without changing cron or sending an email.
+
+Before retiring v1, also test the barcode camera on a physical phone against a configured v2 **test** instance: allow camera access, scan a known EAN, verify the review and location, save, reload, and confirm the product and quantity. Don't treat Playwright device emulation, manual EAN entry or fixture-photo OCR as substitutes for this check.

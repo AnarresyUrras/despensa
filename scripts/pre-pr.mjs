@@ -8,9 +8,10 @@ if (process.argv.length !== 2 || !process.env.npm_execpath) {
   const commands = [
     [process.env.npm_execpath, 'run', 'lint'],
     [process.env.npm_execpath, 'test'],
-    ['--test', 'e2e/v2/environment.test.mjs'],
+    ['--test', 'e2e/v2/environment.test.mjs', 'e2e/v2/sql-environment.test.mjs'],
     [process.env.npm_execpath, 'run', 'build'],
     [process.env.npm_execpath, 'run', 'test:e2e'],
+    [process.env.npm_execpath, 'run', 'test:sql:v2'],
     [process.env.npm_execpath, 'run', 'test:e2e:v2']
   ];
   for (const command of commands) {
