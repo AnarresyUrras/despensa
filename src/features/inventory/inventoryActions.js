@@ -2,7 +2,8 @@ import { inventoryValidationText } from './inventoryLocale.js';
 import { defaultTranslator } from '../../i18n/index.js';
 import { ensureLegacyStockFreezerCategory, stockPlacementFromForm } from '../../domain/stockFreezerPlacement.js';
 import { num } from '../../utils/numbers.js';
-import { locationRenameError, renameLegacyPantryLocation } from '../../domain/pantryLocationRename.js';
+import { isReservedPantryLocationName, locationRenameError, renameLegacyPantryLocation } from '../../domain/pantryLocationRename.js';
+import { pantryLocationDeleteError } from '../../domain/pantryLocationMutation.js';
 import { selectNormalizedLocationOptions } from '../../domain/normalizedHousehold.js';
 import { normName } from '../../utils/names.js';
 import { inventoryEditPayload } from '../../services/inventoryWorkflows.js';
@@ -93,11 +94,22 @@ export function createInventoryActions({
     const name = (typeof requestedName === 'string'
       ? requestedName : (prompt(t('inventory.actions.newLocationPrompt')) || '')).trim();
     if (!name) return;
-    if (dataRef.current.categories.some(c => normName(c.name) === normName(name))) {
+    const current = dataRef.current;
+    const normalized = current.storageVersion === 2;
+    const locations = normalized ? selectNormalizedLocationOptions(current) : current.categories;
+    if (locations.some(location => normName(location.name) === normName(name))) {
       setMessage(t('inventory.actions.duplicateLocation'));
-      return;
+      return false;
     }
-    update(d => d.categories.push({ id: crypto.randomUUID(), name }));
+    if (normalized) {
+      if (isReservedPantryLocationName(name)) {
+        setMessage(t('inventory.location.renameReserved'));
+        return false;
+      }
+      return runInventoryWorkflow('manage_normalized_pantry_location', { mode: 'create', name },
+        () => setMessage(t('inventory.location.created')));
+    }
+    return update(d => d.categories.push({ id: crypto.randomUUID(), name }));
   };
 
   const renameLocation = (request, onSaved) => {
@@ -129,7 +141,24 @@ export function createInventoryActions({
   };
 
   const deleteCategory = c => {
-    if (dataRef.current.stock.some(s => s.location === c.name)) {
+    const current = dataRef.current;
+    if (current.storageVersion === 2) {
+      const currentLocation = selectNormalizedLocationOptions(current).find(location => location.id === c.id);
+      if (!currentLocation || currentLocation.name !== c.name) {
+        setMessage(t('inventory.location.renameChanged'));
+        return false;
+      }
+      const error = pantryLocationDeleteError(current, currentLocation);
+      if (error) {
+        setMessage(t(error, { name: c.name }));
+        return false;
+      }
+      if (!confirm(t('inventory.actions.deleteLocation', { name: c.name }))) return false;
+      return runInventoryWorkflow('manage_normalized_pantry_location', {
+        mode: 'delete', locationId: c.id, expectedName: c.name
+      }, () => setMessage(t('inventory.location.deleted')));
+    }
+    if (current.stock.some(s => s.location === c.name)) {
       setMessage(t('inventory.actions.locationNotEmpty', { name: c.name }));
       return;
     }

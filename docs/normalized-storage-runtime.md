@@ -235,3 +235,22 @@ to an individual package. An identical retry is idempotent and only count
 changes create an inventory movement, never a purchase. This does not move
 items between locations, change shared packaging, edit consumption rules or
 activate v2. Test: `supabase/tests/normalized_stock_edit.sql`.
+
+## Creating and deleting pantry locations
+
+V2 uses `manage_normalized_pantry_location` for the existing Lagerort add
+and delete controls. It creates a custom location with an ID tied to the
+durable operation. Deletion requires the name that was visible when the
+user chose the location. A location is not empty if a stock row still
+points to it, even with zero packages; product and category defaults and
+kitchen furniture associations also prevent deletion. The reserved freezer
+marker is never removed or recreated through these controls. The database
+rechecks these conditions atomically under the same household lock as the
+stock writers. No stock, history, mappings, or defaults are moved or erased.
+
+The migration depends on `20270104_pantry_location_rename.sql`. Verify
+`supabase/tests/normalized_pantry_location_lifecycle.sql` on an isolated
+database before rollout. It exercises membership, version and reference
+checks, confirmation by a second member, and durable replay after deletion.
+The legacy UI and writers are unchanged; this does not activate or retire
+any storage contract.
