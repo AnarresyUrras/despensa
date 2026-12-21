@@ -1,3 +1,4 @@
+import { isFreezerPortionAdjustment } from '../../domain/normalizedFreezerPortion.js';
 import { defaultTranslator } from '../../i18n/index.js';
 import { num } from '../../utils/numbers.js';
 import { today } from '../../utils/dates.js';
@@ -33,19 +34,26 @@ export function createFreezerActions({
   t = defaultTranslator.t
 }) {
 
+  function adjustMealPortion(id, size, delta) {
+    if (dataRef.current.storageVersion !== 2) return adjustInventory(id, size, delta);
+    const payload = { mealId: id, size, delta };
+    if (!isFreezerPortionAdjustment(payload) || !dataRef.current.freezerMeals.some(meal => meal.id === id)) return false;
+    return runInventoryWorkflow('adjust_normalized_freezer_portion', payload);
+  }
+
   // 1 Portion entnehmen; ohne Größe zuerst M, sonst die vorhandene Größe
   const takeMeal = (id, size) => {
     if (supabase) {
       const meal = dataRef.current.freezerMeals.find(x => x.id === id);
       if (!meal || meal.portions <= 0) return false;
       const quantity = size || (meal.portions > (meal.small || 0) ? 'M' : 'S');
-      return adjustInventory(id, quantity, -1);
+      return adjustMealPortion(id, quantity, -1);
     }
     return update(d => takeLocalPortion(d, id, size, logMove));
   };
 
   const addMealPortion = (id, size) =>
-    supabase ? adjustInventory(id, size, 1) : update(d => addLocalPortion(d, id, size, logMove));
+    supabase ? adjustMealPortion(id, size, 1) : update(d => addLocalPortion(d, id, size, logMove));
 
   const recookMeal = (x, onSaved, quantities) => {
     const meal = dataRef.current.freezerMeals.find(meal => meal.id === x.id) ?? x;
