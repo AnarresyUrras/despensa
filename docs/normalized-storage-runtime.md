@@ -254,3 +254,20 @@ database before rollout. It exercises membership, version and reference
 checks, confirmation by a second member, and durable replay after deletion.
 The legacy UI and writers are unchanged; this does not activate or retire
 any storage contract.
+
+## Removing a stock placement
+
+V2 uses `delete_normalized_stock` when a user removes a stock card. The
+request includes the observed placement, product, quantities and package
+details; changing that state before confirmation prevents a stale deletion.
+The operation never deletes the shared product, location, recipe references
+or previous history. It records one outgoing movement for remaining packages
+and no movement for an empty placement. A retry returns the saved receipt.
+
+An open shopping entry linked to that stock, or any consumption rule
+(including a disabled one), blocks deletion. This prevents dangling live
+purchase references and cascading loss of rule and restock history. Completed
+shopping entries and recipe links to the product remain untouched. Re-run
+`supabase/tests/normalized_stock_deletion.sql` on an isolated database
+after the pantry renaming migration and this migration. No data changes at
+installation and no changes to legacy writers.

@@ -29,14 +29,24 @@ function validEditableFields(value, packSize, packUnit) {
     typeof value.notes === 'string' && value.notes.length <= 2000;
 }
 
+function validStockObservation(expected) {
+  return exact(expected, expectedFields) && nonempty(expected.productId) && nonempty(expected.locationId) &&
+      (expected.freezerBoxId === null || nonempty(expected.freezerBoxId)) && stockUnits.has(expected.stockUnit) &&
+      ((expected.packSize === null && expected.packUnit === null) ||
+        (bounded(expected.packSize) && expected.packSize > 0 && ['g', 'ml', 'pieces'].includes(expected.packUnit) &&
+        (expected.packUnit !== 'pieces' || count(expected.packSize))));
+}
+
+export function isNormalizedStockDeletion(value) {
+  return exact(value, ['stockId', 'expected']) && nonempty(value.stockId) &&
+    validStockObservation(value.expected) && count(value.expected.closed) && count(value.expected.opened) &&
+    count(value.expected.closed + value.expected.opened);
+}
+
 export function isNormalizedStockEdit(value) {
   if (!exact(value, ['stockId', 'mode', 'expected', 'changes']) || !nonempty(value.stockId)) return false;
   const { expected, changes, mode } = value;
-  if (!exact(expected, expectedFields) || !nonempty(expected.productId) || !nonempty(expected.locationId) ||
-      !(expected.freezerBoxId === null || nonempty(expected.freezerBoxId)) || !stockUnits.has(expected.stockUnit) ||
-      !((expected.packSize === null && expected.packUnit === null) ||
-        (bounded(expected.packSize) && expected.packSize > 0 && ['g', 'ml', 'pieces'].includes(expected.packUnit) &&
-        (expected.packUnit !== 'pieces' || count(expected.packSize))))) return false;
+  if (!validStockObservation(expected)) return false;
   // Do not impose new text limits on observed legacy notes/expiry. The server
   // checks that the observation matches the saved data before using it.
   if (mode === 'consumeOpened') return changes === null && count(expected.opened) && expected.opened > 0;
