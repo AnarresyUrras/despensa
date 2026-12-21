@@ -87,6 +87,8 @@ test('first creation waits for verified absence of membership and makes only the
   expect(screen.queryByRole('button', { name: 'Haushalt erstellen' })).toBeNull();
   assertNoGuide();
   expect(rpc).not.toHaveBeenCalled();
+  // The checking UI may render before the asynchronous membership query starts.
+  await waitFor(() => expect(finishMembership).toBeTypeOf('function'));
   await act(async () => finishMembership({ data: null, error: null }));
   fireEvent.click(await screen.findByRole('button', { name: 'Haushalt erstellen' }));
   await synchronized();
