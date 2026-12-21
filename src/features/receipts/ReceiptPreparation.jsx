@@ -1,4 +1,6 @@
+import { receiptValidationMessage } from './receiptValidationMessage.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { recognizeReceipt } from '../../services/receipts/ocrService.js';
 import { createReceiptOcrPreparation } from '../../services/receipts/receiptImagePreprocessing.js';
 import { runReceiptBenchmark } from '../../services/receipts/receiptOcrBenchmark.js';
@@ -19,7 +21,8 @@ function canSharePhoto(photo) {
 
 export function ReceiptPreparation({
   photo, onRetake, onClose, catalog = [], locations = [], purchases = [], purchaseData,
-  onConfirm, canConfirm = true, pending = false, busy = false, message = '', onRetry, syncControls, onNormalizedPurchase
+  onConfirm, canConfirm = true, pending = false, busy = false, message = '', onRetry, syncControls, onNormalizedPurchase,
+  t = defaultTranslator.t, formats = defaultFormatters
 }) {
   const closeRef = useRef(null);
   const prepare = useMemo(() => createReceiptOcrPreparation(photo), [photo]);
@@ -59,7 +62,7 @@ export function ReceiptPreparation({
       Math.round(Number(purchase.price) * Number(purchase.qty) * 100) === payload.totalCents &&
       typeof purchase.receiptFingerprint === 'string'
     ) || (operationId !== null && /possible duplicate receipt/i.test(message));
-    if (possibleDuplicate && !window.confirm('Möglicherweise wurde dieser Kassenbon bereits erfasst. Wirklich als separaten Einkauf speichern?')) return;
+    if (possibleDuplicate && !window.confirm(t('receipts.prepare.duplicate'))) return;
     const id = operationId ?? crypto.randomUUID();
     submissionRef.current = true;
     setOperationId(id);
@@ -72,7 +75,7 @@ export function ReceiptPreparation({
         )) setSaved(true);
       });
     } catch {
-      setSaveError('Speicherung nicht bestätigt. Bitte Synchronisierung prüfen.');
+      setSaveError(t('receipts.prepare.saveError'));
     } finally {
       submissionRef.current = false;
       setSubmitting(false);
@@ -89,7 +92,7 @@ export function ReceiptPreparation({
       await navigator.share({ files: [photo] });
     } catch (error) {
       if (error?.name !== 'AbortError') {
-        setShareError('Foto konnte nicht geteilt werden. Bitte erneut versuchen oder herunterladen.');
+        setShareError(t('receipts.prepare.shareError'));
       }
     } finally {
       shareRef.current = false;
@@ -110,7 +113,7 @@ export function ReceiptPreparation({
       document.body.appendChild(link);
       link.click();
     } catch {
-      setShareError('Foto konnte nicht heruntergeladen werden. Bitte erneut versuchen.');
+      setShareError(t('receipts.prepare.downloadError'));
     } finally {
       link?.remove();
       // Give the browser time to consume the URL before releasing it.
@@ -120,7 +123,7 @@ export function ReceiptPreparation({
 
   function close() {
     if (submitting || busy || submissionRef.current || shareRef.current) return;
-    if (pending && !confirmed && !window.confirm('Der Einkauf ist noch nicht bestätigt und kann später synchronisiert werden. Foto trotzdem verwerfen?')) return;
+    if (pending && !confirmed && !window.confirm(t('receipts.prepare.confirmDiscard'))) return;
     benchmarkRef.current?.abort();
     onClose();
   }
@@ -176,7 +179,7 @@ export function ReceiptPreparation({
       }
     } catch {
       if (benchmarkRef.current === controller) {
-        setBenchmarkMessage(controller.signal.aborted ? 'Benchmark abgebrochen.' : 'Benchmark fehlgeschlagen.');
+        setBenchmarkMessage(controller.signal.aborted ? t('receipts.benchmark.cancelled') : t('receipts.benchmark.failed'));
       }
     } finally {
       if (benchmarkRef.current === controller) {
@@ -198,12 +201,12 @@ export function ReceiptPreparation({
       });
       if (benchmarkRef.current !== controller) return;
       if (controller.signal.aborted) {
-        setComparisonMessage('Vergleich abgebrochen.');
+        setComparisonMessage(t('receipts.compare.cancelled'));
         return;
       }
       if (!advanced.candidates?.length) {
-        setComparisonMessage(compareRegions ? 'Keine vollständige Regionenerkennung verfügbar. Der aktuelle Entwurf bleibt erhalten.' :
-          'Keine OCR-Varianten verfügbar. Der aktuelle Entwurf bleibt erhalten.');
+        setComparisonMessage(compareRegions ? t('receipts.compare.noRegions') :
+          t('receipts.compare.noVariants'));
         return;
       }
       setComparison(previous => {
@@ -214,7 +217,7 @@ export function ReceiptPreparation({
       });
     } catch {
       if (benchmarkRef.current === controller) {
-        setComparisonMessage(controller.signal.aborted ? 'Vergleich abgebrochen.' : 'Vergleich fehlgeschlagen.');
+        setComparisonMessage(controller.signal.aborted ? t('receipts.compare.cancelled') : t('receipts.compare.failed'));
       }
     } finally {
       if (benchmarkRef.current === controller) {
@@ -238,7 +241,7 @@ export function ReceiptPreparation({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Kassenbon vorbereitet"
+      aria-label={t('receipts.prepare.heading')}
       onKeyDown={event => {
         if (event.key === 'Escape') close();
         if (event.key === 'Tab') {
@@ -258,50 +261,50 @@ export function ReceiptPreparation({
       style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,.75)', overflowY: 'auto', padding: 16 }}
     >
       <div className="card" style={{ maxWidth: 480, margin: '0 auto', padding: 16, background: '#fff' }}>
-        <h2>Kassenbon vorbereitet</h2>
-        <p>1 Foto aufgenommen.</p>
-        {!result && !error && <p role="status">Kassenbon wird erkannt…</p>}
+        <h2>{t('receipts.prepare.heading')}</h2>
+        <p>{t('receipts.prepare.onePhoto')}</p>
+        {!result && !error && <p role="status">{t('receipts.prepare.recognizing')}</p>}
         {error && (
           <>
-            <p role="alert">Kassenbon konnte nicht erkannt werden. Bitte erneut versuchen oder ein neues Foto aufnehmen. (Fehlercode: {error})</p>
-            <button type="button" className="secondary" onClick={retry}>Erneut versuchen</button>
+            <p role="alert">{t('receipts.prepare.ocrFailed', { code: error })}</p>
+            <button type="button" className="secondary" onClick={retry}>{t('receipts.prepare.retry')}</button>
           </>
         )}
         {diagnostics && !confirmed && (
-          <ReceiptOcrDiagnostics report={diagnostics} receipt={receipt} result={result}/>
+          <ReceiptOcrDiagnostics t={t} formats={formats} report={diagnostics} receipt={receipt} result={result}/>
         )}
         {result && !confirmed && operationId === null && (
-          <section className="notice" aria-label="OCR-Benchmark">
-            <h3>OCR-Benchmark</h3>
-            <p>Vergleicht drei Läufe mit demselben Originalfoto. Der schnelle Benchmark nutzt die erste Erkennung als Referenz. Der erweiterte Benchmark führt drei separate Erkennungen durch. Beide ändern den Einkaufsentwurf nicht.</p>
+          <section className="notice" aria-label={t('receipts.benchmark.heading')}>
+            <h3>{t('receipts.benchmark.heading')}</h3>
+            <p>{t('receipts.benchmark.description')}</p>
             {benchmarkRunning ? (
               <>
-                <p role="status">{benchmarkStrategy === 'fast' ? 'Schnell' : 'Erweitert'}: {benchmarkProgress}/3 Läufe abgeschlossen</p>
-                <button type="button" className="secondary" onClick={() => benchmarkRef.current?.abort()}>Benchmark abbrechen</button>
+                <p role="status">{t('receipts.benchmark.progress', { strategy: benchmarkStrategy === 'fast' ? t('receipts.benchmark.fastShort') : t('receipts.benchmark.advancedShort'), count: formats.formatNumber(benchmarkProgress) })}</p>
+                <button type="button" className="secondary" onClick={() => benchmarkRef.current?.abort()}>{t('receipts.benchmark.cancel')}</button>
               </>
             ) : (
               <>
-                <button type="button" className="secondary" disabled={locked} onClick={() => void benchmark()}>Wiederholbarkeit testen</button>
-                <button type="button" className="secondary" disabled={locked} onClick={() => void benchmark('advanced')}>Erweiterten OCR-Benchmark starten</button>
+                <button type="button" className="secondary" disabled={locked} onClick={() => void benchmark()}>{t('receipts.benchmark.startFast')}</button>
+                <button type="button" className="secondary" disabled={locked} onClick={() => void benchmark('advanced')}>{t('receipts.benchmark.startAdvanced')}</button>
               </>
             )}
             {benchmarkMessage && <p role="status">{benchmarkMessage}</p>}
             {Object.entries(benchmarkReports).map(([strategy, report]) => (
-              <ReceiptOcrBenchmarkReport key={strategy} strategy={strategy} report={report}/>
+              <ReceiptOcrBenchmarkReport t={t} formats={formats} key={strategy} strategy={strategy} report={report}/>
             ))}
           </section>
         )}
         {result && !confirmed && operationId === null && (
-          <section aria-label="OCR-Varianten">
+          <section aria-label={t('receipts.compare.heading')}>
             {comparisonRunning ? (
               <>
-                <p role="status">OCR-Varianten werden verglichen…</p>
-                <button type="button" className="secondary" onClick={() => benchmarkRef.current?.abort()}>Vergleich abbrechen</button>
+                <p role="status">{t('receipts.compare.running')}</p>
+                <button type="button" className="secondary" onClick={() => benchmarkRef.current?.abort()}>{t('receipts.compare.cancel')}</button>
               </>
             ) : (
               <>
-                <button type="button" className="secondary" disabled={locked} onClick={() => void compareDrafts()}>OCR-Varianten vergleichen</button>
-                <button type="button" className="secondary" disabled={locked} onClick={() => void compareDrafts(true)}>OCR nach Regionen</button>
+                <button type="button" className="secondary" disabled={locked} onClick={() => void compareDrafts()}>{t('receipts.compare.start')}</button>
+                <button type="button" className="secondary" disabled={locked} onClick={() => void compareDrafts(true)}>{t('receipts.compare.regions')}</button>
               </>
             )}
             {comparisonMessage && <p role="status">{comparisonMessage}</p>}
@@ -309,9 +312,9 @@ export function ReceiptPreparation({
         )}
         {confirmed ? (
           <>
-            <p role="status">Einkauf erfolgreich erfasst!</p>
-            {canSharePhoto(photo) && <button type="button" className="primary" disabled={sharing} onClick={() => void sharePhoto()}>Foto teilen</button>}
-            <button type="button" className="secondary" disabled={sharing} onClick={downloadPhoto}>Foto herunterladen</button>
+            <p role="status">{t('receipts.prepare.saved')}</p>
+            {canSharePhoto(photo) && <button type="button" className="primary" disabled={sharing} onClick={() => void sharePhoto()}>{t('receipts.prepare.share')}</button>}
+            <button type="button" className="secondary" disabled={sharing} onClick={downloadPhoto}>{t('receipts.prepare.download')}</button>
             {shareError && <p role="alert">{shareError}</p>}
           </>
         ) : (
@@ -321,36 +324,36 @@ export function ReceiptPreparation({
                 setNormalizedDraft(createNormalizedReceiptDraft(receipt));
                 setSaveError('');
               } catch (failure) {
-                setSaveError(failure.message);
+                setSaveError(receiptValidationMessage(failure, t));
               }
-            }}>Einkauf prüfen</button>}
-            {normalized && normalizedDraft && <NormalizedPurchaseForm
+            }}>{t('receipts.prepare.review')}</button>}
+            {normalized && normalizedDraft && <NormalizedPurchaseForm t={t} formats={formats}
               data={purchaseData} initialDraft={normalizedDraft}
               onCancel={() => { if (!pending) setNormalizedDraft(null); }}
               onSubmit={async request => {
-                if (!canConfirm || locked || !onNormalizedPurchase) throw new Error('Synchronisierung nicht verfügbar.');
+                if (!canConfirm || locked || !onNormalizedPurchase) throw new Error(t('receipts.prepare.noSync'));
                 const accepted = await onNormalizedPurchase(request);
-                if (accepted !== true) throw new Error('Speicherung noch nicht bestätigt. Bitte Synchronisierung prüfen.');
+                if (accepted !== true) throw new Error(t('receipts.prepare.saveUnconfirmed'));
                 setSaved(true);
               }}/>}
-            {result && !normalized && <ReceiptReview
+            {result && !normalized && <ReceiptReview t={t} formats={formats}
               receipt={receipt} ocrResult={result} ocrAlternatives={comparison?.photo === photo ? comparison.alternatives : []} canReparse={operationId === null} catalog={catalog} locations={locations} purchaseData={purchaseData}
               onConfirm={onConfirm ? submit : undefined} canConfirm={canConfirm} locked={locked}
             />}
-            {operationId === null ? <p>Noch kein Einkauf gespeichert.</p> :
-              <p role="status">{locked ? 'Speicherung oder Synchronisierung läuft…' : 'Speicherung noch nicht bestätigt.'}</p>}
-            {result && !(normalized ? onNormalizedPurchase : onConfirm) && <p>Kassenbon speichern ist nur im Cloud-Modus verfügbar.</p>}
+            {operationId === null ? <p>{t('receipts.prepare.noneSaved')}</p> :
+              <p role="status">{locked ? t('receipts.prepare.saving') : t('receipts.prepare.unconfirmed')}</p>}
+            {result && !(normalized ? onNormalizedPurchase : onConfirm) && <p>{t('receipts.prepare.cloudRequired')}</p>}
             {saveError && <p role="alert">{saveError}</p>}
             {message && operationId !== null && <p className="notice">{message}</p>}
             {pending && syncControls?.(() => {
               setOperationId(null);
               setSaveError('');
             })}
-            {pending && onRetry && <button type="button" className="secondary" disabled={busy || submitting} onClick={() => void onRetry()}>Jetzt synchronisieren</button>}
-            <button type="button" className="secondary" disabled={locked || operationId !== null || Boolean(normalizedDraft)} onClick={onRetake}>Foto neu aufnehmen</button>
+            {pending && onRetry && <button type="button" className="secondary" disabled={busy || submitting} onClick={() => void onRetry()}>{t('receipts.prepare.sync')}</button>}
+            <button type="button" className="secondary" disabled={locked || operationId !== null || Boolean(normalizedDraft)} onClick={onRetake}>{t('receipts.prepare.retake')}</button>
           </>
         )}
-        <button ref={closeRef} type="button" className="secondary" disabled={submitting || busy || sharing} onClick={close}>Foto verwerfen</button>
+        <button ref={closeRef} type="button" className="secondary" disabled={submitting || busy || sharing} onClick={close}>{t('receipts.prepare.discard')}</button>
       </div>
     </div>
   );

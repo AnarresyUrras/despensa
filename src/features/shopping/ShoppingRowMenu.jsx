@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Ellipsis, Pencil, Trash2 } from 'lucide-react';
+import { defaultTranslator } from '../../i18n/index.js';
 
 // A disclosure with ordinary buttons, not an ARIA application menu.
-export function ShoppingRowMenu({ item, canEdit, disabled, onEdit, onRemove }) {
+export function ShoppingRowMenu({ item, canEdit, disabled, onEdit, onRemove, t = defaultTranslator.t }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
   const triggerRef = useRef(null);
@@ -50,7 +51,7 @@ export function ShoppingRowMenu({ item, canEdit, disabled, onEdit, onRemove }) {
     >
       <button
         ref={triggerRef} type="button" className="shopping-row-menu-trigger"
-        aria-label={item.name + ' Aktionen'} aria-expanded={expanded}
+        aria-label={t('shopping.menu.actions', { name: item.name })} aria-expanded={expanded}
         aria-controls={panelId} disabled={disabled}
         onClick={() => setOpen(previous => !previous)}
       >
@@ -59,14 +60,14 @@ export function ShoppingRowMenu({ item, canEdit, disabled, onEdit, onRemove }) {
       <div id={panelId} className="shopping-row-menu-panel" hidden={!expanded}>
         {expanded && <>
           {canEdit && (
-            <button type="button" title="Bearbeiten" aria-label={item.name + ' bearbeiten'}
+            <button type="button" title={t('shopping.menu.edit')} aria-label={t('shopping.menu.editItem', { name: item.name })}
               disabled={disabled} onClick={() => run(onEdit)}>
-              <Pencil size={16} aria-hidden="true"/> Bearbeiten
+              <Pencil size={16} aria-hidden="true"/> {t('shopping.menu.edit')}
             </button>
           )}
-          <button type="button" title="Löschen" aria-label={item.name + ' entfernen'}
+          <button type="button" title={t('shopping.menu.delete')} aria-label={t('shopping.menu.removeItem', { name: item.name })}
             className="shopping-row-remove-action" disabled={disabled} onClick={() => run(onRemove)}>
-            <Trash2 size={16} aria-hidden="true"/> {item.auto && !item.done ? 'Ausblenden' : 'Entfernen'}
+            <Trash2 size={16} aria-hidden="true"/> {item.auto && !item.done ? t('shopping.menu.hide') : t('shopping.menu.remove')}
           </button>
         </>}
       </div>

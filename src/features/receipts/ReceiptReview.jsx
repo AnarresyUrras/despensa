@@ -1,4 +1,6 @@
+import { receiptValidationMessage } from './receiptValidationMessage.js';
 import { useState } from 'react';
+import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { LocationSelect } from '../../components/ui/LocationSelect.jsx';
 import { legacyLocationId } from '../../domain/legacyLocationSelection.js';
 import { createReceiptReview, hasUnconfirmedQuantityConflicts, reviewAmount, reviewTotals } from '../../domain/receipts/receiptReview.js';
@@ -8,10 +10,14 @@ import { createReviewedReceiptDraft, prepareReviewedReceiptPurchase } from '../.
 import { ReviewedReceiptLine } from './ReviewedReceiptLine.jsx';
 import { prepareReceiptPurchase } from '../../domain/receipts/receiptPurchase.js';
 
-const alternativeLabel = alternative => alternative.mode === 'fast' ? 'Schneller Entwurf' : alternative.mode === 'regions' ? 'Regionen' : `PSM ${alternative.mode}`;
-const displayAmount = cents => Number.isSafeInteger(cents) ? `${(cents / 100).toFixed(2).replace('.', ',')} €` : 'nicht erkannt';
-
-export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternatives = [], catalog, locations, purchaseData, onConfirm, canConfirm = true, locked = false, canReparse = true }) {
+export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternatives = [], catalog, locations, purchaseData, onConfirm, canConfirm = true, locked = false, canReparse = true, t = defaultTranslator.t, formats = defaultFormatters }) {
+  const alternativeLabel = alternative => alternative.mode === 'fast' ? t('receipts.draft.fast') :
+    alternative.mode === 'regions' ? t('receipts.draft.regions') : t('receipts.draft.psm', { mode: alternative.mode });
+  const displayAmount = cents => {
+    if (!Number.isSafeInteger(cents)) return t('receipts.review.notDetected');
+    const amount = formats.formatEur(cents / 100);
+    return formats.locale.split('-')[0] === 'de' ? amount.replace('\u00a0', ' ') : amount;
+  };
   const [receipt, setReceipt] = useState(initialReceipt);
   const [retailerOverride, setRetailerOverride] = useState('');
   const [selectedAlternative, setSelectedAlternative] = useState(null);
@@ -39,7 +45,7 @@ export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternati
     if (!result || locked || !canReparse) return false;
     const initialReview = createDraft(receipt);
     if (JSON.stringify(review) !== JSON.stringify(initialReview) &&
-        !window.confirm('Die erneute Auswertung ersetzt deine Änderungen. Möchtest du fortfahren?')) return false;
+        !window.confirm(t('receipts.review.confirmReplace'))) return false;
     const next = parseReceiptOcr(result, { retailerOverride: retailerOverride || null });
     setReceipt(next);
     setReview(createDraft(next));
@@ -61,7 +67,7 @@ export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternati
     try {
       payload = purchaseData ? prepareReviewedReceiptPurchase(review, purchaseData) : prepareReceiptPurchase(review, catalog, locations);
     } catch (error) {
-      setValidationError(error.reason ? 'Bitte Zuordnung, Lagerort, Packungsgröße und Menge prüfen. Die Einkaufsliste könnte sich geändert haben.' : error.message);
+      setValidationError(error.reason ? t('receipts.review.invalid') : receiptValidationMessage(error, t));
       return;
     }
     setValidationError('');
@@ -102,99 +108,99 @@ export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternati
   }
 
   return (
-    <section aria-label="Kassenbon prüfen">
-      <h3>Kassenbon prüfen</h3>
-      <p>Falls du diesen Einkauf bereits manuell erfasst hast, brich den Import ab, damit der Bestand nicht doppelt gebucht wird.</p>
+    <section aria-label={t('receipts.review.heading')}>
+      <h3>{t('receipts.review.heading')}</h3>
+      <p>{t('receipts.review.avoidDuplicate')}</p>
       <fieldset disabled={locked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       {activeOcrResult && (
         <div className="form-grid">
-          <label>Kassenbon-Format<select value={retailerOverride} disabled={!canReparse} onChange={event => setRetailerOverride(event.target.value)}>
-            <option value="">Automatisch</option>
+          <label>{t('receipts.review.format')}<select value={retailerOverride} disabled={!canReparse} onChange={event => setRetailerOverride(event.target.value)}>
+            <option value="">{t('receipts.review.automatic')}</option>
             {supportedReceiptParsers.map(retailer => <option key={retailer} value={retailer}>{retailer}</option>)}
           </select></label>
-          <button type="button" className="secondary" disabled={locked || !canReparse} onClick={reparse}>Text neu auswerten</button>
+          <button type="button" className="secondary" disabled={locked || !canReparse} onClick={reparse}>{t('receipts.review.reparse')}</button>
         </div>
       )}
       {ocrAlternatives.length > 0 && (
-        <section aria-label="Alternative OCR-Entwürfe">
-          <h4>Alternative OCR-Entwürfe</h4>
-          <p>Aktiver Entwurf: {selectedAlternative ? alternativeLabel(selectedAlternative) : 'Schneller Entwurf'}. Die OCR-Diagnose oben gehört zur ersten Erkennung.</p>
-          <p>Vergleiche die erkannten Angaben mit dem Original. Die Übernahme ersetzt den gesamten Entwurf, nicht nur einzelne Felder.</p>
+        <section aria-label={t('receipts.draft.heading')}>
+          <h4>{t('receipts.draft.heading')}</h4>
+          <p>{t('receipts.draft.active', { name: selectedAlternative ? alternativeLabel(selectedAlternative) : t('receipts.draft.fast') })}</p>
+          <p>{t('receipts.draft.warning')}</p>
           {ocrAlternatives.map(alternative => {
             const label = alternativeLabel(alternative);
             const preview = parseReceiptOcr(alternative.result, { retailerOverride: retailerOverride || null });
             return (
               <details key={alternative.mode}>
-                <summary>{label} · {preview.items.length} Positionen · {displayAmount(preview.totalCents)}</summary>
-                <p>Supermarkt: {preview.retailer ?? 'nicht erkannt'} · Datum: {preview.date ?? 'nicht erkannt'}</p>
-                <p>OCR-Konfidenz: {Number.isFinite(alternative.result.confidence) ? `${alternative.result.confidence} %` : '–'} · {alternative.source === 'enhanced' ? 'Bild verbessert' : 'Unverbessertes Bild'}</p>
-                {alternative.mode === 'regions' && <p>Experimentelle Regionenerkennung. Konfidenz ist ein gewichteter Mittelwert; bitte auf fehlende oder doppelte Zeilen prüfen.</p>}
-                <p>{preview.reconciled ? 'Rechnerisch stimmig – bitte prüfen.' : 'Nicht abgeglichen – bitte prüfen.'}</p>
+                <summary>{t('receipts.draft.summary', { name: label, count: formats.formatNumber(preview.items.length, { useGrouping: false }), total: displayAmount(preview.totalCents) })}</summary>
+                <p>{t('receipts.draft.metadata', { shop: preview.retailer ?? t('receipts.review.notDetected'), date: preview.date ?? t('receipts.review.notDetected') })}</p>
+                <p>{t('receipts.draft.confidence', { confidence: Number.isFinite(alternative.result.confidence) ? t('receipts.draft.confidencePercent', { amount: formats.formatNumber(alternative.result.confidence, { maximumSignificantDigits: 17 }) }) : '–', source: alternative.source === 'enhanced' ? t('receipts.draft.enhanced') : t('receipts.draft.original') })}</p>
+                {alternative.mode === 'regions' && <p>{t('receipts.draft.experimental')}</p>}
+                <p>{preview.reconciled ? t('receipts.draft.reconciled') : t('receipts.draft.unreconciled')}</p>
                 <ul>
-                  {preview.items.map((item, index) => <li key={index}>{item.description} · {item.quantity ?? '–'} · {displayAmount(item.amountCents)}{item.quantityConflict ? ' · Menge prüfen' : ''}</li>)}
+                  {preview.items.map((item, index) => <li key={index}>{t('receipts.draft.line', { name: item.description, qty: item.quantity ?? '–', amount: displayAmount(item.amountCents) })}{item.quantityConflict ? t('receipts.draft.checkQuantity') : ''}</li>)}
                 </ul>
                 <details>
-                  <summary>Erkannter Text ({label})</summary>
+                  <summary>{t('receipts.draft.rawText', { name: label })}</summary>
                   <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{alternative.result.text}</pre>
                 </details>
-                <button type="button" className="secondary" disabled={locked || !canReparse} onClick={() => selectAlternative(alternative)}>{label} übernehmen</button>
+                <button type="button" className="secondary" disabled={locked || !canReparse} onClick={() => selectAlternative(alternative)}>{t('receipts.draft.use', { name: label })}</button>
               </details>
             );
           })}
         </section>
       )}
       <div className="form-grid">
-        <label>Supermarkt<input value={review.retailer} onChange={event => updateField('retailer', event.target.value)}/></label>
-        <label>Datum<input type="date" value={review.date} onChange={event => updateField('date', event.target.value)}/></label>
-        <label>Kassenbonsumme (€)<input inputMode="decimal" value={review.total} onChange={event => updateField('total', event.target.value)}/></label>
+        <label>{t('receipts.field.retailer')}<input value={review.retailer} onChange={event => updateField('retailer', event.target.value)}/></label>
+        <label>{t('receipts.field.date')}<input type="date" value={review.date} onChange={event => updateField('date', event.target.value)}/></label>
+        <label>{t('receipts.field.total')}<input inputMode="decimal" value={review.total} onChange={event => updateField('total', event.target.value)}/></label>
       </div>
       {showTaxSuggestion && (
         <div className="notice">
-          <p>Vorgeschlagene Kassenbonsumme: {suggestedTotal} € (aus erkannten Steuerzeilen). Bitte mit dem Original vergleichen; Steuerzeilen können fehlen.</p>
-          <button type="button" className="secondary" disabled={locked} onClick={() => updateField('total', suggestedTotal)}>MwSt.-Vorschlag übernehmen</button>
+          <p>{t('receipts.suggestion.tax', { total: displayAmount(taxSuggestion) })}</p>
+          <button type="button" className="secondary" disabled={locked} onClick={() => updateField('total', suggestedTotal)}>{t('receipts.review.useTaxTotal')}</button>
         </div>
       )}
       {showNumericSuggestion && (
         <div className="notice">
-          <p>Vorgeschlagene Kassenbonsumme: {numericTotal} € (aus erneuter Zahlenerkennung). Bitte mit dem Original vergleichen.</p>
-          <button type="button" className="secondary" disabled={locked} onClick={() => updateField('total', numericTotal)}>OCR-Vorschlag übernehmen</button>
+          <p>{t('receipts.suggestion.numeric', { total: displayAmount(numericSuggestion) })}</p>
+          <button type="button" className="secondary" disabled={locked} onClick={() => updateField('total', numericTotal)}>{t('receipts.review.useOcrTotal')}</button>
         </div>
       )}
       {showPaymentSuggestion && (
         <div className="notice">
-          <p>Vorgeschlagene Kassenbonsumme: {paymentTotal} € (aus erkanntem Zahlungsbetrag). Bitte mit dem Original vergleichen.</p>
-          <button type="button" className="secondary" disabled={locked} onClick={() => updateField('total', paymentTotal)}>Zahlungsbetrag übernehmen</button>
+          <p>{t('receipts.suggestion.payment', { total: displayAmount(paymentSuggestion) })}</p>
+          <button type="button" className="secondary" disabled={locked} onClick={() => updateField('total', paymentTotal)}>{t('receipts.review.usePaymentTotal')}</button>
         </div>
       )}
       {review.items.map((item, index) => (
         <fieldset className="card" key={item.id}>
-          <legend>Position {index + 1}</legend>
+          <legend>{t('receipts.line.heading', { index: formats.formatNumber(index + 1, { useGrouping: false }) })}</legend>
           <div className="form-grid">
-            <label>Bezeichnung<input value={item.description} onChange={event => updateItem(item.id, { description: event.target.value })}/></label>
-            <label>Art<select value={item.kind} onChange={event => updateItem(item.id, {
+            <label>{t('receipts.field.description')}<input value={item.description} onChange={event => updateItem(item.id, { description: event.target.value })}/></label>
+            <label>{t('receipts.field.kind')}<select value={item.kind} onChange={event => updateItem(item.id, {
               kind: event.target.value, destination: event.target.value === 'product' ? '' : 'expense', productId: '', locationId: '', ...(purchaseData ? { shopping: null, target: null, packages: '' } : {})
             })}>
-              <option value="product">Produkt</option>
-              <option value="deposit">Pfand</option>
-              <option value="discount">Rabatt</option>
-              <option value="return">Rückgabe</option>
-              <option value="other">Sonstiges</option>
+              <option value="product">{t('receipts.line.product')}</option>
+              <option value="deposit">{t('receipts.line.deposit')}</option>
+              <option value="discount">{t('receipts.line.discount')}</option>
+              <option value="return">{t('receipts.line.return')}</option>
+              <option value="other">{t('receipts.line.other')}</option>
             </select></label>
-            <label>Betrag (€)<input inputMode="decimal" value={item.amount} onChange={event => updateItem(item.id, { amount: event.target.value })}/></label>
-            {item.kind === 'product' && purchaseData && <ReviewedReceiptLine item={item} items={review.items} data={purchaseData} onChange={changes => updateItem(item.id, changes)}/>}
+            <label>{t('receipts.field.amount')}<input inputMode="decimal" value={item.amount} onChange={event => updateItem(item.id, { amount: event.target.value })}/></label>
+            {item.kind === 'product' && purchaseData && <ReviewedReceiptLine item={item} items={review.items} data={purchaseData} t={t} formats={formats} onChange={changes => updateItem(item.id, changes)}/>}
             {item.kind === 'product' && !purchaseData && (
               <>
-                <label>Zuordnung<select value={item.destination === 'existing' ? item.productId : item.destination} onChange={event => selectProduct(item, event.target.value)}>
-                  <option value="">Bitte auswählen</option>
-                  <option value="new">Neues Produkt</option>
-                  <option value="expense">Nur Ausgabe erfassen</option>
+                <label>{t('receipts.line.destination')}<select value={item.destination === 'existing' ? item.productId : item.destination} onChange={event => selectProduct(item, event.target.value)}>
+                  <option value="">{t('receipts.line.select')}</option>
+                  <option value="new">{t('receipts.line.newProduct')}</option>
+                  <option value="expense">{t('receipts.line.expenseOnly')}</option>
                   {catalog.map(product => <option key={product.id} value={product.id}>{product.name}</option>)}
                 </select></label>
                 {item.destination !== 'expense' && (
                   <>
-                    <label>Menge<input inputMode="decimal" value={item.quantity} onChange={event => updateItem(item.id, { quantity: event.target.value })}/></label>
-                    <label>Einheit<input value={item.unit} onChange={event => updateItem(item.id, { unit: event.target.value })}/></label>
-                    <label>Lagerort<LocationSelect locations={locations} value={item.locationId} onChange={event => updateItem(item.id, { locationId: event.target.value })}/></label>
+                    <label>{t('receipts.field.quantity')}<input inputMode="decimal" value={item.quantity} onChange={event => updateItem(item.id, { quantity: event.target.value })}/></label>
+                    <label>{t('receipts.field.unit')}<input value={item.unit} onChange={event => updateItem(item.id, { unit: event.target.value })}/></label>
+                    <label>{t('receipts.field.location')}<LocationSelect t={t} locations={locations} value={item.locationId} onChange={event => updateItem(item.id, { locationId: event.target.value })}/></label>
                   </>
                 )}
               </>
@@ -202,40 +208,39 @@ export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternati
           </div>
           {item.quantityConflict && (
             <div className="notice">
-              <p>OCR-Mengenabweichung: {item.quantityConflict.quantity} × {(item.quantityConflict.unitPriceCents / 100).toFixed(2).replace('.', ',')} €;
-                Positionsbetrag: {(item.quantityConflict.amountCents / 100).toFixed(2).replace('.', ',')} €.</p>
+              <p>{t('receipts.conflict.amount', { quantity: item.quantityConflict.quantity, rate: displayAmount(item.quantityConflict.unitPriceCents), amount: displayAmount(item.quantityConflict.amountCents) })}</p>
               {Number.isSafeInteger(item.quantityConflict.amountCents / item.quantityConflict.quantity) && (
-                <p>Rechnerischer Einzelpreis: {(item.quantityConflict.amountCents / item.quantityConflict.quantity / 100).toFixed(2).replace('.', ',')} € (nicht bestätigt).</p>
+                <p>{t('receipts.conflict.expectedRate', { amount: displayAmount(item.quantityConflict.amountCents / item.quantityConflict.quantity) })}</p>
               )}
-              <p>Bitte Menge und Positionsbetrag mit dem Original vergleichen und gegebenenfalls korrigieren.</p>
+              <p>{t('receipts.conflict.hint')}</p>
               <label><input type="checkbox" checked={item.quantityConfirmed === true}
-                onChange={event => updateItem(item.id, { quantityConfirmed: event.target.checked })}/> Position mit Original verglichen</label>
+                onChange={event => updateItem(item.id, { quantityConfirmed: event.target.checked })}/> {t('receipts.conflict.confirm')}</label>
             </div>
           )}
           <button type="button" className="secondary" onClick={() => setReview(previous => ({
             ...previous, items: previous.items.filter(entry => entry.id !== item.id)
-          }))}>Position entfernen</button>
+          }))}>{t('receipts.line.remove')}</button>
         </fieldset>
       ))}
-      <button type="button" className="secondary" onClick={addLine}>Position hinzufügen</button>
+      <button type="button" className="secondary" onClick={addLine}>{t('receipts.line.add')}</button>
       {totals.reconciled
-        ? <p role="status">Kassenbonsumme stimmt überein.</p>
+        ? <p role="status">{t('receipts.review.reconciled')}</p>
         : <p className="notice" role="alert">{totals.differenceCents === null
-          ? 'Bitte Beträge und Kassenbonsumme prüfen.'
-          : `Abweichung: ${(totals.differenceCents / 100).toFixed(2).replace('.', ',')} €`}</p>}
-      {pendingQuantityConflicts && <p className="notice" role="alert">Bitte Positionen mit Mengenabweichungen prüfen.</p>}
-      <p>Bitte alle erkannten und fehlenden Angaben prüfen.</p>
-      {receipt.spatialText && <p className="notice">Textzeilen wurden anhand ihrer Position neu zugeordnet. Bitte Produktnamen und Preise mit dem Foto vergleichen.</p>}
+          ? t('receipts.review.invalidTotal')
+          : t('receipts.review.difference', { amount: displayAmount(totals.differenceCents) })}</p>}
+      {pendingQuantityConflicts && <p className="notice" role="alert">{t('receipts.conflict.pending')}</p>}
+      <p>{t('receipts.review.checkAll')}</p>
+      {receipt.spatialText && <p className="notice">{t('receipts.review.spatialHint')}</p>}
       {receipt.spatialText && <details>
-        <summary>Räumlich zugeordneter Text</summary>
+        <summary>{t('receipts.review.spatialText')}</summary>
         <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{receipt.spatialText}</pre>
       </details>}
       <details>
-        <summary>Erkannter Text</summary>
+        <summary>{t('receipts.review.rawText')}</summary>
         <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{receipt.rawText}</pre>
       </details>
       {validationError && <p className="notice" role="alert">{validationError}</p>}
-      {onConfirm && <button type="button" className="primary" disabled={!canConfirm || !totals.reconciled || pendingQuantityConflicts} onClick={confirmPurchase}>Einkauf bestätigen</button>}
+      {onConfirm && <button type="button" className="primary" disabled={!canConfirm || !totals.reconciled || pendingQuantityConflicts} onClick={confirmPurchase}>{t('receipts.review.submit')}</button>}
       </fieldset>
     </section>
   );

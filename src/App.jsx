@@ -42,7 +42,6 @@ import { useShoppingClock } from './features/shopping/useShoppingClock.js';
 import { useSpendingUi } from './features/spending/useSpendingUi.js';
 import { usePlanningUi } from './features/meal-planning/usePlanningUi.js';
 import { useEditing } from './hooks/useEditing.js';
-import { SHOPPING_FIELDS } from './features/shopping/formFields.js';
 import { verdictFor, lastPrice, shopsOf, offerStock } from './features/catalog/priceRules.js';
 import { createCatalogActions } from './features/catalog/catalogActions.js';
 import { createShoppingActions } from './features/shopping/shoppingActions.js';
@@ -1282,7 +1281,7 @@ function App() {
             items={shoppingItems} shoppingName={shoppingName} setShoppingName={setShoppingName}
             mutationBusy={mutationBusy} addShopping={addShopping} doneCount={doneCount}
             clearDone={clearDone} isEditing={id => isEditing('shopping', id)}
-            fields={SHOPPING_FIELDS} cancelEdit={cancelEdit} saveShopping={saveShopping}
+            cancelEdit={cancelEdit} saveShopping={saveShopping}
             toggleShopping={toggleShopping} changeQty={changeQty}
             registerReviewedShoppingPurchase={registerReviewedShoppingPurchase}
             stock={resolvedStock} locations={locations} purchaseData={data}

@@ -1,19 +1,20 @@
 import { Camera, ReceiptText } from 'lucide-react';
+import { defaultTranslator } from '../../i18n/index.js';
 import { Button } from '../../components/ui/Button.jsx';
 
 // Capture, review and confirmation remain owned by the existing receipt workflow.
-export function ShoppingReceiptEntry({ disabled, onScanReceipt }) {
+export function ShoppingReceiptEntry({ disabled, onScanReceipt, t = defaultTranslator.t }) {
   return (
-    <section className="shopping-receipt-entry" aria-label="Einkauf erfassen">
+    <section className="shopping-receipt-entry" aria-label={t('shopping.receipt.heading')}>
       <div className="shopping-receipt-intro">
         <span className="shopping-receipt-icon"><ReceiptText size={22} aria-hidden="true"/></span>
         <div>
-          <h2>Einkauf erfassen</h2>
-          <p>Erfasse deinen Einkauf entweder manuell oder per Kassenbon, nicht auf beiden Wegen.</p>
+          <h2>{t('shopping.receipt.heading')}</h2>
+          <p>{t('shopping.receipt.hint')}</p>
         </div>
       </div>
       <Button variant="secondary" className="shopping-receipt-button" disabled={disabled} onClick={onScanReceipt}>
-        <Camera size={18} aria-hidden="true"/> Kassenbon scannen
+        <Camera size={18} aria-hidden="true"/> {t('shopping.receipt.scan')}
       </Button>
     </section>
   );

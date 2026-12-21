@@ -8,14 +8,18 @@ import { ShoppingReceiptEntry } from './ShoppingReceiptEntry.jsx';
 import { ShoppingRowMenu } from './ShoppingRowMenu.jsx';
 import { ReviewedPurchaseForm } from './ReviewedPurchaseForm.jsx';
 import { canReviewShoppingPurchase } from '../../domain/reviewedShoppingPurchase.js';
+import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
+import { shoppingFields } from './formFields.js';
+import { shoppingNumber } from './shoppingPresentation.js';
 import './shopping.css';
 
 export function ShoppingView({
   items, shoppingName, setShoppingName, mutationBusy, addShopping, doneCount,
-  clearDone, isEditing, fields, cancelEdit, saveShopping, toggleShopping,
+  clearDone, isEditing, cancelEdit, saveShopping, toggleShopping,
   changeQty, startEdit, deleteItem, dismissedItems = [], restoreItem,
   onScanReceipt, receiptDisabled, physicalShortages = [], stock = [], locations = [], purchaseData,
-  registerReviewedShoppingPurchase, reviewDisabled = false
+  registerReviewedShoppingPurchase, reviewDisabled = false,
+  t = defaultTranslator.t, formats = defaultFormatters
 }) {
   const [query, setQuery] = useState('');
   const canReviewPurchase = purchaseData?.storageVersion === 2
@@ -60,7 +64,8 @@ export function ShoppingView({
       return (
         <EditForm
           key={'item:' + x.id}
-          fields={fields}
+          fields={shoppingFields(t)}
+          t={t}
           initial={x}
           onCancel={cancelEdit}
           onSave={f => saveShopping(x.id, f)}
@@ -76,7 +81,7 @@ export function ShoppingView({
         <button
           type="button"
           className="check"
-          aria-label={x.name + (completed ? " abhaken aufheben" : " abhaken")}
+          aria-label={completed ? t('shopping.row.uncheck', { name: x.name }) : t('shopping.row.check', { name: x.name })}
           aria-pressed={completed}
           disabled={mutationBusy || (x.done && !!x.stockId)}
           onClick={event => {
@@ -91,29 +96,29 @@ export function ShoppingView({
 
         <div className="item-main">
           <div>
-            <b>{!canAdjustQuantity && x.qty > 1 ? `${x.qty}× ` : ''}{x.name}</b>
+            <b>{!canAdjustQuantity && x.qty > 1 ? t('shopping.row.quantityName', { count: shoppingNumber(formats, x.qty), name: x.name }) : x.name}</b>
             <small className="shopping-row-meta">
-              <span>{x.done && x.stockId ? 'Gekauft' : completed ? 'Abgehakt' : 'Offen'}</span>
+              <span>{x.done && x.stockId ? t('shopping.row.bought') : completed ? t('shopping.row.checked') : t('shopping.row.open')}</span>
               {x.unit && <span className="shopping-unit">{x.unit}</span>}
               <span className={'shopping-origin' + (x.auto ? ' shopping-origin--automatic' : '')}>
                 {x.auto && <Sparkles size={14} aria-hidden="true"/>}
-                {x.auto ? 'Automatisch' : 'Manuell'}
+                {x.auto ? t('shopping.row.automatic') : t('shopping.row.manual')}
               </span>
             </small>
             {x.auto && x.note && <span className="shopping-reason">{x.note}</span>}
             {completed && ((x.stockId && !x.done) || (registerReviewedShoppingPurchase && canReviewPurchase(x))) && (
-              <small className="shopping-confirmation-hint">Kauf noch nicht bestätigt.</small>
+              <small className="shopping-confirmation-hint">{t('shopping.row.notConfirmed')}</small>
             )}
           </div>
         </div>
 
         {canAdjustQuantity && (
-          <div className="actions shopping-row-actions" role="group" aria-label={x.name + ' Menge'}>
-            <button type="button" title="Weniger" aria-label={x.name + ' Menge verringern'} disabled={mutationBusy || Number(x.qty) <= 1} onClick={() => changeQty(x.id, -1)}>
+          <div className="actions shopping-row-actions" role="group" aria-label={t('shopping.row.quantity', { name: x.name })}>
+            <button type="button" title={t('shopping.row.decrementShort')} aria-label={t('shopping.row.decrement', { name: x.name })} disabled={mutationBusy || Number(x.qty) <= 1} onClick={() => changeQty(x.id, -1)}>
               <Minus size={16}/>
             </button>
-            <span className="shopping-row-quantity">{x.qty}</span>
-            <button type="button" title="Mehr" aria-label={x.name + ' Menge erhöhen'} disabled={mutationBusy} onClick={() => changeQty(x.id, 1)}>
+            <span className="shopping-row-quantity">{shoppingNumber(formats, x.qty)}</span>
+            <button type="button" title={t('shopping.row.incrementShort')} aria-label={t('shopping.row.increment', { name: x.name })} disabled={mutationBusy} onClick={() => changeQty(x.id, 1)}>
               <Plus size={16}/>
             </button>
           </div>
@@ -121,12 +126,12 @@ export function ShoppingView({
 
         {registerReviewedShoppingPurchase && canReviewPurchase(x) && (
           <button type="button" className="secondary shopping-row-purchase" disabled={mutationBusy || reviewDisabled || !!reviewItem || (x.stockId && x.purchaseReady === false)}
-            title={x.stockId && x.purchaseReady === false ? 'Bitte Eintrag und Bestandseinheit prüfen.' : undefined}
-            onClick={() => setReviewItem(x)}>Kauf erfassen</button>
+            title={x.stockId && x.purchaseReady === false ? t('shopping.row.checkStock') : undefined}
+            onClick={() => setReviewItem(x)}>{t('shopping.row.register')}</button>
         )}
 
         <ShoppingRowMenu
-          item={x} canEdit={canAdjustQuantity} disabled={mutationBusy}
+          item={x} t={t} canEdit={canAdjustQuantity} disabled={mutationBusy}
           onEdit={() => startEdit(x.id)} onRemove={() => deleteItem(x.id)}
         />
       </div>
@@ -137,29 +142,29 @@ export function ShoppingView({
     <>
       <div className="page-title shopping-page-title">
         <div>
-          <p className="eyebrow">PLANUNG</p>
-          <h1>Einkaufsliste</h1>
+          <p className="eyebrow">{t('shopping.header.eyebrow')}</p>
+          <h1>{t('shopping.header.title')}</h1>
           <p>
-            Gemeinsame Liste mit automatischem Bedarf aus Rezepten und Mindestbeständen.
+            {t('shopping.header.description')}
           </p>
         </div>
       </div>
 
       <div className="shopping-page">
         <div className="shopping-layout">
-          <ShoppingProgress totalCount={items.length} doneCount={doneCount}/>
+          <ShoppingProgress totalCount={items.length} doneCount={doneCount} t={t} formats={formats}/>
           {reviewItem && <ReviewedPurchaseForm key={reviewItem.id} item={reviewItem} stock={stock} locations={locations}
-            purchaseData={purchaseData} disabled={reviewDisabled || mutationBusy} onCancel={() => setReviewItem(null)}
+            purchaseData={purchaseData} t={t} formats={formats} disabled={reviewDisabled || mutationBusy} onCancel={() => setReviewItem(null)}
             onConfirm={(payload, operationId) => registerReviewedShoppingPurchase(payload, operationId, () => setReviewItem(null))}/>}
           {physicalShortages.length > 0 && (
-            <section className="card" aria-label="Fehlende Rezeptzutaten">
-              <h2 className="shopping-group-heading">Fehlende Rezeptzutaten</h2>
-              <p className="muted">Berechneter Bedarf, der noch nicht auf die Einkaufsliste übernommen wurde.</p>
+            <section className="card" aria-label={t('shopping.shortages.heading')}>
+              <h2 className="shopping-group-heading">{t('shopping.shortages.heading')}</h2>
+              <p className="muted">{t('shopping.shortages.description')}</p>
               <ul>
                 {physicalShortages.map(item => (
                   <li key={JSON.stringify([item.name, item.unit])}>
-                    <b>{item.name}</b> <span>{item.qty} {item.unit}</span>
-                    <small className="shopping-reason">Rezept: {item.recipes.join(', ')}</small>
+                    <b>{item.name}</b> <span>{t('shopping.shortages.amount', { count: shoppingNumber(formats, item.qty), unit: item.unit || '' })}</span>
+                    <small className="shopping-reason">{t('shopping.shortages.recipe', { name: item.recipes.join(', ') })}</small>
                   </li>
                 ))}
               </ul>
@@ -168,9 +173,9 @@ export function ShoppingView({
 
           <form className="shopping-add shopping-add-panel" onSubmit={addShopping}>
             <label className="shopping-input-label">
-              <span className="shopping-field-caption">Produkt hinzufügen</span>
+              <span className="shopping-field-caption">{t('shopping.add.label')}</span>
               <input
-                placeholder="Produkt hinzufügen…"
+                placeholder={t('shopping.add.placeholder')}
                 value={shoppingName}
                 disabled={mutationBusy}
                 onChange={e => setShoppingName(e.target.value)}
@@ -183,16 +188,16 @@ export function ShoppingView({
               disabled={mutationBusy}
             >
               <Plus size={17} aria-hidden="true"/>
-              <span className="shopping-add-button-label">{mutationBusy ? 'Wird gespeichert…' : 'Hinzufügen'}</span>
+              <span className="shopping-add-button-label">{mutationBusy ? t('shopping.add.saving') : t('shopping.add.submit')}</span>
             </button>
           </form>
           <div className="shopping-list-panel">
             <div className="shopping-search-panel">
               <label className="shopping-input-label">
-                <span className="shopping-field-caption">Liste durchsuchen</span>
+                <span className="shopping-field-caption">{t('shopping.search.label')}</span>
                 <span className="shopping-search-field">
                   <Search size={18} aria-hidden="true"/>
-                  <input ref={searchRef} type="search" placeholder="Produkt suchen…"
+                  <input ref={searchRef} type="search" placeholder={t('shopping.search.placeholder')}
                     value={query} onChange={event => setQuery(event.target.value)}
                     onKeyDown={event => {
                       if (event.key === 'Escape' && query) {
@@ -203,32 +208,32 @@ export function ShoppingView({
                 </span>
               </label>
               {query && <button type="button" className="secondary shopping-search-clear"
-                aria-label="Suche zurücksetzen" onClick={() => {
+                aria-label={t('shopping.search.reset')} onClick={() => {
                   setQuery('');
                   searchRef.current?.focus();
                 }}><X size={18} aria-hidden="true"/></button>}
               {searchTerm && <p className="shopping-search-summary" role="status">
-                {visibleItems.length} von {items.length} Produkten angezeigt
+                {t('shopping.search.summary', { shown: shoppingNumber(formats, visibleItems.length), total: shoppingNumber(formats, items.length) })}
               </p>}
             </div>
 
-            {searchTerm && !visibleItems.length && <p className="shopping-search-empty muted">Keine passenden Produkte gefunden.</p>}
+            {searchTerm && !visibleItems.length && <p className="shopping-search-empty muted">{t('shopping.search.empty')}</p>}
             <div className="shopping-list-groups">
               {[
-                <h2 key="heading:open" className="shopping-group-heading">Noch zu kaufen <span>{openItems.length}</span></h2>,
+                <h2 key="heading:open" className="shopping-group-heading">{t('shopping.group.open')} <span>{shoppingNumber(formats, openItems.length)}</span></h2>,
                 ...(openItems.length ? openItems.map(renderRow) : [
                   <p key="empty:open" className="shopping-group-empty muted">
-                    {searchTerm ? 'Keine passenden offenen Produkte.' : 'Keine offenen Produkte.'}
+                    {searchTerm ? t('shopping.group.noMatchingOpen') : t('shopping.group.noOpen')}
                   </p>
                 ]),
                 ...(completedItems.length ? [
                   <h2 key="heading:completed" className="shopping-group-heading shopping-group-heading--completed">
-                    Erledigt <span>{completedItems.length}</span>
+                    {t('shopping.group.completed')} <span>{shoppingNumber(formats, completedItems.length)}</span>
                   </h2>,
                   ...completedItems.map(renderRow),
                   ...(!searchTerm ? [<button key="action:clear" type="button" className="secondary shopping-clear-done"
                     disabled={mutationBusy} onClick={clearDone}>
-                    <Trash2 size={15}/> Erledigtes aufräumen ({doneCount})
+                    <Trash2 size={15}/> {t('shopping.group.clear', { count: shoppingNumber(formats, doneCount) })}
                   </button>] : [])
                 ] : [])
               ]}
@@ -237,10 +242,10 @@ export function ShoppingView({
             {dismissedItems.length > 0 && (
               <details className="shopping-dismissed">
                 <summary>
-                  <EyeOff size={18} aria-hidden="true"/> Ausgeblendete Produkte ({dismissedItems.length})
+                  <EyeOff size={18} aria-hidden="true"/> {t('shopping.dismissed.heading', { count: shoppingNumber(formats, dismissedItems.length) })}
                 </summary>
-                <p>Automatische Einträge werden für 24 Stunden ausgeblendet.</p>
-                <p>Beim Wiederherstellen wird der aktuelle Bedarf neu berechnet.</p>
+                <p>{t('shopping.dismissed.duration')}</p>
+                <p>{t('shopping.dismissed.restoreHint')}</p>
                 <ul className="shopping-dismissed-list">
                   {dismissedItems.map(item => (
                     <li key={item.id}>
@@ -249,10 +254,10 @@ export function ShoppingView({
                         type="button"
                         className="secondary"
                         disabled={mutationBusy}
-                        aria-label={item.name + ' wiederherstellen'}
+                        aria-label={t('shopping.dismissed.restoreItem', { name: item.name })}
                         onClick={() => restoreItem(item.id)}
                       >
-                        <Undo2 size={16} aria-hidden="true"/> Wiederherstellen
+                        <Undo2 size={16} aria-hidden="true"/> {t('shopping.dismissed.restore')}
                       </button>
                     </li>
                   ))}
@@ -260,7 +265,7 @@ export function ShoppingView({
               </details>
             )}
           </div>
-          <ShoppingReceiptEntry disabled={mutationBusy || receiptDisabled || !!reviewItem} onScanReceipt={onScanReceipt}/>
+          <ShoppingReceiptEntry t={t} disabled={mutationBusy || receiptDisabled || !!reviewItem} onScanReceipt={onScanReceipt}/>
         </div>
       </div>
     </>

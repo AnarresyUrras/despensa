@@ -1,3 +1,4 @@
+import { receiptValidationError } from './receiptValidationError.js';
 import { createPurchaseHeader } from '../purchaseHeader.js';
 import { isGenericRetailerName, normalizeRetailerName, resolveRetailer } from '../retailerAliases.js';
 
@@ -29,17 +30,17 @@ export function prepareNormalizedPurchase(draft, data) {
   const selectedRetailer = data.retailers.find(record => record.id === retailerId);
   if (!generic && !retailer && (!retailerId ||
       (selectedRetailer ? draft.confirmRetailerAlias !== true : draft.createRetailer !== true))) {
-    throw new RangeError('Retailer confirmation required');
+    throw receiptValidationError('confirmRetailer', 'Retailer confirmation required');
   }
   if (retailer && draft.retailerId && draft.retailerId !== retailer.id) {
-    throw new RangeError('Retailer identity changed');
+    throw receiptValidationError('retailerChanged', 'Retailer identity changed');
   }
   const newProducts = draft.newProducts ?? [];
   const existingIds = new Set(data.products.map(product => product.id));
   for (const product of newProducts) {
-    if (existingIds.has(product.id)) throw new RangeError('Duplicate product identity');
+    if (existingIds.has(product.id)) throw receiptValidationError('duplicateProduct', 'Duplicate product identity');
     existingIds.add(product.id);
-    if (!draft.lines.some(line => line.productId === product.id)) throw new RangeError('Unused new product');
+    if (!draft.lines.some(line => line.productId === product.id)) throw receiptValidationError('unusedProduct', 'Unused new product');
   }
   const products = new Map([...data.products, ...newProducts].map(product => [product.id, product]));
   const locations = new Set(data.locations.map(location => location.id));
@@ -48,15 +49,15 @@ export function prepareNormalizedPurchase(draft, data) {
     lines: draft.lines.map(line => {
       if (line.productId == null) return line;
       const product = products.get(line.productId);
-      if (!product) throw new RangeError('Product no longer available');
+      if (!product) throw receiptValidationError('missingProduct', 'Product no longer available');
       const locationId = line.locationId ?? product.defaultLocationId;
-      if (!locations.has(locationId)) throw new RangeError('Location required');
+      if (!locations.has(locationId)) throw receiptValidationError('location', 'Location required');
       return { ...line, locationId, packSize: line.packSize ?? product.packSize,
         packUnit: line.packUnit ?? product.packUnit, referenceAmountCents: null };
     })
   });
   if (draft.allowDuplicate !== true && matchesHistoricalReceipt(header, data, selectedRetailer)) {
-    throw new RangeError('Kassenbon möglicherweise bereits erfasst. Nur bestätigen, wenn es ein separater Einkauf ist.');
+    throw receiptValidationError('possibleDuplicate', 'Kassenbon möglicherweise bereits erfasst. Nur bestätigen, wenn es ein separater Einkauf ist.');
   }
   return { ...header, newProducts, createRetailer: !generic && !retailer && !selectedRetailer,
     allowDuplicate: draft.allowDuplicate === true,

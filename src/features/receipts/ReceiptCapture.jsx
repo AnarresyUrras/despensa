@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { defaultTranslator } from '../../i18n/index.js';
 import {
   captureReceiptPhoto,
   openReceiptCamera,
@@ -9,10 +10,10 @@ import { inspectReceiptPhoto } from '../../services/receipts/photoQuality.js';
 import { MAX_RECEIPT_PHOTO_BYTES, validateReceiptGalleryPhoto } from '../../services/receipts/receiptGallery.js';
 
 const GALLERY_MESSAGES = {
-  FORMAT: 'Nur JPEG- und PNG-Dateien werden unterstützt.',
-  SIZE: 'Das Foto ist leer oder größer als 48 MB.',
-  DIMENSIONS: 'Das Foto ist zu groß. Maximal 24 Megapixel werden unterstützt.',
-  DECODE: 'Das Foto konnte nicht gelesen werden.'
+  FORMAT: 'receipts.gallery.format',
+  SIZE: 'receipts.gallery.size',
+  DIMENSIONS: 'receipts.gallery.dimensions',
+  DECODE: 'receipts.gallery.decode'
 };
 
 function releaseSession(session) {
@@ -25,13 +26,13 @@ function releaseSession(session) {
 }
 
 const QUALITY_MESSAGES = {
-  dark: 'Das Foto ist möglicherweise zu dunkel.',
-  lowContrast: 'Der Kontrast ist möglicherweise zu gering.',
-  lowDetail: 'Das Foto enthält möglicherweise zu wenig scharfe Details.',
-  lowResolution: 'Die Fotoauflösung ist möglicherweise zu gering.'
+  dark: 'receipts.quality.dark',
+  lowContrast: 'receipts.quality.lowContrast',
+  lowDetail: 'receipts.quality.lowDetail',
+  lowResolution: 'receipts.quality.lowResolution'
 };
 
-function ReceiptPreview({ photo, onRemove, onRetake, disabled }) {
+function ReceiptPreview({ photo, onRemove, onRetake, disabled, t }) {
   const imageRef = useRef(null);
   const [warnings, setWarnings] = useState([]);
 
@@ -56,27 +57,27 @@ function ReceiptPreview({ photo, onRemove, onRetake, disabled }) {
     <div className="card">
       <img
         ref={imageRef}
-        alt="Kassenbon Foto"
+        alt={t('receipts.capture.photoAlt')}
         style={{ width: '100%', maxHeight: 360, objectFit: 'contain' }}
       />
       {warnings.length > 0 && (
         <div className="notice" role="status">
-          <strong>Fotoqualität prüfen</strong>
-          <ul>{warnings.map(warning => <li key={warning}>{QUALITY_MESSAGES[warning]}</li>)}</ul>
-          <p>Du kannst das Foto trotzdem übernehmen oder ein neues aufnehmen.</p>
+          <strong>{t('receipts.quality.heading')}</strong>
+          <ul>{warnings.map(warning => <li key={warning}>{QUALITY_MESSAGES[warning] ? t(QUALITY_MESSAGES[warning]) : null}</li>)}</ul>
+          <p>{t('receipts.quality.hint')}</p>
         </div>
       )}
       <button type="button" className="secondary" disabled={disabled} onClick={onRemove}>
-        Foto entfernen
+        {t('receipts.capture.remove')}
       </button>
       <button type="button" className="secondary" disabled={disabled} onClick={onRetake}>
-        Foto wiederholen
+        {t('receipts.capture.retake')}
       </button>
     </div>
   );
 }
 
-export function ReceiptCapture({ onComplete, onClose }) {
+export function ReceiptCapture({ onComplete, onClose, t = defaultTranslator.t }) {
   const videoRef = useRef(null);
   const sessionRef = useRef(null);
   const nextPhotoRef = useRef(1);
@@ -127,8 +128,8 @@ export function ReceiptCapture({ onComplete, onClose }) {
         releaseSession(session);
         setStatus('error');
         setError(cause?.name === 'NotAllowedError'
-          ? 'Kamerazugriff verweigert. Bitte erlaube den Zugriff in den Browsereinstellungen.'
-          : 'Kamera nicht verfügbar. Bitte prüfe die Kamera und eine sichere HTTPS-Verbindung.');
+          ? 'receipts.capture.denied'
+          : 'receipts.capture.unavailable');
       }
     }
 
@@ -160,7 +161,7 @@ export function ReceiptCapture({ onComplete, onClose }) {
       const captured = await captureReceiptPhoto(session.video, `receipt-${nextPhotoRef.current}.jpg`);
       if (!session.active) return;
       if (captured.size > MAX_RECEIPT_PHOTO_BYTES) {
-        setError('Das Foto ist zu groß. Bitte verwende eine niedrigere Kameraauflösung.');
+        setError('receipts.capture.tooLarge');
         return;
       }
       nextPhotoRef.current += 1;
@@ -169,7 +170,7 @@ export function ReceiptCapture({ onComplete, onClose }) {
       setGalleryError('');
       setRetaking(false);
     } catch {
-      if (session.active) setError('Foto konnte nicht aufgenommen werden. Bitte versuche es erneut.');
+      if (session.active) setError('receipts.capture.failed');
     } finally {
       session.capturing = false;
       if (session.active) setCapturing(false);
@@ -194,7 +195,7 @@ export function ReceiptCapture({ onComplete, onClose }) {
       setRetaking(false);
     } catch (cause) {
       if (importRef.current === request) {
-        setGalleryError(GALLERY_MESSAGES[cause?.code] ?? 'Foto konnte nicht importiert werden.');
+        setGalleryError(GALLERY_MESSAGES[cause?.code] ?? 'receipts.gallery.failed');
       }
     } finally {
       if (importRef.current === request) {
@@ -223,7 +224,7 @@ export function ReceiptCapture({ onComplete, onClose }) {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Kassenbon scannen"
+      aria-label={t('receipts.capture.heading')}
       onKeyDown={event => {
         if (event.key === 'Escape') close();
         if (event.key === 'Tab') {
@@ -242,16 +243,16 @@ export function ReceiptCapture({ onComplete, onClose }) {
       style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,.75)', overflowY: 'auto', padding: 16 }}
     >
       <div className="card" style={{ maxWidth: 480, margin: '0 auto', padding: 16, background: '#fff' }}>
-        <h2>Kassenbon scannen</h2>
-        <button ref={closeRef} type="button" className="secondary" onClick={close}>Abbrechen</button>
+        <h2>{t('receipts.capture.heading')}</h2>
+        <button ref={closeRef} type="button" className="secondary" onClick={close}>{t('common.actions.cancel')}</button>
         <input ref={galleryRef} type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png"
-          aria-label="Kassenbon aus Galerie auswählen" hidden onChange={event => void importPhoto(event)} />
+          aria-label={t('receipts.gallery.label')} hidden onChange={event => void importPhoto(event)} />
         <button type="button" className="secondary" disabled={busy} onClick={() => galleryRef.current?.click()}>
-          Aus Galerie auswählen
+          {t('receipts.gallery.open')}
         </button>
-        {importing && <p role="status">Foto wird geprüft…</p>}
-        {galleryError && <p role="alert" className="notice">{galleryError}</p>}
-        <p>Halte den Kassenbon möglichst formatfüllend und gerade vor die Kamera. Alle Ränder müssen sichtbar sein. Vermeide Schatten und warte, bis die Schrift scharf ist.</p>
+        {importing && <p role="status">{t('receipts.gallery.checking')}</p>}
+        {galleryError && <p role="alert" className="notice">{t(galleryError)}</p>}
+        <p>{t('receipts.capture.hint')}</p>
         <div style={{ position: 'relative' }}>
           <video
             ref={videoRef}
@@ -269,23 +270,24 @@ export function ReceiptCapture({ onComplete, onClose }) {
             }}/>
           )}
         </div>
-        {status === 'opening' && <p role="status">Kamera wird geöffnet…</p>}
-        {error && <p role="alert" className="notice">{error}</p>}
-        {status === 'error' && <button type="button" className="secondary" disabled={busy} onClick={retry}>Kamera erneut öffnen</button>}
+        {status === 'opening' && <p role="status">{t('receipts.capture.opening')}</p>}
+        {error && <p role="alert" className="notice">{t(error)}</p>}
+        {status === 'error' && <button type="button" className="secondary" disabled={busy} onClick={retry}>{t('receipts.capture.retry')}</button>}
         <button type="button" className="primary" disabled={status !== 'ready' || busy || (photo && !retaking)} onClick={takePhoto}>
-          {capturing ? 'Foto wird aufgenommen…' : retaking ? 'Ersatzfoto aufnehmen' : 'Foto aufnehmen'}
+          {capturing ? t('receipts.capture.taking') : retaking ? t('receipts.capture.takeReplacement') : t('receipts.capture.take')}
         </button>
-        {retaking && <button type="button" className="secondary" disabled={busy} onClick={() => setRetaking(false)}>Wiederholung abbrechen</button>}
+        {retaking && <button type="button" className="secondary" disabled={busy} onClick={() => setRetaking(false)}>{t('receipts.capture.cancelRetake')}</button>}
         {photo && (
           <ReceiptPreview
             key={previewVersion}
             photo={photo}
+            t={t}
             disabled={busy || retaking}
             onRetake={() => setRetaking(true)}
             onRemove={() => setPhoto(null)}
           />
         )}
-        <button type="button" className="primary" disabled={!photo || busy || retaking} onClick={complete}>Foto übernehmen</button>
+        <button type="button" className="primary" disabled={!photo || busy || retaking} onClick={complete}>{t('receipts.capture.apply')}</button>
       </div>
     </div>
   );
