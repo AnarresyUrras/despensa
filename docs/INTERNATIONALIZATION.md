@@ -220,6 +220,14 @@ independent of labels. Do not change recipe text or imported evidence,
 matching/search inputs, saved units, timer duration, or stock deductions.
 Weekly planning controls still belong to #175.
 
+## Meal planning (I18N-10)
+
+The `mealPlan.*` catalog covers the daily grid, scheduling picker, suggestion
+confirmation, and plan validation/synchronization notices. Dates and amounts
+are formatted for display only. User-entered names and categories, ISO dates,
+plan IDs, reservations, and the persisted movement text retain their existing
+contracts.
+
 ## Validation
 
 ```sh

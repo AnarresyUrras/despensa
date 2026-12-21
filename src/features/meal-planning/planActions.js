@@ -1,3 +1,4 @@
+import { defaultTranslator } from '../../i18n/index.js';
 import {
   reservedPortions,
   savePlanEntry,
@@ -11,7 +12,8 @@ export function createPlanActions({
   planByDate,
   update,
   formRetry,
-  setMessage
+  setMessage,
+  t = defaultTranslator.t
 }) {
 
   const reservedFor = (mealId, exceptDate) =>
@@ -20,7 +22,7 @@ export function createPlanActions({
   const savePlan = (date, mealId, portions, onSuccess, isNew = false) => {
     const occupied = d => isNew && d.plan.some(entry => entry.date === date);
     if (occupied(dataRef.current)) {
-      setMessage('Für diesen Tag ist bereits ein Essen geplant.');
+      setMessage(t('mealPlan.validation.occupied'));
       return false;
     }
     let blocked = false;
@@ -29,7 +31,7 @@ export function createPlanActions({
       if (!blocked) savePlanEntry(d, date, mealId, portions);
     }, () => {
       if (!blocked) onSuccess?.();
-      else setMessage('Für diesen Tag ist bereits ein Essen geplant.');
+      else setMessage(t('mealPlan.validation.occupied'));
     }, formRetry('plan-' + date, [mealId, portions]));
   };
 
@@ -40,18 +42,18 @@ export function createPlanActions({
   const fillPlan = () => {
     const empty = days.filter(dt => !planByDate[dt]).slice(0, 1);
     if (!empty.length) {
-      setMessage('Kein freier Tag ausgewählt.');
+      setMessage(t('mealPlan.validation.noDay'));
       return;
     }
-    if (!confirm('Nächsten freien Tag mit einem Vorschlag planen (älteste Gerichte zuerst)?')) return;
+    if (!confirm(t('mealPlan.confirmSuggestion'))) return;
 
     let filled = 0;
     update(d => {
       filled = fillEmptyPlanDays(d, empty.filter(date => !d.plan.some(entry => entry.date === date)));
     }, () => setMessage(
       filled
-        ? 'Ein Tag geplant. Du kannst ihn mit „Ändern“ anpassen.'
-        : 'Keine Gerichte mit freien Portionen vorhanden.'
+        ? t('mealPlan.notice.suggested')
+        : t('mealPlan.notice.noPortions')
     ));
   };
 

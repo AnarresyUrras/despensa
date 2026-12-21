@@ -1,45 +1,44 @@
 import { Plus, Snowflake, Pencil, X } from 'lucide-react';
-import { dayLabel } from '../../utils/dates.js';
+import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { Button } from '../../components/ui/Button.jsx';
 import './meal-plan.css';
 
 export function MealPlanView({
   days, todayDate = days[0], planByDate, meals, fileUrls, fillPlan,
-  setPickerDay, removePlan
+  setPickerDay, removePlan, t = defaultTranslator.t, formats = defaultFormatters
 }) {
   return (
     <section className="card dashboard-meal-plan" aria-labelledby="meal-plan-heading">
       <div className="dashboard-plan-header">
         <div>
-          <h2 id="meal-plan-heading">Essensplan</h2>
+          <h2 id="meal-plan-heading">{t('mealPlan.heading')}</h2>
           <small className="muted">
             <span className="dashboard-plan-desktop-explanation">
-              Die Portionen werden am Ende des Tages (00:00 Uhr) automatisch
-              aus dem Gefrierschrank abgebucht.
+              {t('mealPlan.deductionDesktop')}
             </span>
             <span className="dashboard-plan-mobile-explanation">
-              Portionen werden um 00:00 Uhr automatisch aus dem Gefrierschrank abgebucht.
+              {t('mealPlan.deductionMobile')}
             </span>
           </small>
         </div>
 
         <Button variant="secondary" onClick={fillPlan}>
-          <Plus size={16} aria-hidden="true"/> Vorschlag für nächsten freien Tag
+          <Plus size={16} aria-hidden="true"/> {t('mealPlan.suggest')}
         </Button>
       </div>
 
-      <ul className="plan-grid dashboard-plan-grid" aria-label="Essensplan nach Tagen">
+      <ul className="plan-grid dashboard-plan-grid" aria-label={t('mealPlan.days')}>
         {days.map(dt => {
           const e = planByDate[dt];
           const meal = e && meals.find(m => m.id === e.mealId);
           const url = meal?.photoPath ? fileUrls[meal.photoPath] : undefined;
-          const label = dayLabel(dt);
+          const label = formats.formatWeekdayDate(dt);
 
           return (
             <li key={dt} className={'plan-card' + (dt === todayDate ? ' today' : '')} data-date={dt}>
               <div className="plan-head" aria-current={dt === todayDate ? 'date' : undefined}>
                 <b><time dateTime={dt}>{label}</time></b>
-                {dt === todayDate && <span className="dashboard-plan-today">Heute</span>}
+                {dt === todayDate && <span className="dashboard-plan-today">{t('mealPlan.today')}</span>}
               </div>
 
               {e ? (
@@ -50,25 +49,25 @@ export function MealPlanView({
                     </div>
                     <div className="dashboard-plan-details">
                       <b className="plan-name">{meal?.name || e.mealName}</b>
-                      <small>{e.portions} {e.portions === 1 ? 'Portion' : 'Portionen'}</small>
-                      {!meal && <small className="dashboard-plan-warning">Gericht gelöscht</small>}
-                      {e.done && <small>Bereits abgebucht</small>}
+                      <small>{t('mealPlan.portions', { count: e.portions, amount: formats.formatNumber(e.portions, { useGrouping: false }) })}</small>
+                      {!meal && <small className="dashboard-plan-warning">{t('mealPlan.deleted')}</small>}
+                      {e.done && <small>{t('mealPlan.done')}</small>}
                     </div>
                   </div>
 
                   <div className="dashboard-plan-actions">
-                    <Button variant="secondary" className="dashboard-plan-edit" title="Ändern" aria-label={`Ändern – ${label}`} onClick={() => setPickerDay(dt)}>
-                      <Pencil size={14} aria-hidden="true"/> <span className="dashboard-plan-edit-label">Ändern</span>
+                    <Button variant="secondary" className="dashboard-plan-edit" title={t('mealPlan.edit')} aria-label={t('mealPlan.editDate', { date: label })} onClick={() => setPickerDay(dt)}>
+                      <Pencil size={14} aria-hidden="true"/> <span className="dashboard-plan-edit-label">{t('mealPlan.edit')}</span>
                     </Button>
                     <Button variant="ghost" className="ui-icon-button dashboard-plan-remove"
-                      title="Entfernen" aria-label={`Entfernen – ${label}`} onClick={() => removePlan(dt)}>
+                      title={t('mealPlan.remove')} aria-label={t('mealPlan.removeDate', { date: label })} onClick={() => removePlan(dt)}>
                       <X size={16} aria-hidden="true"/>
                     </Button>
                   </div>
                 </>
               ) : (
-                <Button variant="outline" className="plan-add" aria-label={`Essen planen – ${label}`} onClick={() => setPickerDay(dt)}>
-                  <Plus size={16} aria-hidden="true"/> Essen planen
+                <Button variant="outline" className="plan-add" aria-label={t('mealPlan.addDate', { date: label })} onClick={() => setPickerDay(dt)}>
+                  <Plus size={16} aria-hidden="true"/> {t('mealPlan.add')}
                 </Button>
               )}
             </li>
