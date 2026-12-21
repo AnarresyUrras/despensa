@@ -24,17 +24,20 @@ test('a committed shopping write with a lost reply is replayed exactly once afte
 
     await page.route(endpoint, async route => {
       const request = route.request();
-      if (request.method() !== 'POST') return route.continue();
+      if (request.method() !== 'POST') return route.fallback();
       const payload = request.postDataJSON();
       requests.push(payload?.p_operation_id);
-      if (requests.length !== 1) return route.continue();
+      if (requests.length !== 1) return route.fallback();
 
       try {
         // Forward the actual browser RPC to the real, isolated Supabase
         // project. Confirm the commit only in the test runner, then sever
         // the connection without ever delivering its response to the app.
-        const firstReply = await route.fetch({ maxRetries: 0 });
-        const receipt = firstReply.ok() ? await firstReply.json() : null;
+        const headers = await request.allHeaders();
+        for (const header of ['host', 'content-length', 'origin', 'connection', 'accept-encoding']) delete headers[header];
+        const firstReply = await fetch(endpoint, { method: 'POST', headers, body: request.postDataBuffer(),
+          redirect: 'error', signal: AbortSignal.timeout(15000) });
+        const receipt = firstReply.ok ? await firstReply.json() : null;
         if (receipt?.action === workflow && receipt.replayed === false &&
             payload?.p_household_id === shared.id && payload?.p_payload?.name === itemName) {
           committed = { id: receipt.shoppingId, operationId: payload.p_operation_id };
@@ -52,7 +55,7 @@ test('a committed shopping write with a lost reply is replayed exactly once afte
 
     await add.fill(itemName);
     await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
-    await expect.poll(() => interceptionFailed || Boolean(committed)).toBe(true);
+    await expect.poll(() => interceptionFailed || Boolean(committed), { timeout: 15000 }).toBe(true);
     expect(interceptionFailed, 'first write must commit against isolated Supabase before disconnect').toBe(false);
     expect(committed.operationId).toMatch(/^[a-f\d-]{36}$/u);
     expect(committed.id).toBe('manual-shopping:' + committed.operationId);

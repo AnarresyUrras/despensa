@@ -5,6 +5,8 @@ const amount = '3.49';
 const product = 'HAFERFLOCKEN';
 const date = '2026-03-16';
 const label = (scope, name) => scope.getByLabel(name, { exact: true });
+const select = (scope, name) => scope.getByRole('combobox', { name, exact: true });
+const persisted = read => expect.poll(read, { timeout: 15000 });
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 
 // Generate a clean, synthetic photo in Chromium. This deliberately does not
@@ -65,21 +67,21 @@ test('reads a receipt photo with real OCR and books the reviewed v2 purchase and
 
   await label(form, 'Datum').fill(date);
   await label(form, 'Neues Geschäft oder abweichenden Namen bestätigen').check();
-  await label(line, 'Zuordnung').selectOption('new');
-  await label(line, 'Lagerort').selectOption(pantry.id);
+  await select(line, 'Zuordnung').selectOption({ label: 'Neues Produkt' });
+  await select(line, 'Lagerort').selectOption(pantry.id);
   await label(line, 'Anzahl').fill('1');
   await label(line, 'Inhalt je Verpackung').fill('500');
-  await label(line, 'Einheit').selectOption('g');
+  await select(line, 'Einheit').selectOption('g');
   await button(form, 'Einkauf speichern').click();
   await expect(review.getByText('Einkauf erfolgreich erfasst!', { exact: true })).toBeVisible({ timeout: 25000 });
 
-  await expect.poll(async () => (await records(households, 'purchase')).filter(row =>
+  await persisted(async () => (await records(households, 'purchase')).filter(row =>
     row.date === date && row.totalCents === amountCents &&
     row.lines?.some(item => item.description.includes(product) && item.locationId === pantry.id)).length).toBe(1);
   const receipts = await records(households, 'purchase');
   const receipt = receipts.find(row => row.date === date && row.lines?.some(item => item.description.includes(product)));
   const purchasedLine = receipt.lines.find(item => item.description.includes(product));
   expect(purchasedLine).toMatchObject({ amountCents, packageCount: 1, packSize: 500, packUnit: 'g' });
-  await expect.poll(async () => (await records(households, 'stock')).filter(row =>
+  await persisted(async () => (await records(households, 'stock')).filter(row =>
     row.productId === purchasedLine.productId && row.locationId === pantry.id && row.closed === 1)).toHaveLength(1);
 });

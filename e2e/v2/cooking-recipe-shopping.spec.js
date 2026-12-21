@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect, signIn, nav } from './fixture.mjs';
 
 const button = (root, name) => root.getByRole('button', { name, exact: true });
+const persisted = read => expect.poll(read, { timeout: 15000 });
 const firstSlot = page => page.getByRole('article', { name: 'Kochen 1', exact: true });
 
 async function rpc({ a, shared }, action, payload, operationId = randomUUID()) {
@@ -60,12 +61,12 @@ test('Gekocht deducts whole packages, freezes the chosen count and persists both
   await button(destination, 'Fach auswählen: Fixture batch box').click();
   await button(destination, 'Einfrieren bestätigen').click();
 
-  await expect.poll(() => rows(households, 'cook', 'cook:1')).toEqual([]);
-  await expect.poll(() => rows(households, 'stock', stockId)).toEqual([expect.objectContaining({ closed: 1, opened: 0 })]);
-  await expect.poll(() => rows(households, 'meal', mealId)).toEqual([expect.objectContaining({
+  await persisted(() => rows(households, 'cook', 'cook:1')).toEqual([]);
+  await persisted(() => rows(households, 'stock', stockId)).toEqual([expect.objectContaining({ closed: 1, opened: 0 })]);
+  await persisted(() => rows(households, 'meal', mealId)).toEqual([expect.objectContaining({
     name: recipeName, portions: 2, small: 0, box: boxId, location: 'Fixture cooked freezer'
   })]);
-  await expect.poll(() => rows(households, 'log')).toEqual(expect.arrayContaining([
+  await persisted(() => rows(households, 'log')).toEqual(expect.arrayContaining([
     expect.objectContaining({ scope: 'stock', name: ingredient, type: 'out', qty: 2 }),
     expect.objectContaining({ scope: 'freezer', name: recipeName, type: 'in', qty: 2 })
   ]));
@@ -88,12 +89,12 @@ test('ingredient shortage added from the recipe can be removed without touching 
   await expect(firstSlot(page).getByText(recipeName, { exact: true })).toBeVisible();
   await button(firstSlot(page), 'Zutaten und Vorrat').click();
   await button(firstSlot(page), 'Zur Einkaufsliste (1)').click();
-  await expect.poll(suggestions).toEqual([expect.objectContaining({ name: ingredient, done: false })]);
+  await persisted(suggestions).toEqual([expect.objectContaining({ name: ingredient, done: false })]);
   await nav(page, 'Einkaufsliste');
   await button(page, ingredient + ' Aktionen').click();
   page.once('dialog', dialog => dialog.accept());
   await button(page, ingredient + ' entfernen').click();
-  await expect.poll(suggestions).toEqual([]);
+  await persisted(suggestions).toEqual([]);
   expect(await rows(households, 'stock', stockId)).toEqual(stockBefore);
   expect(await rows(households, 'meal', mealId)).toEqual(recipeBefore);
   await page.reload();
