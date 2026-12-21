@@ -1,9 +1,9 @@
 import { useInventoryLocale } from './inventoryLocale.js';
 import { useEffect, useId, useRef, useState } from 'react';
-import { Ellipsis, Plus, Trash2 } from 'lucide-react';
+import { Ellipsis, Pencil, Plus, Trash2 } from 'lucide-react';
 
-// On desktop the two existing actions are visible; narrow screens use a disclosure.
-export function InventoryLocationActions({ name, onScan, onDelete }) {
+// On desktop actions are visible; narrow screens use a disclosure.
+export function InventoryLocationActions({ name, onScan, onDelete, onRename, renameDisabled }) {
   const { t } = useInventoryLocale();
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
@@ -46,6 +46,11 @@ export function InventoryLocationActions({ name, onScan, onDelete }) {
           onClick={() => run(onScan)}>
           <Plus size={18} aria-hidden="true"/><span className="inventory-mobile-label">{t('inventory.location.scan')}</span>
         </button>
+        {onRename && <button type="button" className="secondary inventory-location-action"
+          disabled={renameDisabled} title={t('inventory.location.rename')} aria-label={t('inventory.location.renameNamed', { name })}
+          onClick={() => run(onRename)}>
+          <Pencil size={18} aria-hidden="true"/><span className="inventory-mobile-label">{t('inventory.location.rename')}</span>
+        </button>}
         <button type="button" className="danger-icon inventory-location-action"
           title={t('inventory.location.deleteTitle')} aria-label={t('inventory.location.deleteNamed', { name })}
           onClick={() => run(onDelete)}>

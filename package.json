@@ -28,31 +28,31 @@
     "test:e2e:report": "playwright show-report"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.49.1",
+    "@supabase/supabase-js": "^2.120.1",
     "@tesseract.js-data/deu": "1.0.0",
     "@zxing/browser": "^0.2.1",
     "@zxing/library": "^0.23.0",
-    "lucide-react": "^1.90.0",
+    "lucide-react": "^1.94.0",
     "pdfjs-dist": "6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tesseract.js": "7.0.0"
   },
   "devDependencies": {
-    "@eslint-react/eslint-plugin": "5.30.8",
+    "@eslint-react/eslint-plugin": "5.30.9",
     "@eslint/js": "10.0.1",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@testing-library/react": "^16.3.3",
     "@vitejs/plugin-react": "^6.3.1",
     "@vitest/coverage-v8": "^5.1.2",
-    "eslint": "10.16.0",
+    "eslint": "10.17.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "espree": "11.2.0",
     "fake-indexeddb": "6.2.9",
     "globals": "^17.15.0",
-    "jsdom": "^31.2.0",
+    "jsdom": "^31.3.0",
     "typescript": "6.0.3",
-    "vite": "^8.4.2",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2"
   }
 }

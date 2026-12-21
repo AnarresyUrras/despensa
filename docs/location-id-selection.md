@@ -32,3 +32,25 @@ Existing orphaned stock labels or invalid catalog defaults require
 selection of a valid location when editing. No data migration is
 performed here. Default location and category inference in the
 normalized purchase flow remain subsequent work.
+
+## Pantry locations (#208)
+
+The manual stock selector derives its grouped display labels from the saved
+kitchen layout: wall and furniture names identify mapped locations, including
+all references when multiple pieces of furniture share one location ID.
+Unmapped locations and the existing freezer shortcut remain available.
+No layout mapping is created or edited by the selector.
+
+Renaming uses the stable location ID and the name observed when the form opened.
+The v2 RPC updates only the location's custom display name. Its type, number,
+product/category defaults, stock IDs, and kitchen furniture links do not change.
+The v1 RPC atomically updates the location and its live stock/catalog label
+references, including historical aliases. It rejects ambiguous names and names
+that would adopt unresolved references. Historical movements are not rewritten.
+The dedicated `Gefrierschrank` marker is reserved by the existing TK workflows;
+it is not a user-editable pantry location. A v1 name must also survive the legacy
+reader's alias normalization unchanged.
+
+Both RPCs enforce membership, the active storage contract, the observed name,
+duplicate-name validation, and an idempotent operation receipt. Generic v2
+writes remain blocked. See the Supabase README for rollout and isolated tests.

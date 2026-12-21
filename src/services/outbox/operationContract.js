@@ -1,4 +1,8 @@
-import { isNormalizedStockEdit } from '../../domain/normalizedStockEdit.js';
+import { isManualShoppingAdd } from '../../domain/normalizedManualShopping.js';
+import { isExistingStockPayload } from '../../domain/normalizedExistingStock.js';
+import { isPantryLocationMutation } from '../../domain/pantryLocationMutation.js';
+import { isLocationRenamePayload } from '../../domain/pantryLocationRename.js';
+import { isNormalizedStockDeletion, isNormalizedStockEdit } from '../../domain/normalizedStockEdit.js';
 import { isManualStockPayload } from '../../domain/normalizedManualStock.js';
 import { COOK_SLOTS } from '../../constants/mealPlanning.js';
 
@@ -18,11 +22,17 @@ const workflowActions = new Set([
   'assign_normalized_recipe_stock',
   'move_normalized_stock_to_freezer',
   'create_normalized_manual_stock',
+  'create_existing_normalized_stock',
   'edit_normalized_stock',
+  'delete_normalized_stock',
+  'rename_normalized_pantry_location',
+  'manage_normalized_pantry_location',
+  'rename_pantry_location',
   'register_purchase',
   'register_normalized_purchase',
   'adjust_normalized_closed_stock',
   'add_normalized_recipe_shortages',
+  'add_normalized_manual_shopping_item',
   'confirm_normalized_recipe_purchase',
   'register_receipt_purchase', 'register_reviewed_receipt_purchase',
   'confirm_shopping_purchase', 'confirm_reviewed_shopping_purchase', 'complete_outbox_meal_plan',
@@ -368,8 +378,20 @@ export function createInventoryOutboxDraft(
     ]);
 
     requireObject(request[payloadKey], 'workflow payload');
+    if (['rename_normalized_pantry_location', 'rename_pantry_location'].includes(operation.workflow) && !isLocationRenamePayload(request[payloadKey])) {
+      throw new TypeError('Invalid pantry location rename payload');
+    }
+    if (operation.workflow === 'manage_normalized_pantry_location' && !isPantryLocationMutation(request[payloadKey])) {
+      throw new TypeError('Invalid pantry location mutation payload');
+    }
+    if (operation.workflow === 'delete_normalized_stock' && !isNormalizedStockDeletion(request[payloadKey])) {
+      throw new TypeError('Invalid normalized stock deletion');
+    }
     if (operation.workflow === 'edit_normalized_stock' && !isNormalizedStockEdit(request[payloadKey])) {
       throw new TypeError('Invalid normalized stock edit');
+    }
+    if (operation.workflow === 'create_existing_normalized_stock' && !isExistingStockPayload(request[payloadKey])) {
+      throw new TypeError('Invalid existing product placement payload');
     }
     if (operation.workflow === 'create_normalized_manual_stock' && !isManualStockPayload(request[payloadKey])) {
       throw new TypeError('Invalid manual stock payload');
@@ -422,6 +444,10 @@ export function createInventoryOutboxDraft(
           payload.delta < -2147483648 || payload.delta > 2147483647) {
         throw new TypeError('Invalid inventory delta');
       }
+    }
+
+    if (operation.workflow === 'add_normalized_manual_shopping_item' && !isManualShoppingAdd(request[payloadKey])) {
+      throw new TypeError('Invalid manual shopping item payload');
     }
 
     if (operation.workflow === 'add_normalized_recipe_shortages') {

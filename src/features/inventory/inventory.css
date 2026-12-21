@@ -17,6 +17,10 @@
   align-items: end;
 }
 
+.inventory-existing-action {
+  grid-column: 1 / -1;
+}
+
 .inventory-entry-actions button,
 .inventory-scan-controls button {
   min-width: 0;
@@ -1150,4 +1154,30 @@
 
 .inventory-freezer-transfer fieldset > button {
   margin: .5rem .5rem 0 0;
+}
+
+.inventory-placement-field,
+.inventory-placement-field select {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+}
+
+.inventory-placement-description {
+  display: block;
+  overflow-wrap: anywhere;
+  margin-top: var(--space-1);
+}
+
+.inventory-location-rename {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin-top: var(--space-2);
+}
+
+.inventory-location-rename label,
+.inventory-location-rename input {
+  min-width: 0;
+  width: 100%;
 }

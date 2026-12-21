@@ -1,3 +1,4 @@
+import { manualShoppingId } from '../../domain/normalizedManualShopping.js';
 import { isNormalizedLocationId } from '../../domain/normalizedManualStock.js';
 import { normalizedRecipePurchaseRemaining } from '../../domain/normalizedRecipePurchase.js';
 
@@ -20,6 +21,7 @@ import {
   confirmInventoryWorkflow,
   isNormalizedInventoryWorkflow,
   validateProductConsumptionReceipt,
+  validateLocationRenameReceipt,
   validateRestockShoppingReceipt,
   validateReviewedShoppingReceipt,
   validateReviewedReceiptPurchase
@@ -188,6 +190,28 @@ function expectedReceiptRecords(record, operation, receipt) {
   }
 
   const actual = validateRecords(receipt);
+  if (['rename_normalized_pantry_location', 'rename_pantry_location'].includes(operation.workflow)) {
+    validateLocationRenameReceipt(operation, receipt);
+    return actual;
+  }
+  if (operation.workflow === 'manage_normalized_pantry_location') {
+    const { p_payload: payload, p_operation_id: op } = operation.request;
+    const locationId = payload.mode === 'create' ? 'loc-' + op : payload.locationId;
+    if (typeof receipt.replayed !== 'boolean' || receipt.mode !== payload.mode ||
+        receipt.locationId !== locationId) throw new Error('Invalid pantry location mutation receipt');
+    requireExactRecords(actual, new Map([[locationId, 'location']]));
+    return actual;
+  }
+  if (operation.workflow === 'delete_normalized_stock') {
+    const { p_payload: { stockId, expected: before }, p_operation_id: op } = operation.request;
+    const quantity = before.closed + before.opened;
+    if (typeof receipt.replayed !== 'boolean' || receipt.stockId !== stockId ||
+        receipt.quantity !== quantity) throw new Error('Invalid normalized stock deletion receipt');
+    const expected = new Map([[stockId, 'stock']]);
+    if (quantity > 0) expected.set('op:' + op, 'log');
+    requireExactRecords(actual, expected);
+    return actual;
+  }
   if (operation.workflow === 'edit_normalized_stock') {
     const { p_payload: { stockId, mode, expected: before, changes }, p_operation_id: op } = operation.request;
     const opened = mode === 'consumeOpened' ? before.opened - 1 : changes.opened;
@@ -198,6 +222,17 @@ function expectedReceiptRecords(record, operation, receipt) {
     if (mode === 'edit' && changes.name !== before.name) expected.set(before.productId, 'product');
     if (closed + opened !== before.closed + before.opened) expected.set('op:' + op, 'log');
     requireExactRecords(actual, expected);
+    return actual;
+  }
+
+  if (operation.workflow === 'create_existing_normalized_stock') {
+    const { p_payload: payload, p_operation_id: op } = operation.request;
+    const stockId = 'stock-' + op;
+    if (typeof receipt.replayed !== 'boolean' || receipt.stockId !== stockId ||
+        receipt.productId !== payload.productId || receipt.locationId !== payload.locationId) {
+      throw new Error('Invalid existing product placement receipt');
+    }
+    requireExactRecords(actual, new Map([[stockId, 'stock'], ['op:' + op, 'log']]));
     return actual;
   }
 
@@ -262,6 +297,15 @@ function expectedReceiptRecords(record, operation, receipt) {
     ]));
     return actual;
   }
+  if (operation.workflow === 'add_normalized_manual_shopping_item') {
+    const id = manualShoppingId(operation.request.p_operation_id);
+    if (typeof receipt.replayed !== 'boolean' || receipt.shoppingId !== id) {
+      throw new Error('Invalid manual shopping item receipt');
+    }
+    requireExactRecords(actual, new Map([[id, 'shopping']]));
+    return actual;
+  }
+
   if (operation.workflow === 'add_normalized_recipe_shortages') {
     if (typeof receipt.replayed !== 'boolean') throw new Error('Invalid normalized shortage receipt');
     requireExactRecords(actual, new Map(operation.request.p_payload.entries.map(entry => [entry.id, 'shopping'])));

@@ -1,3 +1,5 @@
+import { pantryBarcodeLocations } from './normalizedBarcodeStock.js';
+import { ExistingStockForm } from './ExistingStockForm.jsx';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { inventoryValidationText, InventoryLocale, inventoryQuantity, useInventoryLocale } from './inventoryLocale.js';
 import { stockFields } from './formFields.js';
@@ -13,6 +15,8 @@ import { normName } from '../../utils/names.js';
 import { StockPackageFields } from './StockPackageFields.jsx';
 import { normalizePackageMetadata } from './stockPackageRules.js';
 import { ActivityView } from '../activity/ActivityView.jsx';
+import { canRenamePantryLocation } from '../../domain/pantryLocationRename.js';
+import { LocationRenameForm } from './LocationRenameForm.jsx';
 import { InventoryLocationActions } from './InventoryLocationActions.jsx';
 import { InventoryProductActions } from './InventoryProductActions.jsx';
 import { InventoryProductStatus } from './InventoryProductStatus.jsx';
@@ -44,8 +48,8 @@ export function InventoryView({ t: translator, formats: formatters, ...props }) 
 function InventoryContents({
   stockView, viewControl, renderDesktopViewControl, setStockView, onScan, showStockForm, setShowStockForm,
   effectiveScanLocationId, setScanLocationId, locations, freezerLayouts = [], scanned, saveScanned, scanQty, setScanQty, setScanned,
-  stockForm, setStockForm, addStock, stockCount, search = '', searchBox, addCategory,
-  stockGroups, deleteCategory, isEditing, fields, cancelEdit, saveStock, normalizedStockEdit, normalizedFreezerLayouts = [], onMoveStockToFreezer,
+  stockForm, setStockForm, addStock, existingPantryStock, stockCount, search = '', searchBox, addCategory,
+  stockGroups, deleteCategory, renameLocation, isEditing, fields, cancelEdit, saveStock, normalizedStockEdit, normalizedFreezerLayouts = [], onMoveStockToFreezer,
   consumeStock, startEdit, deleteStock, stockLog, kitchenLayout, onSaveKitchenLayout, consumptionConnection: rawConsumptionConnection, isRestockListed, onAddRestock
 }) {
   const { t, formats } = useInventoryLocale();
@@ -56,6 +60,8 @@ function InventoryContents({
     return cat.name;
   };
   const editFields = fields ?? stockFields(locations, t);
+  const [showExistingForm, setShowExistingForm] = useState(false);
+  const [renameDraft, setRenameDraft] = useState(null);
   const [expandedLocations, setExpandedLocations] = useState([]);
   const placements = onMoveStockToFreezer ? normalizedFreezerLayouts : freezerLayouts;
   const canMoveToFreezer = Boolean(onMoveStockToFreezer && placements.some(layout => layout.compartments.length > 0));
@@ -199,7 +205,10 @@ function InventoryContents({
                 {!virtual && (
                   <InventoryLocationActions name={cat.name}
                     onScan={() => { setScanLocationId(cat.id); onScan(); }}
-                    onDelete={() => deleteCategory(cat)}/>
+                    onDelete={() => deleteCategory(cat)}
+                    onRename={renameLocation && canRenamePantryLocation(cat)
+                      ? () => setRenameDraft({ id: cat.id, name: cat.name }) : undefined}
+                    renameDisabled={Boolean(renameDraft)}/>
                 )}
               </div>
             </div>
@@ -222,7 +231,7 @@ function InventoryContents({
                               {onMoveStockToFreezer
                                 ? <NormalizedProductEditForm fields={editFields} product={normalizedStockEdit ?? x}
                                     onCancel={cancelEdit} onSave={f => saveStock(x.id, f)}/>
-                                : <ProductEditForm fields={editFields} product={x} freezerLayouts={freezerLayouts} connection={consumptionConnection}
+                                : <ProductEditForm fields={editFields} product={x} freezerLayouts={freezerLayouts} kitchenLayout={kitchenLayout} connection={consumptionConnection}
                                     onCancel={cancelEdit} onSave={(f, change) => saveStock(x.id, f, change)}/>}
                             </div>
                           );
@@ -270,7 +279,7 @@ function InventoryContents({
                             <InventoryProductActions
                               name={x.name}
                               onEdit={() => startEdit(x.id)}
-                              onDelete={() => deleteStock(x)}
+                              onDelete={() => deleteStock(x, snapshot.confirmed && snapshot.rules.has(x.id))}
                             />
                             {canMoveToFreezer && <StockFreezerTransfer product={x} layouts={placements} onAssign={onMoveStockToFreezer}/>}
                             {consumptionConnection && <ConnectedConsumptionRule key={`${x.id}:${x.unit}`}
@@ -342,21 +351,30 @@ function InventoryContents({
                     aria-label={t('inventory.entry.manualButton')}
                     onClick={() => {
                       setStockForm(previous => ({ ...previous, locationId: effectiveLocationId(previous.locationId, locations) }));
+                      setShowExistingForm(false);
                       setShowStockForm(true);
                     }}
                   >
                     <Plus size={18} aria-hidden="true"/> <span className="inventory-desktop-label">{t('inventory.entry.manualButton')}</span><span className="inventory-mobile-label" aria-hidden="true">{t('inventory.entry.compact')}</span>
                   </button>
+                  {existingPantryStock?.products.length > 0 && (
+                    <button type="button" className="secondary inventory-existing-action" onClick={() => {
+                      setShowStockForm(false);
+                      setShowExistingForm(true);
+                    }}>{t('inventory.existing.button')}</button>
+                  )}
 
                 </div>
 
                 {scanned && <ScannedStockReview key={scanned.ean} scanned={scanned} effectiveScanLocationId={effectiveScanLocationId} setScanLocationId={setScanLocationId}
-                  locations={locations} scanQty={scanQty} setScanQty={setScanQty} setScanned={setScanned}
+                  locations={scanned.normalized ? pantryBarcodeLocations(locations) : locations} scanQty={scanQty} setScanQty={setScanQty} setScanned={setScanned}
                   saveScanned={saveScanned} connection={consumptionConnection}/>}
               </section>
               {desktopStock && addLocation}
               {desktopStock && addPetLocation}
             </div>
+
+            {showExistingForm && existingPantryStock && <ExistingStockForm {...existingPantryStock} close={() => setShowExistingForm(false)}/>}
 
             {showStockForm && (
               <form className="form-card card inventory-manual-form" aria-label={t('inventory.entry.manualTitle')} onSubmit={submitStock}>
@@ -376,7 +394,7 @@ function InventoryContents({
                     />
                   </label>
 
-                  <StockPlacementFields locations={locations} layouts={placements}
+                  <StockPlacementFields locations={locations} layouts={placements} kitchenLayout={kitchenLayout}
                     selected={effectiveLocationId(stockForm.locationId, locations)} boxId={stockForm.freezerBoxId}
                     onSelect={locationId => setStockForm(previous => ({ ...previous, locationId, freezerBoxId: '' }))}
                     onBox={freezerBoxId => setStockForm(previous => ({ ...previous, freezerBoxId }))}/>
@@ -491,6 +509,9 @@ function InventoryContents({
                 </div>
               )}
 
+              {renameDraft && <LocationRenameForm key={renameDraft.id} draft={renameDraft} locations={locations}
+                legacy={!onMoveStockToFreezer} onSave={renameLocation}
+                onClose={() => setRenameDraft(null)}/>}
               <KitchenLayoutView active={kitchenActive} desktop={desktopKitchen}
                 layout={kitchenDraft ?? kitchenLayout} isPreview={!kitchenDraft && !kitchenLayout}
                 onApplyLayout={onSaveKitchenLayout ?? (next => { setKitchenDraft(next); return true; })}

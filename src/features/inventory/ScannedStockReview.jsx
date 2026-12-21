@@ -10,13 +10,14 @@ import { ConsumptionRuleFields } from './ConsumptionRuleEditor.jsx';
 
 export function ScannedStockReview({ scanned, effectiveScanLocationId, setScanLocationId, locations, scanQty, setScanQty, setScanned, saveScanned, connection }) {
   const { t } = useInventoryLocale();
+  const existing = Boolean(scanned.productId || scanned.knownId);
   const draft = scanned.consumptionDraft ?? null;
   const [error, setError] = useState('');
   function submit(event) {
     event.preventDefault();
     let change;
     try {
-      if (!scanned.knownId) change = buildProductConsumptionChange({ draft, unit: 'Packungen', available: Boolean(connection?.available && globalThis.navigator?.onLine !== false) });
+      if (!existing && !scanned.normalized) change = buildProductConsumptionChange({ draft, unit: 'Packungen', available: Boolean(connection?.available && globalThis.navigator?.onLine !== false) });
     } catch (failure) {
       setError(inventoryValidationText(failure, t));
       return;
@@ -29,12 +30,12 @@ export function ScannedStockReview({ scanned, effectiveScanLocationId, setScanLo
       <div className="inventory-scan-product">
         <b>{scanned.name}</b>{' '}
         <small className="muted">{t('inventory.scan.ean', { code: scanned.ean })}</small>
-        {scanned.knownId && (
-          <span style={badgeStyle('info')}>{t('inventory.scan.alreadyInStock')}</span>
+        {existing && (
+          <span style={badgeStyle('info')}>{t(scanned.normalized ? 'inventory.scan.existingProduct' : 'inventory.scan.alreadyInStock')}</span>
         )}
       </div>
 
-      {scanned.knownId ? (
+      {scanned.knownId && !scanned.normalized ? (
         <small className="muted">{t('inventory.scan.existingLocation')}</small>
       ) : (
         <label className="inventory-scan-category">
@@ -43,11 +44,12 @@ export function ScannedStockReview({ scanned, effectiveScanLocationId, setScanLo
         </label>
       )}
 
-      {!scanned.knownId && <div className="form-grid">
+      {!existing && <div className="form-grid">
         <StockPackageFields values={scanned} onChange={setScanned} showRemaining={false}/>
       </div>}
-      {!scanned.knownId && connection && <ConsumptionRuleFields unit="Packungen" startDate={today()} draft={draft}
+      {!existing && !scanned.normalized && connection && <ConsumptionRuleFields unit="Packungen" startDate={today()} draft={draft}
         available={connection.available && globalThis.navigator?.onLine !== false} onChange={next => { setScanned(previous => ({ ...previous, consumptionDraft: next })); setError(''); }}/>}
+      {scanned.normalized && !locations.length && <p role="alert">{t('inventory.validation.location')}</p>}
       {error && <p role="alert" className="inventory-consumption-error">{error}</p>}
       <div className="inventory-scan-controls">
         <label className="inventory-scan-quantity">
@@ -63,6 +65,7 @@ export function ScannedStockReview({ scanned, effectiveScanLocationId, setScanLo
         <button
           type="submit"
           className="primary inventory-scan-save"
+          disabled={scanned.normalized && !locations.some(location => location.id === effectiveScanLocationId)}
         >
           <Plus size={16} aria-hidden="true"/> {t('inventory.entry.save')}
         </button>

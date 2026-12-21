@@ -2,12 +2,16 @@ import { inventoryValidationText } from './inventoryLocale.js';
 import { defaultTranslator } from '../../i18n/index.js';
 import { ensureLegacyStockFreezerCategory, stockPlacementFromForm } from '../../domain/stockFreezerPlacement.js';
 import { num } from '../../utils/numbers.js';
+import { isReservedPantryLocationName, locationRenameError, renameLegacyPantryLocation } from '../../domain/pantryLocationRename.js';
+import { pantryLocationDeleteError } from '../../domain/pantryLocationMutation.js';
+import { selectNormalizedLocationOptions } from '../../domain/normalizedHousehold.js';
 import { normName } from '../../utils/names.js';
 import { inventoryEditPayload } from '../../services/inventoryWorkflows.js';
 import { defaultStock } from './stockRules.js';
 import { consumeStockPackage } from './stockPackageRules.js';
 import { normalizedManualStockForm } from './normalizedManualStockForm.js';
 import { normalizedStockEditForm } from './normalizedStockEditForm.js';
+import { isNormalizedStockDeletion, observeNormalizedStock } from '../../domain/normalizedStockEdit.js';
 import {
   stockPackageFromForm,
   stockPackageFormValues
@@ -93,15 +97,71 @@ export function createInventoryActions({
     const name = (typeof requestedName === 'string'
       ? requestedName : (prompt(t('inventory.actions.newLocationPrompt')) || '')).trim();
     if (!name) return;
-    if (dataRef.current.categories.some(c => normName(c.name) === normName(name))) {
+    const current = dataRef.current;
+    const normalized = current.storageVersion === 2;
+    const locations = normalized ? selectNormalizedLocationOptions(current) : current.categories;
+    if (locations.some(location => normName(location.name) === normName(name))) {
       setMessage(t('inventory.actions.duplicateLocation'));
-      return;
+      return false;
     }
-    update(d => d.categories.push({ id: crypto.randomUUID(), name }));
+    if (normalized) {
+      if (isReservedPantryLocationName(name)) {
+        setMessage(t('inventory.location.renameReserved'));
+        return false;
+      }
+      return runInventoryWorkflow('manage_normalized_pantry_location', { mode: 'create', name },
+        () => setMessage(t('inventory.location.created')));
+    }
+    return update(d => d.categories.push({ id: crypto.randomUUID(), name }));
+  };
+
+  const renameLocation = (request, onSaved) => {
+    const current = dataRef.current;
+    const normalized = current.storageVersion === 2;
+    const locations = normalized ? selectNormalizedLocationOptions(current) : current.categories;
+    const error = locationRenameError(locations, request, { legacy: !normalized });
+    if (error) {
+      setMessage(t(error));
+      return false;
+    }
+    const saved = () => {
+      setMessage(t('inventory.location.renameSaved'));
+      onSaved?.();
+    };
+    if (supabase) {
+      if (globalThis.navigator?.onLine === false) {
+        setMessage(t('inventory.location.renameOnline'));
+        return false;
+      }
+      return runInventoryWorkflow(normalized ? 'rename_normalized_pantry_location' : 'rename_pantry_location', request, saved);
+    }
+    // Local writes are synchronous and use the same confirmed-state coordinator.
+    if (!renameLegacyPantryLocation(structuredClone(current), request)) {
+      setMessage(t('inventory.location.renameFailed'));
+      return false;
+    }
+    return update(data => { renameLegacyPantryLocation(data, request); }, saved);
   };
 
   const deleteCategory = c => {
-    if (dataRef.current.stock.some(s => s.location === c.name)) {
+    const current = dataRef.current;
+    if (current.storageVersion === 2) {
+      const currentLocation = selectNormalizedLocationOptions(current).find(location => location.id === c.id);
+      if (!currentLocation || currentLocation.name !== c.name) {
+        setMessage(t('inventory.location.renameChanged'));
+        return false;
+      }
+      const error = pantryLocationDeleteError(current, currentLocation);
+      if (error) {
+        setMessage(t(error, { name: c.name }));
+        return false;
+      }
+      if (!confirm(t('inventory.actions.deleteLocation', { name: c.name }))) return false;
+      return runInventoryWorkflow('manage_normalized_pantry_location', {
+        mode: 'delete', locationId: c.id, expectedName: c.name
+      }, () => setMessage(t('inventory.location.deleted')));
+    }
+    if (current.stock.some(s => s.location === c.name)) {
       setMessage(t('inventory.actions.locationNotEmpty', { name: c.name }));
       return;
     }
@@ -204,7 +264,28 @@ export function createInventoryActions({
       }
     });
 
-  const deleteStock = x => {
+  const deleteStock = (x, hasConsumptionRule = false) => {
+    const current = dataRef.current;
+    if (supabase && current.storageVersion === 2) {
+      const expected = observeNormalizedStock(current, current.stock.find(item => item.id === x.id));
+      const request = { stockId: x.id, expected };
+      if (!isNormalizedStockDeletion(request) ||
+          ['productId', 'locationId', 'name', 'closed', 'opened'].some(key => x[key] !== expected[key]) ||
+          (x.freezerBoxId || null) !== expected.freezerBoxId) {
+        setMessage(t('inventory.actions.stockPlacementChanged'));
+        return false;
+      }
+      if (hasConsumptionRule) {
+        setMessage(t('inventory.actions.stockPlacementConsumption'));
+        return false;
+      }
+      if (current.shopping.some(item => item.stockId === x.id && item.done !== true)) {
+        setMessage(t('inventory.actions.stockPlacementShopping'));
+        return false;
+      }
+      if (!confirm(t('inventory.actions.deleteStockPlacement', { name: x.name, location: x.location }))) return false;
+      return runInventoryWorkflow('delete_normalized_stock', request, () => setMessage(t('inventory.actions.stockPlacementDeleted')));
+    }
     if (!confirm(t('inventory.actions.deleteProduct', { name: x.name }))) return;
     // Retain stored attachments until a separate verified cleanup.
     if (supabase) return runInventoryWorkflow('delete_inventory_item', inventoryEditPayload('stock', x));
@@ -220,6 +301,7 @@ export function createInventoryActions({
   return {
     addStock,
     addCategory,
+    renameLocation,
     deleteCategory,
     saveStock,
     consumeStock,

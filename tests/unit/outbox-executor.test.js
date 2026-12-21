@@ -873,3 +873,115 @@ test('v2 stock edit accepts only the stock and exact movement from consuming an 
   await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid normalized stock edit receipt');
   await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
 });
+
+test('v2 pantry rename confirms only the requested location and name, including replay', async () => {
+  const { context, rpc } = setup();
+  const action = 'rename_normalized_pantry_location';
+  const locationId = 'loc-' + OPERATION;
+  const p_payload = { locationId, expectedName: 'Schrank 1', name: 'Dry ingredients' };
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION, p_payload };
+  const record = processing(createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW));
+  const result = { action, replayed: false, locationId, name: p_payload.name,
+    records: [{ id: locationId, kind: 'location' }], used: [], missing: [] };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, replayed: true }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, name: 'Different' }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: [...result.records, { id: 'stock-a', kind: 'stock' }] }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, request);
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual({ ...result, replayed: true });
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid pantry location rename receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid pantry location rename receipt');
+  expect(() => createInventoryOutboxDraft(scope, { confirmed: false, workflow: action,
+    request: { ...request, p_payload: { ...p_payload, name: ' ' } } }, NOW)).toThrow('Invalid pantry location rename payload');
+});
+
+test.each([
+  { mode: 'create', name: 'Coffee shelf' },
+  { mode: 'delete', locationId: 'loc-' + OPERATION, expectedName: 'Coffee shelf' }
+])('v2 pantry lifecycle requires the exact receipt for $mode', async p_payload => {
+  const { context, rpc } = setup();
+  const action = 'manage_normalized_pantry_location';
+  const locationId = 'loc-' + OPERATION;
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION, p_payload };
+  const draft = createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW);
+  const record = processing(draft);
+  const result = { action, replayed: false, mode: p_payload.mode, locationId, records: [{ id: locationId, kind: 'location' }] };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, replayed: true }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, mode: 'other' }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: [{ id: locationId, kind: 'stock' }] }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, request);
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual({ ...result, replayed: true });
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid pantry location mutation receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+  expect(() => createInventoryOutboxDraft(scope, { confirmed: false, workflow: action,
+    request: { ...request, p_payload: { ...p_payload, unexpected: true } } }, NOW))
+    .toThrow('Invalid pantry location mutation payload');
+});
+
+test.each([0,2])('v2 stock deletion verifies exact receipt for quantity %s', async closed => {
+  const { context, rpc } = setup();
+  const action = 'delete_normalized_stock';
+  const p_payload = { stockId: 'stock-a',
+    expected: { productId: 'product-a', locationId: 'location-a', freezerBoxId: null, name: 'Beans',
+      packSize: null, packUnit: null, stockUnit: 'cans', closed, opened: 0, openedRemaining: null,
+      remainingEstimated: false, min: 0, expiry: '', notes: '' } };
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION, p_payload };
+  const record = processing(createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW));
+  const result = { action, replayed: false, stockId: 'stock-a', quantity: closed,
+    records: [{ id: 'stock-a', kind: 'stock' }, ...(closed ? [{ id: 'op:' + OPERATION, kind: 'log' }] : [])] };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, replayed: true }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, quantity: closed + 1 }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: [{ id: 'product-a', kind: 'product' }] }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, request);
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual({ ...result, replayed: true });
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid normalized stock deletion receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+});
+
+test('existing product placement validates exact stock and movement without a product write', async () => {
+  const { context, rpc } = setup();
+  const action = 'create_existing_normalized_stock';
+  const p_payload = { productId: 'product-' + USER, locationId: 'loc-' + HOUSEHOLD,
+    stockUnit: 'bags', packSize: null, packUnit: null, closed: 3, opened: 0,
+    openedRemaining: null, remainingEstimated: false, min: 0, expiry: '' };
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION, p_payload };
+  const record = processing(createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW));
+  const result = { action, replayed: false, stockId: 'stock-' + OPERATION,
+    productId: p_payload.productId, locationId: p_payload.locationId,
+    records: [{ id: 'stock-' + OPERATION, kind: 'stock' }, { id: 'op:' + OPERATION, kind: 'log' }] };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, productId: 'product-' + OPERATION }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: [...result.records, { id: p_payload.productId, kind: 'product' }] }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, request);
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid existing product placement receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+});
+
+test('v2 manual shopping add accepts only the new shopping row, including replay', async () => {
+  const { context, rpc } = setup();
+  const action = 'add_normalized_manual_shopping_item';
+  const p_payload = { name: 'Café y té' };
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION, p_payload };
+  const record = processing(createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW));
+  const shoppingId = 'manual-shopping:' + OPERATION;
+  const result = { action, replayed: false, shoppingId, records: [{ id: shoppingId, kind: 'shopping' }] };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, replayed: true }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, shoppingId: 'auto:another' }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: [...result.records, { id: 'existing', kind: 'stock' }] }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, request);
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual({ ...result, replayed: true });
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid manual shopping item receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+
+  expect(() => createInventoryOutboxDraft(scope, { confirmed: false, workflow: action,
+    request: { ...request, p_payload: { ...p_payload, stockId: 'unrelated' } } }, NOW))
+    .toThrow('Invalid manual shopping item payload');
+});

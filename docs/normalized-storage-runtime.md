@@ -235,3 +235,71 @@ to an individual package. An identical retry is idempotent and only count
 changes create an inventory movement, never a purchase. This does not move
 items between locations, change shared packaging, edit consumption rules or
 activate v2. Test: `supabase/tests/normalized_stock_edit.sql`.
+
+## Creating and deleting pantry locations
+
+V2 uses `manage_normalized_pantry_location` for the existing Lagerort add
+and delete controls. It creates a custom location with an ID tied to the
+durable operation. Deletion requires the name that was visible when the
+user chose the location. A location is not empty if a stock row still
+points to it, even with zero packages; product and category defaults and
+kitchen furniture associations also prevent deletion. The reserved freezer
+marker is never removed or recreated through these controls. The database
+rechecks these conditions atomically under the same household lock as the
+stock writers. No stock, history, mappings, or defaults are moved or erased.
+
+The migration depends on `20270104_pantry_location_rename.sql`. Verify
+`supabase/tests/normalized_pantry_location_lifecycle.sql` on an isolated
+database before rollout. It exercises membership, version and reference
+checks, confirmation by a second member, and durable replay after deletion.
+The legacy UI and writers are unchanged; this does not activate or retire
+any storage contract.
+
+## Removing a stock placement
+
+V2 uses `delete_normalized_stock` when a user removes a stock card. The
+request includes the observed placement, product, quantities and package
+details; changing that state before confirmation prevents a stale deletion.
+The operation never deletes the shared product, location, recipe references
+or previous history. It records one outgoing movement for remaining packages
+and no movement for an empty placement. A retry returns the saved receipt.
+
+An open shopping entry linked to that stock, or any consumption rule
+(including a disabled one), blocks deletion. This prevents dangling live
+purchase references and cascading loss of rule and restock history. Completed
+shopping entries and recipe links to the product remain untouched. Re-run
+`supabase/tests/normalized_stock_deletion.sql` on an isolated database
+after the pantry renaming migration and this migration. No data changes at
+installation and no changes to legacy writers.
+
+
+### Adding a placement for an existing product
+
+For v2 households, the pantry can create a second placement for an existing
+product by selecting its catalog identity and an unoccupied pantry location.
+The existing product metadata and any other placements are unchanged. The
+workflow rejects duplicate placements, stale packaging details, and freezer
+destinations while holding the household writer lock. It records exactly one
+incoming inventory movement; retries return the original result. It does not
+record a purchase or change the v1 add-stock flow.
+
+### Pantry barcode registration
+
+Scan or type a code and confirm the unopened pack count and pantry destination.
+In v2, barcode matches come from product master records even if a product has
+no current stock. A scan creates the product and placement only if the product
+is new; otherwise it creates a missing placement or increases the selected
+placement. A concurrent change to that placement is rejected by the stock edit
+observation check. The scanner reuses the established inventory RPCs and does
+not need a new migration. Unrecognized codes still open manual entry with the
+code filled in; v1 and catalog scanning keep their existing paths.
+
+### Adding a manual shopping item
+
+The v2 shopping form writes a standalone, open item of quantity one through
+the durable outbox. The operation has no links to stock, purchases, recipes
+or automatic decisions and does not change pre-existing shopping rows, even
+with the same name. Retrying the same operation returns the original item;
+adding the same name as a separate user action still creates a separate item,
+as in v1. This change only restores adding items. Checking, editing quantities
+and clearing completed items are separate workflows.

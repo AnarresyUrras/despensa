@@ -77,6 +77,7 @@ import { PlanPicker } from './features/meal-planning/PlanPicker.jsx';
 import { BarcodeScanner } from './features/inventory/BarcodeScanner.jsx';
 import { ReceiptScanSession } from './features/receipts/ReceiptScanSession.jsx';
 import { createBarcodeActions } from './features/inventory/barcodeActions.js';
+import { pantryBarcodeLocations } from './features/inventory/normalizedBarcodeStock.js';
 import { createInventoryActions } from './features/inventory/inventoryActions.js';
 import { resolveStock } from './features/inventory/stockRules.js';
 import {
@@ -620,6 +621,7 @@ function App({ localeCatalogs } = {}) {
   const {
     addStock,
     addCategory,
+    renameLocation,
     deleteCategory,
     saveStock,
     consumeStock,
@@ -1293,17 +1295,30 @@ function App({ localeCatalogs } = {}) {
               if (next !== 'kitchen') setSearch('');
             }} logCount={stockLogAll.length} resetSearch={false} showKitchen/>}
             setStockView={setStockView}
-            onScan={() => { setScanLocationId(previous => effectiveLocationId(previous, locations)); setScanTarget('stock'); }} showStockForm={showStockForm} setShowStockForm={setShowStockForm}
-            effectiveScanLocationId={effectiveScanLocationId} setScanLocationId={setScanLocationId} locations={locations}
+            onScan={() => {
+              const eligible = data.storageVersion === 2 ? pantryBarcodeLocations(locations) : locations;
+              setScanLocationId(previous => effectiveLocationId(previous, eligible));
+              setScanTarget('stock');
+            }} showStockForm={showStockForm} setShowStockForm={setShowStockForm}
+            effectiveScanLocationId={data.storageVersion === 2 ? scanLocationId : effectiveScanLocationId} setScanLocationId={setScanLocationId} locations={locations}
             scanned={scanned} saveScanned={saveScanned} scanQty={scanQty} setScanQty={setScanQty} setScanned={setScanned}
             stockForm={stockForm} setStockForm={setStockForm} addStock={addStock}
+            existingPantryStock={supabase && data.storageVersion === 2 ? {
+              products: data.products.filter(product => product.stockUnit), stock: data.stock,
+              locations: locations.filter(location => data.locations.some(raw => raw.id === location.id &&
+                raw.customName?.trim().toLowerCase() !== 'gefrierschrank')),
+              save: (payload, close) => runInventoryWorkflow('create_existing_normalized_stock', payload, () => {
+                close();
+                setMessage(translateShell('inventory.existing.saved'));
+              })
+            } : undefined}
             freezerLayouts={data.storageVersion === 2 ? [] : data.freezerLayouts}
             normalizedFreezerLayouts={data.storageVersion === 2 ? data.freezerLayouts : []}
             onMoveStockToFreezer={data.storageVersion === 2 ? request =>
               runInventoryWorkflow('move_normalized_stock_to_freezer', request,
                 () => setMessage(translateShell('inventory.transfer.saved'))) : undefined}
             stockCount={data.stock.length} search={search} searchBox={searchBox} addCategory={addCategory}
-            stockGroups={stockGroups} deleteCategory={deleteCategory}
+            stockGroups={stockGroups} deleteCategory={deleteCategory} renameLocation={renameLocation}
             isEditing={id => isEditing('stock', id)}
             normalizedStockEdit={editing?.observed ? { ...editing.observed, packUnit: editing.observed.packUnit === 'pieces' ? 'Stk' : editing.observed.packUnit } : undefined}
             cancelEdit={cancelEdit} saveStock={saveStock} consumeStock={consumeStock}
