@@ -599,6 +599,7 @@ function App({ localeCatalogs } = {}) {
     setShowStockForm,
     setStockForm,
     setCatalogForm,
+    onCatalogBarcodeMatch: product => setSearch(product.name),
     scanned,
     scanQty,
     adjustInventory,

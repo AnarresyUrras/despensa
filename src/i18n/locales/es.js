@@ -1137,6 +1137,7 @@ export const es = {
     'scan.lookup': 'Buscando el producto del código {code}…',
     'scan.notFound': 'No se ha encontrado el código de barras {code}. Introduce el nombre a mano.',
     'scan.recognized': 'Producto reconocido. Revisa los datos.',
+    'scan.existing': '«{name}» ya está en el catálogo.',
     'validation.location': 'Selecciona una de las ubicaciones existentes.'
   },
   freezer: {

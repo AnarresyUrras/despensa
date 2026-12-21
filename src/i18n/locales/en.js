@@ -1395,6 +1395,7 @@ export const en = {
     'scan.lookup': 'Looking up product for {code}…',
     'scan.notFound': 'Barcode {code} not found. Enter the name manually.',
     'scan.recognized': 'Product recognised. Check the details.',
+    'scan.existing': '“{name}” is already in the catalog.',
     'validation.location': 'Select an existing location with a unique name.'
   },
   spending: {

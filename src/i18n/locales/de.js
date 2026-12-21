@@ -1139,6 +1139,7 @@ export const de = {
     'scan.lookup': 'Suche Produkt zu {code}…',
     'scan.notFound': 'Barcode {code} nicht gefunden. Bitte den Namen manuell eintragen.',
     'scan.recognized': 'Produkt erkannt – bitte Angaben prüfen.',
+    'scan.existing': '„{name}“ steht bereits im Katalog.',
     'validation.location': 'Bitte einen eindeutigen, vorhandenen Lagerort auswählen.'
   },
   freezer: {
