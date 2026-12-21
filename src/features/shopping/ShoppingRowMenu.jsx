@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Ellipsis, Pencil, Trash2 } from 'lucide-react';
 
 // A disclosure with ordinary buttons, not an ARIA application menu.
-export function ShoppingRowMenu({ item, canEdit, canRemove = true, disabled, onEdit, onRemove, t: translator }) {
+export function ShoppingRowMenu({ item, canEdit, canRemove = true, labelAsHide = false, disabled, onEdit, onRemove, t: translator }) {
   const { t } = useAppLocale(translator);
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
@@ -68,7 +68,7 @@ export function ShoppingRowMenu({ item, canEdit, canRemove = true, disabled, onE
               <Pencil size={16} aria-hidden="true"/> {t('shopping.menu.edit')}
             </button>
           )}
-          {canRemove && <button type="button" title={t('shopping.menu.delete')} aria-label={t('shopping.menu.removeItem', { name: item.name })}
+          {canRemove && <button type="button" title={t(labelAsHide ? 'shopping.menu.hide' : 'shopping.menu.delete')} aria-label={t(labelAsHide ? 'shopping.menu.hideItem' : 'shopping.menu.removeItem', { name: item.name })}
             className="shopping-row-remove-action" disabled={disabled} onClick={() => run(onRemove)}>
             <Trash2 size={16} aria-hidden="true"/> {item.auto && !item.done ? t('shopping.menu.hide') : t('shopping.menu.remove')}
           </button>}

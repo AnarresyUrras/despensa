@@ -24,7 +24,7 @@ because the old RPC does not atomically check all these dependencies.
 
 ## Deployment
 
-Deploy and verify `20270113_normalized_recipe_library.sql` before enabling
+Deploy and verify `20270114_normalized_recipe_library.sql` before enabling
 the application update for normalized cloud households. The new authenticated
 RPC enforces household membership, v2 write authorization, optimistic snapshot
 checks, an operation replay ledger and metadata-only writes. It does not change

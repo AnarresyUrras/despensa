@@ -961,6 +961,8 @@ export const es = {
     'menu.editItem': 'Editar {name}',
     'menu.hide': 'Ocultar',
     'menu.remove': 'Quitar',
+    'menu.hideItem': 'Ocultar {name}',
+    'dismissed.refresh': 'La sugerencia ha cambiado. Actualiza la lista y vuelve a intentarlo.',
     'menu.removeItem': 'Quitar {name}',
     'progress.allDone': 'No queda ningún producto por comprar.',
     'progress.empty': 'Todavía no hay productos en la lista.',

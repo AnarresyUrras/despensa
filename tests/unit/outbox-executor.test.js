@@ -1092,3 +1092,21 @@ test('v2 cleanup validates the deletion count and every completed shopping ident
   await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid completed shopping cleanup receipt');
   await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
 });
+
+test('v2 suggestion visibility confirms only the requested dismissal record', async () => {
+  const { context, rpc } = setup();
+  const action = 'set_normalized_shopping_suggestion_visibility';
+  const id = 'auto:fixture-stock';
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION,
+    p_payload: { id, name: 'Fictional rice', qty: 2, hidden: true } };
+  const draft = createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW);
+  const record = processing(draft);
+  const result = { action, replayed: false, requirementId: id, hidden: true,
+    records: [{ id: 'dismiss:' + id, kind: 'shopping' }] };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, hidden: false }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: [{ id, kind: 'shopping' }] }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid shopping suggestion visibility receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+});
