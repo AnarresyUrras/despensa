@@ -1165,6 +1165,8 @@ export const en = {
     'menu.editItem': 'Edit {name}',
     'menu.hide': 'Hide',
     'menu.remove': 'Remove',
+    'menu.hideItem': 'Hide {name}',
+    'dismissed.refresh': 'The suggestion has changed. Refresh the list and try again.',
     'menu.removeItem': 'Remove {name}',
     'progress.allDone': 'Everything is ticked off.',
     'progress.empty': 'Nothing on the list yet.',

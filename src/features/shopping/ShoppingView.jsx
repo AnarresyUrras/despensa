@@ -14,6 +14,7 @@ import { ReviewedPurchaseForm } from './ReviewedPurchaseForm.jsx';
 import { canReviewShoppingPurchase } from '../../domain/reviewedShoppingPurchase.js';
 import { shoppingFields } from './formFields.js';
 import { shoppingNumber } from './shoppingPresentation.js';
+import { canHideShoppingSuggestion } from '../../domain/normalizedShoppingVisibility.js';
 import './shopping.css';
 
 export function ShoppingView({
@@ -146,7 +147,8 @@ export function ShoppingView({
         )}
 
         <ShoppingRowMenu
-          item={x} t={t} canEdit={canAdjustQuantity} canRemove={!checkRestricted || isRecipeShortage} disabled={mutationBusy}
+          item={x} t={t} canEdit={canAdjustQuantity} canRemove={!checkRestricted || isRecipeShortage || canHideShoppingSuggestion(x)}
+          labelAsHide={checkRestricted && canHideShoppingSuggestion(x)} disabled={mutationBusy}
           onEdit={() => startEdit(x.id)} onRemove={() => deleteItem(x.id)}
         />
       </div>

@@ -297,6 +297,15 @@ function expectedReceiptRecords(record, operation, receipt) {
     ]));
     return actual;
   }
+  if (operation.workflow === 'set_normalized_shopping_suggestion_visibility') {
+    const { id, hidden } = operation.request.p_payload;
+    if (typeof receipt.replayed !== 'boolean' || receipt.hidden !== hidden || receipt.requirementId !== id) {
+      throw new Error('Invalid shopping suggestion visibility receipt');
+    }
+    requireExactRecords(actual, new Map([['dismiss:' + id, 'shopping']]));
+    return actual;
+  }
+
   if (operation.workflow === 'clear_normalized_completed_shopping_items') {
     const { items } = operation.request.p_payload;
     if (typeof receipt.replayed !== 'boolean' || receipt.deletedCount !== items.length) {

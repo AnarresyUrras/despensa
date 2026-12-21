@@ -1,3 +1,4 @@
+import { canHideShoppingSuggestion, isShoppingVisibilityPayload } from '../../domain/normalizedShoppingVisibility.js';
 import { clearableShoppingBatch, isNormalizedShoppingCleanup } from '../../domain/normalizedShoppingCleanup.js';
 import { isManualShoppingEdit, isManualShoppingRemoval, isValidManualShoppingQty } from '../../domain/normalizedManualShoppingEdit.js';
 import { isManualShoppingCheckable, isManualShoppingCheck } from '../../domain/normalizedManualShoppingCheck.js';
@@ -329,6 +330,14 @@ export function createShoppingActions({
   const deleteItem = id => {
     const data = dataRef.current;
     if (supabase && data.storageVersion === 2) {
+      if (id.startsWith('auto:') || id.startsWith('rez:')) {
+        const item = selectShoppingItems(projectShoppingState(data)).find(entry => entry.id === id);
+        if (!canHideShoppingSuggestion(item)) {
+          setMessage(t('shopping.dismissed.refresh'));
+          return false;
+        }
+        return runInventoryWorkflow('set_normalized_shopping_suggestion_visibility', { id, hidden: true, name: item.name, qty: item.qty });
+      }
       const expected = data.shopping.find(item => item.id === id);
       const payload = { id, expected };
       if (!isManualShoppingRemoval(payload)) {
@@ -346,9 +355,19 @@ export function createShoppingActions({
     });
   };
 
-  const restoreItem = id => update(d => {
-    restoreShoppingRequirement(d, id);
-  });
+  const restoreItem = decisionId => {
+    const data = dataRef.current;
+    if (supabase && data.storageVersion === 2) {
+      const expected = data.shopping.find(item => item.id === decisionId);
+      const payload = { id: expected?.dismissalFor, hidden: false, expected };
+      if (!isShoppingVisibilityPayload(payload)) {
+        setMessage(t('shopping.dismissed.refresh'));
+        return false;
+      }
+      return runInventoryWorkflow('set_normalized_shopping_suggestion_visibility', payload);
+    }
+    return update(d => restoreShoppingRequirement(d, decisionId));
+  };
 
   const addMissingRecipeIngredients = selectedKeys => {
     const onSuccess = () => setMessage(t('shopping.action.shortagesAdded'));
