@@ -3,8 +3,8 @@
 [#165](https://github.com/AnarresyUrras/despensa/issues/165) introduces an opt-in
 translation API, not a language switch or a translation of the interface. The
 existing German UI, `<html lang="de">`, and storage schemas are unchanged.
-Only German is registered in the production resource set. Non-German fixtures
-used in unit tests do not register application locales.
+This first step registered only German. The current locale set is described
+in the Spanish release section below. Test fixtures never register locales.
 
 ## Why this approach
 
@@ -261,8 +261,8 @@ If storage is unavailable, an explicit choice lasts until reload.
 
 App views and actions use the selected translator and display formatters.
 The document language follows the active locale. The picker appears only
-when more than one complete catalog is registered. Production registers
-German only; tests can inject additional catalogs without publishing them.
+when more than one complete catalog is registered. Tests can inject
+additional catalogs without publishing them.
 
 ## Validation
 
@@ -302,3 +302,17 @@ movement notes or the separately rendered German notification email.
 Before registering a new production language, review catalog coverage,
 remaining app-owned strings and mobile label lengths as part of that
 language's release. Cloud E2E and production deployment are separate gates.
+
+
+## Spanish (I18N-15)
+
+The application registry ships German and Spanish. Spanish (Spain) browser
+preferences resolve to the Spanish catalog; German remains the fallback.
+The Spanish catalog covers all German resource keys, including plurals and
+interpolation tokens. User-entered text, preset data already stored in a
+household, receipt OCR source text, backend errors and the restock email
+template are not translated by this registry.
+
+The browser regression covers Spanish navigation at 320 px and 1280 px,
+checks that key screens fit the viewport, and verifies that switching back
+to German persists after reload without mutating demo household records.

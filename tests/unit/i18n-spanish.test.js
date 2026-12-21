@@ -9,6 +9,7 @@ function placeholders(text) {
 
 describe('reviewed Spanish catalog', () => {
   test('matches the German keys and interpolation tokens in every translated namespace', () => {
+    expect(Object.keys(es).sort()).toEqual(Object.keys(de).sort());
     for (const [section, entries] of Object.entries(es)) {
       expect(Object.keys(entries).sort(), section).toEqual(Object.keys(de[section]).sort());
       for (const [key, message] of Object.entries(entries)) {
@@ -35,7 +36,7 @@ describe('reviewed Spanish catalog', () => {
     expect(t('sync.pendingOperations', { count: 2 })).toBe('2 operaciones pendientes');
   });
 
-  test('keeps Spanish unavailable while the catalog is incomplete', () => {
-    expect(i18n.locales).not.toContain('es');
+  test('resolves regional Spanish to the complete Spanish catalog', () => {
+    expect(i18n.forLocale('es-ES').t('common.actions.cancel')).toBe('Cancelar');
   });
 });
