@@ -390,3 +390,81 @@ describe('RECIPE-03: scanned package corrections', () => {
       .not.toHaveBeenCalled();
   });
 });
+
+describe('v2 barcode stock registration', () => {
+  const first = 'loc-b5c7a598-6fe5-88ec-8f08-b3f004c578be';
+  const second = 'loc-427dc435-24ee-8a6c-af78-79ebf3fa0653';
+  const freezer = 'loc-87124b87-8b96-8ae9-87aa-d00b311b61f3';
+  const product = { id: 'product-5c0d317a-bef2-4c7b-80f7-2e6efb959229', name: 'Hafer',
+    ean: EAN, stockUnit: 'bags', packSize: 400, packUnit: 'g' };
+  const placement = { id: 'stock-first', productId: product.id, locationId: first, closed: 5, opened: 1,
+    min: 1, openedRemaining: 150, remainingEstimated: true, expiry: '', notes: 'Keep' };
+  const scanned = { normalized: true, ean: EAN, name: product.name, productId: product.id, knownId: null,
+    packSize: 400, packUnit: 'g' };
+  const make = ({ review = scanned, place = first, stock = [placement], products = [product], qty = '2' } = {}) => {
+    const { dependencies } = setup({ supabase: {}, scanned: review });
+    dependencies.dataRef.current = { storageVersion: 2, stock, products,
+      locations: [{ id: first, type: 'cabinet', customName: null },
+        { id: second, type: 'custom', customName: 'Cellar' },
+        { id: freezer, type: 'custom', customName: 'Gefrierschrank' }] };
+    dependencies.scanLocationId = place;
+    dependencies.scanQty = qty;
+    return { ...dependencies, actions: createBarcodeActions(dependencies) };
+  };
+
+  test('finds the catalog product even when it has no stock, without an external lookup', async () => {
+    const state = make({ stock: [] });
+    await state.actions.handleScan(EAN);
+    expect(lookupEan).not.toHaveBeenCalled();
+    expect(state.setScanned).toHaveBeenCalledWith(expect.objectContaining({ normalized: true, productId: product.id }));
+  });
+
+  test('increments only the selected placement using a concurrency-checked stock observation', () => {
+    const state = make({ stock: [placement, { ...placement, id: 'stock-second', locationId: second }] });
+    state.actions.saveScanned();
+    expect(state.runInventoryWorkflow).toHaveBeenCalledWith('edit_normalized_stock', expect.objectContaining({
+      stockId: placement.id, mode: 'edit',
+      expected: expect.objectContaining({ closed: 5, locationId: first, productId: product.id }),
+      changes: { name: product.name, closed: 7, opened: 1, openedRemaining: 150, remainingEstimated: true, min: 1, expiry: '', notes: 'Keep' }
+    }), expect.any(Function));
+    expect(state.adjustInventory).not.toHaveBeenCalled();
+  });
+
+  test('places the same product at a new destination without changing other stock', () => {
+    const state = make({ place: second });
+    state.actions.saveScanned();
+    expect(state.runInventoryWorkflow).toHaveBeenCalledWith('create_existing_normalized_stock', expect.objectContaining({
+      productId: product.id, locationId: second, closed: 2, packSize: 400, stockUnit: 'bags'
+    }), expect.any(Function));
+  });
+
+  test('uses the normalized creation workflow for a new barcode and preserves reviewed packaging', () => {
+    const state = make({ products: [], stock: [], review: { ...scanned, productId: null, packSize: '6', packUnit: 'Stk' } });
+    state.actions.saveScanned();
+    expect(state.runInventoryWorkflow).toHaveBeenCalledWith('create_normalized_manual_stock', expect.objectContaining({
+      ean: EAN, locationId: first, closed: 2, packSize: 6, packUnit: 'pieces'
+    }), expect.any(Function));
+  });
+
+  test('offers manual entry with the barcode and a valid normalized location when lookup fails', async () => {
+    lookupEan.mockResolvedValue(null);
+    const state = make({ products: [], stock: [] });
+    await state.actions.handleScan(EAN);
+    expect(state.setShowStockForm).toHaveBeenCalledWith(true);
+    const [reset] = state.setStockForm.mock.calls[0];
+    expect(reset({ closed: '9' })).toMatchObject({ ean: EAN, locationId: first, closed: '1' });
+  });
+
+  test.each([
+    { place: freezer }, { place: 'stale-location' }, { qty: '1.8' }, { qty: '0' },
+    { products: [] }, { products: [{ ...product, stockUnit: null }] },
+    { stock: [placement, { ...placement, id: 'duplicate-placement' }] },
+    { review: { ...scanned, normalized: false } }
+  ])('does not silently write with an invalid destination, amount, or changed identity: %o', options => {
+    const state = make(options);
+    expect(state.actions.saveScanned()).toBe(false);
+    expect(state.runInventoryWorkflow).not.toHaveBeenCalled();
+    expect(state.update).not.toHaveBeenCalled();
+    expect(state.setScanned).not.toHaveBeenCalled();
+  });
+});

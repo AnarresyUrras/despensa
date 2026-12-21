@@ -282,3 +282,14 @@ workflow rejects duplicate placements, stale packaging details, and freezer
 destinations while holding the household writer lock. It records exactly one
 incoming inventory movement; retries return the original result. It does not
 record a purchase or change the v1 add-stock flow.
+
+### Pantry barcode registration
+
+Scan or type a code and confirm the unopened pack count and pantry destination.
+In v2, barcode matches come from product master records even if a product has
+no current stock. A scan creates the product and placement only if the product
+is new; otherwise it creates a missing placement or increases the selected
+placement. A concurrent change to that placement is rejected by the stock edit
+observation check. The scanner reuses the established inventory RPCs and does
+not need a new migration. Unrecognized codes still open manual entry with the
+code filled in; v1 and catalog scanning keep their existing paths.
