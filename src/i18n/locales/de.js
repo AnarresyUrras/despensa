@@ -910,6 +910,8 @@ export const de = {
     'menu.editItem': '{name} bearbeiten',
     'menu.hide': 'Ausblenden',
     'menu.remove': 'Entfernen',
+    'menu.hideItem': '{name} ausblenden',
+    'dismissed.refresh': 'Der Vorschlag hat sich geändert. Aktualisiere die Liste und versuche es erneut.',
     'menu.removeItem': '{name} entfernen',
     'progress.allDone': 'Alle Produkte erledigt.',
     'progress.empty': 'Noch keine Produkte auf der Liste.',

@@ -1,3 +1,4 @@
+import { isShoppingVisibilityPayload } from '../../domain/normalizedShoppingVisibility.js';
 import { isNormalizedShoppingCleanup } from '../../domain/normalizedShoppingCleanup.js';
 import { isManualShoppingEdit, isManualShoppingRemoval } from '../../domain/normalizedManualShoppingEdit.js';
 import { isManualShoppingCheck } from '../../domain/normalizedManualShoppingCheck.js';
@@ -40,6 +41,7 @@ const workflowActions = new Set([
   'edit_normalized_manual_shopping_item',
   'delete_normalized_manual_shopping_item',
   'clear_normalized_completed_shopping_items',
+  'set_normalized_shopping_suggestion_visibility',
   'confirm_normalized_recipe_purchase',
   'register_receipt_purchase', 'register_reviewed_receipt_purchase',
   'confirm_shopping_purchase', 'confirm_reviewed_shopping_purchase', 'complete_outbox_meal_plan',
@@ -451,6 +453,10 @@ export function createInventoryOutboxDraft(
           payload.delta < -2147483648 || payload.delta > 2147483647) {
         throw new TypeError('Invalid inventory delta');
       }
+    }
+
+    if (operation.workflow === 'set_normalized_shopping_suggestion_visibility' && !isShoppingVisibilityPayload(request[payloadKey])) {
+      throw new TypeError('Invalid shopping suggestion visibility payload');
     }
 
     if (operation.workflow === 'clear_normalized_completed_shopping_items' && !isNormalizedShoppingCleanup(request[payloadKey])) {
