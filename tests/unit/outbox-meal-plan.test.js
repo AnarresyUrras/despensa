@@ -6,7 +6,7 @@ import {
 } from 'vitest';
 
 import {
-  createDurablePlanProcessor
+  createDurablePlanProcessor, readPlanAutomaticFrom
 } from '../../src/features/meal-planning/durablePlanProcessor.js';
 
 import {
@@ -194,6 +194,40 @@ describe('DB-02: Durable meal plan scheduler', () => {
       .toHaveBeenCalledTimes(1);
   });
 
+  test('v2 skips pre-activation plans and completes the first eligible Berlin day', async () => {
+    const eligible = plan('2026-12-10');
+    const f = fixture([plan('2026-12-02'), eligible, plan('2026-12-11')]);
+    await createDurablePlanProcessor({ ...f.deps, normalized: true, getAutomaticFrom: async () => '2026-12-10' }).processPlans();
+    expect(f.deps.runInventoryWorkflow).toHaveBeenCalledExactlyOnceWith(
+      'complete_normalized_dated_meal_plan', { planId: eligible.id, expected: eligible }, expect.any(Function)
+    );
+  });
+
+  test('v2 cannot deduct when the server cutoff is unavailable', async () => {
+    const f = fixture([plan('2026-12-10')]);
+    await createDurablePlanProcessor({ ...f.deps, normalized: true, getAutomaticFrom: async () => null }).processPlans();
+    expect(f.deps.runInventoryWorkflow).not.toHaveBeenCalled();
+  });
+
+  test('shares an authenticated cutoff read and retries a failed RPC', async () => {
+    const client = { rpc: vi.fn().mockResolvedValueOnce({ error: { code: 'offline' } }).mockResolvedValue({ data: '2026-12-10' }) };
+    await expect(readPlanAutomaticFrom(client)).resolves.toBeNull();
+    await expect(Promise.all([readPlanAutomaticFrom(client), readPlanAutomaticFrom(client)]))
+      .resolves.toEqual(['2026-12-10', '2026-12-10']);
+    expect(client.rpc).toHaveBeenCalledTimes(2);
+  });
+
+  test('v2 cleans only expired completed snapshots using the durable RPC', async () => {
+    const expired = plan('2026-09-01', true);
+    const f = fixture([expired, plan('2026-10-12', true), plan('2026-09-02'), plan('2026-12-12')]);
+    await createDurablePlanProcessor({ ...f.deps, normalized: true }).processPlans();
+    expect(f.deps.runInventoryWorkflow).toHaveBeenCalledOnce();
+    expect(f.deps.runInventoryWorkflow).toHaveBeenCalledWith(
+      'clear_normalized_meal_plan_history', { entries: [expired] }
+    );
+    expect(f.deps.update).not.toHaveBeenCalled();
+  });
+
   test('cleans up only completed plans older than 60 days', async () => {
     const expired = plan('2026-09-01', true);
     const recent = plan('2026-12-10', true);
@@ -317,6 +351,23 @@ describe('DB-02: Meal plan execution adapter', () => {
       context
     };
   }
+
+  test('pins v2 automatic completion to its plan, meal and movement', async () => {
+    const expected = plan('2026-12-10');
+    const action = 'complete_normalized_dated_meal_plan';
+    const operation = createInventoryWorkflow(HOUSEHOLD, action, { planId: expected.id, expected });
+    const record = { ...createInventoryOutboxDraft(scope, operation, NOW), scopeKey: outboxScopeKey(scope), status: 'processing' };
+    const movement = 'plan-op:00000000-0000-4000-8000-000000000003';
+    const data = { action, replayed: false, status: 'completed', meal_id: expected.mealId,
+      shortfall: 1, movement_id: movement, records: [
+        { id: expected.id, kind: 'plan' }, { id: expected.mealId, kind: 'meal' }, { id: movement, kind: 'log' }
+      ] };
+    const client = { rpc: vi.fn().mockResolvedValue({ data, error: null }) };
+    const context = { scope, client, isCurrent: () => true };
+    await expect(submitOutboxOperation(context, record)).resolves.toEqual(data);
+    data.records[1] = { id: 'another-meal', kind: 'meal' };
+    await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+  });
 
   test('sends a stable operation ID through the outbox', async () => {
     const f = operationFixture();

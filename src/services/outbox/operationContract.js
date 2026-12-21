@@ -1,5 +1,5 @@
 import { isNormalizedRecipeMutation } from '../../domain/normalizedRecipeMutation.js';
-import { isDatedMealPlanMutation } from '../../domain/normalizedDatedMealPlan.js';
+import { isDatedMealPlanCompletion, isDatedMealPlanHistoryCleanup, isDatedMealPlanMutation } from '../../domain/normalizedDatedMealPlan.js';
 import { isFreezerPortionAdjustment, isFreezerPortionTransfer } from '../../domain/normalizedFreezerPortion.js';
 import { isShoppingVisibilityPayload } from '../../domain/normalizedShoppingVisibility.js';
 import { isNormalizedShoppingCleanup } from '../../domain/normalizedShoppingCleanup.js';
@@ -27,6 +27,8 @@ const workflowActions = new Set([
   'recook_normalized_meal',
   'set_normalized_cooking_slot',
   'set_normalized_dated_meal_plan',
+  'complete_normalized_dated_meal_plan',
+  'clear_normalized_meal_plan_history',
   'assign_normalized_recipe_stock',
   'mutate_normalized_recipe',
   'move_normalized_stock_to_freezer',
@@ -441,6 +443,12 @@ export function createInventoryOutboxDraft(
       requireObject(payload.expectedIngredients[payload.index], 'expected ingredient');
     }
 
+    if (operation.workflow === 'complete_normalized_dated_meal_plan' && !isDatedMealPlanCompletion(request[payloadKey])) {
+      throw new TypeError('Invalid dated meal plan completion');
+    }
+    if (operation.workflow === 'clear_normalized_meal_plan_history' && !isDatedMealPlanHistoryCleanup(request[payloadKey])) {
+      throw new TypeError('Invalid dated meal plan history cleanup');
+    }
     if (operation.workflow === 'set_normalized_dated_meal_plan' && !isDatedMealPlanMutation(request[payloadKey])) {
       throw new TypeError('Invalid dated meal plan mutation');
     }

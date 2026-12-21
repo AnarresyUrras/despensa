@@ -1,5 +1,23 @@
 import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { addDays } from '../../utils/dates.js';
+import { isDatedMealPlanCompletion, isDatedMealPlanDay } from '../../domain/normalizedDatedMealPlan.js';
+
+const activationDates = new WeakMap();
+
+export async function readPlanAutomaticFrom(client) {
+  if (!client) return null;
+  let request = activationDates.get(client);
+  if (!request) {
+    request = Promise.resolve().then(async () => {
+      const { data, error } = await client.rpc('normalized_meal_plan_automatic_from');
+      return !error && isDatedMealPlanDay(data) ? data : null;
+    }).catch(() => null);
+    activationDates.set(client, request);
+  }
+  const date = await request;
+  if (!date && activationDates.get(client) === request) activationDates.delete(client);
+  return date;
+}
 
 function berlinToday(now) {
   const parts = new Intl.DateTimeFormat('en-GB', {
@@ -34,6 +52,8 @@ export function createDurablePlanProcessor({
   setMessage,
   t = defaultTranslator.t,
   formats = defaultFormatters,
+  normalized = false,
+  getAutomaticFrom = () => null,
   clock = Date.now
 }) {
   async function processPlans() {
@@ -76,13 +96,22 @@ export function createDurablePlanProcessor({
         a.id.localeCompare(b.id)
       );
 
-    if (due.length) {
-      const expected = structuredClone(due[0]);
+    let candidate = due[0];
+    if (normalized && candidate) {
+      const threshold = await getAutomaticFrom();
+      if (!isCurrentScope(scope) || processingRef.current || mutationRef.current ||
+          pendingAdjustmentRef.current || fileActionRef.current || logoutPendingRef.current) return false;
+      candidate = isDatedMealPlanDay(threshold) ? due.find(plan =>
+        plan.date >= threshold && isDatedMealPlanCompletion({ planId: plan.id, expected: plan })
+      ) : undefined;
+    }
+    if (candidate) {
+      const expected = structuredClone(candidate);
 
       // The durable coordinator owns admission, dispatch
       // and the shared mutation lock.
       return runInventoryWorkflow(
-        'complete_outbox_meal_plan',
+        normalized ? 'complete_normalized_dated_meal_plan' : 'complete_outbox_meal_plan',
         {
           planId: expected.id,
           expected
@@ -112,6 +141,12 @@ export function createDurablePlanProcessor({
       .slice(0, 500);
 
     if (!expired.length) return false;
+
+    if (normalized) {
+      return runInventoryWorkflow('clear_normalized_meal_plan_history', {
+        entries: structuredClone(expired.slice(0, 100))
+      });
+    }
 
     const ids = new Set(
       expired.map(plan => plan.id)

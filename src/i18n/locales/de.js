@@ -1422,7 +1422,9 @@ export const de = {
   },
   mealPlan: {
     heading: 'Essensplan',
-    reservationsOnly: 'Der Plan reserviert Portionen. In v2 werden sie noch nicht automatisch aus dem Bestand abgezogen.',
+    reservationsOnly: 'Portionen werden nach dem geplanten Tag wie bisher automatisch abgezogen. Bereits vor der Aktivierung überfällige Pläne werden nicht nachträglich abgezogen.',
+    pendingPast: 'Offene vergangene Pläne',
+    pendingPastHelp: 'Entfernen gibt die Reservierung frei, ohne den Bestand zu ändern.',
     deductionDesktop: 'Die Portionen werden am Ende des Tages (00:00 Uhr) automatisch aus dem Gefrierschrank abgebucht.',
     deductionMobile: 'Portionen werden um 00:00 Uhr automatisch aus dem Gefrierschrank abgebucht.',
     suggest: 'Vorschlag für nächsten freien Tag',

@@ -313,3 +313,24 @@ check does not reverse a later uncheck. The checkbox does not register a
 purchase or touch inventory. Recipe shortages that use the purchase review,
 stock/product links, automatic decisions, restock entries and purchased
 history are excluded until their own workflows are restored.
+
+## Automatic dated-plan completion and history
+
+Once the v2 calendar is live, apply the reviewed history and automatic
+completion migrations before enabling the updated client. Installation
+changes no household data. The database fixes the first eligible plan
+date to the Berlin calendar day on which the completion migration is
+installed. Plans already overdue on that day do not reduce stock, even
+if an older client submits them later. They can still be removed
+individually under pending past plans to release their reservations.
+
+The scheduler checks confirmed cloud data on open, resume and periodic
+refresh. It completes at most one plan per pass and keeps the existing
+partial-stock and movement rules. Completion checks the observed plan
+and holds the household lock; a replay or a second actor cannot take
+the same portions twice. After 60 days, eligible completed calendar
+rows are pruned as before; movements, operation receipts and pending
+plans are not pruned. Weekly slots and v1 are unchanged.
+
+Run `supabase/tests/normalized_due_meal_plan.sql` and
+`supabase/tests/normalized_meal_plan_history.sql` on an isolated database.
