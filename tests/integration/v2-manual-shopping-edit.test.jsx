@@ -42,7 +42,10 @@ it('saves from the Spanish edit form and removes only the confirmed manual item'
   }
 
   render(<Harness/>);
-  expect(screen.queryByRole('button', { name: t('shopping.menu.actions', { name: recipe.name }) })).toBeNull();
+  fireEvent.click(btn(t('shopping.menu.actions', { name: recipe.name })));
+  expect(screen.queryByRole('button', { name: t('shopping.menu.editItem', { name: recipe.name }) })).toBeNull();
+  expect(btn(t('shopping.menu.removeItem', { name: recipe.name }))).toBeTruthy();
+  expect(screen.getByText('Añadido desde receta')).toBeTruthy();
   fireEvent.click(btn(t('shopping.menu.actions', { name: row.name })));
   fireEvent.click(btn(t('shopping.menu.editItem', { name: row.name })));
   fireEvent.change(screen.getByLabelText('Producto'), { target: { value: 'Gefrierbeutel 2 Liter' } });

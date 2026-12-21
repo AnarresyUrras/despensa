@@ -13,9 +13,26 @@ export function isManualShoppingEdit(value) {
     (value.name !== value.expected.name || value.qty !== value.expected.qty));
 }
 
-// Checked standalone items are still manual list entries, not purchases.
+const recipeShortageFields = new Set(['id', 'name', 'qty', 'unit', 'done', 'auto', 'note',
+  'stockId', 'productId', 'catalogProductId']);
+
+export function isRemovableRecipeShortage(item) {
+  if (!item || typeof item !== 'object' || Array.isArray(item) ||
+      !Object.keys(item).every(key => recipeShortageFields.has(key)) ||
+      typeof item.id !== 'string' || item.id.length > 1024 ||
+      typeof item.name !== 'string' || !item.name.trim() || [...item.name].length > 400 ||
+      !['g', 'ml', 'Stk'].includes(item.unit) || !isValidManualShoppingQty(item.qty) ||
+      item.done !== false || (item.auto !== undefined && item.auto !== false) ||
+      item.stockId != null || item.productId != null || item.catalogProductId != null) return false;
+  const name = item.name.trim().toLowerCase().normalize('NFC').replace(/\s+/gu, ' ');
+  return item.id === 'physical-manual:' + JSON.stringify([name, item.unit]);
+}
+
+// Check/uncheck and edit keep their stricter rules. A pending recipe ingredient
+// explicitly added to the list may be removed without touching the recipe.
 export function isManualShoppingRemoval(value) {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
     Object.keys(value).length === 2 && Object.hasOwn(value, 'id') && Object.hasOwn(value, 'expected') &&
-    isManualShoppingCheckable(value.expected) && value.id === value.expected.id);
+    (isManualShoppingCheckable(value.expected) || isRemovableRecipeShortage(value.expected)) &&
+    value.id === value.expected.id);
 }

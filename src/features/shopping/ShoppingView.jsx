@@ -1,3 +1,4 @@
+import { isRemovableRecipeShortage } from '../../domain/normalizedManualShoppingEdit.js';
 import { isManualShoppingCheckable } from '../../domain/normalizedManualShoppingCheck.js';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { canConfirmNormalizedRecipePurchase } from '../../domain/normalizedRecipePurchase.js';
@@ -28,6 +29,8 @@ export function ShoppingView({
     ? canConfirmNormalizedRecipePurchase : canReviewShoppingPurchase;
   const v2Checkable = purchaseData?.storageVersion === 2
     ? new Set((purchaseData.shopping ?? []).filter(isManualShoppingCheckable).map(item => item.id)) : null;
+  const v2RecipeShortages = new Set(purchaseData?.storageVersion === 2
+    ? (purchaseData.shopping ?? []).filter(isRemovableRecipeShortage).map(item => item.id) : []);
   const [reviewItem, setReviewItem] = useState(null);
   const searchRef = useRef(null);
   const searchTerm = query.trim().toLocaleLowerCase('de-DE');
@@ -64,6 +67,7 @@ export function ShoppingView({
   function renderRow(x) {
     const completed = isShoppingCompleted(x);
     const checkRestricted = v2Checkable !== null && !v2Checkable.has(x.id);
+    const isRecipeShortage = v2RecipeShortages.has(x.id);
     const canAdjustQuantity = !x.auto && !completed && !checkRestricted;
     if (isEditing(x.id)) {
       return (
@@ -109,7 +113,7 @@ export function ShoppingView({
               {x.unit && <span className="shopping-unit">{x.unit}</span>}
               <span className={'shopping-origin' + (x.auto ? ' shopping-origin--automatic' : '')}>
                 {x.auto && <Sparkles size={14} aria-hidden="true"/>}
-                {x.auto ? t('shopping.row.automatic') : t('shopping.row.manual')}
+                {x.auto ? t('shopping.row.automatic') : t(isRecipeShortage ? 'shopping.row.fromRecipe' : 'shopping.row.manual')}
               </span>
             </small>
             {x.auto && x.note && <span className="shopping-reason">{x.note}</span>}
@@ -138,7 +142,7 @@ export function ShoppingView({
         )}
 
         <ShoppingRowMenu
-          item={x} t={t} canEdit={canAdjustQuantity} canRemove={!checkRestricted} disabled={mutationBusy}
+          item={x} t={t} canEdit={canAdjustQuantity} canRemove={!checkRestricted || isRecipeShortage} disabled={mutationBusy}
           onEdit={() => startEdit(x.id)} onRemove={() => deleteItem(x.id)}
         />
       </div>
