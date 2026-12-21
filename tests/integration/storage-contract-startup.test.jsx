@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { useCloudSync } from '../../src/features/sync/useCloudSync.js';
+import { SHOPPING_REFRESH_INTERVAL_MS, useCloudSync } from '../../src/features/sync/useCloudSync.js';
 import { defaultCategories, emptyData, fromRows, KINDS, KEY_BY_KIND, normalize, toRows } from '../../src/domain/householdData.js';
 import { getHouseholdCacheKey } from '../../src/services/localCache.js';
 
@@ -23,7 +23,7 @@ const v2Rows = [
   { id: 'stock-v2', kind: 'stock', data: { id: 'stock-v2', productId: product, locationId: loc,
     closed: 3, opened: 1, openedRemaining: 150, min: 2 }, seq: 3 }
 ].map(row => ({ ...row, household_id: otherHousehold }));
-let pageRead, itemUpsert, legacyUpsert, legacyRead, callbacks, statusCallback;
+let pageRead, itemUpsert, legacyUpsert, legacyRead, shoppingRead, callbacks, statusCallback;
 
 function setup(gate = true, normalizedStorageEnabled = false, mixedStorageEnabled = false) {
   const ref = current => ({ current });
@@ -34,6 +34,7 @@ function setup(gate = true, normalizedStorageEnabled = false, mixedStorageEnable
     resetHouseholdUi: vi.fn(), setMessage: vi.fn(),
     normalize, emptyData, defaultCategories, toRows, fromRows, KINDS, KEY_BY_KIND, CLIENT_ID: 'fictional-client',
     storageContractGateEnabled: gate, normalizedStorageEnabled, mixedStorageEnabled,
+    canReloadOutbox: vi.fn(() => true),
     commit: vi.fn(data => { deps.dataRef.current = data; return true; })
   };
   const hook = renderHook(() => useCloudSync(deps));
@@ -52,13 +53,21 @@ beforeEach(() => {
   itemUpsert = vi.fn(async () => ({ error: null }));
   legacyUpsert = vi.fn(async () => ({ error: null }));
   legacyRead = vi.fn(async () => ({ data: { data: {} }, error: null }));
+  shoppingRead = vi.fn(async () => ({ data: [], count: 0, error: null }));
   callbacks = {};
   client.from.mockImplementation(table => {
     let cursor = null;
     let hid;
+    let shopping = false;
     const query = {
-      select: () => query, eq: (_key, value) => { hid = value; return query; }, gt: (_key, value) => { cursor = value; return query; },
-      limit: () => query, order: () => pageRead(cursor, hid),
+      abortSignal: () => query,
+      select: () => query, eq: (key, value) => {
+        if (key === 'kind') shopping = value === 'shopping';
+        else hid = value;
+        return query;
+      }, gt: (_key, value) => { cursor = value; return query; },
+      limit: () => query, order: () => query,
+      then: (resolve, reject) => (shopping ? shoppingRead(hid) : pageRead(cursor, hid)).then(resolve, reject),
       maybeSingle: legacyRead,
       upsert: table === 'household_items' ? itemUpsert : legacyUpsert
     };
@@ -246,6 +255,135 @@ describe('BUG-143 gated cloud bootstrap and compatibility', () => {
       await waitFor(() => expect(result.current.cloudReady).toBe(true));
       expect(client.rpc.mock.calls.length).toBeGreaterThan(calls);
     } finally {
+      online.mockRestore();
+    }
+  });
+});
+
+describe('v2 shopping recovery without a realtime notification', () => {
+  const unchecked = { id: 'manual-shopping:test', name: 'Fictional oats', qty: 2, done: false };
+  const checked = { ...unchecked, done: true };
+  const row = data => ({ household_id: householdId, id: data.id, kind: 'shopping', data, seq: 1 });
+  let serverItem;
+
+  async function setupShopping() {
+    const contractRead = vi.fn(async () => upgraded);
+    client.rpc.mockImplementation(() => {
+      const query = {
+        abortSignal: () => query,
+        then: (resolve, reject) => contractRead().then(resolve, reject)
+      };
+      return query;
+    });
+    serverItem = unchecked;
+    const rows = () => serverItem === null ? [] : [row(serverItem)];
+    pageRead.mockImplementation(async cursor => ({ data: cursor ? [] : rows(), error: null }));
+    shoppingRead.mockImplementation(async () => ({ data: rows(), count: rows().length, error: null }));
+    const hook = setup(false, false, true);
+    await hook.load();
+    expect(hook.deps.dataRef.current.shopping).toEqual([unchecked]);
+    return { ...hook, contractRead };
+  }
+
+  const foreground = async (target = window, event = 'focus') => {
+    await act(async () => { target.dispatchEvent(new Event(event)); });
+  };
+
+  test.each([
+    ['focus', window, checked], ['visibilitychange', document, null], ['online', window, checked]
+  ])('recovers on %s without changing the channel, household UI, or write scope', async (event, target, item) => {
+    const { result, deps } = await setupShopping();
+    const scope = result.current.captureScope();
+    serverItem = item;
+    await foreground(target, event);
+    expect(deps.dataRef.current.shopping).toEqual(item ? [item] : []);
+    expect(deps.commit).toHaveBeenLastCalledWith(expect.objectContaining({ storageVersion: 2 }), {
+      replaceRows: item ? [row(item)] : []
+    });
+    expect(shoppingRead).toHaveBeenCalledExactlyOnceWith(householdId);
+    expect(result.current.isCurrentScope(scope)).toBe(true);
+    expect(result.current.realtimeConfirmed).toBe(true);
+    expect(deps.resetHouseholdUi).toHaveBeenCalledTimes(1);
+    expect(client.channel).toHaveBeenCalledTimes(1);
+    expect(itemUpsert).not.toHaveBeenCalled();
+  });
+
+  test('recovers on the next timer tick while the app stays open', async () => {
+    vi.useFakeTimers();
+    try {
+      const { deps, unmount } = await setupShopping();
+      serverItem = checked;
+      await act(async () => { await vi.advanceTimersByTimeAsync(SHOPPING_REFRESH_INTERVAL_MS - 1); });
+      expect(deps.dataRef.current.shopping).toEqual([unchecked]);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+      expect(deps.dataRef.current.shopping).toEqual([checked]);
+      unmount();
+      await act(async () => { await vi.advanceTimersByTimeAsync(SHOPPING_REFRESH_INTERVAL_MS); });
+      expect(shoppingRead).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('does not reload when unchanged or interpret a capped response as a deletion', async () => {
+    const { deps } = await setupShopping();
+    pageRead.mockClear();
+    shoppingRead.mockResolvedValueOnce({
+      count: 1, data: [row({ done: false, qty: 2, name: unchecked.name, id: unchecked.id })], error: null
+    });
+    await foreground();
+    expect(pageRead).not.toHaveBeenCalled();
+    shoppingRead.mockResolvedValueOnce({ data: [], count: 1, error: null });
+    await foreground();
+    expect(pageRead).toHaveBeenCalled();
+    expect(deps.dataRef.current.shopping).toEqual([unchecked]);
+  });
+
+  test('discards an in-flight reply after a new local commit or while a mutation is active', async () => {
+    const { deps } = await setupShopping();
+    let release;
+    shoppingRead.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+    await foreground();
+    await foreground(document, 'visibilitychange');
+    expect(shoppingRead).toHaveBeenCalledTimes(1);
+    const fresh = { ...unchecked, qty: 5 };
+    await act(async () => {
+      deps.commit({ ...deps.dataRef.current, shopping: [fresh] });
+      release({ data: [row(checked)], count: 1, error: null });
+    });
+    expect(deps.dataRef.current.shopping).toEqual([fresh]);
+    deps.canReloadOutbox.mockReturnValue(false);
+    await foreground();
+    expect(shoppingRead).toHaveBeenCalledTimes(1);
+  });
+
+  test('does not apply an unverified snapshot and retries on a later foreground event', async () => {
+    const { deps, contractRead } = await setupShopping();
+    serverItem = checked;
+    contractRead.mockResolvedValueOnce(upgraded).mockResolvedValueOnce({ data: { version: 2, writesPaused: true } });
+    await foreground();
+    expect(deps.dataRef.current.shopping).toEqual([unchecked]);
+    await foreground();
+    expect(deps.dataRef.current.shopping).toEqual([checked]);
+  });
+
+  test('does not poll v1, a hidden tab or an offline browser', async () => {
+    const legacy = setup(false, false, true);
+    await legacy.load();
+    await foreground();
+    expect(shoppingRead).not.toHaveBeenCalled();
+    legacy.unmount();
+
+    await setupShopping();
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    try {
+      await foreground();
+      visibility.mockReturnValue('visible');
+      await foreground();
+      expect(shoppingRead).not.toHaveBeenCalled();
+    } finally {
+      visibility.mockRestore();
       online.mockRestore();
     }
   });
