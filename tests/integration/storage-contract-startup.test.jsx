@@ -239,6 +239,74 @@ describe('BUG-143 gated cloud bootstrap and compatibility', () => {
     expect(result.current.isCurrentScope(oldScope)).toBe(false);
   });
 
+  test('keeps the gated scope while an in-flight write releases its lock after reconnect', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    try {
+      client.rpc.mockResolvedValue(upgraded);
+      pageRead.mockResolvedValue({ data: [], error: null });
+      const { result, deps, load, rerender } = setup(true, true);
+      await load();
+      const previous = result.current.captureScope();
+      deps.canReloadOutbox.mockReturnValue(false);
+      online.mockReturnValue(false);
+      await act(async () => window.dispatchEvent(new Event('offline')));
+      online.mockReturnValue(true);
+      await act(async () => window.dispatchEvent(new Event('online')));
+      expect(result.current.cloudReady).toBe(false);
+      expect(result.current.isOutboxScope(previous)).toBe(false);
+      deps.canReloadOutbox.mockReturnValue(true);
+      deps.reconnectVersion = 1;
+      rerender();
+      await waitFor(() => expect(result.current.cloudReady).toBe(true));
+      expect(result.current.isCurrentScope(previous)).toBe(false);
+      expect(deps.resetHouseholdUi).toHaveBeenLastCalledWith({ preserveTab: true });
+    } finally {
+      online.mockRestore();
+    }
+  });
+
+  test('defers a realtime-only reconnect until the write coordinator is idle', async () => {
+    client.rpc.mockResolvedValue(upgraded);
+    pageRead.mockResolvedValue({ data: [], error: null });
+    const { result, deps, load } = setup(true, true);
+    await load();
+    const previous = result.current.captureScope();
+    deps.canReloadOutbox.mockReturnValue(false);
+    await act(async () => statusCallback('CHANNEL_ERROR'));
+    await act(async () => statusCallback('SUBSCRIBED'));
+    expect(result.current.cloudReady).toBe(false);
+    expect(result.current.isOutboxScope(previous)).toBe(false);
+    deps.canReloadOutbox.mockReturnValue(true);
+    // No browser online transition or outbox notification is required.
+    await waitFor(() => expect(result.current.cloudReady).toBe(true));
+    expect(result.current.isCurrentScope(previous)).toBe(false);
+    expect(deps.resetHouseholdUi).toHaveBeenLastCalledWith({ preserveTab: true });
+  });
+
+  test('revalidates automatically when a peer update is interrupted by going offline', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    try {
+      client.rpc.mockResolvedValue(upgraded);
+      pageRead.mockResolvedValue({ data: [], error: null });
+      const { result, load } = setup(true, true);
+      await load();
+      let respond;
+      client.rpc.mockImplementationOnce(() => new Promise(resolve => { respond = resolve; }));
+      await act(async () => callbacks.DELETE({ eventType: 'DELETE', old: { household_id: householdId, id: 'peer' } }));
+      expect(result.current.cloudReady).toBe(false);
+      online.mockReturnValue(false);
+      await act(async () => {
+        window.dispatchEvent(new Event('offline'));
+        respond({ data: null, error: { code: 'network' } });
+      });
+      online.mockReturnValue(true);
+      await act(async () => window.dispatchEvent(new Event('online')));
+      await waitFor(() => expect(result.current.cloudReady).toBe(true));
+    } finally {
+      online.mockRestore();
+    }
+  });
+
   test('blocks new offline admission and verifies the format again on return online', async () => {
     const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
     try {
