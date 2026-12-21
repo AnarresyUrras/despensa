@@ -11,6 +11,7 @@ import { defaultStock } from './stockRules.js';
 import { consumeStockPackage } from './stockPackageRules.js';
 import { normalizedManualStockForm } from './normalizedManualStockForm.js';
 import { normalizedStockEditForm } from './normalizedStockEditForm.js';
+import { isNormalizedStockDeletion, observeNormalizedStock } from '../../domain/normalizedStockEdit.js';
 import {
   stockPackageFromForm,
   stockPackageFormValues
@@ -261,7 +262,28 @@ export function createInventoryActions({
       }
     });
 
-  const deleteStock = x => {
+  const deleteStock = (x, hasConsumptionRule = false) => {
+    const current = dataRef.current;
+    if (supabase && current.storageVersion === 2) {
+      const expected = observeNormalizedStock(current, current.stock.find(item => item.id === x.id));
+      const request = { stockId: x.id, expected };
+      if (!isNormalizedStockDeletion(request) ||
+          ['productId', 'locationId', 'name', 'closed', 'opened'].some(key => x[key] !== expected[key]) ||
+          (x.freezerBoxId || null) !== expected.freezerBoxId) {
+        setMessage(t('inventory.actions.stockPlacementChanged'));
+        return false;
+      }
+      if (hasConsumptionRule) {
+        setMessage(t('inventory.actions.stockPlacementConsumption'));
+        return false;
+      }
+      if (current.shopping.some(item => item.stockId === x.id && item.done !== true)) {
+        setMessage(t('inventory.actions.stockPlacementShopping'));
+        return false;
+      }
+      if (!confirm(t('inventory.actions.deleteStockPlacement', { name: x.name, location: x.location }))) return false;
+      return runInventoryWorkflow('delete_normalized_stock', request, () => setMessage(t('inventory.actions.stockPlacementDeleted')));
+    }
     if (!confirm(t('inventory.actions.deleteProduct', { name: x.name }))) return;
     // Retain stored attachments until a separate verified cleanup.
     if (supabase) return runInventoryWorkflow('delete_inventory_item', inventoryEditPayload('stock', x));

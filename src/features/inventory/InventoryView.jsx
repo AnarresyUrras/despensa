@@ -276,7 +276,7 @@ function InventoryContents({
                             <InventoryProductActions
                               name={x.name}
                               onEdit={() => startEdit(x.id)}
-                              onDelete={() => deleteStock(x)}
+                              onDelete={() => deleteStock(x, snapshot.confirmed && snapshot.rules.has(x.id))}
                             />
                             {canMoveToFreezer && <StockFreezerTransfer product={x} layouts={placements} onAssign={onMoveStockToFreezer}/>}
                             {consumptionConnection && <ConnectedConsumptionRule key={`${x.id}:${x.unit}`}

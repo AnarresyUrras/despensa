@@ -920,3 +920,25 @@ test.each([
     request: { ...request, p_payload: { ...p_payload, unexpected: true } } }, NOW))
     .toThrow('Invalid pantry location mutation payload');
 });
+
+test.each([0,2])('v2 stock deletion verifies exact receipt for quantity %s', async closed => {
+  const { context, rpc } = setup();
+  const action = 'delete_normalized_stock';
+  const p_payload = { stockId: 'stock-a',
+    expected: { productId: 'product-a', locationId: 'location-a', freezerBoxId: null, name: 'Beans',
+      packSize: null, packUnit: null, stockUnit: 'cans', closed, opened: 0, openedRemaining: null,
+      remainingEstimated: false, min: 0, expiry: '', notes: '' } };
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION, p_payload };
+  const record = processing(createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW));
+  const result = { action, replayed: false, stockId: 'stock-a', quantity: closed,
+    records: [{ id: 'stock-a', kind: 'stock' }, ...(closed ? [{ id: 'op:' + OPERATION, kind: 'log' }] : [])] };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, replayed: true }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, quantity: closed + 1 }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: [{ id: 'product-a', kind: 'product' }] }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, request);
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual({ ...result, replayed: true });
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid normalized stock deletion receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+});

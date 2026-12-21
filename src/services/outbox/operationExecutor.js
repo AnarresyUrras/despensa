@@ -201,6 +201,16 @@ function expectedReceiptRecords(record, operation, receipt) {
     requireExactRecords(actual, new Map([[locationId, 'location']]));
     return actual;
   }
+  if (operation.workflow === 'delete_normalized_stock') {
+    const { p_payload: { stockId, expected: before }, p_operation_id: op } = operation.request;
+    const quantity = before.closed + before.opened;
+    if (typeof receipt.replayed !== 'boolean' || receipt.stockId !== stockId ||
+        receipt.quantity !== quantity) throw new Error('Invalid normalized stock deletion receipt');
+    const expected = new Map([[stockId, 'stock']]);
+    if (quantity > 0) expected.set('op:' + op, 'log');
+    requireExactRecords(actual, expected);
+    return actual;
+  }
   if (operation.workflow === 'edit_normalized_stock') {
     const { p_payload: { stockId, mode, expected: before, changes }, p_operation_id: op } = operation.request;
     const opened = mode === 'consumeOpened' ? before.opened - 1 : changes.opened;
