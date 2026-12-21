@@ -1,3 +1,4 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { useId, useState } from 'react';
 import { ChefHat, FileText, ExternalLink, Check, Pencil, X, Plus, AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react';
 import { COOK_SLOTS } from '../../constants/mealPlanning.js';
@@ -8,10 +9,16 @@ import { recipeAvailability } from '../recipes/recipeAvailability.js';
 import { RecipeStockAssignment } from './RecipeStockAssignment.jsx';
 import './cooking.css';
 
+const weeklyNumber = (formats, value) => Number.isFinite(value)
+  ? formats.formatNumber(value, { maximumSignificantDigits: 17, useGrouping: false })
+  : String(value ?? '');
+
 export function CookingView({
   cookBySlot, meals, stock = [], fileUrls, resolveIngredientStock, needs,
   editRecipeIngredients, cookDone, setCookPicker, removeCook, headingRef, addMissingRecipeIngredients, onStartCooking, cookingModeDisabled, onAssignRecipeStock, freezerLocations
 }) {
+  const { t, formats } = useAppLocale();
+  const number = value => weeklyNumber(formats, value);
   const [expandedIngredients, setExpandedIngredients] = useState({});
   const planned = Array.from({ length: COOK_SLOTS }, (_, index) => {
     const slot = index + 1;
@@ -47,7 +54,7 @@ export function CookingView({
   return (
     <section className="card dashboard-cooking" aria-labelledby="cooking-section-heading">
       <h2 id="cooking-section-heading" ref={headingRef} tabIndex={headingRef ? -1 : undefined} className="cooking-section-heading">
-        <ChefHat size={20} aria-hidden="true"/> Kochen diese Woche
+        <ChefHat size={20} aria-hidden="true"/> {t('recipes.weekly.heading')}
       </h2>
       <div className="cook-grid">
         {displayed.map(({ slot, meal }) => {
@@ -66,8 +73,8 @@ export function CookingView({
           const review = rows.filter(item => item.status === 'review').length;
           const ready = missing === 0 && review === 0;
           const ingredientSummary = [
-            missing > 0 && `${missing} ${missing === 1 ? 'Zutat fehlt' : 'Zutaten fehlen'}`,
-            review > 0 && `${review} ${review === 1 ? 'Menge prüfen' : 'Mengen prüfen'}`
+            missing > 0 && t('recipes.weekly.ingredientShort', { count: missing, amount: number(missing) }),
+            review > 0 && t('recipes.weekly.review', { count: review, amount: number(review) })
           ].filter(Boolean).join(' · ');
 
           const recipeKey = JSON.stringify([c?.instanceId ?? null, meal?.id ?? null]);
@@ -75,7 +82,7 @@ export function CookingView({
           const ingredientListId = `cooking-slot-ingredients-${slot}`;
 
           return (
-            <article key={slot} className="cook-card" aria-label={`Kochen ${slot}`}>
+            <article key={slot} className="cook-card" aria-label={t('recipes.weekly.slot', { slot: number(slot) })}>
               {meal ? (
                 <>
                   <div className="dashboard-cook-recipe">
@@ -89,21 +96,21 @@ export function CookingView({
                       {meal.category && <small>{meal.category}</small>}
                       {ingredientCount > 0 ? (
                         <Button variant="ghost" className="dashboard-cook-summary" data-ready={ready}
-                          aria-label="Zutaten und Vorrat" aria-describedby={`${ingredientListId}-summary`}
+                          aria-label={t('recipes.weekly.ingredients')} aria-describedby={`${ingredientListId}-summary`}
                           aria-expanded={ingredientsOpen} aria-controls={ingredientListId}
                           onClick={() => setExpandedIngredients(previous => ({
                             ...previous,
                             [slot]: ingredientsOpen ? null : recipeKey
                           }))}>
                           {ready ? <Check size={16} aria-hidden="true"/> : <AlertTriangle size={16} aria-hidden="true"/>}
-                          <span id={`${ingredientListId}-summary`}>{ready ? 'Alle Zutaten vorhanden' : ingredientSummary}</span>
+                          <span id={`${ingredientListId}-summary`}>{ready ? t('recipes.weekly.ready') : ingredientSummary}</span>
                           {ingredientsOpen ? <ChevronUp size={16} aria-hidden="true"/> : <ChevronDown size={16} aria-hidden="true"/>}
                         </Button>
                       ) : (
                         <Button variant="ghost" className="dashboard-cook-summary dashboard-cook-add-ingredients"
-                          aria-label="Zutaten ergänzen" onClick={() => editRecipeIngredients(meal.id)}>
+                          aria-label={t('recipes.weekly.addIngredients')} onClick={() => editRecipeIngredients(meal.id)}>
                           <AlertTriangle size={16} aria-hidden="true"/>
-                          <span><span className="dashboard-cook-no-ingredients">Keine Zutaten hinterlegt.</span><span className="dashboard-cook-add-label">Zutaten ergänzen</span></span>
+                          <span><span className="dashboard-cook-no-ingredients">{t('recipes.weekly.noIngredients')}</span><span className="dashboard-cook-add-label">{t('recipes.weekly.addIngredients')}</span></span>
                           <Plus size={16} aria-hidden="true"/>
                         </Button>
                       )}
@@ -111,13 +118,13 @@ export function CookingView({
                     {(pdf || meal.recipeUrl) && <div className="dashboard-cook-media">
                       {pdf && (
                         <a href={pdf} target="_blank" rel="noreferrer" className="dashboard-cook-link"
-                          aria-label="Rezept (PDF)" title="Rezept (PDF)">
+                          aria-label={t('recipes.weekly.pdf')} title={t('recipes.weekly.pdf')}>
                           <FileText size={18} aria-hidden="true"/>
                         </a>
                       )}
                       {meal.recipeUrl && (
                         <a href={meal.recipeUrl} target="_blank" rel="noreferrer" className="dashboard-cook-link"
-                          aria-label="Rezept-Link" title="Rezept-Link">
+                          aria-label={t('recipes.weekly.link')} title={t('recipes.weekly.link')}>
                           <ExternalLink size={18} aria-hidden="true"/>
                         </a>
                       )}
@@ -127,20 +134,20 @@ export function CookingView({
                   <div className="dashboard-cook-actions" data-has-start={Boolean(onStartCooking)}>
                     {onStartCooking && (
                       <Button className="dashboard-cook-start" id={'cooking-slot-start-' + slot} disabled={cookingModeDisabled}
-                        aria-label="Kochmodus starten" title="Kochmodus starten"
+                        aria-label={t('recipes.weekly.start')} title={t('recipes.weekly.start')}
                         onClick={event => onStartCooking(meal.id, event.currentTarget.id, slot)}>
-                        <ChefHat size={18} aria-hidden="true"/> Kochmodus
+                        <ChefHat size={18} aria-hidden="true"/> {t('recipes.weekly.mode')}
                       </Button>
                     )}
                     <Button variant="secondary" onClick={() => cookDone(slot)}>
-                      <Check size={16} aria-hidden="true"/> Gekocht
+                      <Check size={16} aria-hidden="true"/> {t('recipes.weekly.done')}
                     </Button>
                     <Button variant="outline" className="ui-icon-button dashboard-cook-edit"
-                      title="Ändern" aria-label={`Ändern – Kochen ${slot}`} onClick={() => setCookPicker(slot)}>
+                      title={t('recipes.weekly.edit')} aria-label={t('recipes.weekly.editSlot', { slot: number(slot) })} onClick={() => setCookPicker(slot)}>
                       <Pencil size={18} aria-hidden="true"/>
                     </Button>
                     <Button variant="ghost" className="ui-icon-button dashboard-cook-remove"
-                      title="Entfernen" aria-label={`Entfernen – Kochen ${slot}`} onClick={() => removeCook(slot)}>
+                      title={t('recipes.weekly.remove')} aria-label={t('recipes.weekly.removeSlot', { slot: number(slot) })} onClick={() => removeCook(slot)}>
                       <X size={18} aria-hidden="true"/>
                     </Button>
                   </div>
@@ -152,14 +159,14 @@ export function CookingView({
                       onAdd={addMissingRecipeIngredients}/>
                   ) : meal.ingredients?.length > 0 ? (
                     <div id={ingredientListId} className="dashboard-cook-ingredients" hidden={!ingredientsOpen}>
-                      <ul className="cook-ings" aria-label="Zutaten und Vorrat">
+                      <ul className="cook-ings" aria-label={t('recipes.weekly.ingredients')}>
                         {legacyRows.map(({ ing, st, have, ok }, k) => {
                           return (
                             <li key={k} className="dashboard-cook-ingredient" data-availability={st ? (ok ? 'available' : 'short') : 'missing'}>
-                              {ok ? '✓' : st ? '✗' : '•'} {ing.name || st?.name} ×{ing.qty}
-                              {st && !ok ? ` (Vorrat: ${have})` : ''}
-                              {!st ? ' (nicht im Vorrat)' : ''}
-                              <small className="dashboard-cook-ingredient-status">{ok ? 'Ausreichend' : st ? 'Nicht ausreichend' : 'Fehlt'}</small>
+                              {ok ? '✓' : st ? '✗' : '•'} {ing.name || st?.name} ×{number(ing.qty)}
+                              {st && !ok ? t('recipes.weekly.stock', { amount: number(have) }) : ''}
+                              {!st ? t('recipes.weekly.notInStock') : ''}
+                              <small className="dashboard-cook-ingredient-status">{ok ? t('recipes.weekly.available') : st ? t('recipes.weekly.notEnough') : t('recipes.weekly.missing')}</small>
                             </li>
                           );
                         })}
@@ -169,9 +176,9 @@ export function CookingView({
                 </>
               ) : (
                 <>
-                  {c && <p className="dashboard-cook-empty">Das geplante Rezept ist nicht verfügbar.</p>}
-                  <Button variant="outline" className="plan-add" aria-label={`Rezept wählen – Kochen ${slot}`} onClick={() => setCookPicker(slot)}>
-                    <Plus size={16} aria-hidden="true"/> Rezept wählen
+                  {c && <p className="dashboard-cook-empty">{t('recipes.weekly.missingRecipe')}</p>}
+                  <Button variant="outline" className="plan-add" aria-label={t('recipes.weekly.pickSlot', { slot: number(slot) })} onClick={() => setCookPicker(slot)}>
+                    <Plus size={16} aria-hidden="true"/> {t('recipes.weekly.pick')}
                   </Button>
                 </>
               )}
@@ -192,6 +199,8 @@ export function CookingView({
 }
 
 function ShortageSelection({ shortages, onAdd, assignmentTargets, stock, freezerLocations, onAssignRecipeStock }) {
+  const { t, formats } = useAppLocale();
+  const number = value => weeklyNumber(formats, value);
   const [excluded, setExcluded] = useState([]);
   const [expanded, setExpanded] = useState(false);
   const panelId = useId();
@@ -201,10 +210,10 @@ function ShortageSelection({ shortages, onAdd, assignmentTargets, stock, freezer
     <div className="dashboard-cook-shortages">
       <Button variant="ghost" className="dashboard-cook-shortages-toggle"
         aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded(previous => !previous)}>
-        <span>Fehlende Zutaten ({rows.length})</span>
+        <span>{t('recipes.weekly.shortageCount', { amount: number(rows.length) })}</span>
         {expanded ? <ChevronUp size={18} aria-hidden="true"/> : <ChevronDown size={18} aria-hidden="true"/>}
       </Button>
-      <fieldset id={panelId} className="dashboard-cook-shortages-panel" aria-label="Fehlende Zutaten" hidden={!expanded}>
+      <fieldset id={panelId} className="dashboard-cook-shortages-panel" aria-label={t('recipes.weekly.shortages')} hidden={!expanded}>
         {rows.map(item => (
           <div key={item.key}>
             <label className="dashboard-cook-shortage-option">
@@ -213,7 +222,7 @@ function ShortageSelection({ shortages, onAdd, assignmentTargets, stock, freezer
                 setExcluded(previous => checked ? previous.filter(key => key !== item.key) : [...previous, item.key]);
               }}/>
               <span>{item.name}</span>
-              <span className="dashboard-cook-shortage-quantity">{item.qty} {item.unit}</span>
+              <span className="dashboard-cook-shortage-quantity">{number(item.qty)} {item.unit}</span>
             </label>
             {(assignmentTargets.get(item.key) || []).map(({ meal, index }) => (
               <RecipeStockAssignment key={JSON.stringify([meal.id, index])} meal={meal} index={index}
@@ -222,7 +231,7 @@ function ShortageSelection({ shortages, onAdd, assignmentTargets, stock, freezer
           </div>
         ))}
         <Button disabled={selected.length === 0} onClick={() => onAdd(selected)}>
-          Zur Einkaufsliste ({selected.length})
+          {t('recipes.weekly.shopping', { amount: number(selected.length) })}
         </Button>
       </fieldset>
     </div>
