@@ -1,3 +1,4 @@
+import { ExistingStockForm } from './ExistingStockForm.jsx';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { inventoryValidationText, InventoryLocale, inventoryQuantity, useInventoryLocale } from './inventoryLocale.js';
 import { stockFields } from './formFields.js';
@@ -46,7 +47,7 @@ export function InventoryView({ t: translator, formats: formatters, ...props }) 
 function InventoryContents({
   stockView, viewControl, renderDesktopViewControl, setStockView, onScan, showStockForm, setShowStockForm,
   effectiveScanLocationId, setScanLocationId, locations, freezerLayouts = [], scanned, saveScanned, scanQty, setScanQty, setScanned,
-  stockForm, setStockForm, addStock, stockCount, search = '', searchBox, addCategory,
+  stockForm, setStockForm, addStock, existingPantryStock, stockCount, search = '', searchBox, addCategory,
   stockGroups, deleteCategory, renameLocation, isEditing, fields, cancelEdit, saveStock, normalizedStockEdit, normalizedFreezerLayouts = [], onMoveStockToFreezer,
   consumeStock, startEdit, deleteStock, stockLog, kitchenLayout, onSaveKitchenLayout, consumptionConnection: rawConsumptionConnection, isRestockListed, onAddRestock
 }) {
@@ -58,6 +59,7 @@ function InventoryContents({
     return cat.name;
   };
   const editFields = fields ?? stockFields(locations, t);
+  const [showExistingForm, setShowExistingForm] = useState(false);
   const [renameDraft, setRenameDraft] = useState(null);
   const [expandedLocations, setExpandedLocations] = useState([]);
   const placements = onMoveStockToFreezer ? normalizedFreezerLayouts : freezerLayouts;
@@ -348,11 +350,18 @@ function InventoryContents({
                     aria-label={t('inventory.entry.manualButton')}
                     onClick={() => {
                       setStockForm(previous => ({ ...previous, locationId: effectiveLocationId(previous.locationId, locations) }));
+                      setShowExistingForm(false);
                       setShowStockForm(true);
                     }}
                   >
                     <Plus size={18} aria-hidden="true"/> <span className="inventory-desktop-label">{t('inventory.entry.manualButton')}</span><span className="inventory-mobile-label" aria-hidden="true">{t('inventory.entry.compact')}</span>
                   </button>
+                  {existingPantryStock?.products.length > 0 && (
+                    <button type="button" className="secondary inventory-existing-action" onClick={() => {
+                      setShowStockForm(false);
+                      setShowExistingForm(true);
+                    }}>{t('inventory.existing.button')}</button>
+                  )}
 
                 </div>
 
@@ -363,6 +372,8 @@ function InventoryContents({
               {desktopStock && addLocation}
               {desktopStock && addPetLocation}
             </div>
+
+            {showExistingForm && existingPantryStock && <ExistingStockForm {...existingPantryStock} close={() => setShowExistingForm(false)}/>}
 
             {showStockForm && (
               <form className="form-card card inventory-manual-form" aria-label={t('inventory.entry.manualTitle')} onSubmit={submitStock}>

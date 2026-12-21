@@ -1204,6 +1204,15 @@ function App({ localeCatalogs } = {}) {
             effectiveScanLocationId={effectiveScanLocationId} setScanLocationId={setScanLocationId} locations={locations}
             scanned={scanned} saveScanned={saveScanned} scanQty={scanQty} setScanQty={setScanQty} setScanned={setScanned}
             stockForm={stockForm} setStockForm={setStockForm} addStock={addStock}
+            existingPantryStock={supabase && data.storageVersion === 2 ? {
+              products: data.products.filter(product => product.stockUnit), stock: data.stock,
+              locations: locations.filter(location => data.locations.some(raw => raw.id === location.id &&
+                raw.customName?.trim().toLowerCase() !== 'gefrierschrank')),
+              save: (payload, close) => runInventoryWorkflow('create_existing_normalized_stock', payload, () => {
+                close();
+                setMessage(translateShell('inventory.existing.saved'));
+              })
+            } : undefined}
             freezerLayouts={data.storageVersion === 2 ? [] : data.freezerLayouts}
             normalizedFreezerLayouts={data.storageVersion === 2 ? data.freezerLayouts : []}
             onMoveStockToFreezer={data.storageVersion === 2 ? request =>
