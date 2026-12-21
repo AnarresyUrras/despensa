@@ -1,9 +1,10 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { CalendarDays, Pencil, Plus, Utensils } from 'lucide-react';
 import { Button } from '../../components/ui/Button.jsx';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { dashboardAmount } from './dashboardFormatting.js';
 
-export function TodayMeal({ date, entry, meals, fileUrls, disabled, onPlan, t = defaultTranslator.t, formats = defaultFormatters }) {
+export function TodayMeal({ date, entry, meals, fileUrls, disabled, onPlan, t: translator, formats: formatters }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   if (!date) return null;
 
   const meal = entry && meals.find(item => item.id === entry.mealId);

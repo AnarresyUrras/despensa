@@ -1,4 +1,4 @@
-import { defaultFormatters, defaultTranslator } from '../../../i18n/index.js';
+import { useAppLocale } from '../../../i18n/appLocale.js';
 import { Button } from '../../../components/ui/Button.jsx';
 import './recipePdfReview.css';
 
@@ -12,7 +12,8 @@ const errors = {
   PDF_READ_FAILED: 'recipes.pdf.readFailed'
 };
 
-export function RecipePdfReview({ state, onAccept, onSkip, t = defaultTranslator.t, formats = defaultFormatters }) {
+export function RecipePdfReview({ state, onAccept, onSkip, t: translator, formats: formatters }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   if (state.status === 'idle' || state.status === 'skipped') return null;
   if (state.status === 'accepted') return <p role="status">{t('recipes.pdf.accepted')}</p>;
   return (

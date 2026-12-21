@@ -1,9 +1,10 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Ellipsis, Pencil, Trash2 } from 'lucide-react';
-import { defaultTranslator } from '../../i18n/index.js';
 
 // A disclosure with ordinary buttons, not an ARIA application menu.
-export function ShoppingRowMenu({ item, canEdit, disabled, onEdit, onRemove, t = defaultTranslator.t }) {
+export function ShoppingRowMenu({ item, canEdit, disabled, onEdit, onRemove, t: translator }) {
+  const { t } = useAppLocale(translator);
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
   const triggerRef = useRef(null);

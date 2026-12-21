@@ -1,5 +1,5 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { useRef } from 'react';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { FormField } from '../../components/ui/FormField.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { recipeServingCount, scaleRecipeDetails } from './recipeDetails.js';
@@ -7,7 +7,8 @@ import { collectRecipeEquivalences, selectionReference } from './recipeEquivalen
 import { IngredientStockSelection } from './IngredientStockSelection.jsx';
 import './structuredRecipeEditor.css';
 
-export function StructuredRecipeEditor({ value, onChange, stock = [], meals = [], t = defaultTranslator.t, formats = defaultFormatters }) {
+export function StructuredRecipeEditor({ value, onChange, stock = [], meals = [], t: translator, formats: formatters }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   const count = index => formats.formatNumber(index + 1, { useGrouping: false });
   const change = patch => onChange({ ...value, ...patch });
   const scaling = useRef(null);

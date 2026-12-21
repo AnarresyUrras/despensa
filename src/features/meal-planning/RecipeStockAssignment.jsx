@@ -1,5 +1,5 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { useId, useRef, useState } from 'react';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { Search } from 'lucide-react';
 import { Button } from '../../components/ui/Button.jsx';
 import { stockFreezerBox } from '../../domain/stockFreezerPlacement.js';
@@ -21,7 +21,8 @@ function getSearchLocation(item, freezerNames, layouts) {
   return { stored, label, freezer: freezerNames.has(normalizeSearch(label)) };
 }
 
-export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [], onAssign, showRecipe = false, compact = false, t = defaultTranslator.t, formats = defaultFormatters }) {
+export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [], onAssign, showRecipe = false, compact = false, t: translator, formats: formatters }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   const number = value => formats.formatNumber(value, { maximumSignificantDigits: 17, useGrouping: false });
   const [expected, setExpected] = useState(null);
   const [stockId, setStockId] = useState('');

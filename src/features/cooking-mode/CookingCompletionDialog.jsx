@@ -1,11 +1,12 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { useEffect, useRef, useState } from 'react';
-import { defaultTranslator } from '../../i18n/index.js';
 import { Button } from '../../components/ui/Button.jsx';
 import { readCookingCompletion } from '../recipes/cookingYield.js';
 import '../freezer/cookingFreezerDialog.css';
 import './cookingCompletionDialog.css';
 
-export function CookingCompletionDialog({ mealName, servings, requiresYield, requiresFrozen, disabled, onClose, onConfirm, t = defaultTranslator.t }) {
+export function CookingCompletionDialog({ mealName, servings, requiresYield, requiresFrozen, disabled, onClose, onConfirm, t: translator }) {
+  const { t } = useAppLocale(translator);
   const [total, setTotal] = useState(String(servings ?? 4));
   const [medium, setMedium] = useState(String(requiresYield ? servings : requiresFrozen ? 4 : 0));
   const [small, setSmall] = useState('0');

@@ -1,9 +1,9 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { useState } from 'react';
 import { NormalizedPurchaseForm } from './NormalizedPurchaseForm.jsx';
 import { Plus, Wallet, Trash2, Camera, ChevronLeft, ChevronRight, CalendarDays, BarChart3, Coins, ShoppingCart } from 'lucide-react';
 import { PURCHASE_SHOPS } from '../../constants/shops.js';
 import { shiftMonth, today } from '../../utils/dates.js';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { createSpendingPresentation } from './spendingPresentation.js';
 import { shopKeys, shopColor } from '../../utils/shops.js';
 import { badgeStyle } from '../../components/ui/presentation.js';
@@ -121,7 +121,8 @@ function PurchaseHistory({ monthPurchases, spendMonth, deletePurchase, retailers
 export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal, monthPurchases, purchases,
   last6, maxMonth, legendShops, spendByShop, purchaseForm, setPurchaseForm,
   addPurchaseFree, deletePurchase, onScanReceipt, receiptDisabled, retailers = [], onNormalizedPurchase, normalizedData,
-  t = defaultTranslator.t, formats = defaultFormatters }) {
+  t: translator, formats: formatters }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   const display = createSpendingPresentation(formats);
   const normalized = normalizedData?.storageVersion === 2 || Boolean(onNormalizedPurchase) || purchases.some(purchase => Number.isSafeInteger(purchase.totalCents));
   const [normalizedFormOpen, setNormalizedFormOpen] = useState(false);

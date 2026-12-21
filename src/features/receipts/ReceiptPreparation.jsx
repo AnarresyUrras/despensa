@@ -1,6 +1,6 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { receiptValidationMessage } from './receiptValidationMessage.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { recognizeReceipt } from '../../services/receipts/ocrService.js';
 import { createReceiptOcrPreparation } from '../../services/receipts/receiptImagePreprocessing.js';
 import { runReceiptBenchmark } from '../../services/receipts/receiptOcrBenchmark.js';
@@ -22,8 +22,9 @@ function canSharePhoto(photo) {
 export function ReceiptPreparation({
   photo, onRetake, onClose, catalog = [], locations = [], purchases = [], purchaseData,
   onConfirm, canConfirm = true, pending = false, busy = false, message = '', onRetry, syncControls, onNormalizedPurchase,
-  t = defaultTranslator.t, formats = defaultFormatters
+  t: translator, formats: formatters
 }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   const closeRef = useRef(null);
   const prepare = useMemo(() => createReceiptOcrPreparation(photo), [photo]);
   const [attempt, setAttempt] = useState(0);

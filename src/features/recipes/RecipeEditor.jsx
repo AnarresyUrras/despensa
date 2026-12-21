@@ -1,11 +1,12 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { IngredientsEditor } from './IngredientsEditor.jsx';
-import { defaultTranslator } from '../../i18n/index.js';
 
 export function RecipeEditor({
   meal, stock, editPhotoFile, setEditPhotoFile, editPhotoRemove,
   setEditPhotoRemove, editPdfFile, setEditPdfFile, editPdfRemove, setEditPdfRemove,
-  editIngredients, setEditIngredients, t = defaultTranslator.t
+  editIngredients, setEditIngredients, t: translator
 }) {
+  const { t } = useAppLocale(translator);
   return (
     <div style={{ margin: '8px 0', display: 'grid', gap: 8 }}>
       <label>

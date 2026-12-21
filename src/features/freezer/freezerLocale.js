@@ -1,11 +1,13 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { createContext, useContext } from 'react';
 import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 
 export const freezerLocaleDefaults = { t: defaultTranslator.t, formats: defaultFormatters };
-export const FreezerLocale = createContext(freezerLocaleDefaults);
+export const FreezerLocale = createContext(null);
 
 export function useFreezerLocale() {
-  return useContext(FreezerLocale);
+  const app = useAppLocale();
+  return useContext(FreezerLocale) ?? app;
 }
 
 const quantityOptions = { useGrouping: false, maximumSignificantDigits: 17 };

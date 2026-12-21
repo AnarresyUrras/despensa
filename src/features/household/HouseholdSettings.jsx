@@ -1,10 +1,12 @@
-import { defaultTranslator } from '../../i18n/index.js';
+import { LocalePicker } from '../../i18n/LocalePicker.jsx';
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { useState } from 'react';
 import { Copy, Eye, EyeOff } from 'lucide-react';
 import { Button } from '../../components/ui/Button.jsx';
 import { RestockEmailSettings } from './RestockEmailSettings.jsx';
 
-export function HouseholdSettings({ cloudEnabled, signedIn, household, disabled = false, client, t = defaultTranslator.t }) {
+export function HouseholdSettings({ cloudEnabled, signedIn, household, disabled = false, client, t: translator }) {
+  const { t } = useAppLocale(translator);
   const [revealed, setRevealed] = useState(false);
   const [copying, setCopying] = useState(false);
   const [feedback, setFeedback] = useState(null);
@@ -68,6 +70,7 @@ export function HouseholdSettings({ cloudEnabled, signedIn, household, disabled 
           <p className="muted">{cloudEnabled ? t('household.settings.needsHousehold') : t('household.settings.local')}</p>
         )}
       </section>
+      <LocalePicker/>
       {canAccessHousehold && client && <RestockEmailSettings key={household.id} client={client} householdId={household.id} disabled={disabled} t={t}/>}
     </>
   );

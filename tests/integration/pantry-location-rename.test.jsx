@@ -5,6 +5,7 @@ import { createInventoryActions } from '../../src/features/inventory/inventoryAc
 import { InventoryView } from '../../src/features/inventory/InventoryView.jsx';
 import { fromNormalizedRows, selectNormalizedLocationOptions, selectNormalizedStockGroups, toNormalizedRows } from '../../src/domain/normalizedHousehold.js';
 import { useState } from 'react';
+import { localePreferenceKey } from '../../src/i18n/localePreference.js';
 import { goTab, renderApp, state } from '../helpers.jsx';
 
 const locations = [
@@ -42,6 +43,32 @@ test('manual stock selection distinguishes walls, groups unmapped locations, and
   fireEvent.change(form.getByLabelText('Produkt'), { target: { value: 'Fictional beans' } });
   fireEvent.click(form.getByRole('button', { name: 'Im Bestand speichern' }));
   expect(state().stock.find(item => item.name === 'Fictional beans').location).toBe('Schrank 2');
+});
+
+test.each([
+  ['es', 'Despensa', 'Añadir a mano', 'Añadir producto a mano', 'Ubicación', 'Elige una opción',
+    'Sin asignar', 'Acciones de la ubicación Schrank 1', 'Renombrar ubicación Schrank 1', 'Renombrar ubicación', 'Nombre nuevo', 'Guardar', 'Escribe un nombre.'],
+  ['en', 'Pantry', 'Add manually', 'Add a product manually', 'Location', 'Choose an option',
+    'Not mapped', 'Actions for location Schrank 1', 'Rename location Schrank 1', 'Rename location', 'New name', 'Save', 'Enter a name.']
+])('location grouping and rename use the active %s locale without translating saved names', async (
+  locale, tab, open, manualTitle, field, placeholder, unmapped, actions, rename, renameTitle, renameField, save, blank
+) => {
+  localStorage.setItem(localePreferenceKey(null), locale);
+  renderApp({ categories: locations, kitchenLayouts: [layout] }, tab);
+  fireEvent.click(button(open));
+  const select = within(screen.getByRole('form', { name: manualTitle })).getByLabelText(field);
+  expect(within(select).getByRole('option', { name: placeholder }).value).toBe('');
+  expect(within(select).getByRole('group', { name: unmapped })).toBeTruthy();
+  expect(within(select).getByRole('option', {
+    name: 'Puzzle wand › Unterschrank 2; Fensterwand › Unterschrank 2 · Schrank 1'
+  }).value).toBe(locations[0].id);
+  fireEvent.click(button(actions));
+  fireEvent.click(button(rename));
+  const form = within(screen.getByRole('form', { name: renameTitle }));
+  expect(form.getByLabelText(renameField).value).toBe('Schrank 1');
+  fireEvent.change(form.getByLabelText(renameField), { target: { value: ' ' } });
+  fireEvent.click(form.getByRole('button', { name: save }));
+  await waitFor(() => expect(form.getByRole('alert').textContent).toBe(blank));
 });
 
 test('rename is explicit, rejects blank and duplicate names, preserves draft on failure, and reloads all references', async () => {

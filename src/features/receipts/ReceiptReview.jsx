@@ -1,6 +1,6 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { receiptValidationMessage } from './receiptValidationMessage.js';
 import { useState } from 'react';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { LocationSelect } from '../../components/ui/LocationSelect.jsx';
 import { legacyLocationId } from '../../domain/legacyLocationSelection.js';
 import { createReceiptReview, hasUnconfirmedQuantityConflicts, reviewAmount, reviewTotals } from '../../domain/receipts/receiptReview.js';
@@ -10,7 +10,8 @@ import { createReviewedReceiptDraft, prepareReviewedReceiptPurchase } from '../.
 import { ReviewedReceiptLine } from './ReviewedReceiptLine.jsx';
 import { prepareReceiptPurchase } from '../../domain/receipts/receiptPurchase.js';
 
-export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternatives = [], catalog, locations, purchaseData, onConfirm, canConfirm = true, locked = false, canReparse = true, t = defaultTranslator.t, formats = defaultFormatters }) {
+export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternatives = [], catalog, locations, purchaseData, onConfirm, canConfirm = true, locked = false, canReparse = true, t: translator, formats: formatters }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   const alternativeLabel = alternative => alternative.mode === 'fast' ? t('receipts.draft.fast') :
     alternative.mode === 'regions' ? t('receipts.draft.regions') : t('receipts.draft.psm', { mode: alternative.mode });
   const displayAmount = cents => {

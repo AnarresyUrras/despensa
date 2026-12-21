@@ -17,8 +17,8 @@ export default defineConfig({
     screenshot: 'only-on-failure'
   },
   projects: [
-    { name: 'chromium-desktop', use: { ...devices['Desktop Chrome'] } },
-    { name: 'chromium-mobile', use: { ...devices['Pixel 7'] } }
+    { name: 'chromium-desktop', use: { ...devices['Desktop Chrome'], locale: 'de-DE' } },
+    { name: 'chromium-mobile', use: { ...devices['Pixel 7'], locale: 'de-DE' } }
   ],
   webServer: {
     command: 'npm run build -- --outDir dist-e2e && npm run preview -- --host 127.0.0.1 --port 4179 --strictPort --outDir dist-e2e',

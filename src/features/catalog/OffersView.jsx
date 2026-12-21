@@ -1,10 +1,10 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { useState } from 'react';
 import { LocationSelect } from '../../components/ui/LocationSelect.jsx';
 import { effectiveLocationId, legacyLocationId } from '../../domain/legacyLocationSelection.js';
 import { Plus, ScanLine, History, Pencil, Trash2, Check, ShoppingCart, Package, ChevronRight, Tag, Info } from 'lucide-react';
 import { CATALOG_UNITS } from '../../constants/units.js';
 import { parsePrice } from '../../utils/prices.js';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { catalogFields } from './formFields.js';
 import { catalogPresentation } from './catalogPresentation.js';
 import { EditForm } from '../../components/ui/EditForm.jsx';
@@ -169,7 +169,8 @@ function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, 
 export function OffersView({ catalogForm, setCatalogForm, locations, addCatalog, onScan, catalogCount,
   searchBox, catalogView, isEditing, cancelEdit, saveCatalog, shopsOf, lastPrice, offerStock,
   addToStock, openHistory, setOpenHistory, startEdit, deleteCatalog, verdictFor, offerPrice, setOfferPrice,
-  savePrice, buyProduct, deletePrice, t = defaultTranslator.t, formats = defaultFormatters }) {
+  savePrice, buyProduct, deletePrice, t: translator, formats: formatters }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   const display = catalogPresentation(t, formats);
   const [formOpen, setFormOpen] = useState(() => Boolean(catalogForm.ean || catalogForm.name || catalogForm.usual || catalogForm.size || catalogForm.target));
   const [selectedId, setSelectedId] = useState(null);

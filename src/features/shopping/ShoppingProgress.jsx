@@ -1,9 +1,10 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { ShoppingCart } from 'lucide-react';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { shoppingNumber } from './shoppingPresentation.js';
 
 // Counts projected list entries, not quantities or confirmed inventory purchases.
-export function ShoppingProgress({ totalCount, doneCount, t = defaultTranslator.t, formats = defaultFormatters }) {
+export function ShoppingProgress({ totalCount, doneCount, t: translator, formats: formatters }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   const openCount = totalCount - doneCount;
   const done = shoppingNumber(formats, doneCount);
   const total = shoppingNumber(formats, totalCount);

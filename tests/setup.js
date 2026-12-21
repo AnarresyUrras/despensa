@@ -10,7 +10,10 @@ vi.mock('@zxing/browser', () => ({
   }
 }));
 
+let browserLanguages;
 beforeEach(() => {
+  // Keep the existing German UI assertions independent of the test runner locale.
+  browserLanguages = vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de-DE']);
   localStorage.clear();
   vi.stubGlobal('confirm', vi.fn(() => true));
   vi.stubGlobal('prompt', vi.fn(() => null));
@@ -20,5 +23,6 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  browserLanguages.mockRestore();
   vi.unstubAllGlobals();
 });

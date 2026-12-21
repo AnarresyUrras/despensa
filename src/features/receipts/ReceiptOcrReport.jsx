@@ -1,5 +1,5 @@
+import { useAppLocale } from '../../i18n/appLocale.js';
 import { useRef, useState } from 'react';
-import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { copyReceiptReport } from './receiptReportClipboard.js';
 
 function reportPresentation(t, formats) {
@@ -52,7 +52,8 @@ function ReportJson({ report, copyLabel, t }) {
   );
 }
 
-export function ReceiptOcrDiagnostics({ report, receipt, result, t = defaultTranslator.t, formats = defaultFormatters }) {
+export function ReceiptOcrDiagnostics({ report, receipt, result, t: translator, formats: formatters }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   const display = reportPresentation(t, formats);
   const suggestion = receipt?.taxTotalSuggestionCents ?? receipt?.paymentTotalSuggestionCents ?? receipt?.numericTotalSuggestionCents;
   return (
@@ -67,7 +68,8 @@ export function ReceiptOcrDiagnostics({ report, receipt, result, t = defaultTran
   );
 }
 
-export function ReceiptOcrBenchmarkReport({ strategy, report, t = defaultTranslator.t, formats = defaultFormatters }) {
+export function ReceiptOcrBenchmarkReport({ strategy, report, t: translator, formats: formatters }) {
+  const { t, formats } = useAppLocale(translator, formatters);
   const display = reportPresentation(t, formats);
   const title = strategy === 'fast' ? t('receipts.diagnostics.fastBenchmark') : t('receipts.diagnostics.advancedBenchmark');
   return (
