@@ -873,3 +873,25 @@ test('v2 stock edit accepts only the stock and exact movement from consuming an 
   await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid normalized stock edit receipt');
   await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
 });
+
+test('v2 pantry rename confirms only the requested location and name, including replay', async () => {
+  const { context, rpc } = setup();
+  const action = 'rename_normalized_pantry_location';
+  const locationId = 'loc-' + OPERATION;
+  const p_payload = { locationId, expectedName: 'Schrank 1', name: 'Dry ingredients' };
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION, p_payload };
+  const record = processing(createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW));
+  const result = { action, replayed: false, locationId, name: p_payload.name,
+    records: [{ id: locationId, kind: 'location' }], used: [], missing: [] };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, replayed: true }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, name: 'Different' }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: [...result.records, { id: 'stock-a', kind: 'stock' }] }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, request);
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual({ ...result, replayed: true });
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid pantry location rename receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid pantry location rename receipt');
+  expect(() => createInventoryOutboxDraft(scope, { confirmed: false, workflow: action,
+    request: { ...request, p_payload: { ...p_payload, name: ' ' } } }, NOW)).toThrow('Invalid pantry location rename payload');
+});

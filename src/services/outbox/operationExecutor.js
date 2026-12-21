@@ -20,6 +20,7 @@ import {
   confirmInventoryWorkflow,
   isNormalizedInventoryWorkflow,
   validateProductConsumptionReceipt,
+  validateLocationRenameReceipt,
   validateRestockShoppingReceipt,
   validateReviewedShoppingReceipt,
   validateReviewedReceiptPurchase
@@ -188,6 +189,10 @@ function expectedReceiptRecords(record, operation, receipt) {
   }
 
   const actual = validateRecords(receipt);
+  if (['rename_normalized_pantry_location', 'rename_pantry_location'].includes(operation.workflow)) {
+    validateLocationRenameReceipt(operation, receipt);
+    return actual;
+  }
   if (operation.workflow === 'edit_normalized_stock') {
     const { p_payload: { stockId, mode, expected: before, changes }, p_operation_id: op } = operation.request;
     const opened = mode === 'consumeOpened' ? before.opened - 1 : changes.opened;

@@ -11,7 +11,7 @@ import { useConsumptionRule } from './ConnectedConsumptionRule.jsx';
 import { buildProductConsumptionChange, createConsumptionDraft } from '../../domain/inventory/productConsumptionChange.js';
 import { today } from '../../utils/dates.js';
 
-export function ProductEditForm({ product, fields, onCancel, onSave, connection, freezerLayouts = [] }) {
+export function ProductEditForm({ product, fields, onCancel, onSave, connection, freezerLayouts = [], kitchenLayout }) {
   const { t } = useInventoryLocale();
   const available = Boolean(connection?.available && globalThis.navigator?.onLine !== false);
   const { rule, error: lookupError, confirmed, retry } = useConsumptionRule({
@@ -49,7 +49,7 @@ export function ProductEditForm({ product, fields, onCancel, onSave, connection,
   return <EditForm t={t} fields={[...fields, ['freezerBoxId']]} initial={{ ...product, ...stockPlacementForm(product, locations), ...stockPackageFormValues(product) }}
     renderField={(key, values, setValues) => {
       if (key === 'locationId') return <StockPlacementFields key="placement" locations={locations}
-        layouts={freezerLayouts} selected={values.locationId} boxId={values.freezerBoxId}
+        layouts={freezerLayouts} kitchenLayout={kitchenLayout} selected={values.locationId} boxId={values.freezerBoxId}
         onSelect={locationId => setValues(previous => ({ ...previous, locationId, freezerBoxId: '' }))}
         onBox={freezerBoxId => setValues(previous => ({ ...previous, freezerBoxId }))}/>;
       if (key === 'freezerBoxId') return null;
