@@ -76,9 +76,9 @@ describe('I18N-02 application shell', () => {
     expect(reloadCloud).toHaveBeenCalledTimes(1);
   });
 
-  test('keeps German as the only shipped shell locale and confirms demo reset in German', () => {
+  test('confirms demo reset in German after Spanish is registered', () => {
     renderApp({}, 'Übersicht');
-    expect(i18n.locales).toEqual(['de']);
+    expect(i18n.locales).toEqual(['de', 'es']);
     expect(screen.getByRole('navigation', { name: 'Hauptnavigation' })).toBeTruthy();
     const confirmReset = vi.fn(() => false);
     vi.stubGlobal('confirm', confirmReset);

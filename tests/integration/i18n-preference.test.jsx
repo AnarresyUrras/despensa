@@ -44,10 +44,11 @@ test('saved preference wins over browser languages; unsupported locales and stor
   const scope = localePreferenceKey(null);
   expect(localePreference(scope, catalogs, ['es-MX'], { getItem: () => 'de' })).toBe('de');
   expect(localePreference(scope, catalogs, ['es-MX'], { getItem: () => 'en-US' })).toBe('es');
-  expect(localePreference(scope, i18n, ['es-MX'], { getItem() { throw new Error('denied'); } })).toBe('de');
+  expect(localePreference(scope, i18n, ['es-MX'], { getItem() { throw new Error('denied'); } })).toBe('es');
+  expect(localePreference(scope, i18n, ['zz-ZZ'], { getItem() { throw new Error('denied'); } })).toBe('de');
 });
 
-test('switches the real settings and overview with test resources and leaves production German-only', () => {
+test('switches settings and overview with test resources, then restores Spanish with the real catalog', () => {
   const key = localePreferenceKey(null);
   localStorage.setItem(key, 'de');
   try {
@@ -60,9 +61,11 @@ test('switches the real settings and overview with test resources and leaves pro
     expect(screen.getByRole('heading', { name: 'Resumen' })).toBeTruthy();
     unmount();
     render(<App/>);
-    fireEvent.click(nav().getByRole('button', { name: 'Einstellungen' }));
-    expect(screen.queryByRole('combobox', { name: /Sprache|Idioma/ })).toBeNull();
-    expect(document.documentElement.lang).toBe('de');
+    const spanishNav = within(screen.getByRole('navigation', { name: 'Navegación principal' }));
+    expect(screen.getByRole('heading', { name: '¿Qué tenemos en casa?' })).toBeTruthy();
+    fireEvent.click(spanishNav.getByRole('button', { name: 'Ajustes' }));
+    expect(screen.getByRole('combobox', { name: 'Idioma' }).value).toBe('es');
+    expect(document.documentElement.lang).toBe('es');
   } finally {
     localStorage.removeItem(key);
   }

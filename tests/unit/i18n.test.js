@@ -28,10 +28,10 @@ const fixture = {
 };
 
 describe('I18N-01A translation infrastructure', () => {
-  test('ships only German, without opting into the browser or document locale', () => {
+  test('keeps German as the fallback for unsupported locales', () => {
     expect(DEFAULT_LOCALE).toBe('de');
-    expect(i18n.locales).toEqual(['de']);
-    const german = i18n.forLocale('es-ES');
+    expect(i18n.locales).toEqual(['de', 'es']);
+    const german = i18n.forLocale('zz-ZZ');
     expect(german.locale).toBe('de');
     expect(german.t('common.actions.cancel')).toBe('Abbrechen');
     expect(german.t('sync.status.ready')).toBe('Synchronisiert');
