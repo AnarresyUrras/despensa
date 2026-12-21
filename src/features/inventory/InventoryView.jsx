@@ -1,3 +1,4 @@
+import { pantryBarcodeLocations } from './normalizedBarcodeStock.js';
 import { ExistingStockForm } from './ExistingStockForm.jsx';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { inventoryValidationText, InventoryLocale, inventoryQuantity, useInventoryLocale } from './inventoryLocale.js';
@@ -366,7 +367,7 @@ function InventoryContents({
                 </div>
 
                 {scanned && <ScannedStockReview key={scanned.ean} scanned={scanned} effectiveScanLocationId={effectiveScanLocationId} setScanLocationId={setScanLocationId}
-                  locations={locations} scanQty={scanQty} setScanQty={setScanQty} setScanned={setScanned}
+                  locations={scanned.normalized ? pantryBarcodeLocations(locations) : locations} scanQty={scanQty} setScanQty={setScanQty} setScanned={setScanned}
                   saveScanned={saveScanned} connection={consumptionConnection}/>}
               </section>
               {desktopStock && addLocation}

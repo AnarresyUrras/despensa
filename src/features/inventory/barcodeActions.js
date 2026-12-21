@@ -5,6 +5,7 @@ import { defaultStock } from './stockRules.js';
 import { normalizePackageMetadata } from './stockPackageRules.js';
 import { stockPackageFromForm } from './stockPackageForm.js';
 import { lookupEan } from '../../services/openFoodFacts.js';
+import { findBarcodeProduct, normalizedBarcodeStock, pantryBarcodeLocations } from './normalizedBarcodeStock.js';
 
 export function createBarcodeActions({
   supabase,
@@ -37,17 +38,20 @@ export function createBarcodeActions({
     setScanTarget(null);
     setMessage(t(target === 'stock' ? 'inventory.scan.lookup' : 'catalog.scan.lookup', { code: ean }));
 
-    const known = dataRef.current.stock.find(s => s.ean === ean);
+    const data = dataRef.current;
+    const normalized = target === 'stock' && Boolean(supabase) && data.storageVersion === 2;
+    const known = normalized ? findBarcodeProduct(data, ean) : data.stock.find(s => s.ean === ean);
 
     if (target === 'stock') {
-      const locationId = effectiveLocationId(scanLocationId, dataRef.current.categories);
+      const locationId = effectiveLocationId(scanLocationId,
+        normalized ? pantryBarcodeLocations(data.locations) : data.categories);
       const info = known ? null : await lookupEan(ean);
       if (!isCurrentScope(scope)) return;
       const name = known?.name || info?.name || '';
 
       if (name) {
         const packageMetadata = normalizePackageMetadata(
-          known || {
+          (known && normalized ? { ...known, packUnit: known.packUnit === 'pieces' ? 'Stk' : known.packUnit } : known) || {
             packSize: info?.size,
             packUnit: info?.unit
           }
@@ -56,14 +60,15 @@ export function createBarcodeActions({
         setScanned({
           ean,
           name,
-          knownId: known?.id || null,
+          knownId: normalized ? null : known?.id || null,
+          ...(normalized ? { normalized: true, productId: known?.id ?? null } : {}),
           ...packageMetadata
         });
         setScanQty('1');
         setShowStockForm(false);
         setMessage(
           known
-            ? t('inventory.scan.known', { name })
+            ? t(normalized ? 'inventory.scan.knownCatalog' : 'inventory.scan.known', { name })
             : t('inventory.scan.recognized', { name })
         );
       } else {
@@ -74,6 +79,7 @@ export function createBarcodeActions({
           name: '',
           ean,
           locationId,
+          ...(normalized ? { closed: '1', opened: '0', min: '0', expiry: '', unit: 'Packungen' } : {}),
           packSize: null,
           packUnit: null,
           remainingPercent: '',
@@ -107,6 +113,26 @@ export function createBarcodeActions({
   // Gescanntes Produkt speichern (neu oder zu vorhandenem Produkt addieren)
   const saveScanned = consumptionRuleChange => {
     if (!scanned) return;
+    if (supabase && dataRef.current.storageVersion === 2) {
+      if (!scanned.normalized || consumptionRuleChange) {
+        setMessage(t(scanned.normalized ? 'inventory.scan.consumptionUnavailable' : 'inventory.scan.productChanged'));
+        return false;
+      }
+      try {
+        const [action, payload] = normalizedBarcodeStock(dataRef.current, scanLocationId, scanned, scanQty, t);
+        return runInventoryWorkflow(action, payload, () => {
+          setMessage(t('inventory.scan.saved', { name: scanned.name }));
+          setScanned(null);
+        });
+      } catch (error) {
+        setMessage(error.message);
+        return false;
+      }
+    }
+    if (scanned.normalized) {
+      setMessage(t('inventory.scan.productChanged'));
+      return false;
+    }
     if (consumptionRuleChange && (!supabase || scanned.knownId)) {
       setMessage(t('inventory.scan.consumptionUnavailable'));
       return false;

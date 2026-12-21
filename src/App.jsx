@@ -75,6 +75,7 @@ import { PlanPicker } from './features/meal-planning/PlanPicker.jsx';
 import { BarcodeScanner } from './features/inventory/BarcodeScanner.jsx';
 import { ReceiptScanSession } from './features/receipts/ReceiptScanSession.jsx';
 import { createBarcodeActions } from './features/inventory/barcodeActions.js';
+import { pantryBarcodeLocations } from './features/inventory/normalizedBarcodeStock.js';
 import { createInventoryActions } from './features/inventory/inventoryActions.js';
 import { resolveStock } from './features/inventory/stockRules.js';
 import {
@@ -1200,8 +1201,12 @@ function App({ localeCatalogs } = {}) {
               if (next !== 'kitchen') setSearch('');
             }} logCount={stockLogAll.length} resetSearch={false} showKitchen/>}
             setStockView={setStockView}
-            onScan={() => { setScanLocationId(previous => effectiveLocationId(previous, locations)); setScanTarget('stock'); }} showStockForm={showStockForm} setShowStockForm={setShowStockForm}
-            effectiveScanLocationId={effectiveScanLocationId} setScanLocationId={setScanLocationId} locations={locations}
+            onScan={() => {
+              const eligible = data.storageVersion === 2 ? pantryBarcodeLocations(locations) : locations;
+              setScanLocationId(previous => effectiveLocationId(previous, eligible));
+              setScanTarget('stock');
+            }} showStockForm={showStockForm} setShowStockForm={setShowStockForm}
+            effectiveScanLocationId={data.storageVersion === 2 ? scanLocationId : effectiveScanLocationId} setScanLocationId={setScanLocationId} locations={locations}
             scanned={scanned} saveScanned={saveScanned} scanQty={scanQty} setScanQty={setScanQty} setScanned={setScanned}
             stockForm={stockForm} setStockForm={setStockForm} addStock={addStock}
             existingPantryStock={supabase && data.storageVersion === 2 ? {
