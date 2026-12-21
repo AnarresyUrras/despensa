@@ -10,10 +10,12 @@ import {
   saveOfflineSnapshot
 } from '../../services/outbox/offlineSnapshot.js';
 import { getHouseholdCacheKey, readCache } from '../../services/localCache.js';
-import { loadHouseholdPages, waitForCloudSubscription } from '../../services/cloudPagination.js';
+import { loadHouseholdPages, shoppingNeedsRefresh, waitForCloudSubscription } from '../../services/cloudPagination.js';
 import { fetchHouseholdStorageContract } from '../../services/storageContract.js';
 import { readStorageSnapshot } from '../../domain/storageSnapshot.js';
 import { isNormalizedStorageRow } from '../../domain/normalizedHousehold.js';
+
+export const SHOPPING_REFRESH_INTERVAL_MS = 30_000;
 
 export function useCloudSync({
   activeUserRef,
@@ -550,6 +552,64 @@ export function useCloudSync({
       if (isCurrentLoad()) setCloudLoading(false);
     }
   }
+
+  const refreshShopping = useEffectEvent(async signal => {
+    const scope = captureScope();
+    const before = dataRef.current;
+    const revision = getRealtimeRevision();
+    const stillCurrent = () => !signal.aborted && document.visibilityState === 'visible' &&
+      navigator.onLine !== false && isCurrentScope(scope) && dataRef.current === before &&
+      revision !== null && getRealtimeRevision() === revision && canReloadOutbox();
+    if (before?.storageVersion !== 2 || before.householdId !== scope.hid || !stillCurrent()) return;
+
+    try {
+      if (!await shoppingNeedsRefresh(supabase, scope.hid, before.shopping, signal) || !stillCurrent()) return;
+
+      // Shopping may reference other rows updated by the same transaction. Read
+      // and validate the entire snapshot, without resetting UI or the channel.
+      const contract = await fetchHouseholdStorageContract(supabase, scope.hid, [2], { signal });
+      if (contract.status !== 'ready' || !stillCurrent()) return;
+
+      const rows = await loadHouseholdPages(supabase, scope.hid, { storageVersion: 2, isCurrent: stillCurrent, signal });
+      if (!rows || !stillCurrent()) return;
+
+      const next = readStorageSnapshot(rows, scope.hid, 2);
+      const confirmed = await fetchHouseholdStorageContract(supabase, scope.hid, [2], { signal });
+      if (confirmed.status === 'ready' && stillCurrent()) commit(next, { replaceRows: rows });
+    } catch {
+      // Keep the last confirmed state on a failed background read. Another
+      // foreground event or timer will retry; never clear drafts or rejoin here.
+    }
+  });
+
+  useEffect(() => {
+    if (!supabase || !cloudReady || !(mixedStorageEnabled || normalizedStorageEnabled)) return;
+    let pending = null;
+    async function check() {
+      if (pending) return;
+      const request = new AbortController();
+      pending = request;
+      const timeout = window.setTimeout(() => request.abort(), 10_000);
+      try {
+        await refreshShopping(request.signal);
+      } finally {
+        window.clearTimeout(timeout);
+        pending = null;
+      }
+    }
+
+    const timer = window.setInterval(check, SHOPPING_REFRESH_INTERVAL_MS);
+    window.addEventListener('focus', check);
+    window.addEventListener('online', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      pending?.abort();
+      window.clearInterval(timer);
+      window.removeEventListener('focus', check);
+      window.removeEventListener('online', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [cloudReady, mixedStorageEnabled, normalizedStorageEnabled]);
 
   // A browser offline event may precede the channel status callback.
   // Returning online alone cannot confirm a fresh server snapshot.

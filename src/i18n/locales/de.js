@@ -950,6 +950,7 @@ export const de = {
     'row.automatic': 'Automatisch',
     'row.bought': 'Gekauft',
     'row.check': '{name} abhaken',
+    'row.checkManualOnly': 'Hier lassen sich nur manuelle Einträge ohne Rezept- oder Bestandsverknüpfung abhaken.',
     'row.checkStock': 'Bitte Eintrag und Bestandseinheit prüfen.',
     'row.checked': 'Abgehakt',
     'row.decrement': '{name} Menge verringern',

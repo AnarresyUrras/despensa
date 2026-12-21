@@ -1,3 +1,4 @@
+import { isManualShoppingCheckable } from '../../domain/normalizedManualShoppingCheck.js';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { canConfirmNormalizedRecipePurchase } from '../../domain/normalizedRecipePurchase.js';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -25,6 +26,8 @@ export function ShoppingView({
   const [query, setQuery] = useState('');
   const canReviewPurchase = purchaseData?.storageVersion === 2
     ? canConfirmNormalizedRecipePurchase : canReviewShoppingPurchase;
+  const v2Checkable = purchaseData?.storageVersion === 2
+    ? new Set((purchaseData.shopping ?? []).filter(isManualShoppingCheckable).map(item => item.id)) : null;
   const [reviewItem, setReviewItem] = useState(null);
   const searchRef = useRef(null);
   const searchTerm = query.trim().toLocaleLowerCase('de-DE');
@@ -60,6 +63,7 @@ export function ShoppingView({
   // One flat keyed sibling list preserves row identity across completion changes.
   function renderRow(x) {
     const completed = isShoppingCompleted(x);
+    const checkRestricted = v2Checkable !== null && !v2Checkable.has(x.id);
     const canAdjustQuantity = !x.auto && !completed;
     if (isEditing(x.id)) {
       return (
@@ -84,7 +88,8 @@ export function ShoppingView({
           className="check"
           aria-label={completed ? t('shopping.row.uncheck', { name: x.name }) : t('shopping.row.check', { name: x.name })}
           aria-pressed={completed}
-          disabled={mutationBusy || (x.done && !!x.stockId)}
+          title={checkRestricted ? t('shopping.row.checkManualOnly') : undefined}
+          disabled={mutationBusy || checkRestricted || (x.done && !!x.stockId)}
           onClick={event => {
             focusedToggle.current = document.activeElement === event.currentTarget
               ? { id: x.id, completed, element: event.currentTarget }

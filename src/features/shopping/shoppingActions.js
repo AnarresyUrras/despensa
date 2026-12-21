@@ -1,3 +1,4 @@
+import { isManualShoppingCheck } from '../../domain/normalizedManualShoppingCheck.js';
 import { isManualShoppingAdd } from '../../domain/normalizedManualShopping.js';
 import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { shoppingNumber } from './shoppingPresentation.js';
@@ -126,6 +127,15 @@ export function createShoppingActions({
 
   const toggleShopping = id => {
     const data = dataRef.current;
+    if (supabase && data.storageVersion === 2) {
+      const expected = data.shopping.find(item => item.id === id);
+      const payload = { id, expected, checked: expected?.done === false };
+      if (!isManualShoppingCheck(payload)) {
+        setMessage(t('shopping.row.checkManualOnly'));
+        return false;
+      }
+      return runInventoryWorkflow('set_normalized_manual_shopping_checked', payload);
+    }
     const current =
       supabase || hasExpiredShoppingDismissal(data, Date.now())
         ? projectShoppingState(data)
