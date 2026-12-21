@@ -1,3 +1,6 @@
+import { clearableShoppingBatch, isClearableShoppingItem } from '../../domain/normalizedShoppingCleanup.js';
+import { isRemovableRecipeShortage } from '../../domain/normalizedManualShoppingEdit.js';
+import { isManualShoppingCheckable } from '../../domain/normalizedManualShoppingCheck.js';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { canConfirmNormalizedRecipePurchase } from '../../domain/normalizedRecipePurchase.js';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -11,6 +14,7 @@ import { ReviewedPurchaseForm } from './ReviewedPurchaseForm.jsx';
 import { canReviewShoppingPurchase } from '../../domain/reviewedShoppingPurchase.js';
 import { shoppingFields } from './formFields.js';
 import { shoppingNumber } from './shoppingPresentation.js';
+import { canHideShoppingSuggestion } from '../../domain/normalizedShoppingVisibility.js';
 import './shopping.css';
 
 export function ShoppingView({
@@ -25,6 +29,10 @@ export function ShoppingView({
   const [query, setQuery] = useState('');
   const canReviewPurchase = purchaseData?.storageVersion === 2
     ? canConfirmNormalizedRecipePurchase : canReviewShoppingPurchase;
+  const v2Checkable = purchaseData?.storageVersion === 2
+    ? new Set((purchaseData.shopping ?? []).filter(isManualShoppingCheckable).map(item => item.id)) : null;
+  const v2RecipeShortages = new Set(purchaseData?.storageVersion === 2
+    ? (purchaseData.shopping ?? []).filter(isRemovableRecipeShortage).map(item => item.id) : []);
   const [reviewItem, setReviewItem] = useState(null);
   const searchRef = useRef(null);
   const searchTerm = query.trim().toLocaleLowerCase('de-DE');
@@ -34,6 +42,9 @@ export function ShoppingView({
   ) : items;
   const openItems = visibleItems.filter(item => !isShoppingCompleted(item));
   const completedItems = visibleItems.filter(isShoppingCompleted);
+  const clearableCount = v2Checkable === null ? doneCount : clearableShoppingBatch(purchaseData.shopping ?? []).length;
+  const hasProtectedCompletions = v2Checkable !== null && completedItems.length >
+    (purchaseData.shopping ?? []).filter(isClearableShoppingItem).length;
   const focusedToggle = useRef(null);
 
   // Keep the focused checkbox usable when its keyed row moves between groups.
@@ -60,7 +71,9 @@ export function ShoppingView({
   // One flat keyed sibling list preserves row identity across completion changes.
   function renderRow(x) {
     const completed = isShoppingCompleted(x);
-    const canAdjustQuantity = !x.auto && !completed;
+    const checkRestricted = v2Checkable !== null && !v2Checkable.has(x.id);
+    const isRecipeShortage = v2RecipeShortages.has(x.id);
+    const canAdjustQuantity = !x.auto && !completed && !checkRestricted;
     if (isEditing(x.id)) {
       return (
         <EditForm
@@ -68,6 +81,7 @@ export function ShoppingView({
           fields={shoppingFields(t)}
           t={t}
           initial={x}
+          busy={mutationBusy}
           onCancel={cancelEdit}
           onSave={f => saveShopping(x.id, f)}
         />
@@ -84,7 +98,8 @@ export function ShoppingView({
           className="check"
           aria-label={completed ? t('shopping.row.uncheck', { name: x.name }) : t('shopping.row.check', { name: x.name })}
           aria-pressed={completed}
-          disabled={mutationBusy || (x.done && !!x.stockId)}
+          title={checkRestricted ? t('shopping.row.checkManualOnly') : undefined}
+          disabled={mutationBusy || checkRestricted || (x.done && !!x.stockId)}
           onClick={event => {
             focusedToggle.current = document.activeElement === event.currentTarget
               ? { id: x.id, completed, element: event.currentTarget }
@@ -103,7 +118,7 @@ export function ShoppingView({
               {x.unit && <span className="shopping-unit">{x.unit}</span>}
               <span className={'shopping-origin' + (x.auto ? ' shopping-origin--automatic' : '')}>
                 {x.auto && <Sparkles size={14} aria-hidden="true"/>}
-                {x.auto ? t('shopping.row.automatic') : t('shopping.row.manual')}
+                {x.auto ? t('shopping.row.automatic') : t(isRecipeShortage ? 'shopping.row.fromRecipe' : 'shopping.row.manual')}
               </span>
             </small>
             {x.auto && x.note && <span className="shopping-reason">{x.note}</span>}
@@ -132,7 +147,8 @@ export function ShoppingView({
         )}
 
         <ShoppingRowMenu
-          item={x} t={t} canEdit={canAdjustQuantity} disabled={mutationBusy}
+          item={x} t={t} canEdit={canAdjustQuantity} canRemove={!checkRestricted || isRecipeShortage || canHideShoppingSuggestion(x)}
+          labelAsHide={checkRestricted && canHideShoppingSuggestion(x)} disabled={mutationBusy}
           onEdit={() => startEdit(x.id)} onRemove={() => deleteItem(x.id)}
         />
       </div>
@@ -232,10 +248,13 @@ export function ShoppingView({
                     {t('shopping.group.completed')} <span>{shoppingNumber(formats, completedItems.length)}</span>
                   </h2>,
                   ...completedItems.map(renderRow),
-                  ...(!searchTerm ? [<button key="action:clear" type="button" className="secondary shopping-clear-done"
+                  ...(!searchTerm && clearableCount > 0 ? [<button key="action:clear" type="button" className="secondary shopping-clear-done"
                     disabled={mutationBusy} onClick={clearDone}>
-                    <Trash2 size={15}/> {t('shopping.group.clear', { count: shoppingNumber(formats, doneCount) })}
-                  </button>] : [])
+                    <Trash2 size={15}/> {t('shopping.group.clear', { count: shoppingNumber(formats, clearableCount) })}
+                  </button>] : []),
+                  ...(!searchTerm && hasProtectedCompletions ? [
+                    <p key="hint:protected" className="shopping-group-empty muted">{t('shopping.cleanup.protected')}</p>
+                  ] : [])
                 ] : [])
               ]}
             </div>

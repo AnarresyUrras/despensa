@@ -3,6 +3,7 @@ import { ExistingStockForm } from './ExistingStockForm.jsx';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { inventoryValidationText, InventoryLocale, inventoryQuantity, useInventoryLocale, localizeConstraint, clearConstraint } from './inventoryLocale.js';
 import { stockFields } from './formFields.js';
+import { NormalizedConsumptionRuleForm } from './NormalizedConsumptionRuleForm.jsx';
 import { NormalizedProductEditForm } from './NormalizedProductEditForm.jsx';
 import { useId, useRef, useState, useSyncExternalStore } from 'react';
 import { StockPlacementFields } from './StockPlacementFields.jsx';
@@ -235,8 +236,11 @@ function InventoryContents({
                           return (
                             <div key={x.id} style={{ gridColumn: '1 / -1' }}>
                               {onMoveStockToFreezer
-                                ? <NormalizedProductEditForm fields={editFields} product={normalizedStockEdit ?? x}
+                                ? <>
+                                  <NormalizedProductEditForm fields={editFields} product={normalizedStockEdit ?? x}
                                     onCancel={cancelEdit} onSave={f => saveStock(x.id, f)}/>
+                                  {consumptionConnection && x.stockUnit && <NormalizedConsumptionRuleForm product={x} connection={consumptionConnection}/>}
+                                </>
                                 : <ProductEditForm fields={editFields} product={x} freezerLayouts={freezerLayouts} kitchenLayout={kitchenLayout} connection={consumptionConnection}
                                     onCancel={cancelEdit} onSave={(f, change) => saveStock(x.id, f, change)}/>}
                             </div>

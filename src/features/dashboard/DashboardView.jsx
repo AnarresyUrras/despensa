@@ -33,7 +33,7 @@ export function DashboardView({
   quickActionsDisabled,
   stockCount, totalStockUnits, lowCount, totalPortions, availableMealCount,
   mealCount, catalogCount, shopping, expiring, days, todayDate = days[0],
-  planByDate, meals, fileUrls, fillPlan, setPickerDay,
+  planByDate, meals, fileUrls, fillPlan, setPickerDay, reservationsOnly = false,
   removePlan, stock, cookBySlot, resolveIngredientStock, needs, editRecipeIngredients,
   cookDone, setCookPicker, removeCook, addMissingRecipeIngredients, onStartCooking, cookingModeDisabled, onAssignRecipeStock, freezerLocations,
   t: translator, formats: formatters
@@ -75,7 +75,7 @@ export function DashboardView({
           <MealPlanView
             days={days} todayDate={todayDate} planByDate={planByDate} meals={meals}
             fileUrls={fileUrls} fillPlan={fillPlan} setPickerDay={setPickerDay}
-            removePlan={removePlan} t={t} formats={formats}
+            removePlan={removePlan} reservationsOnly={reservationsOnly} t={t} formats={formats}
           />
         </fieldset>
 

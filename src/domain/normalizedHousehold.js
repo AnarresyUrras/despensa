@@ -283,7 +283,7 @@ export function selectResolvedStock(data, { translateLocation, translateStockUni
     return {
       ...stock, name: product.name, ean: product.ean, categoryId: product.categoryId,
       defaultLocationId: product.defaultLocationId, packSize: product.packSize,
-      packUnit: legacyPackageUnit(product.packUnit), unit: translateStockUnit(product.stockUnit),
+      packUnit: legacyPackageUnit(product.packUnit), unit: translateStockUnit(product.stockUnit), stockUnit: product.stockUnit,
       ...(product.usage === undefined ? {} : { usage: product.usage }),
       location: getStorageLocationLabel(locations.get(stock.locationId), translateLocation)
     };

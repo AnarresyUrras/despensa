@@ -4,7 +4,7 @@ import { Plus, X } from 'lucide-react';
 import { normName } from '../../utils/names.js';
 import { parseIngredients } from './ingredientParsing.js';
 
-export function IngredientsEditor({ stock, value, onChange, t: translator }) {
+export function IngredientsEditor({ stock, value, onChange, normalized = false, t: translator }) {
   const { t } = useAppLocale(translator);
   const [paste, setPaste] = useState('');
   const set = (i, patch) =>
@@ -30,7 +30,7 @@ export function IngredientsEditor({ stock, value, onChange, t: translator }) {
             value={ing.stockId}
             onChange={e => {
               const st = stock.find(x => x.id === e.target.value);
-              set(i, { stockId: e.target.value, name: st?.name || ing.name });
+              set(i, { stockId: e.target.value, name: st?.name || ing.name, ...(normalized ? { productId: st?.productId, productEan: st?.ean, catalogProductId: undefined } : {}) });
             }}
           >
             <option value="">{t('recipes.legacy.otherProduct')}</option>
@@ -46,7 +46,7 @@ export function IngredientsEditor({ stock, value, onChange, t: translator }) {
             <input
               placeholder={t('recipes.legacy.ingredientName')}
               value={ing.name}
-              onChange={e => set(i, { name: e.target.value })}
+              onChange={e => set(i, { name: e.target.value, ...(normalized ? { productId: undefined, productEan: undefined, catalogProductId: undefined } : {}) })}
             />
           )}
 

@@ -52,9 +52,10 @@ import { useHouseholdSelectors } from './features/household/useHouseholdSelector
 import { recordMovement } from './features/activity/movementRules.js';
 import { createPlanActions } from './features/meal-planning/planActions.js';
 import { createPlanProcessor } from './features/meal-planning/planProcessor.js';
-import { createDurablePlanProcessor } from './features/meal-planning/durablePlanProcessor.js';
+import { createDurablePlanProcessor, readPlanAutomaticFrom } from './features/meal-planning/durablePlanProcessor.js';
 import { createCookingActions } from './features/meal-planning/cookingActions.js';
 import { createFreezerActions } from './features/freezer/freezerActions.js';
+import { RecipesView } from './features/recipes/RecipesView.jsx';
 import { createRecipeActions } from './features/recipes/recipeActions.js';
 import { isStructuredRecipeEditingEnabled } from './features/recipes/recipeDetails.js';
 import { planRecipeStockAssignment } from './features/recipes/recipeStockAssignment.js';
@@ -113,6 +114,7 @@ function App({ localeCatalogs } = {}) {
     if (!target.matches('input, button, select, textarea, a[href], [tabindex]')) target.tabIndex = -1;
     target.focus();
   }, [guideFocus]);
+  const [selectedRecipeId, setSelectedRecipeId] = useState(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const receiptTriggerRef = useRef(null);
   const [cookingSelection, setCookingSelection] = useState(null);
@@ -264,6 +266,8 @@ function App({ localeCatalogs } = {}) {
     setCookingDestination(null);
     setCookingSelection(null);
     resetNavigationUi({ preserveTab });
+    setSelectedRecipeId(null);
+    setDemoCookingScope(null);
     resetInventoryUi();
     resetFreezerUi();
     resetCatalogUi();
@@ -679,7 +683,9 @@ function App({ localeCatalogs } = {}) {
   const {
     addMeal,
     saveMeal,
-    createRecipe
+    createRecipe,
+    saveLibraryRecipe,
+    deleteLibraryRecipe
   } = createRecipeActions({
     t: translateShell,
     supabase,
@@ -790,6 +796,8 @@ function App({ localeCatalogs } = {}) {
 
   const durablePlanProcessor = createDurablePlanProcessor({
     t: translateShell, formats,
+    normalized: data.storageVersion === 2,
+    getAutomaticFrom: () => readPlanAutomaticFrom(supabase),
     readyRef,
     processingRef,
     mutationRef,
@@ -808,7 +816,7 @@ function App({ localeCatalogs } = {}) {
     cloudReady,
     todayStr,
     setTodayStr,
-    processPlans: outboxEnabled
+    processPlans: data.storageVersion === 2 || outboxEnabled
       ? durablePlanProcessor.processPlans
       : processPlans
   });
@@ -895,6 +903,7 @@ function App({ localeCatalogs } = {}) {
     days,
     planByDate,
     update,
+    runInventoryWorkflow,
     formRetry,
     setMessage
   });
@@ -951,10 +960,10 @@ function App({ localeCatalogs } = {}) {
   const guideOffer = !supabase ? firstLocalVisit ? 'local' : null : householdEntry;
   const guideTarget = {
     locations: 'stock', firstProduct: 'stock', kitchen: 'stock',
-    freezer: 'freezer', recipes: 'home', shopping: 'shopping'
+    freezer: 'freezer', recipes: 'recipes', shopping: 'shopping'
   };
-  const showRecipeDemo = Boolean(onboarding.key && onboarding.step === 'recipes' && tab === 'home');
-  const showGuideContext = onboarding.step && guideTarget[onboarding.step] === tab && (tab !== 'home' || showRecipeDemo);
+  const showRecipeDemo = Boolean(onboarding.key && onboarding.step === 'recipes' && tab === 'recipes');
+  const showGuideContext = onboarding.step && guideTarget[onboarding.step] === tab;
   const canOpenReceipt = !receiptOpen && !cookingCompletion && !cookingDestination && !editingDisabled && !adjustmentPending &&
     (!supabase || household) && !scanTarget && !pickerDay && !cookPicker;
 
@@ -1126,7 +1135,8 @@ function App({ localeCatalogs } = {}) {
     if (guideDisabled || !guideTarget[step] || !navigateTo(guideTarget[step])) return;
     if (!onboarding.visit(step)) return;
     if (guideTarget[step] === 'stock') setStockView('stock');
-    if (guideTarget[step] === 'freezer') setFreezerView(step === 'freezer' ? 'layout' : 'stock');
+    if (guideTarget[step] === 'freezer') setFreezerView('layout');
+    if (step === 'recipes') setSelectedRecipeId(null);
     if (step === 'firstProduct') {
       focusGuide('[data-onboarding-stock-entry]');
     } else {
@@ -1140,7 +1150,7 @@ function App({ localeCatalogs } = {}) {
 
   function resolveGuideStep(type, step) {
     if (guideDisabled || !onboarding.change({ type, step })) return;
-    focusGuide(tab === 'home' && !showRecipeDemo ? '[data-onboarding-heading]' : '[data-onboarding-context-heading]');
+    focusGuide(tab === 'home' ? '[data-onboarding-heading]' : '[data-onboarding-context-heading]');
   }
 
   if (supabase && !session) {
@@ -1155,7 +1165,7 @@ function App({ localeCatalogs } = {}) {
   }
 
   const cookingDestinationDialog = cookingDestination && cookingDestination.scope === cookingScope && (
-    <CookingFreezerDialog details={cookingDestination.details} layouts={data.freezerLayouts ?? []}
+    <CookingFreezerDialog unifiedPortions={data.storageVersion === 2} details={cookingDestination.details} layouts={data.freezerLayouts ?? []}
       disabled={editingDisabled || adjustmentPending} onClose={closeCookingDestination}
       onConfirm={confirmCookingDestination}/>
   );
@@ -1176,7 +1186,7 @@ function App({ localeCatalogs } = {}) {
 
   if (activeCookingMeal) {
     return <AppLocale.Provider value={locale}>
-      <CookingModeView key={JSON.stringify([cookingScope, activeCookingMeal.id])}
+      <CookingModeView unifiedPortions={data.storageVersion === 2} key={JSON.stringify([cookingScope, activeCookingMeal.id])}
         meal={activeCookingMeal} fileUrls={fileUrls} onClose={closeCookingMode}
         initialServings={suggestedCookingYield(activeCookingMeal)} onCancel={cancelCookingMode}
         onFinish={finishCookingMode} completionDisabled={editingDisabled || adjustmentPending || Boolean(cookingDestination)}
@@ -1266,10 +1276,7 @@ function App({ localeCatalogs } = {}) {
           onSkip={() => resolveGuideStep('skip', onboarding.step)} onBack={backToGuide}/>}
 
         {/* ÃœBERSICHT */}
-        {showRecipeDemo && <OnboardingRecipeDemo disabled={guideDisabled}
-          onStart={() => setDemoCookingScope(onboarding.key)}/>}
-
-        {tab === 'home' && !showRecipeDemo && (
+        {tab === 'home' && (
           <DashboardView
             onboarding={<OnboardingGuide guide={onboarding} offer={guideOffer} disabled={guideDisabled}
               onStart={() => openGuide()} onDismiss={dismissGuide}
@@ -1282,7 +1289,8 @@ function App({ localeCatalogs } = {}) {
             catalogCount={(data.storageVersion === 2 ? data.products : data.catalog).length} shopping={shoppingItems.map(x => ({ ...x, done: isShoppingCompleted(x) }))} expiring={expiring}
             days={days} todayDate={todayStr} planByDate={planByDate} meals={data.freezerMeals}
             fileUrls={fileUrls} fillPlan={fillPlan} setPickerDay={setPickerDay}
-            removePlan={removePlan} stock={resolvedStock} cookBySlot={cookBySlot} resolveIngredientStock={ing => resolveStock(resolvedStock, ing)}
+            reservationsOnly={data.storageVersion === 2}
+            removePlan={date => removePlan(date, undefined, planByDate[date])} stock={resolvedStock} cookBySlot={cookBySlot} resolveIngredientStock={ing => resolveStock(resolvedStock, ing)}
             needs={needs} editRecipeIngredients={editRecipeIngredients} cookDone={openPlannedCookingCompletion}
             onAssignRecipeStock={recipeStockAssignmentEnabled ? saveRecipeStockAssignment : undefined} freezerLocations={data.freezerLayouts ?? []}
             setCookPicker={setCookPicker} removeCook={removeCook}
@@ -1301,6 +1309,31 @@ function App({ localeCatalogs } = {}) {
 
         {tab === 'settings' && <OnboardingSettings guide={onboarding} disabled={guideDisabled}
           onOpen={() => openGuide()} onRestart={() => openGuide(true)}/>}
+        {tab === 'recipes' && (
+          <RecipesView key={JSON.stringify([session?.user?.id ?? 'local', household?.id ?? 'local', sessionVersion])}
+            data={data} stock={resolvedStock} fileUrls={fileUrls}
+            selectedId={selectedRecipeId} onSelect={setSelectedRecipeId}
+            example={showRecipeDemo ? <OnboardingRecipeDemo disabled={guideDisabled}
+              onStart={() => setDemoCookingScope(onboarding.key)}/> : null}
+            onCreate={async form => {
+              const id = await createRecipe(form);
+              if (id) setMessage(translateShell('recipes.library.saved'));
+              return id;
+            }}
+            onSave={saveLibraryRecipe} onDelete={deleteLibraryRecipe}
+            onStartCooking={openCookingMode}
+            onSetCook={(slot, id, onSaved) => setCook(slot, id, () => {
+              setMessage(translateShell('recipes.library.planned'));
+              onSaved?.();
+            })}
+            connected={Boolean(supabase && household)}
+            mutable={!supabase || Boolean(household && (data.storageVersion !== 2 || outboxEnabled))}
+            canDelete={!supabase || (data.storageVersion === 2 && outboxEnabled)}
+            disabled={editingDisabled || adjustmentPending}
+            cookingDisabled={dashboardActionsDisabled || !cookingScope}
+            structured={isStructuredRecipeEditingEnabled(Boolean(supabase), import.meta.env.VITE_STRUCTURED_RECIPE_EDITING)}
+          />
+        )}
 
         <fieldset disabled={editingDisabled} hidden={tab === 'home' || tab === 'settings'} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
 
@@ -1360,7 +1393,7 @@ function App({ localeCatalogs } = {}) {
 
         {/* GEFRIERSCHRANK */}
         {tab === 'freezer' && (
-          <FreezerView
+          <FreezerView unifiedPortions={data.storageVersion === 2}
             totalPortions={totalPortions} freezerView={freezerView} viewControl={viewSwitch(freezerView, setFreezerView, freezerLogAll.length, true, true)}
             layouts={data.freezerLayouts} updateLayouts={update} setMessage={setMessage}
             onMoveLayoutMeal={moveMeal} onTransferPortions={transferPortions}
@@ -1378,7 +1411,7 @@ function App({ localeCatalogs } = {}) {
             setEditPdfRemove={setEditPdfRemove} editIngredients={editIngredients} setEditIngredients={setEditIngredients}
             fileUrls={fileUrls} openRecipes={openRecipes} setOpenRecipes={setOpenRecipes}
             plannedByMeal={plannedByMeal} recookMeal={openRecookingCompletion} takeMeal={takeMeal}
-            addMealPortion={addMealPortion} startEdit={id => startEdit('meal', id)} deleteMeal={deleteMeal}
+            addMealPortion={addMealPortion} allowManualAddToEmpty={data.storageVersion === 2} startEdit={id => startEdit('meal', id)} deleteMeal={deleteMeal}
             freezerLog={freezerLog}
             onStartCooking={openCookingMode} cookingModeDisabled={dashboardActionsDisabled || !cookingScope}
             structuredRecipeEditing={isStructuredRecipeEditingEnabled(Boolean(supabase), import.meta.env.VITE_STRUCTURED_RECIPE_EDITING)}
@@ -1475,7 +1508,7 @@ function App({ localeCatalogs } = {}) {
       )}
 
       {cookingCompletion && cookingCompletion.scope === cookingScope && (
-        <CookingCompletionDialog mealName={cookingCompletion.mealName} servings={cookingCompletion.servings}
+        <CookingCompletionDialog unifiedPortions={data.storageVersion === 2} mealName={cookingCompletion.mealName} servings={cookingCompletion.servings}
           requiresYield={cookingCompletion.requiresYield} requiresFrozen={!cookingCompletion.cook}
           disabled={editingDisabled || adjustmentPending} onClose={closeDirectCookingCompletion}
           onConfirm={confirmDirectCookingCompletion}/>
@@ -1483,7 +1516,7 @@ function App({ localeCatalogs } = {}) {
       {cookingDestinationDialog}
 
       {pickerDay && (
-        <PlanPicker
+        <PlanPicker unifiedPortions={data.storageVersion === 2}
           key={pickerDay}
           day={pickerDay}
           current={planByDate[pickerDay]}
@@ -1495,8 +1528,8 @@ function App({ localeCatalogs } = {}) {
           availableOf={m => m.portions - reservedFor(m.id, pickerDay)}
           fileUrls={fileUrls}
           expiring={expiring}
-          onSave={(mealId, p, date, isNew) => savePlan(date, mealId, p, () => setPickerDay(null), isNew)}
-          onRemove={() => removePlan(pickerDay, () => setPickerDay(null))}
+          onSave={(mealId, p, date, isNew, original) => savePlan(date, mealId, p, () => setPickerDay(null), isNew, original)}
+          onRemove={original => removePlan(pickerDay, () => setPickerDay(null), original)}
           onClose={() => setPickerDay(null)}
         />
       )}

@@ -6,7 +6,7 @@ export const CLOUD_PAGE_SIZE = 500;
 // The household/id primary key provides a unique, stable cursor. Keep requesting
 // pages until an empty response, including when the server caps a page below our limit.
 export async function loadHouseholdPages(client, householdId, {
-  pageSize = CLOUD_PAGE_SIZE, isCurrent = () => true, storageVersion = 1
+  pageSize = CLOUD_PAGE_SIZE, isCurrent = () => true, storageVersion = 1, signal
 } = {}) {
   if (!Number.isSafeInteger(pageSize) || pageSize <= 0) throw new Error('Invalid page size');
   if (![1, 2].includes(storageVersion)) throw new Error('Unsupported storage version');
@@ -18,6 +18,7 @@ export async function loadHouseholdPages(client, householdId, {
     if (!isCurrent()) return null;
     let query = client.from('household_items').select(storageVersion === 2 ? 'household_id,id,kind,data,seq' : 'id,kind,data,seq').eq('household_id', householdId);
     if (cursor !== null) query = query.gt('id', cursor);
+    if (signal) query = query.abortSignal(signal);
     const { data, error } = await query.limit(pageSize).order('id', { ascending: true });
     if (!isCurrent()) return null;
     if (error) throw error;
@@ -32,9 +33,42 @@ export async function loadHouseholdPages(client, householdId, {
     cursor = lastId;
   }
   // Preserve the previous insertion order (seq); use the ID as a deterministic tie-breaker.
-  const rows = [...records.values()].sort((a, b) => a.seq - b.seq || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const rows = [...records.values()].sort(compareRowOrder);
   if (storageVersion === 2) fromNormalizedRows(rows, householdId);
   return rows;
+}
+
+function compareRowOrder(a, b) {
+  return a.seq - b.seq || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
+// A bounded probe avoids re-reading unrelated records when the shopping
+// list is already current. A truncated result can only trigger a full scan.
+export async function shoppingNeedsRefresh(client, householdId, current, signal) {
+  const query = client.from('household_items')
+    .select('id,data,seq', { count: 'exact' })
+    .eq('household_id', householdId).eq('kind', 'shopping')
+    .limit(CLOUD_PAGE_SIZE).order('seq', { ascending: true }).order('id', { ascending: true });
+  const { data, count, error } = await (signal ? query.abortSignal(signal) : query);
+  if (error) throw error;
+  if (!Array.isArray(data) || !Number.isSafeInteger(count) || count < data.length ||
+      data.some(row => typeof row?.id !== 'string' || row.data?.id !== row.id || !Number.isSafeInteger(row.seq)) ||
+      new Set(data.map(row => row.id)).size !== data.length) {
+    throw new Error('Ungültige Cloud-Antwort.');
+  }
+
+  return count !== current.length || count > data.length ||
+    [...data].sort(compareRowOrder).some((row, i) => !equalJson(row.data, current[i]));
+}
+
+// JSONB key order is not part of the record contract.
+function equalJson(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' ||
+      Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length &&
+    keys.every(key => Object.hasOwn(b, key) && equalJson(a[key], b[key]));
 }
 
 // Wait for the Realtime subscription before the first page. A failed or cancelled

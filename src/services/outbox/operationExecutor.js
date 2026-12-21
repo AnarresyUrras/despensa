@@ -264,6 +264,15 @@ function expectedReceiptRecords(record, operation, receipt) {
     return actual;
   }
 
+  if (operation.workflow === 'mutate_normalized_recipe') {
+    const { id, changes } = operation.request.p_payload;
+    if (typeof receipt.replayed !== 'boolean' || receipt.recipeId !== id || receipt.deleted !== (changes === null)) {
+      throw new Error('Invalid normalized recipe mutation receipt');
+    }
+    requireExactRecords(actual, new Map([[id, 'meal']]));
+    return actual;
+  }
+
   if (operation.workflow === 'assign_normalized_recipe_stock') {
     const { p_payload: { mealId, stockId, index } } = operation.request;
     if (typeof receipt.replayed !== 'boolean' || receipt.mealId !== mealId ||
@@ -272,6 +281,46 @@ function expectedReceiptRecords(record, operation, receipt) {
       throw new Error('Invalid normalized recipe assignment receipt');
     }
     requireExactRecords(actual, new Map([[mealId, 'meal']]));
+    return actual;
+  }
+
+  if (operation.workflow === 'complete_normalized_dated_meal_plan') {
+    const { planId, expected: plan } = operation.request.p_payload;
+    const records = new Map([[planId, 'plan']]);
+    if (typeof receipt.replayed !== 'boolean') throw new Error('Invalid due plan replay indicator');
+    if (receipt.status === 'completed') {
+      if (receipt.meal_id !== plan.mealId || !Number.isSafeInteger(receipt.shortfall) ||
+          receipt.shortfall < 0 || receipt.shortfall > plan.portions) throw new Error('Invalid due plan receipt');
+      if (receipt.shortfall < plan.portions) {
+        if (typeof receipt.movement_id !== 'string' || !/^plan-op:[0-9a-f-]{36}$/u.test(receipt.movement_id)) {
+          throw new Error('Invalid due plan movement');
+        }
+        records.set(plan.mealId, 'meal');
+        records.set(receipt.movement_id, 'log');
+      } else if (receipt.movement_id !== null) throw new Error('Unexpected due plan movement');
+    } else if (!['superseded', 'before_activation', 'not_due'].includes(receipt.status) ||
+        receipt.meal_id !== null || receipt.movement_id !== null || receipt.shortfall !== null) {
+      throw new Error('Invalid due plan receipt');
+    }
+    requireExactRecords(actual, records);
+    return actual;
+  }
+
+  if (operation.workflow === 'clear_normalized_meal_plan_history') {
+    const { entries } = operation.request.p_payload;
+    if (typeof receipt.replayed !== 'boolean') throw new Error('Invalid plan history cleanup receipt');
+    requireExactRecords(actual, new Map(entries.map(entry => [entry.id, 'plan'])));
+    return actual;
+  }
+
+  if (operation.workflow === 'set_normalized_dated_meal_plan') {
+    const { date, mealId, portions } = operation.request.p_payload;
+    const planId = 'plan:' + date;
+    if (typeof receipt.replayed !== 'boolean' || receipt.planId !== planId ||
+        receipt.mealId !== mealId || receipt.portions !== portions) {
+      throw new Error('Invalid dated meal plan receipt');
+    }
+    requireExactRecords(actual, new Map([[planId, 'plan']]));
     return actual;
   }
 
@@ -286,6 +335,25 @@ function expectedReceiptRecords(record, operation, receipt) {
     return actual;
   }
 
+  if (operation.workflow === 'transfer_normalized_freezer_portions') {
+    const { id, total } = operation.request.p_payload;
+    if (typeof receipt.replayed !== 'boolean' || receipt.mealId !== id || receipt.total !== total) {
+      throw new Error('Invalid freezer portion transfer receipt');
+    }
+    requireExactRecords(actual, new Map([[id, 'meal']]));
+    return actual;
+  }
+
+  if (operation.workflow === 'adjust_normalized_freezer_portion') {
+    const { p_payload: { mealId, size, delta }, p_operation_id } = operation.request;
+    if (typeof receipt.replayed !== 'boolean' || receipt.mealId !== mealId ||
+        receipt.size !== size || receipt.delta !== delta) {
+      throw new Error('Invalid freezer portion adjustment receipt');
+    }
+    requireExactRecords(actual, new Map([[mealId, 'meal'], ['op:' + p_operation_id, 'log']]));
+    return actual;
+  }
+
   if (operation.workflow === 'adjust_normalized_closed_stock') {
     const { p_payload, p_operation_id } = operation.request;
     if (typeof receipt.replayed !== 'boolean' || !Number.isSafeInteger(receipt.closed) || receipt.closed < 0) {
@@ -297,6 +365,52 @@ function expectedReceiptRecords(record, operation, receipt) {
     ]));
     return actual;
   }
+  if (operation.workflow === 'set_normalized_shopping_suggestion_visibility') {
+    const { id, hidden } = operation.request.p_payload;
+    if (typeof receipt.replayed !== 'boolean' || receipt.hidden !== hidden || receipt.requirementId !== id) {
+      throw new Error('Invalid shopping suggestion visibility receipt');
+    }
+    requireExactRecords(actual, new Map([['dismiss:' + id, 'shopping']]));
+    return actual;
+  }
+
+  if (operation.workflow === 'clear_normalized_completed_shopping_items') {
+    const { items } = operation.request.p_payload;
+    if (typeof receipt.replayed !== 'boolean' || receipt.deletedCount !== items.length) {
+      throw new Error('Invalid completed shopping cleanup receipt');
+    }
+    requireExactRecords(actual, new Map(items.map(item => [item.id, 'shopping'])));
+    return actual;
+  }
+
+  if (operation.workflow === 'delete_normalized_manual_shopping_item') {
+    const { id } = operation.request.p_payload;
+    if (typeof receipt.replayed !== 'boolean' || receipt.shoppingId !== id || receipt.deleted !== true) {
+      throw new Error('Invalid manual shopping removal receipt');
+    }
+    requireExactRecords(actual, new Map([[id, 'shopping']]));
+    return actual;
+  }
+
+  if (operation.workflow === 'edit_normalized_manual_shopping_item') {
+    const { id, name, qty } = operation.request.p_payload;
+    if (typeof receipt.replayed !== 'boolean' || receipt.shoppingId !== id ||
+        receipt.name !== name || receipt.qty !== qty) {
+      throw new Error('Invalid manual shopping edit receipt');
+    }
+    requireExactRecords(actual, new Map([[id, 'shopping']]));
+    return actual;
+  }
+
+  if (operation.workflow === 'set_normalized_manual_shopping_checked') {
+    const { id, checked } = operation.request.p_payload;
+    if (typeof receipt.replayed !== 'boolean' || receipt.shoppingId !== id || receipt.checked !== checked) {
+      throw new Error('Invalid manual shopping check receipt');
+    }
+    requireExactRecords(actual, new Map([[id, 'shopping']]));
+    return actual;
+  }
+
   if (operation.workflow === 'add_normalized_manual_shopping_item') {
     const id = manualShoppingId(operation.request.p_operation_id);
     if (typeof receipt.replayed !== 'boolean' || receipt.shoppingId !== id) {

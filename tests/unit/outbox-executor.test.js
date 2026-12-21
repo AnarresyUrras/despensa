@@ -985,3 +985,165 @@ test('v2 manual shopping add accepts only the new shopping row, including replay
     request: { ...request, p_payload: { ...p_payload, stockId: 'unrelated' } } }, NOW))
     .toThrow('Invalid manual shopping item payload');
 });
+
+test('v2 manual shopping checkbox validates the exact shopping row and requested status', async () => {
+  const { context, rpc } = setup();
+  const action = 'set_normalized_manual_shopping_checked';
+  const id = 'manual-shopping:' + OPERATION;
+  const expected = { id, name: 'Café y té', qty: 1, done: false };
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION, p_payload: { id, expected, checked: true } };
+  const record = processing(createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW));
+  const result = { action, replayed: false, shoppingId: id, checked: true, records: [{ id, kind: 'shopping' }] };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, replayed: true }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, checked: false }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: [...result.records, { id: 'unrelated', kind: 'stock' }] }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, request);
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual({ ...result, replayed: true });
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid manual shopping check receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+});
+
+test('v2 manual shopping edit accepts only the confirmed name, quantity, and shopping row', async () => {
+  const { context, rpc } = setup();
+  const action = 'edit_normalized_manual_shopping_item';
+  const id = 'manual-shopping:' + OPERATION;
+  const expected = { id, name: 'Café', qty: 1, done: false };
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION,
+    p_payload: { id, expected, name: 'Té', qty: 2.5 } };
+  const record = processing(createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW));
+  const result = { action, replayed: false, shoppingId: id, name: 'Té', qty: 2.5, records: [{ id, kind: 'shopping' }] };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, replayed: true }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, qty: 3 }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: [{ id: 'foreign', kind: 'shopping' }] }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, request);
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual({ ...result, replayed: true });
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid manual shopping edit receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+
+  expect(() => createInventoryOutboxDraft(scope, { confirmed: false, workflow: action,
+    request: { ...request, p_payload: { ...request.p_payload, qty: 0 } } }, NOW))
+    .toThrow('Invalid manual shopping edit payload');
+});
+
+test('v2 manual shopping removal reconciles the exact deleted row', async () => {
+  const { context, rpc } = setup();
+  const action = 'delete_normalized_manual_shopping_item';
+  const id = 'manual-shopping:' + OPERATION;
+  const expected = { id, name: 'Café', qty: 1, done: true };
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION, p_payload: { id, expected } };
+  const record = processing(createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW));
+  const result = { action, replayed: false, shoppingId: id, deleted: true, records: [{ id, kind: 'shopping' }] };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, deleted: false }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: [{ id: 'foreign', kind: 'shopping' }] }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, request);
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid manual shopping removal receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+});
+
+test('v2 recipe metadata mutation reconciles only the requested meal and rejects physical changes', async () => {
+  const { context, rpc } = setup();
+  const action = 'mutate_normalized_recipe';
+  const id = 'meal-a';
+  const expected = { id, name: 'Soup', portions: 0, small: 0 };
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION,
+    p_payload: { id, expected, changes: { name: 'New soup' } } };
+  const record = processing(createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW));
+  const result = { action, replayed: false, recipeId: id, deleted: false, records: [{ id, kind: 'meal' }] };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, replayed: true }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, deleted: true }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: [{ id: 'foreign', kind: 'meal' }] }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, request);
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual({ ...result, replayed: true });
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid normalized recipe mutation receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+
+  expect(() => createInventoryOutboxDraft(scope, { confirmed: false, workflow: action,
+    request: { ...request, p_payload: { id, expected, changes: { portions: 1 } } } }, NOW))
+    .toThrow('Invalid normalized recipe mutation');
+  const deletion = { ...request, p_payload: { id, expected, changes: null } };
+  const deleted = { ...result, deleted: true };
+  rpc.mockResolvedValueOnce({ data: deleted, error: null });
+  await expect(submitOutboxOperation(context, processing(createInventoryOutboxDraft(scope,
+    { confirmed: false, workflow: action, request: deletion }, NOW)))).resolves.toEqual(deleted);
+});
+
+test('v2 cleanup validates the deletion count and every completed shopping identity', async () => {
+  const { context, rpc } = setup();
+  const action = 'clear_normalized_completed_shopping_items';
+  const items = ['one','two'].map(id => ({ id, name: 'Fictional ' + id, qty: 1, done: true }));
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION, p_payload: { items } };
+  const draft = createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW);
+  const record = processing(draft);
+  const records = items.map(({ id }) => ({ id, kind: 'shopping' }));
+  const result = { action, replayed: false, deletedCount: 2, records };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, deletedCount: 1 }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: [{ id: 'missing', kind: 'shopping' }, records[1]] }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, request);
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid completed shopping cleanup receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+});
+
+test('v2 suggestion visibility confirms only the requested dismissal record', async () => {
+  const { context, rpc } = setup();
+  const action = 'set_normalized_shopping_suggestion_visibility';
+  const id = 'auto:fixture-stock';
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION,
+    p_payload: { id, name: 'Fictional rice', qty: 2, hidden: true } };
+  const draft = createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW);
+  const record = processing(draft);
+  const result = { action, replayed: false, requirementId: id, hidden: true,
+    records: [{ id: 'dismiss:' + id, kind: 'shopping' }] };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, hidden: false }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: [{ id, kind: 'shopping' }] }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid shopping suggestion visibility receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+});
+
+test('v2 freezer adjustment confirms the exact meal, size, delta and movement', async () => {
+  const { context, rpc } = setup();
+  const action = 'adjust_normalized_freezer_portion';
+  const p_payload = { mealId: 'fixture-stew', size: 'S', delta: -1 };
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION, p_payload };
+  const draft = createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW);
+  const record = processing(draft);
+  const result = { action, replayed: false, ...p_payload, records: [
+    { id: p_payload.mealId, kind: 'meal' }, { id: 'op:' + OPERATION, kind: 'log' }
+  ] };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, size: 'M' }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: result.records.slice(0, 1) }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid freezer portion adjustment receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+});
+
+test('v2 dated reservations accept only the selected plan and confirmed quantity', async () => {
+  const { context, rpc } = setup();
+  const action = 'set_normalized_dated_meal_plan';
+  const date = '2027-01-19';
+  const planId = 'plan:' + date;
+  const p_payload = { date, mealId: 'fixture-soup', portions: 2, expected: null };
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION, p_payload };
+  const draft = createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW);
+  const record = processing(draft);
+  const result = { action, replayed: false, planId, mealId: p_payload.mealId, portions: 2,
+    records: [{ id: planId, kind: 'plan' }] };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, portions: 1 }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: [{ id: planId, kind: 'meal' }] }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid dated meal plan receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+});

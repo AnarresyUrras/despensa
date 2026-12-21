@@ -6,11 +6,12 @@ import { daysSince } from '../../utils/dates.js';
 import { ageKey } from '../../utils/expiry.js';
 import { AGE_COLOR, badgeStyle } from '../../components/ui/presentation.js';
 
-export function PlanPicker({ day, current, meals, availableOf, fileUrls, expiring, onSave, onRemove, onClose, saving, message, todayDate = day, occupiedDates = [], t: translator, formats: formatters }) {
+export function PlanPicker({ day, current, meals, availableOf, fileUrls, expiring, onSave, onRemove, onClose, saving, message, todayDate = day, occupiedDates = [], unifiedPortions = false, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const number = value => formats.formatNumber(value, { useGrouping: false });
   const [q, setQ] = useState('');
-  const [isNew] = useState(!current);
+  const [original] = useState(() => current ? structuredClone(current) : null);
+  const isNew = original === null;
   const [chosenDay, setChosenDay] = useState(day);
   const dateAvailable = !isNew || (/^\d{4}-\d{2}-\d{2}$/.test(chosenDay) &&
     chosenDay >= todayDate && !occupiedDates.includes(chosenDay));
@@ -116,7 +117,7 @@ export function PlanPicker({ day, current, meals, availableOf, fileUrls, expirin
                     }}
                   />
                   {t('mealPlan.picker.age', { days: number(daysSince(m.date)) })}{m.category ? ' · ' + m.category : ''}
-                  {m.small > 0 && ' · ' + t('mealPlan.picker.sizes', {
+                  {!unifiedPortions && m.small > 0 && ' · ' + t('mealPlan.picker.sizes', {
                     medium: number(m.portions - m.small), small: number(m.small)
                   })}
                 </small>
@@ -144,14 +145,14 @@ export function PlanPicker({ day, current, meals, availableOf, fileUrls, expirin
           <button
             type="button"
             className="primary"
-            disabled={!selected || selected.avail <= 0 || !dateAvailable || saving}
-            onClick={() => onSave(sel, p, chosenDay, isNew)}
+            disabled={!selected || selected.avail <= 0 || !dateAvailable || saving || (unifiedPortions && original?.done === true)}
+            onClick={() => onSave(sel, p, chosenDay, isNew, ...(unifiedPortions ? [original] : []))}
           >
             <Check size={16}/> {t('mealPlan.picker.save')}
           </button>
 
           {!isNew && current && (
-            <button type="button" className="secondary" disabled={saving} onClick={onRemove}>
+            <button type="button" className="secondary" disabled={saving || (unifiedPortions && original?.done === true)} onClick={() => onRemove(original)}>
               <Trash2 size={15}/> {t('mealPlan.remove')}
             </button>
           )}

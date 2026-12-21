@@ -1,3 +1,10 @@
+import { isNormalizedRecipeMutation } from '../../domain/normalizedRecipeMutation.js';
+import { isDatedMealPlanCompletion, isDatedMealPlanHistoryCleanup, isDatedMealPlanMutation } from '../../domain/normalizedDatedMealPlan.js';
+import { isFreezerPortionAdjustment, isFreezerPortionTransfer } from '../../domain/normalizedFreezerPortion.js';
+import { isShoppingVisibilityPayload } from '../../domain/normalizedShoppingVisibility.js';
+import { isNormalizedShoppingCleanup } from '../../domain/normalizedShoppingCleanup.js';
+import { isManualShoppingEdit, isManualShoppingRemoval } from '../../domain/normalizedManualShoppingEdit.js';
+import { isManualShoppingCheck } from '../../domain/normalizedManualShoppingCheck.js';
 import { isManualShoppingAdd } from '../../domain/normalizedManualShopping.js';
 import { isExistingStockPayload } from '../../domain/normalizedExistingStock.js';
 import { isPantryLocationMutation } from '../../domain/pantryLocationMutation.js';
@@ -19,7 +26,11 @@ const workflowActions = new Set([
   'complete_normalized_cooking',
   'recook_normalized_meal',
   'set_normalized_cooking_slot',
+  'set_normalized_dated_meal_plan',
+  'complete_normalized_dated_meal_plan',
+  'clear_normalized_meal_plan_history',
   'assign_normalized_recipe_stock',
+  'mutate_normalized_recipe',
   'move_normalized_stock_to_freezer',
   'create_normalized_manual_stock',
   'create_existing_normalized_stock',
@@ -31,8 +42,15 @@ const workflowActions = new Set([
   'register_purchase',
   'register_normalized_purchase',
   'adjust_normalized_closed_stock',
+  'adjust_normalized_freezer_portion',
+  'transfer_normalized_freezer_portions',
   'add_normalized_recipe_shortages',
   'add_normalized_manual_shopping_item',
+  'set_normalized_manual_shopping_checked',
+  'edit_normalized_manual_shopping_item',
+  'delete_normalized_manual_shopping_item',
+  'clear_normalized_completed_shopping_items',
+  'set_normalized_shopping_suggestion_visibility',
   'confirm_normalized_recipe_purchase',
   'register_receipt_purchase', 'register_reviewed_receipt_purchase',
   'confirm_shopping_purchase', 'confirm_reviewed_shopping_purchase', 'complete_outbox_meal_plan',
@@ -409,6 +427,10 @@ export function createInventoryOutboxDraft(
       }
     }
 
+    if (operation.workflow === 'mutate_normalized_recipe' && !isNormalizedRecipeMutation(request[payloadKey])) {
+      throw new TypeError('Invalid normalized recipe mutation');
+    }
+
     if (operation.workflow === 'assign_normalized_recipe_stock') {
       const payload = request[payloadKey];
       requireExactKeys(payload, ['mealId', 'stockId', 'index', 'expectedIngredients']);
@@ -419,6 +441,16 @@ export function createInventoryOutboxDraft(
         throw new TypeError('Invalid ingredient index');
       }
       requireObject(payload.expectedIngredients[payload.index], 'expected ingredient');
+    }
+
+    if (operation.workflow === 'complete_normalized_dated_meal_plan' && !isDatedMealPlanCompletion(request[payloadKey])) {
+      throw new TypeError('Invalid dated meal plan completion');
+    }
+    if (operation.workflow === 'clear_normalized_meal_plan_history' && !isDatedMealPlanHistoryCleanup(request[payloadKey])) {
+      throw new TypeError('Invalid dated meal plan history cleanup');
+    }
+    if (operation.workflow === 'set_normalized_dated_meal_plan' && !isDatedMealPlanMutation(request[payloadKey])) {
+      throw new TypeError('Invalid dated meal plan mutation');
     }
 
     if (operation.workflow === 'set_normalized_cooking_slot') {
@@ -436,6 +468,14 @@ export function createInventoryOutboxDraft(
       }
     }
 
+    if (operation.workflow === 'transfer_normalized_freezer_portions' && !isFreezerPortionTransfer(request[payloadKey])) {
+      throw new TypeError('Invalid freezer portion transfer');
+    }
+
+    if (operation.workflow === 'adjust_normalized_freezer_portion' && !isFreezerPortionAdjustment(request[payloadKey])) {
+      throw new TypeError('Invalid freezer portion adjustment');
+    }
+
     if (operation.workflow === 'adjust_normalized_closed_stock') {
       const payload = request[payloadKey];
       requireExactKeys(payload, ['stockId', 'delta']);
@@ -444,6 +484,26 @@ export function createInventoryOutboxDraft(
           payload.delta < -2147483648 || payload.delta > 2147483647) {
         throw new TypeError('Invalid inventory delta');
       }
+    }
+
+    if (operation.workflow === 'set_normalized_shopping_suggestion_visibility' && !isShoppingVisibilityPayload(request[payloadKey])) {
+      throw new TypeError('Invalid shopping suggestion visibility payload');
+    }
+
+    if (operation.workflow === 'clear_normalized_completed_shopping_items' && !isNormalizedShoppingCleanup(request[payloadKey])) {
+      throw new TypeError('Invalid completed shopping cleanup payload');
+    }
+
+    if (operation.workflow === 'delete_normalized_manual_shopping_item' && !isManualShoppingRemoval(request[payloadKey])) {
+      throw new TypeError('Invalid manual shopping removal payload');
+    }
+
+    if (operation.workflow === 'edit_normalized_manual_shopping_item' && !isManualShoppingEdit(request[payloadKey])) {
+      throw new TypeError('Invalid manual shopping edit payload');
+    }
+
+    if (operation.workflow === 'set_normalized_manual_shopping_checked' && !isManualShoppingCheck(request[payloadKey])) {
+      throw new TypeError('Invalid manual shopping check payload');
     }
 
     if (operation.workflow === 'add_normalized_manual_shopping_item' && !isManualShoppingAdd(request[payloadKey])) {

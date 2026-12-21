@@ -82,3 +82,5 @@
   .onboarding-steps li { align-items: flex-start; }
   .onboarding-step-copy { flex-basis: 100%; }
 }
+
+.onboarding-recipe-example { margin-bottom: var(--space-3); }

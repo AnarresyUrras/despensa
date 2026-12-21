@@ -303,3 +303,51 @@ with the same name. Retrying the same operation returns the original item;
 adding the same name as a separate user action still creates a separate item,
 as in v1. This change only restores adding items. Checking, editing quantities
 and clearing completed items are separate workflows.
+
+### Checking a manual shopping item
+
+The v2 checkbox toggles only the completion flag of a standalone manual
+shopping row. It compares the full confirmed row before writing, so a change
+on another device or a removed item is not overwritten. Replaying a previous
+check does not reverse a later uncheck. The checkbox does not register a
+purchase or touch inventory. Recipe shortages that use the purchase review,
+stock/product links, automatic decisions, restock entries and purchased
+history are excluded until their own workflows are restored.
+
+## Automatic dated-plan completion and history
+
+Once the v2 calendar is live, apply the reviewed history and automatic
+completion migrations before enabling the updated client. Installation
+changes no household data. The database fixes the first eligible plan
+date to the Berlin calendar day on which the completion migration is
+installed. Plans already overdue on that day do not reduce stock, even
+if an older client submits them later. They can still be removed
+individually under pending past plans to release their reservations.
+
+The scheduler checks confirmed cloud data on open, resume and periodic
+refresh. It completes at most one plan per pass and keeps the existing
+partial-stock and movement rules. Completion checks the observed plan
+and holds the household lock; a replay or a second actor cannot take
+the same portions twice. After 60 days, eligible completed calendar
+rows are pruned as before; movements, operation receipts and pending
+plans are not pruned. Weekly slots and v1 are unchanged.
+
+Run `supabase/tests/normalized_due_meal_plan.sql` and
+`supabase/tests/normalized_meal_plan_history.sql` on an isolated database.
+
+## Inventory consumption rules
+
+The stock card uses the canonical product unit to compare an existing
+consumption rule, while displaying the inventory's readable unit label.
+For example, the `packages` rule matches a placement displayed as
+`Packungen`. A genuinely different unit still requires new quantities.
+The v2 stock editor saves the rule independently of the product form;
+it requires a confirmed rule read, online access, and the original
+revision. It never silently overwrites another session's edits.
+
+Install `20270120_normalized_consumption_rule_checked_unit.sql` before
+deploying the editor. It updates the checked save function to read the
+canonical v2 product unit under the existing household lock. Installation
+does not update any saved rule or change the scheduled worker. Verify
+`supabase/tests/normalized_consumption_rule_checked_unit.sql` with
+fictional data, including stale revisions, authorization, and stock retention.

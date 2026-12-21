@@ -7,7 +7,7 @@ import { FreezerLevelButtons } from './FreezerLevelButtons.jsx';
 import { freezerLevelCells } from './freezerLayoutRules.js';
 import './cookingFreezerDialog.css';
 
-export function CookingFreezerDialog({ details, layouts, disabled, onClose, onConfirm, t: translator, formats: numberFormats }) {
+export function CookingFreezerDialog({ details, layouts, unifiedPortions = false, disabled, onClose, onConfirm, t: translator, formats: numberFormats }) {
   const local = useFreezerLocale();
   const t = translator ?? local.t;
   const formats = numberFormats ?? local.formats;
@@ -42,7 +42,7 @@ export function CookingFreezerDialog({ details, layouts, disabled, onClose, onCo
     aria-modal="true" onCancel={event => { event.preventDefault(); onClose(); }}>
     <h2 id="cooking-freezer-title">{t('freezer.cooking.choose')}</h2>
     <p>{details.mealName}</p>
-    <p>{t('freezer.cooking.summary', { count: quantity(details.medium + details.small), medium: quantity(details.medium), small: quantity(details.small) })}</p>
+    <p>{t(unifiedPortions ? 'freezer.cooking.totalSummary' : 'freezer.cooking.summary', { count: quantity(details.medium + details.small), medium: quantity(details.medium), small: quantity(details.small) })}</p>
     <div className="cooking-freezer-choices" role="group" aria-label={t('freezer.cooking.freezers')}>
       {choices.map(layout => <Button key={layout.id} variant={layout.id === selectedId ? 'primary' : 'secondary'}
         aria-label={layout.name} aria-pressed={layout.id === selectedId}

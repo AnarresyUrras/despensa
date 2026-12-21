@@ -1,3 +1,4 @@
+import { isFreezerPortionAdjustment, isFreezerPortionTransfer } from '../../domain/normalizedFreezerPortion.js';
 import { defaultTranslator } from '../../i18n/index.js';
 import { num } from '../../utils/numbers.js';
 import { today } from '../../utils/dates.js';
@@ -6,7 +7,7 @@ import { askCookingYield, confirmedCookingYield, hasCookingYield, readCookingCom
 import { consumeIngredients } from '../recipes/ingredientRules.js';
 import { inventoryEditPayload } from '../../services/inventoryWorkflows.js';
 import { findFreezerCompartment } from './freezerLayoutRules.js';
-import { addMealLocations, applyMealLocations, readMealLocations, resizeMealLocations, transferMealPortions } from './mealLocationRules.js';
+import { addMealLocations, applyMealLocations, mealLocationKey, readMealLocations, resizeMealLocations, transferMealPortions } from './mealLocationRules.js';
 import { requestCookingDestination } from './cookingDestination.js';
 
 // Fragt M- und S-Portionen ab; null = abgebrochen
@@ -33,19 +34,26 @@ export function createFreezerActions({
   t = defaultTranslator.t
 }) {
 
+  function adjustMealPortion(id, size, delta) {
+    if (dataRef.current.storageVersion !== 2) return adjustInventory(id, size ?? 'M', delta);
+    const payload = { mealId: id, size: size ?? 'any', delta };
+    if (!isFreezerPortionAdjustment(payload) || !dataRef.current.freezerMeals.some(meal => meal.id === id)) return false;
+    return runInventoryWorkflow('adjust_normalized_freezer_portion', payload);
+  }
+
   // 1 Portion entnehmen; ohne Größe zuerst M, sonst die vorhandene Größe
   const takeMeal = (id, size) => {
     if (supabase) {
       const meal = dataRef.current.freezerMeals.find(x => x.id === id);
       if (!meal || meal.portions <= 0) return false;
-      const quantity = size || (meal.portions > (meal.small || 0) ? 'M' : 'S');
-      return adjustInventory(id, quantity, -1);
+      const quantity = dataRef.current.storageVersion === 2 ? size : size || (meal.portions > (meal.small || 0) ? 'M' : 'S');
+      return adjustMealPortion(id, quantity, -1);
     }
     return update(d => takeLocalPortion(d, id, size, logMove));
   };
 
   const addMealPortion = (id, size) =>
-    supabase ? adjustInventory(id, size, 1) : update(d => addLocalPortion(d, id, size, logMove));
+    supabase ? adjustMealPortion(id, size, 1) : update(d => addLocalPortion(d, id, size, logMove));
 
   const recookMeal = (x, onSaved, quantities) => {
     const meal = dataRef.current.freezerMeals.find(meal => meal.id === x.id) ?? x;
@@ -147,11 +155,24 @@ export function createFreezerActions({
       if (assignment.box && !target) throw new Error(t('freezer.validation.boxGone'));
       const destination = target ? { box: target.compartment.id, location: target.layout.name }
         : { box: '', location: assignment.location };
+      if (data.storageVersion === 2 && supabase) {
+        const expectedLocations = readMealLocations(current);
+        const available = expectedLocations.find(entry => mealLocationKey(entry) === mealLocationKey(source));
+        const payload = { id: original.id, expectedLocations,
+          source: { location: source.location ?? '', box: source.box ?? '' }, destination,
+          total: quantities.total ?? quantities.medium + quantities.small };
+        if (!isFreezerPortionTransfer(payload) || !available || payload.total > available.medium + available.small ||
+            mealLocationKey(source) === mealLocationKey(destination)) {
+          throw new Error(t('freezer.validation.moveChanged'));
+        }
+        return { payload, destination };
+      }
       const next = transferMealPortions(current, source, destination, quantities);
       return { next, destination };
     }
     try {
-      const { destination } = prepare(dataRef.current);
+      const { destination, payload } = prepare(dataRef.current);
+      if (payload) return runInventoryWorkflow('transfer_normalized_freezer_portions', payload, onSuccess);
       if (supabase) {
         return runInventoryWorkflow('transfer_meal_portions', {
           id: original.id,

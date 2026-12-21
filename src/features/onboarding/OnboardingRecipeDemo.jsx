@@ -20,10 +20,10 @@ export function createExampleRecipe(t) {
 export function OnboardingRecipeDemo({ disabled, onStart }) {
   const { t, formats } = useAppLocale();
   const recipe = createExampleRecipe(t);
-  return <section className="card onboarding-card" aria-labelledby="onboarding-demo-title">
-    <h1 id="onboarding-demo-title" tabIndex={-1}>{recipe.name}</h1>
+  return <section className="card onboarding-card onboarding-recipe-example" aria-labelledby="onboarding-demo-title">
+    <h2 id="onboarding-demo-title">{recipe.name}</h2>
     <p>{t('onboarding.demo.notice')}</p>
-    <h2>{t('recipes.cook.ingredients')}</h2>
+    <h3>{t('recipes.cook.ingredients')}</h3>
     <ul>{recipe.recipeIngredients.map(item => <li key={item.name}>{formats.formatNumber(item.qty)} {item.unit} · {item.name}</li>)}</ul>
     <p>{t('onboarding.demo.instructions')}</p>
     <div className="onboarding-actions">

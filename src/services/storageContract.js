@@ -16,10 +16,11 @@ export function assessStorageContract(value, supportedVersions = [1]) {
   return { status: value.writesPaused ? 'paused' : 'ready', version: value.version };
 }
 
-export async function fetchHouseholdStorageContract(client, householdId, supportedVersions = [1]) {
+export async function fetchHouseholdStorageContract(client, householdId, supportedVersions = [1], { signal } = {}) {
   if (typeof householdId !== 'string' || !householdId.trim()) return { status: 'unavailable' };
   try {
-    const { data, error } = await client.rpc('get_household_storage_contract', { p_household_id: householdId });
+    const query = client.rpc('get_household_storage_contract', { p_household_id: householdId });
+    const { data, error } = await (signal ? query.abortSignal(signal) : query);
     if (error) return { status: 'unavailable' };
     return assessStorageContract(data, supportedVersions);
   } catch {

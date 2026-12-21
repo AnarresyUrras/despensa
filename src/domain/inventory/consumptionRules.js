@@ -105,7 +105,7 @@ export function stockConsumptionForecast(rule, product, asOfDate) {
   const stock = product.closed + product.opened;
   if (![product.closed, product.opened].every(value => Number.isFinite(value) && value >= 0) ||
       !Number.isFinite(stock) || stock > Number.MAX_SAFE_INTEGER) return { status: 'invalid' };
-  if (rule.stockUnit !== product.unit) return { status: 'unitMismatch' };
+  if (rule.stockUnit !== (product.stockUnit ?? product.unit)) return { status: 'unitMismatch' };
   if (!rule.enabled) return { status: 'paused' };
 
   const due = countDueOccurrences(rule, asOfDate);

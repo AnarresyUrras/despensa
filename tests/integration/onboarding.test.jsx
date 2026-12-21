@@ -98,7 +98,7 @@ test('guide visits use real existing kitchen/freezer/recipe/shopping screens wit
     ['Lagerorte kennenlernen', 'Vorrat'],
     ['Küche erkunden', 'Vorrat'],
     ['Gefrierschrank organisieren', 'Gefrierbestand'],
-    ['Rezepte entdecken', 'Beispielrezept: Pasta mit Tomatensauce'],
+    ['Rezepte entdecken', 'Rezepte'],
     ['Einkaufsliste kennenlernen', 'Einkaufsliste']
   ]) {
     open(title);
@@ -172,7 +172,14 @@ test.each(['de', 'es', 'en'])('the %s sample recipe uses real cooking mode witho
   const before = state();
   fireEvent.click(button(t('onboarding.start')));
   fireEvent.click(button(t('onboarding.openStep', { title: t('onboarding.steps.recipes.title') })));
+  expect(screen.getByRole('heading', { name: t('recipes.library.heading'), exact: true })).toBe(document.activeElement);
+  expect(screen.getByRole('button', { name: t('shell.nav.recipes'), exact: true }).getAttribute('aria-current')).toBe('page');
   expect(screen.getByRole('heading', { name: t('onboarding.demo.recipeName') })).toBeTruthy();
+  fireEvent.click(button(t('onboarding.demo.start')));
+  fireEvent.click(button(t('recipes.cook.exit')));
+  expect(stored().steps.recipes).toBeUndefined();
+  expect(button(t('onboarding.demo.start'))).toBe(document.activeElement);
+  expect(state()).toEqual(before);
   fireEvent.click(button(t('onboarding.demo.start')));
   expect(screen.getByRole('main', { name: t('recipes.cook.heading') })).toBeTruthy();
   expect(screen.getByText(t('onboarding.demo.step1'))).toBeTruthy();
@@ -183,7 +190,12 @@ test.each(['de', 'es', 'en'])('the %s sample recipe uses real cooking mode witho
   fireEvent.click(button(t('recipes.cook.next')));
   fireEvent.click(button(t('onboarding.demo.finish')));
   expect(stored().steps.recipes).toBe('completed');
+  expect(screen.getByRole('heading', { name: t('recipes.library.heading'), exact: true })).toBeTruthy();
   expect(screen.getByRole('heading', { name: t('onboarding.demo.recipeName') })).toBeTruthy();
+  expect(button(t('onboarding.demo.start'))).toBe(document.activeElement);
+  fireEvent.click(button(t('onboarding.back')));
+  fireEvent.click(button(t('shell.nav.recipes')));
+  expect(screen.queryByRole('heading', { name: t('onboarding.demo.recipeName') })).toBeNull();
   expect(state()).toEqual(before);
 });
 
@@ -217,5 +229,22 @@ test('Spanish freezer editor uses localized proposals without storing unsaved la
   expect(screen.getByDisplayValue('Caja 1')).toBeTruthy();
   fireEvent.click(button(t('freezer.layout.increment', { label: t('freezer.layout.columns') })));
   expect(screen.getByDisplayValue('Caja 2')).toBeTruthy();
+  expect(state()).toEqual(before);
+});
+
+test('guided recipe discovery shows an existing library without saving or counting the example', () => {
+  seed({ freezerMeals: [{ id: 'm1', name: 'Fictional soup', category: 'Suppe', portions: 0, date: '2026-01-01', recipeSteps: ['Cook carrots'] }] });
+  render(<App/>);
+  const before = state();
+  fireEvent.click(navigation('Einstellungen'));
+  fireEvent.click(button('Anleitung starten'));
+  open('Rezepte entdecken');
+  expect(screen.getByRole('button', { name: /Fictional soup/ })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Meine Rezepte 1' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Beispielrezept: Pasta mit Tomatensauce' })).toBeTruthy();
+  fireEvent.click(button('Zurück zur Anleitung'));
+  fireEvent.click(navigation('Rezepte'));
+  expect(screen.getByRole('button', { name: /Fictional soup/ })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: 'Beispielrezept: Pasta mit Tomatensauce' })).toBeNull();
   expect(state()).toEqual(before);
 });

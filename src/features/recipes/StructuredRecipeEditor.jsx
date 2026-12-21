@@ -7,7 +7,7 @@ import { collectRecipeEquivalences, selectionReference } from './recipeEquivalen
 import { IngredientStockSelection } from './IngredientStockSelection.jsx';
 import './structuredRecipeEditor.css';
 
-export function StructuredRecipeEditor({ value, onChange, stock = [], meals = [], t: translator, formats: formatters }) {
+export function StructuredRecipeEditor({ value, onChange, stock = [], meals = [], storageVersion = 1, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const count = index => formats.formatNumber(index + 1, { useGrouping: false });
   const change = patch => onChange({ ...value, ...patch });
@@ -51,7 +51,7 @@ export function StructuredRecipeEditor({ value, onChange, stock = [], meals = []
       {ingredients.map((ingredient, index) => (
         <div className="structured-recipe-row" key={index}>
           <FormField label={t('recipes.editor.ingredient', { index: count(index) })} required value={ingredient.name}
-            onChange={event => changeIngredient(index, { name: event.target.value, stockId: '', productEan: '', catalogProductId: '', reuseMapping: false })}/>
+            onChange={event => changeIngredient(index, { name: event.target.value, stockId: '', productId: '', productEan: '', catalogProductId: '', reuseMapping: false })}/>
           <div className="structured-recipe-quantity">
             <FormField label={t('recipes.editor.qty', { index: count(index) })} value={ingredient.qty}
               placeholder={t('recipes.editor.qtyPlaceholder')} onChange={event => changeIngredient(index, { qty: event.target.value })}/>
@@ -60,8 +60,8 @@ export function StructuredRecipeEditor({ value, onChange, stock = [], meals = []
           </div>
           <IngredientStockSelection t={t} formats={formats} ingredient={ingredient} index={index} stock={stock}
             equivalences={equivalences}
-            onChange={stockId => changeIngredient(index, { stockId: '', productEan: '', catalogProductId: '', reuseMapping: false,
-              ...selectionReference(stock.find(item => item.id === stockId)) })}
+            onChange={stockId => changeIngredient(index, { stockId: '', productId: '', productEan: '', catalogProductId: '', reuseMapping: false,
+              ...selectionReference(stock.find(item => item.id === stockId), { storageVersion }) })}
             onReuse={reuseMapping => changeIngredient(index, { reuseMapping })}/>
           <Button variant="secondary" onClick={() => change({ recipeIngredients: ingredients.filter((_, i) => i !== index) })}>
             {t('recipes.editor.removeIngredient', { index: count(index) })}

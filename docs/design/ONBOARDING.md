@@ -67,7 +67,7 @@ or a time limit. Do not use decorative badges or repeated explanations.
 | `firstProduct` | Add or understand the first stored product | Existing inventory entry actions (barcode or manual) | Confirmed successful stock write in current scope, or explicit acknowledgement of existing stock for an invited/returning member. Do not treat opening or submitting a form as success. |
 | `kitchen` | Optionally explore kitchen layout and mappings | Inventory (kitchen view) | User confirms review; never implicitly create a layout. |
 | `freezer` | Optionally explore freezer organization | Freezer view / existing layout view | User confirms review; never implicitly create compartments. |
-| `recipes` | Find recipes and understand cooking | Dedicated localized example recipe and existing cooking mode | User confirms review or finishes the isolated example; never create a household recipe or consume portions for the guide. |
+| `recipes` | Find recipes and understand cooking | Recipes library with a separate localized example and existing cooking mode | User confirms review or finishes the isolated example; never create a household recipe or consume portions for the guide. |
 | `shopping` | Understand shared shopping | Shopping view | User confirms review; never auto-add or mark an item. |
 
 All steps are optional, including the recommended first product. Skipping
@@ -172,8 +172,9 @@ installation beyond existing project dependencies is required.
   Saving a valid product completes the step only on the existing successful-save callback; members can also acknowledge existing
   stock. All steps can be skipped. No existing record or protected storage-v2
   workflow is unlocked by the guide.
-- The recipes step displays a localized sample recipe, separate from freezer
-  stock. It launches the existing cooking mode with a demo-only finish action.
+- The recipes step opens the Recipes library and displays a localized sample
+  card alongside, but not as part of, the user’s saved recipes. The card is
+  visible only during the guided visit and never stored as household food. It launches the existing cooking mode with a demo-only finish action.
   Ingredient checkmarks, portions and timers stay in the demo; leaving or
   finishing cannot save a meal, complete cooking or consume stock.
 - Unsaved example kitchen names and proposed freezer/compartment names use
