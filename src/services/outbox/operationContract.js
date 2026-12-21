@@ -1,4 +1,5 @@
 import { isNormalizedRecipeMutation } from '../../domain/normalizedRecipeMutation.js';
+import { isNormalizedShoppingCleanup } from '../../domain/normalizedShoppingCleanup.js';
 import { isManualShoppingEdit, isManualShoppingRemoval } from '../../domain/normalizedManualShoppingEdit.js';
 import { isManualShoppingCheck } from '../../domain/normalizedManualShoppingCheck.js';
 import { isManualShoppingAdd } from '../../domain/normalizedManualShopping.js';
@@ -40,6 +41,7 @@ const workflowActions = new Set([
   'set_normalized_manual_shopping_checked',
   'edit_normalized_manual_shopping_item',
   'delete_normalized_manual_shopping_item',
+  'clear_normalized_completed_shopping_items',
   'confirm_normalized_recipe_purchase',
   'register_receipt_purchase', 'register_reviewed_receipt_purchase',
   'confirm_shopping_purchase', 'confirm_reviewed_shopping_purchase', 'complete_outbox_meal_plan',
@@ -455,6 +457,10 @@ export function createInventoryOutboxDraft(
           payload.delta < -2147483648 || payload.delta > 2147483647) {
         throw new TypeError('Invalid inventory delta');
       }
+    }
+
+    if (operation.workflow === 'clear_normalized_completed_shopping_items' && !isNormalizedShoppingCleanup(request[payloadKey])) {
+      throw new TypeError('Invalid completed shopping cleanup payload');
     }
 
     if (operation.workflow === 'delete_normalized_manual_shopping_item' && !isManualShoppingRemoval(request[payloadKey])) {

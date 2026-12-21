@@ -1074,3 +1074,21 @@ test('v2 recipe metadata mutation reconciles only the requested meal and rejects
   await expect(submitOutboxOperation(context, processing(createInventoryOutboxDraft(scope,
     { confirmed: false, workflow: action, request: deletion }, NOW)))).resolves.toEqual(deleted);
 });
+
+test('v2 cleanup validates the deletion count and every completed shopping identity', async () => {
+  const { context, rpc } = setup();
+  const action = 'clear_normalized_completed_shopping_items';
+  const items = ['one','two'].map(id => ({ id, name: 'Fictional ' + id, qty: 1, done: true }));
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION, p_payload: { items } };
+  const draft = createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW);
+  const record = processing(draft);
+  const records = items.map(({ id }) => ({ id, kind: 'shopping' }));
+  const result = { action, replayed: false, deletedCount: 2, records };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, deletedCount: 1 }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: [{ id: 'missing', kind: 'shopping' }, records[1]] }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, request);
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid completed shopping cleanup receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+});

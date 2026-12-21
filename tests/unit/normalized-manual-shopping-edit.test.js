@@ -108,6 +108,25 @@ describe('removing a manually added v2 shopping row', () => {
     }
   });
 
+  it('removes a pending recipe ingredient with the exact canonical identity, not a linked or purchased row', () => {
+    const item = { id: 'physical-manual:["kidneybohnen (dosenangabe)","g"]',
+      name: 'Kidneybohnen (Dosenangabe)', qty: 480, unit: 'g', done: false };
+    const s = setup(item);
+    vi.stubGlobal('confirm', vi.fn(() => true));
+    try {
+      s.actions.deleteItem(item.id);
+      expect(s.runInventoryWorkflow).toHaveBeenCalledExactlyOnceWith(
+        'delete_normalized_manual_shopping_item', { id: item.id, expected: item }
+      );
+      for (const invalid of [{ done: true }, { qty: 0 }, { unit: 'ml' }, { name: 'Other' },
+        { id: 'physical-manual:{' }, { productId: 'product' }, { catalogProductId: 'catalog' }]) {
+        expect(isManualShoppingRemoval({ id: invalid.id ?? item.id, expected: { ...item, ...invalid } })).toBe(false);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it.each([{ id: 'bought:legacy:x', done: true }, { id: 'physical-manual:["rice","g"]' }, { stockId: 'target' }])(
     'blocks removal of protected items: %o', changes => {
       const item = { ...row, ...changes };
