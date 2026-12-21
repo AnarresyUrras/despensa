@@ -610,3 +610,31 @@ If frontend rollback is required, retain the additive database changes and
 restore the previous compatible frontend. Investigate any database failure
 before attempting further changes; do not remove destination metadata or
 replay an operation with a fresh ID to recover from an uncertain receipt.
+
+## Pantry location rename (#208)
+
+Apply `migrations/20270104_pantry_location_rename.sql` before deploying the
+frontend that calls `rename_pantry_location` (v1) or
+`rename_normalized_pantry_location` (v2). This additive migration creates
+functions only; it does not change tables, migrate household data, or relax
+the v2 write guards. Obtain explicit deployment authorization and verify
+the current backup and preceding storage migrations first.
+
+Run `tests/pantry_location_rename.sql` against a disposable test database
+with the preceding migrations installed and at least two fictional auth
+users. The test rolls back all fixtures. It covers v1 label references,
+v2 identity and associations, membership, grants, duplicate and reserved
+names, stale requests, retry receipts, and the general v2 write guard.
+Do not run fixture tests in production.
+
+Verify installation read-only:
+
+```sql
+SELECT
+  to_regprocedure('public.rename_pantry_location(uuid,uuid,jsonb)') IS NOT NULL AS legacy_rename,
+  to_regprocedure('public.rename_normalized_pantry_location(uuid,uuid,jsonb)') IS NOT NULL AS normalized_rename;
+```
+
+Both fields must be true. Verify rename and synchronized reads in an isolated
+test household before rollout. If rollback is needed, restore the compatible
+frontend and retain the additive RPCs and the saved location identities.

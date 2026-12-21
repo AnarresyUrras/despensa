@@ -593,6 +593,7 @@ function App() {
   const {
     addStock,
     addCategory,
+    renameLocation,
     deleteCategory,
     saveStock,
     consumeStock,
@@ -1193,7 +1194,7 @@ function App() {
               runInventoryWorkflow('move_normalized_stock_to_freezer', request,
                 () => setMessage(defaultTranslator.t('inventory.transfer.saved'))) : undefined}
             stockCount={data.stock.length} search={search} searchBox={searchBox} addCategory={addCategory}
-            stockGroups={stockGroups} deleteCategory={deleteCategory}
+            stockGroups={stockGroups} deleteCategory={deleteCategory} renameLocation={renameLocation}
             isEditing={id => isEditing('stock', id)}
             normalizedStockEdit={editing?.observed ? { ...editing.observed, packUnit: editing.observed.packUnit === 'pieces' ? 'Stk' : editing.observed.packUnit } : undefined}
             cancelEdit={cancelEdit} saveStock={saveStock} consumeStock={consumeStock}
