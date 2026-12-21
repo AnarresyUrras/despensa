@@ -14,7 +14,9 @@ if (process.argv.length !== 2 || !process.env.npm_execpath) {
     [process.env.npm_execpath, 'run', 'test:e2e:v2']
   ];
   for (const command of commands) {
-    const run = spawnSync(process.execPath, command, { stdio: 'inherit' });
+    const v2 = command.at(-1) === 'test:e2e:v2';
+    const env = v2 ? { ...process.env, E2E_V2_REQUIRED_MATRIX: '1' } : process.env;
+    const run = spawnSync(process.execPath, command, { stdio: 'inherit', env });
     if (run.error || run.status !== 0) {
       if (run.error) console.error(run.error.message);
       process.exitCode = run.status || 1;

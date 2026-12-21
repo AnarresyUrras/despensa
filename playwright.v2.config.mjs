@@ -18,7 +18,7 @@ export default defineConfig({
   outputDir: 'test-results/v2-cloud',
   reporter: [['list'], ['./e2e/v2/complete-reporter.mjs']],
   // Never capture traces or screenshots of credential entry in the cloud suite.
-  use: { actionTimeout: 15000, navigationTimeout: 20000, baseURL, serviceWorkers: 'block', trace: 'off',
+  use: { actionTimeout: 15000, navigationTimeout: 20000, baseURL, timezoneId: 'Europe/Berlin', serviceWorkers: 'block', trace: 'off',
     screenshot: 'off', video: 'off', launchOptions, proxy },
   projects: [
     { name: 'chromium-desktop', use: { ...devices['Desktop Chrome'], locale: 'de-DE' } },

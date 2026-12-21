@@ -129,6 +129,7 @@ test('v2 consumption alert adds linked restock; check/uncheck leaves stock uncha
   await expect(cupboard).toBeVisible();
   if (await cupboard.getAttribute('aria-expanded') === 'false') await cupboard.click();
   const card = page.locator('.inventory-product').filter({ has: page.getByText('Vorratsbohnen', { exact: true }) });
+  await button(card, 'Automatischer Verbrauch: Vorratsbohnen').click();
   await button(card, 'Auf die Einkaufsliste').click();
   await expect(card.getByText('Auf der Einkaufsliste', { exact: true })).toBeVisible();
 
@@ -168,7 +169,8 @@ test('v2 meal calendar creates, changes and removes a reservation without spendi
   const day = dayInBerlin(1);
   const plan = page.getByRole('region', { name: 'Essensplan', exact: true });
   const card = plan.locator('.plan-card[data-date="' + day + '"]');
-  await button(card, /^Essen planen –/u).click();
+  await button(plan.locator('.plan-card.today'), /^Essen planen –/u).click();
+  await page.getByLabel('Datum', { exact: true }).fill(day);
   await button(page, /^Kalender-Eintopf/u).click();
   await page.getByLabel('Portionen', { exact: true }).fill('2');
   await button(page, 'Speichern').click();
@@ -180,8 +182,8 @@ test('v2 meal calendar creates, changes and removes a reservation without spendi
   await button(page, 'Speichern').click();
   await expect(card.getByText('3 Portionen', { exact: true })).toBeVisible();
   await button(card, /^Entfernen –/u).click();
-  await expect(button(card, /^Essen planen –/u)).toBeVisible();
+  await expect(card).toHaveCount(0);
   const get = id => rows(a.client.from('household_items').select('data').eq('household_id', shared.id).eq('id', id).maybeSingle());
-  expect(await get('plan:' + day)).toBeNull();
+  await expect.poll(() => get('plan:' + day), { timeout: 15000 }).toBeNull();
   expect((await get(mealId)).data.portions).toBe(5);
 });

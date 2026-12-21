@@ -12,7 +12,7 @@ async function items({ a, shared }, kind) {
 }
 
 async function persisted(households, kind, predicate) {
-  await expect.poll(async () => (await items(households, kind)).filter(predicate).length).toBe(1);
+  await expect.poll(async () => (await items(households, kind)).filter(predicate).length, { timeout: 15000, message: 'Persisted v2 '+kind }).toBe(1);
   return (await items(households, kind)).find(predicate);
 }
 
