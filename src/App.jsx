@@ -50,7 +50,7 @@ import { useHouseholdSelectors } from './features/household/useHouseholdSelector
 import { recordMovement } from './features/activity/movementRules.js';
 import { createPlanActions } from './features/meal-planning/planActions.js';
 import { createPlanProcessor } from './features/meal-planning/planProcessor.js';
-import { createDurablePlanProcessor } from './features/meal-planning/durablePlanProcessor.js';
+import { createDurablePlanProcessor, readPlanAutomaticFrom } from './features/meal-planning/durablePlanProcessor.js';
 import { createCookingActions } from './features/meal-planning/cookingActions.js';
 import { createFreezerActions } from './features/freezer/freezerActions.js';
 import { RecipesView } from './features/recipes/RecipesView.jsx';
@@ -770,6 +770,8 @@ function App({ localeCatalogs } = {}) {
 
   const durablePlanProcessor = createDurablePlanProcessor({
     t: translateShell, formats,
+    normalized: data.storageVersion === 2,
+    getAutomaticFrom: () => readPlanAutomaticFrom(supabase),
     readyRef,
     processingRef,
     mutationRef,
@@ -788,7 +790,7 @@ function App({ localeCatalogs } = {}) {
     cloudReady,
     todayStr,
     setTodayStr,
-    processPlans: data.storageVersion === 2 ? () => false : outboxEnabled
+    processPlans: data.storageVersion === 2 || outboxEnabled
       ? durablePlanProcessor.processPlans
       : processPlans
   });

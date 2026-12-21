@@ -1420,7 +1420,9 @@ export const es = {
   },
   mealPlan: {
     heading: 'Plan de comidas',
-    reservationsOnly: 'El plan reserva raciones. En v2 todavía no se descuentan automáticamente del congelador.',
+    reservationsOnly: 'Las raciones se descuentan automáticamente después del día planificado, como antes. Los planes que ya estaban vencidos al activarse no se descuentan.',
+    pendingPast: 'Planes anteriores pendientes',
+    pendingPastHelp: 'Quitar un plan libera la reserva sin cambiar el stock.',
     deductionDesktop: 'Al final del día (a las 00:00) se descuentan automáticamente las raciones del congelador.',
     deductionMobile: 'Las raciones se descuentan del congelador a las 00:00.',
     suggest: 'Sugerir para el próximo día libre',

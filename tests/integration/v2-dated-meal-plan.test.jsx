@@ -60,10 +60,19 @@ test('suggests only the next unplanned date and leaves the current snapshot inta
   expect(update).not.toHaveBeenCalled();
 });
 
-test('the v2 calendar describes reservations without promising overdue deductions', () => {
+test('the v2 calendar explains the activation policy without using legacy copy', () => {
   render(<MealPlanView t={t} days={[day]} planByDate={{ [day]: { ...before, done: true } }}
     meals={[meal]} fileUrls={{}} reservationsOnly/>);
   expect(screen.getByText(t('mealPlan.reservationsOnly'))).toBeTruthy();
   expect(screen.queryByText(t('mealPlan.deductionDesktop'))).toBeNull();
   expect(screen.queryByRole('button', { name: /Quitar/ })).toBeNull();
+});
+
+test('shows an unprocessed past plan and lets the user release the reservation', () => {
+  const removePlan = vi.fn();
+  render(<MealPlanView t={t} days={[nextDay]} todayDate={nextDay} planByDate={{ [day]: before }}
+    meals={[meal]} fileUrls={{}} reservationsOnly removePlan={removePlan}/>);
+  fireEvent.click(screen.getByText(t('mealPlan.pendingPast')));
+  fireEvent.click(screen.getByText(t('mealPlan.remove')));
+  expect(removePlan).toHaveBeenCalledExactlyOnceWith(day);
 });

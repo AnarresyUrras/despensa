@@ -8,6 +8,9 @@ export function MealPlanView({
   setPickerDay, removePlan, reservationsOnly = false, t: translator, formats: formatters
 }) {
   const { t, formats } = useAppLocale(translator, formatters);
+  const pastPending = reservationsOnly ? Object.entries(planByDate)
+    .filter(([date, plan]) => date < todayDate && plan?.done === false && plan.id === 'plan:' + date)
+    .sort(([a], [b]) => b.localeCompare(a)) : [];
   return (
     <section className="card dashboard-meal-plan" aria-labelledby="meal-plan-heading">
       <div className="dashboard-plan-header">
@@ -77,6 +80,25 @@ export function MealPlanView({
           );
         })}
       </ul>
+      {pastPending.length > 0 && (
+        <details className="dashboard-plan-past">
+          <summary>{t('mealPlan.pendingPast')}</summary>
+          <small className="muted">{t('mealPlan.pendingPastHelp')}</small>
+          <ul>
+            {pastPending.map(([date, entry]) => {
+              const label = formats.formatWeekdayDate(date);
+              return (
+                <li key={date}>
+                  <time dateTime={date}>{label}</time> {' '}
+                  {meals.find(meal => meal.id === entry.mealId)?.name || entry.mealName} {' '}
+                  <Button variant="ghost" aria-label={t('mealPlan.removeDate', { date: label })}
+                    onClick={() => removePlan(date)}>{t('mealPlan.remove')}</Button>
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      )}
     </section>
   );
 }

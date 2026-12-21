@@ -136,7 +136,9 @@ export const en = {
   },
   mealPlan: {
     heading: 'Meal plan',
-    reservationsOnly: 'The plan reserves portions. V2 does not yet deduct them automatically from the freezer.',
+    reservationsOnly: 'Portions are deducted automatically after the planned day, as before. Plans already overdue at activation are not deducted retroactively.',
+    pendingPast: 'Pending past plans',
+    pendingPastHelp: 'Removing a plan releases its reservation without changing stock.',
     deductionDesktop: 'Portions are automatically taken out of your freezer stock at the end of the day (midnight).',
     deductionMobile: 'Portions are automatically taken out of freezer stock at midnight.',
     suggest: 'Suggest a meal for the next free day',
