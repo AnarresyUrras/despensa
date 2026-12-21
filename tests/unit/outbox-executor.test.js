@@ -1004,3 +1004,44 @@ test('v2 manual shopping checkbox validates the exact shopping row and requested
   await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid manual shopping check receipt');
   await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
 });
+
+test('v2 manual shopping edit accepts only the confirmed name, quantity, and shopping row', async () => {
+  const { context, rpc } = setup();
+  const action = 'edit_normalized_manual_shopping_item';
+  const id = 'manual-shopping:' + OPERATION;
+  const expected = { id, name: 'Café', qty: 1, done: false };
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION,
+    p_payload: { id, expected, name: 'Té', qty: 2.5 } };
+  const record = processing(createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW));
+  const result = { action, replayed: false, shoppingId: id, name: 'Té', qty: 2.5, records: [{ id, kind: 'shopping' }] };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, replayed: true }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, qty: 3 }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: [{ id: 'foreign', kind: 'shopping' }] }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, request);
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual({ ...result, replayed: true });
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid manual shopping edit receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+
+  expect(() => createInventoryOutboxDraft(scope, { confirmed: false, workflow: action,
+    request: { ...request, p_payload: { ...request.p_payload, qty: 0 } } }, NOW))
+    .toThrow('Invalid manual shopping edit payload');
+});
+
+test('v2 manual shopping removal reconciles the exact deleted row', async () => {
+  const { context, rpc } = setup();
+  const action = 'delete_normalized_manual_shopping_item';
+  const id = 'manual-shopping:' + OPERATION;
+  const expected = { id, name: 'Café', qty: 1, done: true };
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION, p_payload: { id, expected } };
+  const record = processing(createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW));
+  const result = { action, replayed: false, shoppingId: id, deleted: true, records: [{ id, kind: 'shopping' }] };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, deleted: false }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: [{ id: 'foreign', kind: 'shopping' }] }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, request);
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid manual shopping removal receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+});

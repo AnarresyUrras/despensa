@@ -1,4 +1,5 @@
-import { isManualShoppingCheck } from '../../domain/normalizedManualShoppingCheck.js';
+import { isManualShoppingEdit, isManualShoppingRemoval, isValidManualShoppingQty } from '../../domain/normalizedManualShoppingEdit.js';
+import { isManualShoppingCheckable, isManualShoppingCheck } from '../../domain/normalizedManualShoppingCheck.js';
 import { isManualShoppingAdd } from '../../domain/normalizedManualShopping.js';
 import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { shoppingNumber } from './shoppingPresentation.js';
@@ -194,13 +195,55 @@ export function createShoppingActions({
     return update(d => applyReviewedShoppingPurchase(d, reviewed, operationId), saved);
   };
 
-  const changeQty = (id, delta) =>
-    update(d => {
+  const editNormalizedShopping = (id, expected, name, qty, onSuccess) => {
+    if (!isManualShoppingCheckable(expected) || expected.id !== id || expected.done) {
+      setMessage(t('shopping.edit.manualOnly'));
+      return false;
+    }
+    if (!isManualShoppingAdd({ name })) {
+      setMessage(t('shopping.add.invalidName'));
+      return false;
+    }
+    if (!isValidManualShoppingQty(qty)) {
+      setMessage(t('shopping.edit.invalidQty'));
+      return false;
+    }
+    if (expected.name === name && expected.qty === qty) {
+      onSuccess?.();
+      return true;
+    }
+    const payload = { id, expected, name, qty };
+    if (!isManualShoppingEdit(payload)) return false;
+    return runInventoryWorkflow('edit_normalized_manual_shopping_item', payload, onSuccess);
+  };
+
+  const changeQty = (id, delta) => {
+    const data = dataRef.current;
+    if (supabase && data.storageVersion === 2) {
+      const expected = data.shopping.find(item => item.id === id);
+      return editNormalizedShopping(id, expected, expected?.name, Math.max(1, (expected?.qty ?? 0) + delta));
+    }
+    return update(d => {
       const it = d.shopping.find(s => s.id === id);
       if (it) it.qty = Math.max(1, (Number(it.qty) || 1) + delta);
     });
+  };
 
   const saveShopping = (id, f) => {
+    const data = dataRef.current;
+    if (supabase && data.storageVersion === 2) {
+      const current = data.shopping.find(item => item.id === id);
+      try {
+        if (!editing) throw new Error('No shopping edit');
+        assertFormUnchanged(editing, 'shopping', id, current);
+      } catch {
+        setMessage(t('shopping.edit.conflict'));
+        return false;
+      }
+      return editNormalizedShopping(id, editing.original, f.name.trim(),
+        Number(String(f.qty ?? '').replace(',', '.')),
+        () => setEditing(previous => previous === editing ? null : previous));
+    }
     update(d => {
       const it = d.shopping.find(x => x.id === id);
 
@@ -271,13 +314,25 @@ export function createShoppingActions({
     setMessage(messages.join(' '));
   }
 
-  const deleteItem = id => updateShopping(d => {
-
-    if (!dismissShoppingRequirement(d, id)) {
-      d.shopping = d.shopping.filter(s => s.id !== id);
+  const deleteItem = id => {
+    const data = dataRef.current;
+    if (supabase && data.storageVersion === 2) {
+      const expected = data.shopping.find(item => item.id === id);
+      const payload = { id, expected };
+      if (!isManualShoppingRemoval(payload)) {
+        setMessage(t('shopping.remove.manualOnly'));
+        return false;
+      }
+      if (!confirm(t('shopping.remove.confirm', { name: expected.name }))) return false;
+      return runInventoryWorkflow('delete_normalized_manual_shopping_item', payload);
     }
-    removeShoppingCheck(d, id);
-  });
+    return updateShopping(d => {
+      if (!dismissShoppingRequirement(d, id)) {
+        d.shopping = d.shopping.filter(s => s.id !== id);
+      }
+      removeShoppingCheck(d, id);
+    });
+  };
 
   const restoreItem = id => update(d => {
     restoreShoppingRequirement(d, id);

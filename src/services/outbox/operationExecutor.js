@@ -297,6 +297,25 @@ function expectedReceiptRecords(record, operation, receipt) {
     ]));
     return actual;
   }
+  if (operation.workflow === 'delete_normalized_manual_shopping_item') {
+    const { id } = operation.request.p_payload;
+    if (typeof receipt.replayed !== 'boolean' || receipt.shoppingId !== id || receipt.deleted !== true) {
+      throw new Error('Invalid manual shopping removal receipt');
+    }
+    requireExactRecords(actual, new Map([[id, 'shopping']]));
+    return actual;
+  }
+
+  if (operation.workflow === 'edit_normalized_manual_shopping_item') {
+    const { id, name, qty } = operation.request.p_payload;
+    if (typeof receipt.replayed !== 'boolean' || receipt.shoppingId !== id ||
+        receipt.name !== name || receipt.qty !== qty) {
+      throw new Error('Invalid manual shopping edit receipt');
+    }
+    requireExactRecords(actual, new Map([[id, 'shopping']]));
+    return actual;
+  }
+
   if (operation.workflow === 'set_normalized_manual_shopping_checked') {
     const { id, checked } = operation.request.p_payload;
     if (typeof receipt.replayed !== 'boolean' || receipt.shoppingId !== id || receipt.checked !== checked) {

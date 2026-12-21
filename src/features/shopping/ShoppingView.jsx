@@ -64,7 +64,7 @@ export function ShoppingView({
   function renderRow(x) {
     const completed = isShoppingCompleted(x);
     const checkRestricted = v2Checkable !== null && !v2Checkable.has(x.id);
-    const canAdjustQuantity = !x.auto && !completed;
+    const canAdjustQuantity = !x.auto && !completed && !checkRestricted;
     if (isEditing(x.id)) {
       return (
         <EditForm
@@ -72,6 +72,7 @@ export function ShoppingView({
           fields={shoppingFields(t)}
           t={t}
           initial={x}
+          busy={mutationBusy}
           onCancel={cancelEdit}
           onSave={f => saveShopping(x.id, f)}
         />
@@ -137,7 +138,7 @@ export function ShoppingView({
         )}
 
         <ShoppingRowMenu
-          item={x} t={t} canEdit={canAdjustQuantity} disabled={mutationBusy}
+          item={x} t={t} canEdit={canAdjustQuantity} canRemove={!checkRestricted} disabled={mutationBusy}
           onEdit={() => startEdit(x.id)} onRemove={() => deleteItem(x.id)}
         />
       </div>
