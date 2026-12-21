@@ -6,7 +6,7 @@ import { daysSince } from '../../utils/dates.js';
 import { ageKey } from '../../utils/expiry.js';
 import { AGE_COLOR, badgeStyle } from '../../components/ui/presentation.js';
 
-export function PlanPicker({ day, current, meals, availableOf, fileUrls, expiring, onSave, onRemove, onClose, saving, message, todayDate = day, occupiedDates = [], t: translator, formats: formatters }) {
+export function PlanPicker({ day, current, meals, availableOf, fileUrls, expiring, onSave, onRemove, onClose, saving, message, todayDate = day, occupiedDates = [], unifiedPortions = false, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const number = value => formats.formatNumber(value, { useGrouping: false });
   const [q, setQ] = useState('');
@@ -116,7 +116,7 @@ export function PlanPicker({ day, current, meals, availableOf, fileUrls, expirin
                     }}
                   />
                   {t('mealPlan.picker.age', { days: number(daysSince(m.date)) })}{m.category ? ' · ' + m.category : ''}
-                  {m.small > 0 && ' · ' + t('mealPlan.picker.sizes', {
+                  {!unifiedPortions && m.small > 0 && ' · ' + t('mealPlan.picker.sizes', {
                     medium: number(m.portions - m.small), small: number(m.small)
                   })}
                 </small>

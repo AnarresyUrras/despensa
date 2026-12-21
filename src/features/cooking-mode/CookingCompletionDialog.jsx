@@ -5,14 +5,14 @@ import { readCookingCompletion } from '../recipes/cookingYield.js';
 import '../freezer/cookingFreezerDialog.css';
 import './cookingCompletionDialog.css';
 
-export function CookingCompletionDialog({ mealName, servings, requiresYield, requiresFrozen, disabled, onClose, onConfirm, t: translator }) {
+export function CookingCompletionDialog({ mealName, servings, requiresYield, requiresFrozen, unifiedPortions = false, disabled, onClose, onConfirm, t: translator }) {
   const { t } = useAppLocale(translator);
   const [total, setTotal] = useState(String(servings ?? 4));
   const [medium, setMedium] = useState(String(requiresYield ? servings : requiresFrozen ? 4 : 0));
   const [small, setSmall] = useState('0');
   const dialogRef = useRef(null);
   const firstRef = useRef(null);
-  const parsed = readCookingCompletion({ cookedServings: total, medium, small }, { requiresYield, requiresFrozen });
+  const parsed = readCookingCompletion({ cookedServings: total, medium, small: unifiedPortions ? 0 : small }, { requiresYield, requiresFrozen });
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -42,15 +42,15 @@ export function CookingCompletionDialog({ mealName, servings, requiresYield, req
       <fieldset>
         <legend>{t('recipes.completion.toFreeze')}</legend>
         <label className="cooking-completion-field">
-          {t('recipes.completion.medium')}
+          {t(unifiedPortions ? 'recipes.completion.frozenCount' : 'recipes.completion.medium')}
           <input ref={!requiresYield ? firstRef : undefined} type="number" inputMode="numeric" min="0" step="1" required
             value={medium} disabled={disabled} onChange={event => setMedium(event.target.value)}/>
         </label>
-        <label className="cooking-completion-field">
+        {!unifiedPortions && <label className="cooking-completion-field">
           {t('recipes.completion.small')}
           <input type="number" inputMode="numeric" min="0" step="1" required
             value={small} disabled={disabled} onChange={event => setSmall(event.target.value)}/>
-        </label>
+        </label>}
       </fieldset>
       {!parsed && <p role="status" className="muted">{requiresFrozen ? t('recipes.completion.invalidFrozen') : t('recipes.completion.invalid')}</p>}
       <div className="cooking-freezer-actions">

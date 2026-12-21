@@ -295,6 +295,15 @@ function expectedReceiptRecords(record, operation, receipt) {
     return actual;
   }
 
+  if (operation.workflow === 'transfer_normalized_freezer_portions') {
+    const { id, total } = operation.request.p_payload;
+    if (typeof receipt.replayed !== 'boolean' || receipt.mealId !== id || receipt.total !== total) {
+      throw new Error('Invalid freezer portion transfer receipt');
+    }
+    requireExactRecords(actual, new Map([[id, 'meal']]));
+    return actual;
+  }
+
   if (operation.workflow === 'adjust_normalized_freezer_portion') {
     const { p_payload: { mealId, size, delta }, p_operation_id } = operation.request;
     if (typeof receipt.replayed !== 'boolean' || receipt.mealId !== mealId ||

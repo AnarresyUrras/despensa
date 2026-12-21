@@ -156,10 +156,10 @@ function LayoutEditor({ original, meals, stock, onSave, onCancel }) {
 }
 
 function MealTile({ meal, url, disabled, onClick, onPointerDrop, onPointerTarget, matches = false }) {
-  const { t, formats } = useFreezerLocale();
+  const { t, formats, unifiedPortions } = useFreezerLocale();
   const quantity = value => freezerQuantity(formats, value);
   const small = meal.small ?? 0;
-  const description = t('freezer.layout.tileDescription', { name: meal.name, portions: quantity(meal.portions), medium: quantity(meal.portions - small), small: quantity(small) });
+  const description = t(unifiedPortions ? 'freezer.layout.totalTileDescription' : 'freezer.layout.tileDescription', { name: meal.name, portions: quantity(meal.portions), medium: quantity(meal.portions - small), small: quantity(small) });
   const [failedUrl, setFailedUrl] = useState(null);
   const gesture = useRef(null);
   const suppressClick = useRef(false);
@@ -181,7 +181,7 @@ function MealTile({ meal, url, disabled, onClick, onPointerDrop, onPointerTarget
   }
   return <button type="button" className="secondary freezer-plan-meal" data-match={matches} disabled={disabled}
     draggable={false} onPointerDown={startPointer} onDragStart={event => event.preventDefault()}
-    aria-label={t('freezer.layout.tileMove', { name: meal.name, portions: quantity(meal.portions), medium: quantity(meal.portions - small), small: quantity(small) })}
+    aria-label={t(unifiedPortions ? 'freezer.layout.totalTileMove' : 'freezer.layout.tileMove', { name: meal.name, portions: quantity(meal.portions), medium: quantity(meal.portions - small), small: quantity(small) })}
     title={`${description}${meal.location ? ` · ${meal.location}` : ''}`} onClick={event => {
       if (suppressClick.current && event.detail !== 0) return;
       onClick();
@@ -295,14 +295,15 @@ function PortionCounter({ label, value, max, onChange }) {
 }
 
 function MoveMealForm({ original, source, initialDestination, layouts, onMove, onTransferPortions, onCancel }) {
-  const { t, formats } = useFreezerLocale();
+  const { t, formats, unifiedPortions } = useFreezerLocale();
   const quantity = value => freezerQuantity(formats, value);
   const [assignment, setAssignment] = useState(() => initialDestination ?? { location: source.location, box: source.box });
   const [medium, setMedium] = useState(source.medium);
   const [small, setSmall] = useState(source.small);
+  const [total, setTotal] = useState(source.medium + source.small);
   const heading = useRef(null);
   useEffect(() => { heading.current?.focus(); }, []);
-  const amount = medium + small;
+  const amount = unifiedPortions ? total : medium + small;
   const available = source.medium + source.small;
   const changed = mealLocationKey(assignment) !== mealLocationKey(source);
   const requiresTransfer = original.portionLocations !== undefined || amount !== available;
@@ -313,15 +314,20 @@ function MoveMealForm({ original, source, initialDestination, layouts, onMove, o
   return <form className="form-card card freezer-plan-transfer" aria-label={t('freezer.layout.moveMeal')} onSubmit={event => {
     event.preventDefault();
     if (!canSave) return;
-    if (onTransferPortions) onTransferPortions(original, source, assignment, { medium, small }, onCancel);
+    if (onTransferPortions) onTransferPortions(original, source, assignment, unifiedPortions ? { total } : { medium, small }, onCancel);
     else onMove(original, assignment, onCancel);
   }}>
     <h2 ref={heading} tabIndex={-1}>{t('freezer.layout.moveNamed', { name: original.name })}</h2>
     <div style={{ display: 'grid', gap: 8, maxWidth: 380, marginBottom: 12 }}>
+      {unifiedPortions ? <>
+        <p className="muted">{t('freezer.layout.moveAvailableTotal', { count: quantity(available) })}</p>
+        <PortionCounter label={t('freezer.form.total')} value={total} max={available} onChange={setTotal}/>
+      </> : <>
       <p className="muted">{t('freezer.layout.moveAvailable', { medium: quantity(source.medium), small: quantity(source.small) })}</p>
       <PortionCounter label={t('freezer.layout.moveMedium')} value={medium} max={source.medium} onChange={setMedium}/>
       <PortionCounter label={t('freezer.layout.moveSmall')} value={small} max={source.small} onChange={setSmall}/>
-      <button type="button" className="secondary" onClick={() => { setMedium(source.medium); setSmall(source.small); }}>
+      </>}
+      <button type="button" className="secondary" onClick={() => { setMedium(source.medium); setSmall(source.small); setTotal(available); }}>
         {t('freezer.layout.moveAll')}
       </button>
       <p aria-live="polite">{t('freezer.layout.moveSummary', { remaining: quantity(available - amount), amount: quantity(amount) })}</p>

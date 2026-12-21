@@ -1086,14 +1086,14 @@ function App({ localeCatalogs } = {}) {
   }
 
   const cookingDestinationDialog = cookingDestination && cookingDestination.scope === cookingScope && (
-    <CookingFreezerDialog details={cookingDestination.details} layouts={data.freezerLayouts ?? []}
+    <CookingFreezerDialog unifiedPortions={data.storageVersion === 2} details={cookingDestination.details} layouts={data.freezerLayouts ?? []}
       disabled={editingDisabled || adjustmentPending} onClose={closeCookingDestination}
       onConfirm={confirmCookingDestination}/>
   );
 
   if (activeCookingMeal) {
     return <AppLocale.Provider value={locale}>
-      <CookingModeView key={JSON.stringify([cookingScope, activeCookingMeal.id])}
+      <CookingModeView unifiedPortions={data.storageVersion === 2} key={JSON.stringify([cookingScope, activeCookingMeal.id])}
         meal={activeCookingMeal} fileUrls={fileUrls} onClose={closeCookingMode}
         initialServings={suggestedCookingYield(activeCookingMeal)} onCancel={cancelCookingMode}
         onFinish={finishCookingMode} completionDisabled={editingDisabled || adjustmentPending || Boolean(cookingDestination)}
@@ -1273,7 +1273,7 @@ function App({ localeCatalogs } = {}) {
 
         {/* GEFRIERSCHRANK */}
         {tab === 'freezer' && (
-          <FreezerView
+          <FreezerView unifiedPortions={data.storageVersion === 2}
             totalPortions={totalPortions} freezerView={freezerView} viewControl={viewSwitch(freezerView, setFreezerView, freezerLogAll.length, true, true)}
             layouts={data.freezerLayouts} updateLayouts={update} setMessage={setMessage}
             onMoveLayoutMeal={moveMeal} onTransferPortions={transferPortions}
@@ -1388,7 +1388,7 @@ function App({ localeCatalogs } = {}) {
       )}
 
       {cookingCompletion && cookingCompletion.scope === cookingScope && (
-        <CookingCompletionDialog mealName={cookingCompletion.mealName} servings={cookingCompletion.servings}
+        <CookingCompletionDialog unifiedPortions={data.storageVersion === 2} mealName={cookingCompletion.mealName} servings={cookingCompletion.servings}
           requiresYield={cookingCompletion.requiresYield} requiresFrozen={!cookingCompletion.cook}
           disabled={editingDisabled || adjustmentPending} onClose={closeDirectCookingCompletion}
           onConfirm={confirmDirectCookingCompletion}/>
@@ -1396,7 +1396,7 @@ function App({ localeCatalogs } = {}) {
       {cookingDestinationDialog}
 
       {pickerDay && (
-        <PlanPicker
+        <PlanPicker unifiedPortions={data.storageVersion === 2}
           key={pickerDay}
           day={pickerDay}
           current={planByDate[pickerDay]}
