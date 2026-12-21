@@ -1,7 +1,7 @@
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
-  Archive, Snowflake, Tags, ShoppingCart, LayoutDashboard,
+  Archive, Snowflake, BookOpen, Tags, ShoppingCart, LayoutDashboard,
   LogOut, Wallet, Menu, PanelLeftClose, PanelLeftOpen, Settings
 } from 'lucide-react';
 import { Button, IconButton } from '../ui/Button.jsx';
@@ -11,6 +11,7 @@ const primaryDestinations = [
   ['home', 'shell.nav.home', LayoutDashboard, 'shell.nav.homeShort'],
   ['stock', 'shell.nav.stock', Archive],
   ['freezer', 'shell.nav.freezer', Snowflake, 'shell.nav.freezerShort'],
+  ['recipes', 'shell.nav.recipes', BookOpen],
   ['shopping', 'shell.nav.shopping', ShoppingCart, 'shell.nav.shoppingShort']
 ];
 
@@ -137,9 +138,9 @@ export function AppNavigation({ tab, disabled, onNavigate, t: translator }) {
       </div>
       <div className="app-nav-primary">
         <p className="app-nav-group-label">{t('shell.nav.householdGroup')}</p>
-        {primaryDestinations.slice(0, 3).map(renderDestination)}
+        {primaryDestinations.slice(0, 4).map(renderDestination)}
         <p className="app-nav-group-label">{t('shell.nav.commerceGroup')}</p>
-        {primaryDestinations.slice(3).map(renderDestination)}
+        {primaryDestinations.slice(4).map(renderDestination)}
         <button
           ref={moreRef}
           type="button"

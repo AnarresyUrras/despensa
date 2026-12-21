@@ -3,6 +3,8 @@ import { LOC_FREEZER_BIG } from '../../constants/locations.js';
 import { today } from '../../utils/dates.js';
 import { num } from '../../utils/numbers.js';
 import { cleanIngs, consumeIngredients } from './ingredientRules.js';
+import { canDeleteRecipe } from './recipeLibrary.js';
+import { ingredientReference } from './recipeEquivalences.js';
 import { recipeDetailsForSave } from './recipeDetails.js';
 import { FREEZER_MEAL, freezerItemTypeForEdit, isFreezerIngredient, isPendingFreezerMeal } from '../../domain/freezerItemType.js';
 import { inventoryEditPayload } from '../../services/inventoryWorkflows.js';
@@ -13,6 +15,29 @@ const normUrl = u => {
   const t = (u || '').trim();
   return t && !/^https?:\/\//i.test(t) ? 'https://' + t : t;
 };
+
+function sameJson(first, second) {
+  if (first === second) return true;
+  if (!first || !second || typeof first !== 'object' || typeof second !== 'object' ||
+      Array.isArray(first) !== Array.isArray(second)) return false;
+  const keys = Object.keys(first);
+  return keys.length === Object.keys(second).length && keys.every(key =>
+    Object.hasOwn(second, key) && sameJson(first[key], second[key]));
+}
+
+function libraryIngredients(data, list, original = []) {
+  if (sameJson(list, original)) return original;
+  if (data.storageVersion !== 2) return cleanIngs(list);
+  return (list ?? []).filter(item => item.stockId || item.name).map(item => {
+    const { stockId, ...ingredient } = cleanIngs([item])[0];
+    const stock = data.stock.find(row => row.id === stockId);
+    const productId = stock?.productId ?? item.productId;
+    if (!stockId && !productId) return ingredient;
+    const product = data.products.find(row => row.id === productId);
+    if (!product) throw new Error('Recipe ingredient no longer has a valid product reference');
+    return { ...ingredient, ...ingredientReference({ stockId, productId, productEan: product.ean }) };
+  });
+}
 
 export function createRecipeActions({
   supabase,
@@ -210,12 +235,13 @@ export function createRecipeActions({
   };
 
   // Neues Rezept = Gericht ohne Portionen (Vorlage im Gefrierschrank-Bereich)
-  const createRecipe = async ({ name, recipeUrl, photo, pdf, ingredients, recipeDetails, recipeText = '' }) => {
+  const createRecipe = async ({ name, category = '', recipeUrl, photo, pdf, ingredients, recipeDetails, recipeText = '' }) => {
+    if (!name?.trim()) return null;
     const action = beginFileAction();
     if (!action) return null;
     try {
       const details = recipeDetailsForSave(recipeDetails);
-      const draft = getFileDraft('create-recipe', [name, recipeUrl, ingredients, details, recipeText], photo, pdf);
+      const draft = getFileDraft('create-recipe', [name, category, recipeUrl, ingredients, details, recipeText], photo, pdf);
       const id = draft.id;
       const files = photo || pdf ? await prepareFiles(draft, action) : { photoPath: '', pdfPath: '' };
       if (!files || !currentFileAction(action)) return null;
@@ -228,19 +254,35 @@ export function createRecipeActions({
         small: 0,
         location: LOC_FREEZER_BIG,
         box: '',
-        category: '',
+        category,
         photoPath,
         pdfPath,
-        ingredients: cleanIngs(ingredients),
+        ingredients: libraryIngredients(dataRef.current, ingredients),
         recipeUrl: normUrl(recipeUrl),
         recipeText,
         ...details
       };
+      if (supabase && dataRef.current.storageVersion === 2) {
+        const { name, category, photoPath, pdfPath, ingredients, recipeUrl, recipeText } = meal;
+        const changes = { name, category, photoPath, pdfPath, ingredients, recipeUrl, recipeText, ...details };
+        const existing = dataRef.current.freezerMeals.find(recipe => recipe.id === id);
+        if (existing && Object.entries(changes).every(([key, value]) => sameJson(existing[key], value))) {
+          fileDraftsRef.current.delete('create-recipe');
+          return id;
+        }
+        finishFileAction(action);
+        let confirmed = false;
+        await runInventoryWorkflow('mutate_normalized_recipe', { id, expected: null, changes }, () => {
+          confirmed = true;
+        }, files.attachments, id);
+        if (confirmed) fileDraftsRef.current.delete('create-recipe');
+        return confirmed ? id : null;
+      }
       const result = update(
         d => d.freezerMeals.push(meal),
         () => fileDraftsRef.current.delete('create-recipe'),
         formRetry('create-recipe', [
-          name, recipeUrl, ingredients, id, photoPath, pdfPath, details, recipeText
+          name, category, recipeUrl, ingredients, id, photoPath, pdfPath, details, recipeText
         ]),
         false,
         files.attachments
@@ -255,9 +297,75 @@ export function createRecipeActions({
     }
   };
 
+  // Recipe-library edits are metadata-only, regardless of the current number
+  // or location of frozen portions. Never use the create-cooked-meal workflow.
+  const saveLibraryRecipe = async (original, form) => {
+    const current = dataRef.current.freezerMeals.find(meal => meal.id === original.id);
+    if (!current || isFreezerIngredient(current) || !form.name.trim()) return false;
+    const action = beginFileAction();
+    if (!action) return false;
+    const key = 'library-recipe-' + original.id;
+    try {
+      const changes = {
+        name: form.name.trim(), category: form.category, recipeUrl: normUrl(form.recipeUrl),
+        recipeText: form.recipeText,
+        ingredients: libraryIngredients(dataRef.current, form.ingredients, original.ingredients),
+        ...recipeDetailsForSave(form.recipeDetails, original)
+      };
+      const draft = getFileDraft(key, [original, changes, form.removePhoto, form.removePdf], form.photo, form.pdf, original.id);
+      const oldPhoto = form.removePhoto ? '' : original.photoPath ?? '';
+      const oldPdf = form.removePdf ? '' : original.pdfPath ?? '';
+      const files = form.photo || form.pdf ? await prepareFiles(draft, action, oldPhoto, oldPdf) : { photoPath: oldPhoto, pdfPath: oldPdf };
+      if (!files || !currentFileAction(action)) return false;
+      Object.assign(changes, { photoPath: files.photoPath, pdfPath: files.pdfPath });
+      const saved = () => {
+        fileDraftsRef.current.delete(key);
+        setMessage(t('recipes.library.saved'));
+      };
+      if (supabase) {
+        const normalized = dataRef.current.storageVersion === 2;
+        const payload = normalized ? { id: original.id, expected: original, changes } : inventoryEditPayload('meal', original, changes);
+        if (!Object.keys(payload.changes).length) { saved(); return true; }
+        finishFileAction(action);
+        let confirmed = false;
+        await runInventoryWorkflow(normalized ? 'mutate_normalized_recipe' : 'edit_inventory_item', payload, () => {
+          confirmed = true;
+          saved();
+        }, files.attachments);
+        return confirmed;
+      }
+      if (!sameJson(current, original)) {
+        setMessage(t('recipes.library.changed'));
+        return false;
+      }
+      return update(data => Object.assign(data.freezerMeals.find(meal => meal.id === original.id), changes), saved);
+    } catch (error) {
+      if (currentFileAction(action)) setMessage(t('recipes.action.recipeSaveError', { detail: String(error.message || error) }));
+      return false;
+    } finally { finishFileAction(action); }
+  };
+
+  const deleteLibraryRecipe = async original => {
+    const data = dataRef.current;
+    const current = data.freezerMeals.find(meal => meal.id === original.id);
+    if (!canDeleteRecipe(data, current) || !sameJson(current, original)) {
+      setMessage(t('recipes.library.deleteBlocked'));
+      return false;
+    }
+    const saved = () => setMessage(t('recipes.library.deleted'));
+    if (supabase) {
+      // The legacy delete RPC cannot verify concurrent plan dependencies.
+      if (data.storageVersion !== 2) { setMessage(t('recipes.library.unsupported')); return false; }
+      return runInventoryWorkflow('mutate_normalized_recipe', { id: original.id, expected: original, changes: null }, saved);
+    }
+    return update(next => { next.freezerMeals = next.freezerMeals.filter(meal => meal.id !== original.id); }, saved);
+  };
+
   return {
     addMeal,
     saveMeal,
-    createRecipe
+    createRecipe,
+    saveLibraryRecipe,
+    deleteLibraryRecipe
   };
 }

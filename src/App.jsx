@@ -53,6 +53,7 @@ import { createPlanProcessor } from './features/meal-planning/planProcessor.js';
 import { createDurablePlanProcessor } from './features/meal-planning/durablePlanProcessor.js';
 import { createCookingActions } from './features/meal-planning/cookingActions.js';
 import { createFreezerActions } from './features/freezer/freezerActions.js';
+import { RecipesView } from './features/recipes/RecipesView.jsx';
 import { createRecipeActions } from './features/recipes/recipeActions.js';
 import { isStructuredRecipeEditingEnabled } from './features/recipes/recipeDetails.js';
 import { planRecipeStockAssignment } from './features/recipes/recipeStockAssignment.js';
@@ -99,6 +100,7 @@ const CLIENT_ID = crypto.randomUUID(); // um eigene Realtime-Echos zu ignorieren
 function App({ localeCatalogs } = {}) {
 
   const [message, setMessage] = useState('');
+  const [selectedRecipeId, setSelectedRecipeId] = useState(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const receiptTriggerRef = useRef(null);
   const [cookingSelection, setCookingSelection] = useState(null);
@@ -250,6 +252,7 @@ function App({ localeCatalogs } = {}) {
     setCookingDestination(null);
     setCookingSelection(null);
     resetNavigationUi({ preserveTab });
+    setSelectedRecipeId(null);
     resetInventoryUi();
     resetFreezerUi();
     resetCatalogUi();
@@ -654,7 +657,9 @@ function App({ localeCatalogs } = {}) {
   const {
     addMeal,
     saveMeal,
-    createRecipe
+    createRecipe,
+    saveLibraryRecipe,
+    deleteLibraryRecipe
   } = createRecipeActions({
     t: translateShell,
     supabase,
@@ -1186,6 +1191,30 @@ function App({ localeCatalogs } = {}) {
             key={`${session?.user?.id ?? 'local'}:${household?.id ?? 'none'}`}
             cloudEnabled={!!supabase} signedIn={!!session}
             household={household} disabled={navigationDisabled} client={supabase}
+          />
+        )}
+
+        {tab === 'recipes' && (
+          <RecipesView key={JSON.stringify([session?.user?.id ?? 'local', household?.id ?? 'local', sessionVersion])}
+            data={data} stock={resolvedStock} fileUrls={fileUrls}
+            selectedId={selectedRecipeId} onSelect={setSelectedRecipeId}
+            onCreate={async form => {
+              const id = await createRecipe(form);
+              if (id) setMessage(translateShell('recipes.library.saved'));
+              return id;
+            }}
+            onSave={saveLibraryRecipe} onDelete={deleteLibraryRecipe}
+            onStartCooking={openCookingMode}
+            onSetCook={(slot, id, onSaved) => setCook(slot, id, () => {
+              setMessage(translateShell('recipes.library.planned'));
+              onSaved?.();
+            })}
+            connected={Boolean(supabase && household)}
+            mutable={!supabase || Boolean(household && (data.storageVersion !== 2 || outboxEnabled))}
+            canDelete={!supabase || (data.storageVersion === 2 && outboxEnabled)}
+            disabled={editingDisabled || adjustmentPending}
+            cookingDisabled={dashboardActionsDisabled || !cookingScope}
+            structured={isStructuredRecipeEditingEnabled(Boolean(supabase), import.meta.env.VITE_STRUCTURED_RECIPE_EDITING)}
           />
         )}
 

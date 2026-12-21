@@ -1,3 +1,4 @@
+import { isNormalizedRecipeMutation } from '../../domain/normalizedRecipeMutation.js';
 import { isShoppingVisibilityPayload } from '../../domain/normalizedShoppingVisibility.js';
 import { isNormalizedShoppingCleanup } from '../../domain/normalizedShoppingCleanup.js';
 import { isManualShoppingEdit, isManualShoppingRemoval } from '../../domain/normalizedManualShoppingEdit.js';
@@ -24,6 +25,7 @@ const workflowActions = new Set([
   'recook_normalized_meal',
   'set_normalized_cooking_slot',
   'assign_normalized_recipe_stock',
+  'mutate_normalized_recipe',
   'move_normalized_stock_to_freezer',
   'create_normalized_manual_stock',
   'create_existing_normalized_stock',
@@ -416,6 +418,10 @@ export function createInventoryOutboxDraft(
             !/^freezer-box:.+$/u.test(payload.expectedFreezerBoxId)))) {
         throw new TypeError('Invalid freezer destination');
       }
+    }
+
+    if (operation.workflow === 'mutate_normalized_recipe' && !isNormalizedRecipeMutation(request[payloadKey])) {
+      throw new TypeError('Invalid normalized recipe mutation');
     }
 
     if (operation.workflow === 'assign_normalized_recipe_stock') {
