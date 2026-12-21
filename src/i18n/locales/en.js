@@ -1137,6 +1137,7 @@ export const en = {
     'action.stockRemaining': 'Added {count} {unit} of ‘{name}’ to the pantry. Still needed: {remaining} {remainingUnit}.',
     'action.stockRemoved': 'Added {count} {unit} of ‘{name}’ to the pantry. Item removed from the list.',
     'add.label': 'Add product',
+    'add.invalidName': 'Use up to 300 characters in the product name, without control characters.',
     'add.placeholder': 'Add a product…',
     'add.saving': 'Saving…',
     'add.submit': 'Add',

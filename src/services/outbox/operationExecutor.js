@@ -1,3 +1,4 @@
+import { manualShoppingId } from '../../domain/normalizedManualShopping.js';
 import { isNormalizedLocationId } from '../../domain/normalizedManualStock.js';
 import { normalizedRecipePurchaseRemaining } from '../../domain/normalizedRecipePurchase.js';
 
@@ -296,6 +297,15 @@ function expectedReceiptRecords(record, operation, receipt) {
     ]));
     return actual;
   }
+  if (operation.workflow === 'add_normalized_manual_shopping_item') {
+    const id = manualShoppingId(operation.request.p_operation_id);
+    if (typeof receipt.replayed !== 'boolean' || receipt.shoppingId !== id) {
+      throw new Error('Invalid manual shopping item receipt');
+    }
+    requireExactRecords(actual, new Map([[id, 'shopping']]));
+    return actual;
+  }
+
   if (operation.workflow === 'add_normalized_recipe_shortages') {
     if (typeof receipt.replayed !== 'boolean') throw new Error('Invalid normalized shortage receipt');
     requireExactRecords(actual, new Map(operation.request.p_payload.entries.map(entry => [entry.id, 'shopping'])));

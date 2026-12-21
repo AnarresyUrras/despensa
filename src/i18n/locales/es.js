@@ -880,6 +880,7 @@ export const es = {
     'action.stockRemaining': 'Se han añadido {count} {unit} de «{name}» a la despensa. Aún necesitas: {remaining} {remainingUnit}.',
     'action.stockRemoved': 'Se han añadido {count} {unit} de «{name}» a la despensa. Producto retirado de la lista.',
     'add.label': 'Añadir producto',
+    'add.invalidName': 'El nombre puede tener hasta 300 caracteres y no debe contener caracteres de control.',
     'add.placeholder': 'Añadir producto…',
     'add.saving': 'Guardando…',
     'add.submit': 'Añadir',
