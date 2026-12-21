@@ -334,3 +334,20 @@ plans are not pruned. Weekly slots and v1 are unchanged.
 
 Run `supabase/tests/normalized_due_meal_plan.sql` and
 `supabase/tests/normalized_meal_plan_history.sql` on an isolated database.
+
+## Inventory consumption rules
+
+The stock card uses the canonical product unit to compare an existing
+consumption rule, while displaying the inventory's readable unit label.
+For example, the `packages` rule matches a placement displayed as
+`Packungen`. A genuinely different unit still requires new quantities.
+The v2 stock editor saves the rule independently of the product form;
+it requires a confirmed rule read, online access, and the original
+revision. It never silently overwrites another session's edits.
+
+Install `20270120_normalized_consumption_rule_checked_unit.sql` before
+deploying the editor. It updates the checked save function to read the
+canonical v2 product unit under the existing household lock. Installation
+does not update any saved rule or change the scheduled worker. Verify
+`supabase/tests/normalized_consumption_rule_checked_unit.sql` with
+fictional data, including stale revisions, authorization, and stock retention.
