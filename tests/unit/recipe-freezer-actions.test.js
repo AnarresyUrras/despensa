@@ -253,6 +253,28 @@ describe('ARCH-08: Recipe actions', () => {
 });
 
 describe('ARCH-08: Freezer actions', () => {
+  test('uses the dedicated v2 RPC for adding and taking exact sizes without a recipe operation', () => {
+    const { freezer, data, dependencies } = setup({ supabase: {} });
+    data.storageVersion = 2;
+    data.freezerMeals.push({ id: 'existing', name: 'Fictional stew', portions: 2, small: 2 },
+      { id: 'empty', name: 'Fictional soup', portions: 0, small: 0 });
+
+    freezer.addMealPortion('existing', 'M');
+    freezer.addMealPortion('empty', 'S');
+    freezer.takeMeal('existing');
+    expect(freezer.takeMeal('empty')).toBe(false);
+    expect(freezer.addMealPortion('missing', 'S')).toBe(false);
+    expect(freezer.addMealPortion('existing', 'XL')).toBe(false);
+
+    expect(dependencies.runInventoryWorkflow.mock.calls).toEqual([
+      ['adjust_normalized_freezer_portion', { mealId: 'existing', size: 'M', delta: 1 }],
+      ['adjust_normalized_freezer_portion', { mealId: 'empty', size: 'S', delta: 1 }],
+      ['adjust_normalized_freezer_portion', { mealId: 'existing', size: 'S', delta: -1 }]
+    ]);
+    expect(dependencies.adjustInventory).not.toHaveBeenCalled();
+    expect(dependencies.update).not.toHaveBeenCalled();
+  });
+
   test('uses atomic cloud adjustments for medium and small portions', () => {
     const { freezer, data, dependencies } = setup({
       supabase: {}

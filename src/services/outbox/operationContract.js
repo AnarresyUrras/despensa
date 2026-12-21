@@ -1,4 +1,5 @@
 import { isNormalizedRecipeMutation } from '../../domain/normalizedRecipeMutation.js';
+import { isFreezerPortionAdjustment } from '../../domain/normalizedFreezerPortion.js';
 import { isShoppingVisibilityPayload } from '../../domain/normalizedShoppingVisibility.js';
 import { isNormalizedShoppingCleanup } from '../../domain/normalizedShoppingCleanup.js';
 import { isManualShoppingEdit, isManualShoppingRemoval } from '../../domain/normalizedManualShoppingEdit.js';
@@ -37,6 +38,7 @@ const workflowActions = new Set([
   'register_purchase',
   'register_normalized_purchase',
   'adjust_normalized_closed_stock',
+  'adjust_normalized_freezer_portion',
   'add_normalized_recipe_shortages',
   'add_normalized_manual_shopping_item',
   'set_normalized_manual_shopping_checked',
@@ -449,6 +451,10 @@ export function createInventoryOutboxDraft(
       } else if (payload.mealId === null) {
         throw new TypeError('Cannot remove an empty cooking slot');
       }
+    }
+
+    if (operation.workflow === 'adjust_normalized_freezer_portion' && !isFreezerPortionAdjustment(request[payloadKey])) {
+      throw new TypeError('Invalid freezer portion adjustment');
     }
 
     if (operation.workflow === 'adjust_normalized_closed_stock') {

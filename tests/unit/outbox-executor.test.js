@@ -1110,3 +1110,21 @@ test('v2 suggestion visibility confirms only the requested dismissal record', as
   await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid shopping suggestion visibility receipt');
   await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
 });
+
+test('v2 freezer adjustment confirms the exact meal, size, delta and movement', async () => {
+  const { context, rpc } = setup();
+  const action = 'adjust_normalized_freezer_portion';
+  const p_payload = { mealId: 'fixture-stew', size: 'S', delta: -1 };
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION, p_payload };
+  const draft = createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW);
+  const record = processing(draft);
+  const result = { action, replayed: false, ...p_payload, records: [
+    { id: p_payload.mealId, kind: 'meal' }, { id: 'op:' + OPERATION, kind: 'log' }
+  ] };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, size: 'M' }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: result.records.slice(0, 1) }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid freezer portion adjustment receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+});

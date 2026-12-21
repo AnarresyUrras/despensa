@@ -67,7 +67,7 @@ function FreezerContents({
   setEditPhotoFile, editPhotoRemove, setEditPhotoRemove, editPdfFile, setEditPdfFile,
   editPdfRemove, setEditPdfRemove, editIngredients, setEditIngredients, fileUrls,
   openRecipes, setOpenRecipes, plannedByMeal, recookMeal, takeMeal,
-  addMealPortion, startEdit, deleteMeal, freezerLog, structuredRecipeEditing = false, canEditFreezerType = true, onStartCooking, cookingModeDisabled
+  addMealPortion, allowManualAddToEmpty = false, startEdit, deleteMeal, freezerLog, structuredRecipeEditing = false, canEditFreezerType = true, onStartCooking, cookingModeDisabled
 }) {
   const { t, formats } = useFreezerLocale();
   const quantity = value => freezerQuantity(formats, value);
@@ -411,7 +411,8 @@ function FreezerContents({
                         >
                           <Plus size={16}/> {t('freezer.actions.recook')}
                         </button>
-                      ) : (
+                      ) : null}
+                      {(!empty || isFreezerIngredient(x)) && (
                         <>
                           {small > 0 && medium > 0 ? (
                             <>
@@ -427,7 +428,10 @@ function FreezerContents({
                               <Minus size={16}/> {t('freezer.actions.takeOne')}
                             </button>
                           )}
-
+                        </>
+                      )}
+                      {(!empty || isFreezerIngredient(x) || allowManualAddToEmpty) && (
+                        <>
                           <button type="button" title={t('freezer.actions.addMediumHint')} onClick={() => addMealPortion(x.id, 'M')}>
                             <Plus size={16}/> M
                           </button>

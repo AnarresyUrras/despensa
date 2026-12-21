@@ -1291,7 +1291,7 @@ function App({ localeCatalogs } = {}) {
             setEditPdfRemove={setEditPdfRemove} editIngredients={editIngredients} setEditIngredients={setEditIngredients}
             fileUrls={fileUrls} openRecipes={openRecipes} setOpenRecipes={setOpenRecipes}
             plannedByMeal={plannedByMeal} recookMeal={openRecookingCompletion} takeMeal={takeMeal}
-            addMealPortion={addMealPortion} startEdit={id => startEdit('meal', id)} deleteMeal={deleteMeal}
+            addMealPortion={addMealPortion} allowManualAddToEmpty={data.storageVersion === 2} startEdit={id => startEdit('meal', id)} deleteMeal={deleteMeal}
             freezerLog={freezerLog}
             onStartCooking={openCookingMode} cookingModeDisabled={dashboardActionsDisabled || !cookingScope}
             structuredRecipeEditing={isStructuredRecipeEditingEnabled(Boolean(supabase), import.meta.env.VITE_STRUCTURED_RECIPE_EDITING)}
