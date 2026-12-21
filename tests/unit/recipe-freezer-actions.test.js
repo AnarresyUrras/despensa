@@ -269,7 +269,7 @@ describe('ARCH-08: Freezer actions', () => {
     expect(dependencies.runInventoryWorkflow.mock.calls).toEqual([
       ['adjust_normalized_freezer_portion', { mealId: 'existing', size: 'M', delta: 1 }],
       ['adjust_normalized_freezer_portion', { mealId: 'empty', size: 'S', delta: 1 }],
-      ['adjust_normalized_freezer_portion', { mealId: 'existing', size: 'S', delta: -1 }]
+      ['adjust_normalized_freezer_portion', { mealId: 'existing', size: 'any', delta: -1 }]
     ]);
     expect(dependencies.adjustInventory).not.toHaveBeenCalled();
     expect(dependencies.update).not.toHaveBeenCalled();

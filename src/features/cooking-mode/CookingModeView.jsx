@@ -18,15 +18,15 @@ function webUrl(value) {
   }
 }
 
-export function CookingModeView({ meal, fileUrls = {}, onClose, initialServings, onCancel, onFinish, completionDisabled, requiresYield, requiresFrozen, message, t: translator, formats: formatters }) {
+export function CookingModeView({ meal, fileUrls = {}, onClose, initialServings, onCancel, onFinish, completionDisabled, requiresYield, requiresFrozen, unifiedPortions = false, message, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const recipe = getCookingRecipe(meal);
   const initial = changeServings(recipe, createCookingSession(recipe), initialServings);
   return <CookingModeSession key={JSON.stringify([recipe.id, initial.revision])}
-    recipe={recipe} initial={initial} fileUrls={fileUrls} onClose={onClose} onCancel={onCancel} onFinish={onFinish} completionDisabled={completionDisabled} requiresYield={requiresYield} requiresFrozen={requiresFrozen} message={message} t={t} formats={formats}/>;
+    recipe={recipe} initial={initial} fileUrls={fileUrls} onClose={onClose} onCancel={onCancel} onFinish={onFinish} completionDisabled={completionDisabled} requiresYield={requiresYield} requiresFrozen={requiresFrozen} unifiedPortions={unifiedPortions} message={message} t={t} formats={formats}/>;
 }
 
-function CookingModeSession({ recipe, initial, fileUrls, onClose, onCancel, onFinish, completionDisabled, requiresYield, requiresFrozen, message, t, formats }) {
+function CookingModeSession({ recipe, initial, fileUrls, onClose, onCancel, onFinish, completionDisabled, requiresYield, requiresFrozen, unifiedPortions = false, message, t, formats }) {
   const number = value => formats.formatNumber(value, { maximumFractionDigits: 2, useGrouping: false });
   const [session, setSession] = useState(initial);
   const [panel, setPanel] = useState('steps');
@@ -187,7 +187,7 @@ function CookingModeSession({ recipe, initial, fileUrls, onClose, onCancel, onFi
       </section>
       </div>
       <CookingTimers t={t} formats={formats}/>
-      {completionOpen && <CookingCompletionDialog t={t} mealName={recipe.title} servings={session.servings}
+      {completionOpen && <CookingCompletionDialog t={t} unifiedPortions={unifiedPortions} mealName={recipe.title} servings={session.servings}
         requiresYield={requiresYield} requiresFrozen={requiresFrozen} disabled={completionDisabled}
         onClose={() => setCompletionOpen(false)}
         onConfirm={quantities => { setCompletionOpen(false); onFinish(session.servings, quantities); }}/>}

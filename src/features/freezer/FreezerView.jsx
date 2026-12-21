@@ -24,12 +24,14 @@ import { resolveFreezerInventoryLocation } from './freezerInventoryProjection.js
 import { selectFreezerInventoryStock } from './freezerStockPresentation.js';
 import './freezerInventory.css';
 
-const mealFields = t => [
+const mealFields = (t, unified) => [
   ['name', t('freezer.form.name'), 'text'],
   ['freezerItemType'],
   ['date', t('freezer.form.date'), 'date'],
-  ['portionsM', t('freezer.form.medium'), 'number'],
-  ['portionsS', t('freezer.form.small'), 'number'],
+  ...(unified ? [['portions', t('freezer.form.total'), 'number']] : [
+    ['portionsM', t('freezer.form.medium'), 'number'],
+    ['portionsS', t('freezer.form.small'), 'number']
+  ]),
   ['location', t('freezer.form.location'), 'select', MEAL_LOCATIONS],
   ['box', t('freezer.form.box'), 'text'],
   ['category', t('freezer.form.category'), 'select', ['', ...MEAL_CATS]],
@@ -51,9 +53,9 @@ function FreezerItemTypeSelect({ value, onChange }) {
   );
 }
 
-export function FreezerView({ t: translator, formats: formatters, ...props }) {
+export function FreezerView({ t: translator, formats: formatters, unifiedPortions = false, ...props }) {
   const { t, formats } = useAppLocale(translator, formatters);
-  return <FreezerLocale.Provider value={{ t, formats }}><FreezerContents {...props}/></FreezerLocale.Provider>;
+  return <FreezerLocale.Provider value={{ t, formats, unifiedPortions }}><FreezerContents {...props}/></FreezerLocale.Provider>;
 }
 
 function FreezerContents({
@@ -69,7 +71,7 @@ function FreezerContents({
   openRecipes, setOpenRecipes, plannedByMeal, recookMeal, takeMeal,
   addMealPortion, allowManualAddToEmpty = false, startEdit, deleteMeal, freezerLog, structuredRecipeEditing = false, canEditFreezerType = true, onStartCooking, cookingModeDisabled
 }) {
-  const { t, formats } = useFreezerLocale();
+  const { t, formats, unifiedPortions } = useFreezerLocale();
   const quantity = value => freezerQuantity(formats, value);
   const describeAllocation = (location, count) => t('freezer.location.allocated', { location: location || t('freezer.location.unassigned'), count: quantity(count) });
   const locationLabel = value => freezerLocationLabel(layouts, value, describeAllocation);
@@ -138,18 +140,18 @@ function FreezerContents({
               </label>
 
               <label>
-                {t('freezer.form.medium')}
+                {t(unifiedPortions ? 'freezer.form.total' : 'freezer.form.medium')}
                 <input
                   type="number"
                   min="0"
                   value={mealForm.portions}
                   onChange={e =>
-                    setMealForm({ ...mealForm, portions: e.target.value })
+                    setMealForm({ ...mealForm, portions: e.target.value, ...(unifiedPortions ? { portionsS: 0 } : {}) })
                   }
                 />
               </label>
 
-              <label>
+              {!unifiedPortions && <label>
                 {t('freezer.form.small')}
                 <input
                   type="number"
@@ -159,7 +161,7 @@ function FreezerContents({
                     setMealForm({ ...mealForm, portionsS: e.target.value })
                   }
                 />
-              </label>
+              </label>}
 
               <FreezerLocationPicker layouts={layouts} location={mealForm.location} box={mealForm.box}
                 onChange={assignment => setMealForm(previous => ({ ...previous, ...assignment }))}/>
@@ -276,7 +278,7 @@ function FreezerContents({
                   key={x.id}
                   t={t}
                   fields={[
-                    ...mealFields(t).filter(([key]) => canEditFreezerType || key !== 'freezerItemType'),
+                    ...mealFields(t, unifiedPortions).filter(([key]) => canEditFreezerType || key !== 'freezerItemType'),
                     ...(structuredRecipeEditing ? [['recipeDetails']] : [])
                   ]}
                   renderField={(field, values, setValues) => field === 'freezerItemType'
@@ -285,6 +287,8 @@ function FreezerContents({
                     : field === 'recipeDetails'
                     ? <StructuredRecipeEditor t={t} formats={formats} stock={stock} meals={meals} key="recipeDetails" value={values.recipeDetails}
                       onChange={recipeDetails => setValues(previous => ({ ...previous, recipeDetails }))}/>
+                    : field === 'portions' && unifiedPortions
+                    ? <p key="portions">{t('freezer.item.portionCount', { count: quantity(x.portions) })}</p>
                     : field === 'location'
                     ? x.portionLocations !== undefined
                       ? <p key="location" className="muted">{t('freezer.location.editHint', { locations: locationLabel(x) })}</p>
@@ -341,7 +345,7 @@ function FreezerContents({
                 <div className="freezer-compact-summary">
                   <div className="freezer-compact-portions">
                     <b>{quantity(entry.portions)}</b>{' '}<small className="freezer-portion-label">{t('freezer.item.portions')}</small><small className="freezer-portion-short" aria-hidden="true">{t('freezer.item.portionShort')}</small>
-                    {entry.small > 0 && <small className="freezer-compact-sizes">
+                    {!unifiedPortions && entry.small > 0 && <small className="freezer-compact-sizes">
                       {allocatedMedium > 0 ? t('freezer.item.sizeSplit', { medium: quantity(allocatedMedium), small: quantity(entry.small) }) : t('freezer.item.allSmall')}
                     </small>}
                     {plannedByMeal[x.id] > 0 && <small className="freezer-compact-sizes">
@@ -414,7 +418,7 @@ function FreezerContents({
                       ) : null}
                       {(!empty || isFreezerIngredient(x)) && (
                         <>
-                          {small > 0 && medium > 0 ? (
+                          {!unifiedPortions && small > 0 && medium > 0 ? (
                             <>
                               <button type="button" title={t('freezer.actions.takeMediumHint')} onClick={() => takeMeal(x.id, 'M')}>
                                 <Minus size={16}/> {t('freezer.actions.takeMedium')}
@@ -432,12 +436,18 @@ function FreezerContents({
                       )}
                       {(!empty || isFreezerIngredient(x) || allowManualAddToEmpty) && (
                         <>
+                          {unifiedPortions ? (
+                            <button type="button" onClick={() => addMealPortion(x.id)}>
+                              <Plus size={16}/> {t('freezer.actions.addOne')}
+                            </button>
+                          ) : <>
                           <button type="button" title={t('freezer.actions.addMediumHint')} onClick={() => addMealPortion(x.id, 'M')}>
                             <Plus size={16}/> M
                           </button>
                           <button type="button" title={t('freezer.actions.addSmallHint')} onClick={() => addMealPortion(x.id, 'S')}>
                             <Plus size={16}/> S
                           </button>
+                          </>}
                         </>
                       )}
 
