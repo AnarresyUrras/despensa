@@ -895,3 +895,28 @@ test('v2 pantry rename confirms only the requested location and name, including 
   expect(() => createInventoryOutboxDraft(scope, { confirmed: false, workflow: action,
     request: { ...request, p_payload: { ...p_payload, name: ' ' } } }, NOW)).toThrow('Invalid pantry location rename payload');
 });
+
+test.each([
+  { mode: 'create', name: 'Coffee shelf' },
+  { mode: 'delete', locationId: 'loc-' + OPERATION, expectedName: 'Coffee shelf' }
+])('v2 pantry lifecycle requires the exact receipt for $mode', async p_payload => {
+  const { context, rpc } = setup();
+  const action = 'manage_normalized_pantry_location';
+  const locationId = 'loc-' + OPERATION;
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION, p_payload };
+  const draft = createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW);
+  const record = processing(draft);
+  const result = { action, replayed: false, mode: p_payload.mode, locationId, records: [{ id: locationId, kind: 'location' }] };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, replayed: true }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, mode: 'other' }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: [{ id: locationId, kind: 'stock' }] }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, request);
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual({ ...result, replayed: true });
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid pantry location mutation receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+  expect(() => createInventoryOutboxDraft(scope, { confirmed: false, workflow: action,
+    request: { ...request, p_payload: { ...p_payload, unexpected: true } } }, NOW))
+    .toThrow('Invalid pantry location mutation payload');
+});

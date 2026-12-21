@@ -4,12 +4,12 @@ import { legacyLocationId } from './legacyLocationSelection.js';
 import { STOCK_FREEZER_OPTION } from './stockFreezerPlacement.js';
 
 // The freezer marker is still used by both writers to resolve the TK shortcut.
-const reserved = name => normName(name) === normName(LOC_FREEZER);
+export const isReservedPantryLocationName = name => normName(name) === normName(LOC_FREEZER);
 const legacyAliases = new Set([...Object.keys(LEGACY_STORAGE_NAME_ALIASES),
   'paquetes', 'latas', 'tarros', 'bolsas', 'unidades', 'cajas', 'ud']);
 
 export function canRenamePantryLocation(location) {
-  return Boolean(location?.id && !['_other', STOCK_FREEZER_OPTION].includes(location.id) && !reserved(location.name));
+  return Boolean(location?.id && !['_other', STOCK_FREEZER_OPTION].includes(location.id) && !isReservedPantryLocationName(location.name));
 }
 
 export function isLocationRenamePayload(payload) {
@@ -27,7 +27,7 @@ export function locationRenameError(locations, request, { legacy = false } = {})
       (legacy && legacyLocationId(locations, expectedName) !== locationId)) {
     return 'inventory.location.renameChanged';
   }
-  if (!canRenamePantryLocation(location) || reserved(name) || (legacy && legacyAliases.has(name))) {
+  if (!canRenamePantryLocation(location) || isReservedPantryLocationName(name) || (legacy && legacyAliases.has(name))) {
     return 'inventory.location.renameReserved';
   }
   if (locations.some(entry => entry.id !== locationId && normName(entry.name) === normName(name))) {

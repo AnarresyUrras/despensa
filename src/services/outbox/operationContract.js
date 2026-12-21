@@ -1,3 +1,4 @@
+import { isPantryLocationMutation } from '../../domain/pantryLocationMutation.js';
 import { isLocationRenamePayload } from '../../domain/pantryLocationRename.js';
 import { isNormalizedStockEdit } from '../../domain/normalizedStockEdit.js';
 import { isManualStockPayload } from '../../domain/normalizedManualStock.js';
@@ -21,6 +22,7 @@ const workflowActions = new Set([
   'create_normalized_manual_stock',
   'edit_normalized_stock',
   'rename_normalized_pantry_location',
+  'manage_normalized_pantry_location',
   'rename_pantry_location',
   'register_purchase',
   'register_normalized_purchase',
@@ -373,6 +375,9 @@ export function createInventoryOutboxDraft(
     requireObject(request[payloadKey], 'workflow payload');
     if (['rename_normalized_pantry_location', 'rename_pantry_location'].includes(operation.workflow) && !isLocationRenamePayload(request[payloadKey])) {
       throw new TypeError('Invalid pantry location rename payload');
+    }
+    if (operation.workflow === 'manage_normalized_pantry_location' && !isPantryLocationMutation(request[payloadKey])) {
+      throw new TypeError('Invalid pantry location mutation payload');
     }
     if (operation.workflow === 'edit_normalized_stock' && !isNormalizedStockEdit(request[payloadKey])) {
       throw new TypeError('Invalid normalized stock edit');

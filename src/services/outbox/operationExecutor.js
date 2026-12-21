@@ -193,6 +193,14 @@ function expectedReceiptRecords(record, operation, receipt) {
     validateLocationRenameReceipt(operation, receipt);
     return actual;
   }
+  if (operation.workflow === 'manage_normalized_pantry_location') {
+    const { p_payload: payload, p_operation_id: op } = operation.request;
+    const locationId = payload.mode === 'create' ? 'loc-' + op : payload.locationId;
+    if (typeof receipt.replayed !== 'boolean' || receipt.mode !== payload.mode ||
+        receipt.locationId !== locationId) throw new Error('Invalid pantry location mutation receipt');
+    requireExactRecords(actual, new Map([[locationId, 'location']]));
+    return actual;
+  }
   if (operation.workflow === 'edit_normalized_stock') {
     const { p_payload: { stockId, mode, expected: before, changes }, p_operation_id: op } = operation.request;
     const opened = mode === 'consumeOpened' ? before.opened - 1 : changes.opened;
