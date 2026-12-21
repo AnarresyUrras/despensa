@@ -1,3 +1,4 @@
+import { clearableShoppingBatch, isNormalizedShoppingCleanup } from '../../domain/normalizedShoppingCleanup.js';
 import { isManualShoppingEdit, isManualShoppingRemoval, isValidManualShoppingQty } from '../../domain/normalizedManualShoppingEdit.js';
 import { isManualShoppingCheckable, isManualShoppingCheck } from '../../domain/normalizedManualShoppingCheck.js';
 import { isManualShoppingAdd } from '../../domain/normalizedManualShopping.js';
@@ -257,8 +258,17 @@ export function createShoppingActions({
     }, () => setEditing(null), formRetry('edit-shopping-' + id, f));
   };
 
-  const clearDone = () =>
-    updateShopping(d => {
+  const clearDone = () => {
+    const data = dataRef.current;
+    if (supabase && data.storageVersion === 2) {
+      const payload = { items: clearableShoppingBatch(data.shopping) };
+      if (!isNormalizedShoppingCleanup(payload)) return false;
+      const count = shoppingNumber(formats, payload.items.length);
+      if (!confirm(t('shopping.cleanup.confirm', { count }))) return false;
+      return runInventoryWorkflow('clear_normalized_completed_shopping_items', payload,
+        () => setMessage(t('shopping.cleanup.saved', { count })));
+    }
+    return updateShopping(d => {
       for (const item of selectShoppingItems(d)) {
         if (!isShoppingCompleted(item)) continue;
 
@@ -270,6 +280,8 @@ export function createShoppingActions({
         }
       }
     });
+
+  };
 
   const portionAmount = item => t('recipes.result.amount', { name: item.name, count: shoppingNumber(formats, item.qty) });
 
