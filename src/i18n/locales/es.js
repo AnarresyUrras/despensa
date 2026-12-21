@@ -948,6 +948,7 @@ export const es = {
     'row.automatic': 'Automático',
     'row.bought': 'Comprado',
     'row.check': 'Marcar {name} como comprado',
+    'row.checkManualOnly': 'Aquí solo se pueden marcar artículos añadidos a mano, sin vínculo a una receta ni al stock.',
     'row.checkStock': 'Revisa el producto y la unidad de inventario.',
     'row.checked': 'Marcado',
     'row.decrement': 'Reducir la cantidad de {name}',

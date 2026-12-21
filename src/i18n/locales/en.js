@@ -1205,6 +1205,7 @@ export const en = {
     'row.automatic': 'Automatic',
     'row.bought': 'Bought',
     'row.check': 'Tick off {name}',
+    'row.checkManualOnly': 'Only manually added items without a recipe or stock link can be checked here.',
     'row.checkStock': 'Check the item and stock unit.',
     'row.checked': 'Ticked off',
     'row.decrement': 'Decrease the quantity of {name}',

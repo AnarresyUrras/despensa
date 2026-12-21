@@ -297,6 +297,15 @@ function expectedReceiptRecords(record, operation, receipt) {
     ]));
     return actual;
   }
+  if (operation.workflow === 'set_normalized_manual_shopping_checked') {
+    const { id, checked } = operation.request.p_payload;
+    if (typeof receipt.replayed !== 'boolean' || receipt.shoppingId !== id || receipt.checked !== checked) {
+      throw new Error('Invalid manual shopping check receipt');
+    }
+    requireExactRecords(actual, new Map([[id, 'shopping']]));
+    return actual;
+  }
+
   if (operation.workflow === 'add_normalized_manual_shopping_item') {
     const id = manualShoppingId(operation.request.p_operation_id);
     if (typeof receipt.replayed !== 'boolean' || receipt.shoppingId !== id) {

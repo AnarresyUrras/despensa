@@ -303,3 +303,13 @@ with the same name. Retrying the same operation returns the original item;
 adding the same name as a separate user action still creates a separate item,
 as in v1. This change only restores adding items. Checking, editing quantities
 and clearing completed items are separate workflows.
+
+### Checking a manual shopping item
+
+The v2 checkbox toggles only the completion flag of a standalone manual
+shopping row. It compares the full confirmed row before writing, so a change
+on another device or a removed item is not overwritten. Replaying a previous
+check does not reverse a later uncheck. The checkbox does not register a
+purchase or touch inventory. Recipe shortages that use the purchase review,
+stock/product links, automatic decisions, restock entries and purchased
+history are excluded until their own workflows are restored.

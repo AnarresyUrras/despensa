@@ -1,3 +1,4 @@
+import { isManualShoppingCheck } from '../../domain/normalizedManualShoppingCheck.js';
 import { isManualShoppingAdd } from '../../domain/normalizedManualShopping.js';
 import { isExistingStockPayload } from '../../domain/normalizedExistingStock.js';
 import { isPantryLocationMutation } from '../../domain/pantryLocationMutation.js';
@@ -33,6 +34,7 @@ const workflowActions = new Set([
   'adjust_normalized_closed_stock',
   'add_normalized_recipe_shortages',
   'add_normalized_manual_shopping_item',
+  'set_normalized_manual_shopping_checked',
   'confirm_normalized_recipe_purchase',
   'register_receipt_purchase', 'register_reviewed_receipt_purchase',
   'confirm_shopping_purchase', 'confirm_reviewed_shopping_purchase', 'complete_outbox_meal_plan',
@@ -444,6 +446,10 @@ export function createInventoryOutboxDraft(
           payload.delta < -2147483648 || payload.delta > 2147483647) {
         throw new TypeError('Invalid inventory delta');
       }
+    }
+
+    if (operation.workflow === 'set_normalized_manual_shopping_checked' && !isManualShoppingCheck(request[payloadKey])) {
+      throw new TypeError('Invalid manual shopping check payload');
     }
 
     if (operation.workflow === 'add_normalized_manual_shopping_item' && !isManualShoppingAdd(request[payloadKey])) {
