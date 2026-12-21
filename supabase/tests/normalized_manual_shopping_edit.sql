@@ -18,6 +18,8 @@ DECLARE
   delete_receipt jsonb;
   delete_op uuid := gen_random_uuid();
   removable jsonb := '{"id":"manual-shopping:remove","name":"Typo","qty":1,"done":false}'::jsonb;
+  chosen_recipe jsonb := '{"id":"physical-manual:[\"kidneybohnen (dosenangabe)\",\"g\"]","name":"Kidneybohnen (Dosenangabe)","qty":480,"unit":"g","done":false}'::jsonb;
+  bad_recipe jsonb := '{"id":"physical-manual:[\"other\",\"g\"]","name":"Not its key","qty":11,"unit":"g","done":false}'::jsonb;
   bought jsonb := '{"id":"bought:legacy:stock","name":"Bread","qty":1,"done":true,"stockId":"historical-placement"}'::jsonb;
 BEGIN
   INSERT INTO auth.users(id,aud,role,email)
@@ -40,7 +42,8 @@ BEGIN
   INSERT INTO public.household_storage_v2_transactions VALUES(hid,pg_current_xact_id());
   INSERT INTO public.household_items(household_id,id,kind,data) VALUES
     (hid,item_id,'shopping',item),(hid,recipe_id,'shopping',recipe),(hid,done->>'id','shopping',done),
-    (hid,removable->>'id','shopping',removable),(hid,bought->>'id','shopping',bought);
+    (hid,removable->>'id','shopping',removable),(hid,bought->>'id','shopping',bought),
+    (hid,chosen_recipe->>'id','shopping',chosen_recipe),(hid,bad_recipe->>'id','shopping',bad_recipe);
   SET CONSTRAINTS ALL IMMEDIATE;
   DELETE FROM public.household_storage_v2_transactions WHERE household_id=hid;
 
@@ -102,8 +105,8 @@ BEGIN
   EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
   BEGIN
     PERFORM public.delete_normalized_manual_shopping_item(hid,delete_op,
-      jsonb_build_object('id',recipe_id,'expected',recipe));
-    RAISE EXCEPTION 'Removal deleted a recipe shortage';
+      jsonb_build_object('id',bad_recipe->>'id','expected',bad_recipe));
+    RAISE EXCEPTION 'Removal accepted a malformed recipe shortage';
   EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
   BEGIN
     PERFORM public.delete_normalized_manual_shopping_item(hid,delete_op,
@@ -125,14 +128,20 @@ BEGIN
   END IF;
   PERFORM public.delete_normalized_manual_shopping_item(hid,gen_random_uuid(),
     jsonb_build_object('id',done->>'id','expected',done));
+  delete_receipt := public.delete_normalized_manual_shopping_item(hid,gen_random_uuid(),
+    jsonb_build_object('id',chosen_recipe->>'id','expected',chosen_recipe));
+  IF delete_receipt->'deleted' IS DISTINCT FROM 'true'::jsonb THEN
+    RAISE EXCEPTION 'Recipe ingredient was not removed';
+  END IF;
   RESET ROLE;
 
-  IF (SELECT count(*) FROM public.household_items WHERE household_id=hid)<>3
+  IF (SELECT count(*) FROM public.household_items WHERE household_id=hid)<>4
     OR (SELECT data FROM public.household_items WHERE household_id=hid AND id=item_id) IS DISTINCT FROM changed
     OR (SELECT data FROM public.household_items WHERE household_id=hid AND id=recipe_id) IS DISTINCT FROM recipe
     OR (SELECT data FROM public.household_items WHERE household_id=hid AND id=bought->>'id') IS DISTINCT FROM bought
-    OR EXISTS(SELECT 1 FROM public.household_items WHERE household_id=hid AND id IN (removable->>'id',done->>'id'))
-    OR (SELECT count(*) FROM public.inventory_operations WHERE household_id=hid)<>3
+    OR EXISTS(SELECT 1 FROM public.household_items WHERE household_id=hid AND id IN (removable->>'id',done->>'id',chosen_recipe->>'id'))
+    OR (SELECT data FROM public.household_items WHERE household_id=hid AND id=bad_recipe->>'id') IS DISTINCT FROM bad_recipe
+    OR (SELECT count(*) FROM public.inventory_operations WHERE household_id=hid)<>4
     OR EXISTS(SELECT 1 FROM public.household_storage_v2_transactions WHERE household_id=hid)
     OR has_function_privilege('anon','public.edit_normalized_manual_shopping_item(uuid,uuid,jsonb)','EXECUTE')
     OR has_function_privilege('anon','public.delete_normalized_manual_shopping_item(uuid,uuid,jsonb)','EXECUTE') THEN
@@ -141,4 +150,4 @@ BEGIN
 END;
 $test$;
 ROLLBACK;
-SELECT 'PASS: v2 manual shopping edit and removal, replay, permissions and stale updates' AS result;
+SELECT 'PASS: v2 standalone and recipe shopping removal, edit, replay, permissions and stale updates' AS result;
