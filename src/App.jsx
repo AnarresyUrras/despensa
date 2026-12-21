@@ -963,19 +963,19 @@ function App() {
     closeDirectCookingCompletion();
     const meal = actionDataRef.current.freezerMeals.find(meal => meal.id === request.mealId);
     if (!meal || cookingYieldKey(meal) !== request.recipeKey) {
-      setMessage('Das Rezept wurde geändert. Bitte erneut öffnen.');
+      setMessage(defaultTranslator.t('recipes.completion.recipeChanged'));
       return false;
     }
     if (request.cook) {
       const current = actionDataRef.current.cooks.find(cook => cook.id === request.cook.id);
       if (!current || current.mealId !== meal.id || current.instanceId !== request.cook.instanceId) {
-        setMessage('Der Kochplan wurde geändert. Bitte erneut öffnen.');
+        setMessage(defaultTranslator.t('recipes.completion.planChanged'));
         return false;
       }
       return cookDone(request.cook.slot, undefined, quantities);
     }
     if (meal.portions > 0) {
-      setMessage('Das Rezept ist nicht mehr leer. Bitte den aktuellen Bestand prüfen.');
+      setMessage(defaultTranslator.t('recipes.completion.noLongerEmpty'));
       return false;
     }
     return recookMeal(meal, undefined, quantities);
@@ -1031,13 +1031,13 @@ function App() {
     const slot = cookingSelection.slot ?? (matchingCooks.length === 1 ? matchingCooks[0].slot : undefined);
     if (slot !== undefined) {
       if (!matchingCooks.some(cook => cook.slot === slot)) {
-        setMessage('Der Kochplan wurde geändert. Bitte erneut öffnen.');
+        setMessage(defaultTranslator.t('recipes.completion.planChanged'));
         return;
       }
       return cookDone(slot, onSaved, quantities);
     }
     if (matchingCooks.length > 1 || activeCookingMeal.portions > 0) {
-      setMessage('Bitte den Kochvorgang über die Wochenplanung abschließen.');
+      setMessage(defaultTranslator.t('recipes.completion.usePlan'));
       return;
     }
     return recookMeal(activeCookingMeal, onSaved, quantities);

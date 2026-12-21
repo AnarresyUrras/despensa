@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { Timer, Plus, Play, Pause, RotateCcw, Trash2 } from 'lucide-react';
 import { useCookingAlarm } from './useCookingAlarm.js';
 import { Button } from '../../components/ui/Button.jsx';
@@ -7,14 +8,18 @@ export function remainingTime(timer, now) {
   return Math.max(0, timer.deadline === null ? timer.remaining : timer.deadline - now);
 }
 
-function formatTime(ms) {
+function formatTime(ms, formats, t) {
   const seconds = Math.ceil(ms / 1000);
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  return t('recipes.timer.clock', {
+    minutes: formats.formatNumber(Math.floor(seconds / 60), { useGrouping: false }),
+    seconds: new Intl.NumberFormat(formats.locale, { useGrouping: false, minimumIntegerDigits: 2 }).format(seconds % 60)
+  });
 }
 
-export function CookingTimers() {
+export function CookingTimers({ t = defaultTranslator.t, formats = defaultFormatters } = {}) {
   const [timers, setTimers] = useState([]);
   const [expanded, setExpanded] = useState(false);
+  const timerName = timer => timer.name || t('recipes.timer.defaultName', { index: formats.formatNumber(timer.id, { useGrouping: false }) });
   const [name, setName] = useState('');
   const [minutes, setMinutes] = useState('5');
   const [now, setNow] = useState(() => Date.now());
@@ -39,7 +44,7 @@ export function CookingTimers() {
     const duration = Number(minutes) * 60000;
     if (!Number.isFinite(duration) || duration < 60000 || duration > 1440 * 60000) return;
     const id = ++nextId.current;
-    setTimers(previous => [...previous, { id, name: name.trim() || `Timer ${id}`, duration, remaining: duration, deadline: null }]);
+    setTimers(previous => [...previous, { id, name: name.trim(), duration, remaining: duration, deadline: null }]);
     setName('');
     update(id, 'start');
     setExpanded(false);
@@ -62,41 +67,41 @@ export function CookingTimers() {
   const finished = timers.filter(timer => remainingTime(timer, now) === 0);
   const ringing = finished.filter(timer => !dismissed.includes(timer.id));
   const { unlock, audioState } = useCookingAlarm(ringing.length > 0, soundEnabled);
-  return <section className="cooking-mode-timers" aria-label="Kochtimer">
+  return <section className="cooking-mode-timers" aria-label={t('recipes.timer.label')}>
     <div className="cooking-mode-timer-bar">
       <Button variant="secondary" className="cooking-mode-timer-toggle" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
         <Timer size={20} aria-hidden="true"/>
-        <span>Timer</span>
+        <span>{t('recipes.timer.toggle')}</span>
         <Plus size={18} aria-hidden="true"/>
       </Button>
     </div>
-    <div role="status" className="cooking-mode-timer-status">{finished.length > 0 && `${finished.map(timer => timer.name).join(', ')}: Zeit abgelaufen!`}</div>
-    {ringing.length > 0 && <Button variant="secondary" onClick={() => setDismissed(previous => [...previous, ...ringing.map(timer => timer.id)])}>Stopp</Button>}
+    <div role="status" className="cooking-mode-timer-status">{finished.length > 0 && t('recipes.timer.finished', { names: finished.map(timerName).join(', ') })}</div>
+    {ringing.length > 0 && <Button variant="secondary" onClick={() => setDismissed(previous => [...previous, ...ringing.map(timer => timer.id)])}>{t('recipes.timer.stop')}</Button>}
     {expanded && <div className="cooking-mode-timer-panel">
       <label><input type="checkbox" checked={soundEnabled} onChange={event => {
         const enabled = event.target.checked;
         if (enabled) unlock();
         setSoundEnabled(enabled);
-      }}/> Alarmton und Vibration</label>
-      {soundEnabled && audioState === 'unavailable' && <small>Alarmton nicht verfügbar. Bitte auf den sichtbaren Timer achten.</small>}
+      }}/> {t('recipes.timer.sound')}</label>
+      {soundEnabled && audioState === 'unavailable' && <small>{t('recipes.timer.noSound')}</small>}
       <form className="cooking-mode-timer-form" onSubmit={addTimer}>
-        <label>Name<input value={name} onChange={event => setName(event.target.value)} maxLength={80}/></label>
-        <label>Minuten<input type="number" min="1" max="1440" step="1" required value={minutes} onChange={event => setMinutes(event.target.value)}/></label>
-        <Button type="submit">Timer hinzufügen</Button>
+        <label>{t('recipes.timer.name')}<input value={name} onChange={event => setName(event.target.value)} maxLength={80}/></label>
+        <label>{t('recipes.timer.minutes')}<input type="number" min="1" max="1440" step="1" required value={minutes} onChange={event => setMinutes(event.target.value)}/></label>
+        <Button type="submit">{t('recipes.timer.add')}</Button>
       </form>
     </div>}
     {timers.length > 0 && <div className="cooking-mode-timer-list">
       {timers.map(timer => {
         const remaining = remainingTime(timer, now);
         const isRunning = timer.deadline !== null && remaining > 0;
-        return <div key={timer.id} className="cooking-mode-timer-card" role="group" aria-label={timer.name}>
-          <strong>{timer.name}</strong><span role="timer">{formatTime(remaining)}</span>
+        return <div key={timer.id} className="cooking-mode-timer-card" role="group" aria-label={timerName(timer)}>
+          <strong>{timerName(timer)}</strong><span role="timer">{formatTime(remaining, formats, t)}</span>
           <div className="cooking-mode-timer-actions">
-            <Button variant="secondary" aria-label={`${timer.name}: ${isRunning ? 'Pause' : 'Start'}`} disabled={remaining === 0} onClick={() => update(timer.id, isRunning ? 'pause' : 'start')}>
+            <Button variant="secondary" aria-label={isRunning ? t('recipes.timer.pause', { name: timerName(timer) }) : t('recipes.timer.start', { name: timerName(timer) })} disabled={remaining === 0} onClick={() => update(timer.id, isRunning ? 'pause' : 'start')}>
               {isRunning ? <Pause size={20} aria-hidden="true"/> : <Play size={20} aria-hidden="true"/>}
             </Button>
-            <Button variant="secondary" aria-label={`${timer.name}: Zurücksetzen`} onClick={() => update(timer.id, 'reset')}><RotateCcw size={20} aria-hidden="true"/></Button>
-            <Button variant="secondary" aria-label={`${timer.name}: Entfernen`} onClick={() => setTimers(previous => previous.filter(item => item.id !== timer.id))}><Trash2 size={20} aria-hidden="true"/></Button>
+            <Button variant="secondary" aria-label={t('recipes.timer.reset', { name: timerName(timer) })} onClick={() => update(timer.id, 'reset')}><RotateCcw size={20} aria-hidden="true"/></Button>
+            <Button variant="secondary" aria-label={t('recipes.timer.remove', { name: timerName(timer) })} onClick={() => setTimers(previous => previous.filter(item => item.id !== timer.id))}><Trash2 size={20} aria-hidden="true"/></Button>
           </div>
         </div>;
       })}

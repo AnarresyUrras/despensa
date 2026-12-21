@@ -1,14 +1,15 @@
 import { IngredientsEditor } from './IngredientsEditor.jsx';
+import { defaultTranslator } from '../../i18n/index.js';
 
 export function RecipeEditor({
   meal, stock, editPhotoFile, setEditPhotoFile, editPhotoRemove,
   setEditPhotoRemove, editPdfFile, setEditPdfFile, editPdfRemove, setEditPdfRemove,
-  editIngredients, setEditIngredients
+  editIngredients, setEditIngredients, t = defaultTranslator.t
 }) {
   return (
     <div style={{ margin: '8px 0', display: 'grid', gap: 8 }}>
       <label>
-        Foto der Rezept ändern
+        {t('recipes.editor.changePhoto')}
         <input
           type="file"
           accept="image/jpeg,image/png,image/webp"
@@ -27,12 +28,12 @@ export function RecipeEditor({
             checked={editPhotoRemove}
             onChange={e => setEditPhotoRemove(e.target.checked)}
           />
-          Aktuelles Foto entfernen
+          {t('recipes.editor.removePhoto')}
         </label>
       )}
 
       <label>
-        Rezept als PDF ändern
+        {t('recipes.editor.changePdf')}
         <input
           type="file"
           accept="application/pdf"
@@ -50,11 +51,11 @@ export function RecipeEditor({
             checked={editPdfRemove}
             onChange={e => setEditPdfRemove(e.target.checked)}
           />
-          Aktuelles PDF entfernen
+          {t('recipes.editor.removePdf')}
         </label>
       )}
 
-      <IngredientsEditor
+      <IngredientsEditor t={t}
         stock={stock}
         value={editIngredients}
         onChange={setEditIngredients}

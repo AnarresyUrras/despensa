@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { defaultTranslator } from '../../i18n/index.js';
 import { Button } from '../../components/ui/Button.jsx';
 import { readCookingCompletion } from '../recipes/cookingYield.js';
 import '../freezer/cookingFreezerDialog.css';
 import './cookingCompletionDialog.css';
 
-export function CookingCompletionDialog({ mealName, servings, requiresYield, requiresFrozen, disabled, onClose, onConfirm }) {
+export function CookingCompletionDialog({ mealName, servings, requiresYield, requiresFrozen, disabled, onClose, onConfirm, t = defaultTranslator.t }) {
   const [total, setTotal] = useState(String(servings ?? 4));
   const [medium, setMedium] = useState(String(requiresYield ? servings : requiresFrozen ? 4 : 0));
   const [small, setSmall] = useState('0');
@@ -28,32 +29,32 @@ export function CookingCompletionDialog({ mealName, servings, requiresYield, req
   return <dialog ref={dialogRef} className="card cooking-freezer-dialog cooking-completion-dialog"
     aria-labelledby="cooking-completion-title" aria-modal="true"
     onCancel={event => { event.preventDefault(); onClose(); }}>
-    <h2 id="cooking-completion-title">Kochvorgang abschließen</h2>
+    <h2 id="cooking-completion-title">{t('recipes.completion.heading')}</h2>
     <p>{mealName}</p>
     <form onSubmit={event => { event.preventDefault(); if (parsed && !disabled) onConfirm(parsed); }}>
       {requiresYield && <label className="cooking-completion-field">
-        Gekochte Portionen insgesamt
-        <small>Auch bereits gegessene Portionen zählen.</small>
+        {t('recipes.completion.cooked')}
+        <small>{t('recipes.completion.includingEaten')}</small>
         <input ref={firstRef} type="number" inputMode="numeric" min="1" step="1" required
           value={total} disabled={disabled} onChange={event => setTotal(event.target.value)}/>
       </label>}
       <fieldset>
-        <legend>Portionen zum Einfrieren</legend>
+        <legend>{t('recipes.completion.toFreeze')}</legend>
         <label className="cooking-completion-field">
-          M-Portionen (normal)
+          {t('recipes.completion.medium')}
           <input ref={!requiresYield ? firstRef : undefined} type="number" inputMode="numeric" min="0" step="1" required
             value={medium} disabled={disabled} onChange={event => setMedium(event.target.value)}/>
         </label>
         <label className="cooking-completion-field">
-          S-Portionen (klein)
+          {t('recipes.completion.small')}
           <input type="number" inputMode="numeric" min="0" step="1" required
             value={small} disabled={disabled} onChange={event => setSmall(event.target.value)}/>
         </label>
       </fieldset>
-      {!parsed && <p role="status" className="muted">Bitte gültige ganze Portionenzahlen angeben.{requiresFrozen ? ' Mindestens eine Portion zum Einfrieren auswählen.' : ''}</p>}
+      {!parsed && <p role="status" className="muted">{requiresFrozen ? t('recipes.completion.invalidFrozen') : t('recipes.completion.invalid')}</p>}
       <div className="cooking-freezer-actions">
-        <Button type="button" variant="secondary" onClick={onClose}>Abbrechen</Button>
-        <Button type="submit" disabled={disabled || !parsed}>{parsed && parsed.medium + parsed.small === 0 ? 'Gekocht speichern' : 'Weiter'}</Button>
+        <Button type="button" variant="secondary" onClick={onClose}>{t('common.actions.cancel')}</Button>
+        <Button type="submit" disabled={disabled || !parsed}>{parsed && parsed.medium + parsed.small === 0 ? t('recipes.completion.save') : t('recipes.cook.next')}</Button>
       </div>
     </form>
   </dialog>;

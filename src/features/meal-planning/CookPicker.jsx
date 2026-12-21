@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { Check, Plus, Snowflake, X } from 'lucide-react';
 import { badgeStyle } from '../../components/ui/presentation.js';
 import { IngredientsEditor } from '../recipes/IngredientsEditor.jsx';
@@ -7,7 +8,7 @@ import { createRecipeDetailsDraft } from '../recipes/recipeDetails.js';
 import { useRecipePdfImport } from '../recipes/import/useRecipePdfImport.js';
 import { RecipePdfReview } from '../recipes/import/RecipePdfReview.jsx';
 
-export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCreate, onClose, message, saving, structuredRecipeEditing = false }) {
+export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCreate, onClose, message, saving, structuredRecipeEditing = false, t = defaultTranslator.t, formats = defaultFormatters }) {
   const [mode, setMode] = useState('pick'); // 'pick' | 'new'
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
@@ -57,7 +58,7 @@ export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCr
       id = await onCreate({ ...form, photo, pdf, ingredients: ings });
     } catch {
       // Preserve the approved draft and selected files if the request rejects.
-      setSaveError('Rezept konnte nicht gespeichert werden. Bitte erneut versuchen.');
+      setSaveError(t('recipes.editor.saveFailed'));
       return;
     } finally {
       setBusy(false);
@@ -166,7 +167,7 @@ export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCr
             <fieldset disabled={busy || saving} style={{ border: 0, padding: 0, margin: 0 }}>
             <div className="form-grid">
               <label>
-                Name des Rezepts
+                {t('recipes.editor.name')}
                 <input
                   required
                   value={form.name}
@@ -174,21 +175,21 @@ export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCr
                     importedTitle.current = null;
                     setForm(previous => ({ ...previous, name: e.target.value }));
                   }}
-                  placeholder="z. B. Linseneintopf"
+                  placeholder={t('recipes.editor.nameExample')}
                 />
               </label>
 
               <label>
-                Rezept-Link (optional)
+                {t('recipes.editor.link')}
                 <input
                   value={form.recipeUrl}
                   onChange={e => setForm(previous => ({ ...previous, recipeUrl: e.target.value }))}
-                  placeholder="z. B. chefkoch.de/…"
+                  placeholder={t('recipes.editor.linkExample')}
                 />
               </label>
 
               <label>
-                Foto (optional)
+                {t('recipes.editor.photo')}
                 <input
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
@@ -197,7 +198,7 @@ export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCr
               </label>
 
               <label>
-                PDF (optional)
+                {t('recipes.editor.pdf')}
                 <input
                   type="file"
                   accept="application/pdf"
@@ -206,15 +207,15 @@ export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCr
               </label>
             </div>
 
-            {structuredRecipeEditing && <RecipePdfReview state={pdfImport.state}
+            {structuredRecipeEditing && <RecipePdfReview t={t} formats={formats} state={pdfImport.state}
               onAccept={acceptPdf} onSkip={pdfImport.skip}/>}
-            {structuredRecipeEditing && <StructuredRecipeEditor stock={stock} meals={meals}
+            {structuredRecipeEditing && <StructuredRecipeEditor t={t} formats={formats} stock={stock} meals={meals}
               value={form.recipeDetails ?? createRecipeDetailsDraft()}
               onChange={recipeDetails => setForm(previous => ({ ...previous, recipeDetails }))}/>}
-            <IngredientsEditor stock={stock} value={ings} onChange={setIngs}/>
+            <IngredientsEditor t={t} stock={stock} value={ings} onChange={setIngs}/>
 
             <button className="primary" disabled={busy || (structuredRecipeEditing && pdfImport.blocked)}>
-              <Check size={16}/> {busy ? 'Speichern…' : 'Rezept speichern und wählen'}
+              <Check size={16}/> {busy ? t('common.actions.saving') : t('recipes.editor.saveAndSelect')}
             </button>
             </fieldset>
           </form>

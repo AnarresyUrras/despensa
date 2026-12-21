@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
 import { FormField } from '../../components/ui/FormField.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { recipeServingCount, scaleRecipeDetails } from './recipeDetails.js';
@@ -6,7 +7,8 @@ import { collectRecipeEquivalences, selectionReference } from './recipeEquivalen
 import { IngredientStockSelection } from './IngredientStockSelection.jsx';
 import './structuredRecipeEditor.css';
 
-export function StructuredRecipeEditor({ value, onChange, stock = [], meals = [] }) {
+export function StructuredRecipeEditor({ value, onChange, stock = [], meals = [], t = defaultTranslator.t, formats = defaultFormatters }) {
+  const count = index => formats.formatNumber(index + 1, { useGrouping: false });
   const change = patch => onChange({ ...value, ...patch });
   const scaling = useRef(null);
   const steps = value.recipeSteps;
@@ -38,53 +40,53 @@ export function StructuredRecipeEditor({ value, onChange, stock = [], meals = []
   }
 
   return (
-    <section className="structured-recipe-editor" aria-label="Kochrezept">
-      <h3>Kochrezept</h3>
-      <FormField label="Rezept ergibt (Portionen)" type="number" min="1" step="1"
+    <section className="structured-recipe-editor" aria-label={t('recipes.editor.heading')}>
+      <h3>{t('recipes.editor.heading')}</h3>
+      <FormField label={t('recipes.editor.servings')} type="number" min="1" step="1"
         value={value.recipeServings} onChange={event => changeServings(event.target.value)}
-        hint="Optional. Bei einer Änderung werden berechenbare Rezeptmengen angepasst, nicht der Vorrat."/>
-      <h4>Rezeptzutaten</h4>
-      <p className="muted">Mengen zum Kochen, z. B. 500 g. Unklare Mengen bitte manuell prüfen. Beim Kochen werden passende ganze Packungen aus dem aktuellen Vorrat abgebucht.</p>
+        hint={t('recipes.editor.servingsHint')}/>
+      <h4>{t('recipes.editor.ingredients')}</h4>
+      <p className="muted">{t('recipes.editor.ingredientsHint')}</p>
       {ingredients.map((ingredient, index) => (
         <div className="structured-recipe-row" key={index}>
-          <FormField label={`Rezeptzutat ${index + 1}`} required value={ingredient.name}
+          <FormField label={t('recipes.editor.ingredient', { index: count(index) })} required value={ingredient.name}
             onChange={event => changeIngredient(index, { name: event.target.value, stockId: '', productEan: '', catalogProductId: '', reuseMapping: false })}/>
           <div className="structured-recipe-quantity">
-            <FormField label={`Menge der Rezeptzutat ${index + 1}`} value={ingredient.qty}
-              placeholder="z. B. 500, 1–2" onChange={event => changeIngredient(index, { qty: event.target.value })}/>
-            <FormField label={`Einheit der Rezeptzutat ${index + 1}`} value={ingredient.unit}
-              placeholder="g, ml, EL" onChange={event => changeIngredient(index, { unit: event.target.value })}/>
+            <FormField label={t('recipes.editor.qty', { index: count(index) })} value={ingredient.qty}
+              placeholder={t('recipes.editor.qtyPlaceholder')} onChange={event => changeIngredient(index, { qty: event.target.value })}/>
+            <FormField label={t('recipes.editor.unit', { index: count(index) })} value={ingredient.unit}
+              placeholder={t('recipes.editor.unitPlaceholder')} onChange={event => changeIngredient(index, { unit: event.target.value })}/>
           </div>
-          <IngredientStockSelection ingredient={ingredient} index={index} stock={stock}
+          <IngredientStockSelection t={t} formats={formats} ingredient={ingredient} index={index} stock={stock}
             equivalences={equivalences}
             onChange={stockId => changeIngredient(index, { stockId: '', productEan: '', catalogProductId: '', reuseMapping: false,
               ...selectionReference(stock.find(item => item.id === stockId)) })}
             onReuse={reuseMapping => changeIngredient(index, { reuseMapping })}/>
           <Button variant="secondary" onClick={() => change({ recipeIngredients: ingredients.filter((_, i) => i !== index) })}>
-            Rezeptzutat {index + 1} entfernen
+            {t('recipes.editor.removeIngredient', { index: count(index) })}
           </Button>
         </div>
       ))}
       <Button variant="outline" onClick={() => change({ recipeIngredients: [...ingredients, { name: '', qty: '', unit: '' }] })}>
-        Rezeptzutat hinzufügen
+        {t('recipes.editor.addIngredient')}
       </Button>
-      <h4>Zubereitungsschritte</h4>
+      <h4>{t('recipes.editor.steps')}</h4>
       {steps.map((step, index) => (
         <div className="structured-recipe-row" key={index}>
-          <FormField as="textarea" rows={3} label={`Schritt ${index + 1}`} required value={step}
+          <FormField as="textarea" rows={3} label={t('recipes.editor.step', { index: count(index) })} required value={step}
             onChange={event => change({ recipeSteps: steps.map((item, i) => i === index ? event.target.value : item) })}/>
           <div className="structured-recipe-step-actions">
             <Button variant="secondary" disabled={index === 0} onClick={() => moveStep(index, -1)}
-              aria-label={`Schritt ${index + 1} nach oben`}>↑</Button>
+              aria-label={t('recipes.editor.moveUp', { index: count(index) })}>↑</Button>
             <Button variant="secondary" disabled={index === steps.length - 1} onClick={() => moveStep(index, 1)}
-              aria-label={`Schritt ${index + 1} nach unten`}>↓</Button>
+              aria-label={t('recipes.editor.moveDown', { index: count(index) })}>↓</Button>
             <Button variant="secondary" onClick={() => change({ recipeSteps: steps.filter((_, i) => i !== index) })}>
-              Schritt {index + 1} entfernen
+              {t('recipes.editor.removeStep', { index: count(index) })}
             </Button>
           </div>
         </div>
       ))}
-      <Button variant="outline" onClick={() => change({ recipeSteps: [...steps, ''] })}>Schritt hinzufügen</Button>
+      <Button variant="outline" onClick={() => change({ recipeSteps: [...steps, ''] })}>{t('recipes.editor.addStep')}</Button>
     </section>
   );
 }

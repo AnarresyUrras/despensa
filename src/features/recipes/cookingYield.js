@@ -1,4 +1,5 @@
 import { recipeServingCount } from './recipeDetails.js';
+import { defaultTranslator } from '../../i18n/index.js';
 
 export function hasCookingYield(meal) {
   return Number.isSafeInteger(meal?.recipeServings) && meal.recipeServings > 0 &&
@@ -6,19 +7,19 @@ export function hasCookingYield(meal) {
 }
 
 // Confirm the total cooked yield independently of the portions going into the freezer.
-export function askCookingYield(meal, suggested, setMessage = () => {}) {
+export function askCookingYield(meal, suggested, setMessage = () => {}, t = defaultTranslator.t) {
   if (!hasCookingYield(meal)) return {};
-  const raw = prompt('Wie viele Rezeptportionen habt ihr insgesamt gekocht (auch bereits gegessene)?',
+  const raw = prompt(t('recipes.completion.askYield'),
     String(recipeServingCount(suggested) ?? meal.recipeServings));
   if (raw === null) return null;
-  return confirmedCookingYield(meal, raw, setMessage);
+  return confirmedCookingYield(meal, raw, setMessage, t);
 }
 
-export function confirmedCookingYield(meal, raw, setMessage = () => {}) {
+export function confirmedCookingYield(meal, raw, setMessage = () => {}, t = defaultTranslator.t) {
   if (!hasCookingYield(meal)) return {};
   const cookedServings = recipeServingCount(raw);
   if (cookedServings === null) {
-    setMessage('Bitte eine gültige Anzahl gekochter Portionen angeben.');
+    setMessage(t('recipes.completion.invalidYield'));
     return null;
   }
   return {
