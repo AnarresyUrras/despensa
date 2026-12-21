@@ -228,6 +228,19 @@ are formatted for display only. User-entered names and categories, ISO dates,
 plan IDs, reservations, and the persisted movement text retain their existing
 contracts.
 
+## Pets and notifications (I18N-11)
+
+The pet-location shortcut, recurring consumption form and stock forecasts
+reuse the inventory catalog introduced in I18N-05. The shortcut keeps the
+canonical default location name `Haustiere`; existing location names and
+stock units are still user data. Forecasts format dates and numbers only
+for display, without changing the schedule or thresholds.
+
+The `notifications.restock.*` catalog covers in-app email preferences,
+including loading, verification, saving and retry messages. The preference
+retains its boolean value and household scope. This app-only migration does
+not change the separately delivered German email template or its worker.
+
 ## Validation
 
 ```sh
