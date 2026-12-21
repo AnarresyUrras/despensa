@@ -1420,6 +1420,7 @@ export const es = {
   },
   mealPlan: {
     heading: 'Plan de comidas',
+    reservationsOnly: 'El plan reserva raciones. En v2 todavía no se descuentan automáticamente del congelador.',
     deductionDesktop: 'Al final del día (a las 00:00) se descuentan automáticamente las raciones del congelador.',
     deductionMobile: 'Las raciones se descuentan del congelador a las 00:00.',
     suggest: 'Sugerir para el próximo día libre',
@@ -1447,6 +1448,7 @@ export const es = {
     'picker.available': 'Disponibles: {amount}',
     'picker.portions': 'Raciones',
     'picker.save': 'Guardar',
+    'validation.changed': 'La planificación ha cambiado. Vuelve a abrirla.',
     'validation.occupied': 'Ya hay una comida planificada para ese día.',
     'validation.noDay': 'No has seleccionado ningún día libre.',
     'validation.inventoryChanged': 'El inventario ha cambiado mientras hacías la selección.',

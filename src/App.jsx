@@ -788,7 +788,7 @@ function App({ localeCatalogs } = {}) {
     cloudReady,
     todayStr,
     setTodayStr,
-    processPlans: outboxEnabled
+    processPlans: data.storageVersion === 2 ? () => false : outboxEnabled
       ? durablePlanProcessor.processPlans
       : processPlans
   });
@@ -875,6 +875,7 @@ function App({ localeCatalogs } = {}) {
     days,
     planByDate,
     update,
+    runInventoryWorkflow,
     formRetry,
     setMessage
   });
@@ -1177,7 +1178,8 @@ function App({ localeCatalogs } = {}) {
             catalogCount={(data.storageVersion === 2 ? data.products : data.catalog).length} shopping={shoppingItems.map(x => ({ ...x, done: isShoppingCompleted(x) }))} expiring={expiring}
             days={days} todayDate={todayStr} planByDate={planByDate} meals={data.freezerMeals}
             fileUrls={fileUrls} fillPlan={fillPlan} setPickerDay={setPickerDay}
-            removePlan={removePlan} stock={resolvedStock} cookBySlot={cookBySlot} resolveIngredientStock={ing => resolveStock(resolvedStock, ing)}
+            reservationsOnly={data.storageVersion === 2}
+            removePlan={date => removePlan(date, undefined, planByDate[date])} stock={resolvedStock} cookBySlot={cookBySlot} resolveIngredientStock={ing => resolveStock(resolvedStock, ing)}
             needs={needs} editRecipeIngredients={editRecipeIngredients} cookDone={openPlannedCookingCompletion}
             onAssignRecipeStock={recipeStockAssignmentEnabled ? saveRecipeStockAssignment : undefined} freezerLocations={data.freezerLayouts ?? []}
             setCookPicker={setCookPicker} removeCook={removeCook}
@@ -1408,8 +1410,8 @@ function App({ localeCatalogs } = {}) {
           availableOf={m => m.portions - reservedFor(m.id, pickerDay)}
           fileUrls={fileUrls}
           expiring={expiring}
-          onSave={(mealId, p, date, isNew) => savePlan(date, mealId, p, () => setPickerDay(null), isNew)}
-          onRemove={() => removePlan(pickerDay, () => setPickerDay(null))}
+          onSave={(mealId, p, date, isNew, original) => savePlan(date, mealId, p, () => setPickerDay(null), isNew, original)}
+          onRemove={original => removePlan(pickerDay, () => setPickerDay(null), original)}
           onClose={() => setPickerDay(null)}
         />
       )}

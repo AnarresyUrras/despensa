@@ -1422,6 +1422,7 @@ export const de = {
   },
   mealPlan: {
     heading: 'Essensplan',
+    reservationsOnly: 'Der Plan reserviert Portionen. In v2 werden sie noch nicht automatisch aus dem Bestand abgezogen.',
     deductionDesktop: 'Die Portionen werden am Ende des Tages (00:00 Uhr) automatisch aus dem Gefrierschrank abgebucht.',
     deductionMobile: 'Portionen werden um 00:00 Uhr automatisch aus dem Gefrierschrank abgebucht.',
     suggest: 'Vorschlag für nächsten freien Tag',
@@ -1449,6 +1450,7 @@ export const de = {
     'picker.available': '{amount} frei',
     'picker.portions': 'Portionen',
     'picker.save': 'Speichern',
+    'validation.changed': 'Der Speiseplan hat sich geändert. Bitte öffne ihn erneut.',
     'validation.occupied': 'Für diesen Tag ist bereits ein Essen geplant.',
     'validation.noDay': 'Kein freier Tag ausgewählt.',
     'validation.inventoryChanged': 'Bestand wurde gleichzeitig geändert.',

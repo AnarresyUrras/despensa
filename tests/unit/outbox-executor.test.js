@@ -1128,3 +1128,22 @@ test('v2 freezer adjustment confirms the exact meal, size, delta and movement', 
   await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid freezer portion adjustment receipt');
   await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
 });
+
+test('v2 dated reservations accept only the selected plan and confirmed quantity', async () => {
+  const { context, rpc } = setup();
+  const action = 'set_normalized_dated_meal_plan';
+  const date = '2027-01-19';
+  const planId = 'plan:' + date;
+  const p_payload = { date, mealId: 'fixture-soup', portions: 2, expected: null };
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION, p_payload };
+  const draft = createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW);
+  const record = processing(draft);
+  const result = { action, replayed: false, planId, mealId: p_payload.mealId, portions: 2,
+    records: [{ id: planId, kind: 'plan' }] };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, portions: 1 }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: [{ id: planId, kind: 'meal' }] }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid dated meal plan receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+});
