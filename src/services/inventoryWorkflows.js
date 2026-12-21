@@ -3,9 +3,9 @@ import { reviewedPurchaseRemaining } from '../domain/reviewedShoppingPurchase.js
 import { readPlanCompletion } from './mealPlanOperations.js';
 import { rpcWithConsumptionReconciliation } from './consumptionReconciliation.js';
 
-const actions = new Set(['complete_cooking', 'complete_normalized_cooking', 'recook_normalized_meal', 'set_normalized_cooking_slot', 'assign_normalized_recipe_stock', 'move_normalized_stock_to_freezer', 'create_normalized_manual_stock', 'edit_normalized_stock', 'register_purchase', 'register_normalized_purchase', 'adjust_normalized_closed_stock', 'add_normalized_recipe_shortages', 'confirm_normalized_recipe_purchase', 'register_receipt_purchase', 'register_reviewed_receipt_purchase', 'confirm_shopping_purchase', 'confirm_reviewed_shopping_purchase', 'complete_outbox_meal_plan', 'set_shopping_done', 'recook_meal', 'create_cooked_meal', 'edit_inventory_item', 'delete_inventory_item', 'create_stock', 'add_catalog_stock', 'transfer_meal_portions', 'save_kitchen_layout', 'add_restock_shopping_item']);
+const actions = new Set(['complete_cooking', 'complete_normalized_cooking', 'recook_normalized_meal', 'set_normalized_cooking_slot', 'assign_normalized_recipe_stock', 'move_normalized_stock_to_freezer', 'create_normalized_manual_stock', 'edit_normalized_stock', 'rename_normalized_pantry_location', 'rename_pantry_location', 'register_purchase', 'register_normalized_purchase', 'adjust_normalized_closed_stock', 'add_normalized_recipe_shortages', 'confirm_normalized_recipe_purchase', 'register_receipt_purchase', 'register_reviewed_receipt_purchase', 'confirm_shopping_purchase', 'confirm_reviewed_shopping_purchase', 'complete_outbox_meal_plan', 'set_shopping_done', 'recook_meal', 'create_cooked_meal', 'edit_inventory_item', 'delete_inventory_item', 'create_stock', 'add_catalog_stock', 'transfer_meal_portions', 'save_kitchen_layout', 'add_restock_shopping_item']);
 const normalizedWorkflows = new Set([
-  'complete_normalized_cooking', 'recook_normalized_meal', 'set_normalized_cooking_slot', 'assign_normalized_recipe_stock', 'move_normalized_stock_to_freezer', 'create_normalized_manual_stock', 'edit_normalized_stock',
+  'complete_normalized_cooking', 'recook_normalized_meal', 'set_normalized_cooking_slot', 'assign_normalized_recipe_stock', 'move_normalized_stock_to_freezer', 'create_normalized_manual_stock', 'edit_normalized_stock', 'rename_normalized_pantry_location',
   'register_normalized_purchase', 'adjust_normalized_closed_stock', 'add_normalized_recipe_shortages', 'confirm_normalized_recipe_purchase'
 ]);
 export const isNormalizedInventoryWorkflow = action => normalizedWorkflows.has(action);
@@ -45,7 +45,7 @@ export async function confirmInventoryWorkflow(client, operation, isCurrent) {
   if (error) throw error;
   if (data?.action !== operation.workflow || typeof data.replayed !== 'boolean' ||
       !Array.isArray(data.records) || !data.records.length ||
-      data.records.some(r => !r || typeof r.id !== 'string' || !r.id || (!kinds.has(r.kind) && !(freezingStock && r.kind === 'cat') && !(operation.workflow === 'complete_outbox_meal_plan' && r.kind === 'plan') && !(operation.workflow === 'register_receipt_purchase' && r.kind === 'catalog') && !(operation.workflow === 'save_kitchen_layout' && r.kind === 'kitchen_layout'))) ||
+      data.records.some(r => !r || typeof r.id !== 'string' || !r.id || (!kinds.has(r.kind) && !(freezingStock && r.kind === 'cat') && !(operation.workflow === 'complete_outbox_meal_plan' && r.kind === 'plan') && !(operation.workflow === 'register_receipt_purchase' && r.kind === 'catalog') && !(operation.workflow === 'save_kitchen_layout' && r.kind === 'kitchen_layout') && !(operation.workflow === 'rename_pantry_location' && ['cat', 'catalog'].includes(r.kind)))) ||
       new Set(data.records.map(r => r.id)).size !== data.records.length ||
       !Array.isArray(data.used) || data.used.some(x => typeof x !== 'string') ||
       !Array.isArray(data.missing) || data.missing.some(x => !x || typeof x.name !== 'string' || !Number.isFinite(x.qty) || x.qty <= 0)) {
@@ -178,8 +178,28 @@ export async function confirmInventoryWorkflow(client, operation, isCurrent) {
     }
   }
 
+  if (operation.workflow === 'rename_pantry_location') validateLocationRenameReceipt(operation, data);
+
   operation.receipt = data;
   operation.confirmed = true;
+}
+
+// Only the target location and its legacy live references may be acknowledged.
+export function validateLocationRenameReceipt(operation, receipt) {
+  const { locationId, name } = operation.request.p_payload;
+  const normalized = operation.workflow === 'rename_normalized_pantry_location';
+  const kind = normalized ? 'location' : 'cat';
+  if (receipt?.action !== operation.workflow || typeof receipt.replayed !== 'boolean' ||
+      receipt.locationId !== locationId || receipt.name !== name || !Array.isArray(receipt.records) ||
+      receipt.records.some(record => !record || typeof record.id !== 'string' || !record.id) ||
+      receipt.records.filter(record => record.kind === kind && record.id === locationId).length !== 1 ||
+      new Set(receipt.records.map(record => record.id)).size !== receipt.records.length ||
+      (normalized ? receipt.records.length !== 1 : receipt.records.some(record =>
+        !['stock', 'catalog'].includes(record.kind) && !(record.kind === kind && record.id === locationId))) ||
+      !Array.isArray(receipt.used) || receipt.used.length !== 0 ||
+      !Array.isArray(receipt.missing) || receipt.missing.length !== 0) {
+    throw new Error('Invalid pantry location rename receipt');
+  }
 }
 
 // A stock-only receipt from an older server must not acknowledge a combined write.

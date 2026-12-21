@@ -2,6 +2,8 @@ import { inventoryValidationText } from './inventoryLocale.js';
 import { defaultTranslator } from '../../i18n/index.js';
 import { ensureLegacyStockFreezerCategory, stockPlacementFromForm } from '../../domain/stockFreezerPlacement.js';
 import { num } from '../../utils/numbers.js';
+import { locationRenameError, renameLegacyPantryLocation } from '../../domain/pantryLocationRename.js';
+import { selectNormalizedLocationOptions } from '../../domain/normalizedHousehold.js';
 import { normName } from '../../utils/names.js';
 import { inventoryEditPayload } from '../../services/inventoryWorkflows.js';
 import { defaultStock } from './stockRules.js';
@@ -96,6 +98,34 @@ export function createInventoryActions({
       return;
     }
     update(d => d.categories.push({ id: crypto.randomUUID(), name }));
+  };
+
+  const renameLocation = (request, onSaved) => {
+    const current = dataRef.current;
+    const normalized = current.storageVersion === 2;
+    const locations = normalized ? selectNormalizedLocationOptions(current) : current.categories;
+    const error = locationRenameError(locations, request, { legacy: !normalized });
+    if (error) {
+      setMessage(t(error));
+      return false;
+    }
+    const saved = () => {
+      setMessage(t('inventory.location.renameSaved'));
+      onSaved?.();
+    };
+    if (supabase) {
+      if (globalThis.navigator?.onLine === false) {
+        setMessage(t('inventory.location.renameOnline'));
+        return false;
+      }
+      return runInventoryWorkflow(normalized ? 'rename_normalized_pantry_location' : 'rename_pantry_location', request, saved);
+    }
+    // Local writes are synchronous and use the same confirmed-state coordinator.
+    if (!renameLegacyPantryLocation(structuredClone(current), request)) {
+      setMessage(t('inventory.location.renameFailed'));
+      return false;
+    }
+    return update(data => { renameLegacyPantryLocation(data, request); }, saved);
   };
 
   const deleteCategory = c => {
@@ -218,6 +248,7 @@ export function createInventoryActions({
   return {
     addStock,
     addCategory,
+    renameLocation,
     deleteCategory,
     saveStock,
     consumeStock,
