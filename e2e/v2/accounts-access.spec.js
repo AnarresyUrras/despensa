@@ -1,0 +1,89 @@
+import { test, expect, authenticate, nav, signIn } from './fixture.mjs';
+import { V2_TEST_SUPABASE_URL } from './environment.mjs';
+
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+const html = page => page.locator('html');
+
+test('one browser keeps separate household language preferences after logout and copies invites only on request', async ({ context, page, households }) => {
+  const { a, b, shared } = households;
+  await signIn(page, a);
+  await nav(page, 'Einstellungen');
+  const code = page.locator('.settings-code');
+  await expect(code).toHaveCount(0);
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin });
+  await button(page, 'Einladungscode anzeigen').click();
+  await expect(code).toHaveText(shared.joinCode);
+  await button(page, 'Code kopieren').click();
+  await expect(page.getByText('Einladungscode kopiert.', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(shared.joinCode);
+  await button(page, 'Einladungscode verbergen').click();
+  await expect(code).toHaveCount(0);
+
+  await page.getByRole('combobox', { name: 'Sprache', exact: true }).selectOption('es');
+  await expect(html(page)).toHaveAttribute('lang', 'es');
+  await expect(page.getByRole('heading', { name: 'Ajustes', exact: true })).toBeVisible();
+  await button(page, 'Cerrar sesión').click();
+  await expect(page.getByLabel('Passwort', { exact: true })).toBeVisible();
+
+  await signIn(page, b);
+  await nav(page, 'Einstellungen');
+  await page.getByRole('combobox', { name: 'Sprache', exact: true }).selectOption('de');
+  await expect(html(page)).toHaveAttribute('lang', 'de');
+  await expect(code).toHaveCount(0);
+  await button(page, 'Abmelden').click();
+  await expect(page.getByLabel('Passwort', { exact: true })).toBeVisible();
+
+  await authenticate(page, a);
+  await expect(html(page)).toHaveAttribute('lang', 'es');
+  await expect(page.getByText('Sincronizado', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(html(page)).toHaveAttribute('lang', 'es');
+  await expect(page.getByText('Sincronizado', { exact: true })).toBeVisible();
+});
+
+test('rejects an invalid invite without opening a household', async ({ page, freshUsers }) => {
+  await authenticate(page, freshUsers.a);
+  await expect(page.getByRole('heading', { name: 'Haushalt einrichten' })).toBeVisible();
+  const invite = page.getByLabel('Einladungscode', { exact: true });
+  await invite.fill('NOT-A-REAL-INVITE');
+  await button(page, 'Beitreten').click();
+  await expect(page.getByText('Código de invitación no válido', { exact: true })).toBeVisible();
+  await expect(invite).toBeEnabled();
+  await expect(page.getByRole('heading', { name: 'Was haben wir zu Hause?' })).toHaveCount(0);
+});
+
+test('closing a tab before its first shopping write is dispatched preserves the queued item', async ({ page, context, households }) => {
+  const { a } = households;
+  const name = 'Fixture persisted after closing tab';
+  const mutation = new URL('/rest/v1/rpc/add_normalized_manual_shopping_item', V2_TEST_SUPABASE_URL).href;
+  await signIn(page, a);
+  await nav(page, 'Einkaufsliste');
+
+  const pendingRequest = page.waitForRequest(request => request.url() === mutation && request.method() === 'POST');
+  await page.route(mutation, async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    // Admission has saved the operation locally; never send its first attempt.
+    await context.setOffline(true);
+    await route.abort('internetdisconnected').catch(() => undefined);
+  });
+  const baseURL = new URL(page.url()).origin;
+  await page.getByRole('textbox', { name: 'Produkt hinzufügen', exact: true }).fill(name);
+  await button(page, 'Hinzufügen').click();
+  const first = await pendingRequest;
+  const operationId = first.postDataJSON().p_operation_id;
+  await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+  await page.close();
+
+  const reopened = await context.newPage();
+  const recovered = reopened.waitForResponse(response => response.url() === mutation &&
+    response.request().method() === 'POST' && response.request().postDataJSON()?.p_operation_id === operationId);
+  try {
+    await context.setOffline(false);
+    await reopened.goto(baseURL);
+    expect(await (await recovered).json()).toMatchObject({
+      action: 'add_normalized_manual_shopping_item', replayed: false, shoppingId: 'manual-shopping:' + operationId
+    });
+    await nav(reopened, 'Einkaufsliste');
+    await expect(button(reopened, name + ' abhaken')).toHaveCount(1);
+  } finally { await context.setOffline(false); }
+});

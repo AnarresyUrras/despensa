@@ -1,0 +1,126 @@
+import { randomUUID } from 'node:crypto';
+import { test, expect, signIn, nav } from './fixture.mjs';
+
+const button = (scope, name) => scope.getByRole('button', { name, exact: true });
+const field = (scope, name) => scope.getByLabel(name, { exact: true });
+const poll = fn => expect.poll(fn, { timeout: 15000 });
+
+async function items({ a, shared }, kind, id) {
+  let query = a.client.from('household_items').select('data').eq('household_id', shared.id).eq('kind', kind);
+  if (id) query = query.eq('id', id);
+  const { data, error } = await query;
+  expect(error).toBeNull();
+  return data.map(row => row.data);
+}
+
+async function rpc({ a, shared }, operation, payload, id = randomUUID()) {
+  const { data, error } = await a.client.rpc(operation, {
+    p_household_id: shared.id, p_operation_id: id, p_payload: payload
+  });
+  expect(error).toBeNull();
+  return data;
+}
+
+async function layout(households) {
+  const id = 'freezer-layout:' + randomUUID();
+  const next = { id, name: 'E2E TK Layout', levels: 1, rows: 1, columns: 2,
+    compartments: [0, 1].map(column => ({ id: 'freezer-box:' + randomUUID(), name: 'Box ' + (column + 1), level: 0, row: 0, column })) };
+  await rpc(households, 'mutate_normalized_freezer_layout', { id, expectedLayouts: await items(households, 'freezer_layout'), next });
+  return next;
+}
+
+async function stock(households, name) {
+  const location = (await items(households, 'location')).find(row => row.type === 'cabinet');
+  const receipt = await rpc(households, 'create_normalized_manual_stock', {
+    name, ean: '', locationId: location.id, freezerLayoutId: null, freezerBoxId: null, stockUnit: 'packages',
+    packSize: 400, packUnit: 'g', closed: 3, opened: 0, openedRemaining: null, remainingEstimated: false, min: 0, expiry: ''
+  });
+  return { ...receipt, location };
+}
+
+async function reveal(page, name) {
+  const entry = button(page, 'Lagerort ' + name);
+  await expect(entry).toBeVisible();
+  if (await entry.getAttribute('aria-expanded') === 'false') await entry.click();
+  return page.getByRole('region', { name, exact: true });
+}
+
+test('reuses one product in a second pantry location and clears the obsolete opened estimate on consumption', async ({ page, households }) => {
+  const name = 'E2E Packung Reis', target = 'E2E zweiter Lagerort', op = randomUUID();
+  const source = await stock(households, name);
+  await rpc(households, 'manage_normalized_pantry_location', { mode: 'create', name: target }, op);
+  await signIn(page, households.a);
+  await nav(page, 'Vorrat');
+  await button(page, 'Vorhandenes Produkt hinzufügen').click();
+  const form = page.getByRole('form', { name: 'Bestand für ein vorhandenes Produkt' });
+  await field(form, 'Produkt').selectOption(source.productId);
+  await field(form, 'Zielort').selectOption('loc-' + op);
+  await field(form, 'Geschlossene Packungen').fill('2');
+  await field(form, 'Geöffnete Packungen').fill('1');
+  await field(form, 'Restmenge (%)').fill('50');
+  await button(form, 'Im Bestand speichern').click();
+  const second = async () => (await items(households, 'stock')).find(row => row.productId === source.productId && row.locationId === 'loc-' + op);
+  await poll(second).toMatchObject({ closed: 2, opened: 1, openedRemaining: 200, remainingEstimated: true });
+  const region = await reveal(page, target);
+  await button(region, 'Geöffnete Packung verbrauchen: ' + name).click();
+  await poll(second).toMatchObject({ closed: 2, opened: 0, openedRemaining: null, remainingEstimated: false });
+  expect(await items(households, 'stock', source.stockId)).toEqual([expect.objectContaining({ closed: 3, opened: 0 })]);
+  expect((await items(households, 'product')).filter(row => row.name === name).map(row => row.id)).toEqual([source.productId]);
+});
+
+test('moves a pantry placement into the selected freezer box without a duplicate stock identity', async ({ page, households }) => {
+  const name = 'E2E TK Erbsen', freezer = await layout(households), source = await stock(households, name);
+  const destination = freezer.compartments[1];
+  await signIn(page, households.a);
+  await nav(page, 'Vorrat');
+  const region = await reveal(page, 'Schrank ' + source.location.number);
+  const choose = button(region, 'TK-Fach auswählen: ' + name);
+  if (!await choose.isVisible()) await button(region, name + ' Aktionen').click();
+  await choose.click();
+  await button(page, 'Box auswählen: ' + destination.name).click();
+  await button(page, 'TK-Fach speichern').click();
+  await poll(() => items(households, 'stock', source.stockId)).toEqual([
+    expect.objectContaining({ id: source.stockId, productId: source.productId, freezerBoxId: destination.id, closed: 3 })
+  ]);
+  expect((await items(households, 'stock')).filter(row => row.productId === source.productId)).toHaveLength(1);
+  await nav(page, 'Gefrierschrank');
+  await button(page, 'Lagerorte').click();
+  await expect(page.getByRole('region', { name: 'Box 2, 0 Portionen', exact: true }).getByText(name, { exact: true })).toBeVisible();
+});
+
+test('cancels a split transfer, moves only two portions, and refuses removing its occupied compartment', async ({ page, households }) => {
+  const freezer = await layout(households), id = randomUUID(), name = 'E2E Eintopf teilen';
+  const date = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
+  await rpc(households, 'create_normalized_freezer_batch', { meal: { id, name, date, portions: 3, small: 0,
+    location: freezer.name, box: freezer.compartments[0].id, category: '', photoPath: '', pdfPath: '', recipeUrl: '', recipeText: '', ingredients: [] } }, id);
+  const before = await items(households, 'meal', id);
+  await signIn(page, households.a);
+  await nav(page, 'Gefrierschrank');
+  await button(page, 'Lagerorte').click();
+  const box = (number, count) => page.getByRole('region', { name: 'Box ' + number + ', ' + count + ' Portionen', exact: true });
+  const form = page.getByRole('form', { name: 'Gericht verschieben' });
+  async function draft() {
+    await box(1, 3).getByRole('button', { name: /E2E Eintopf teilen.*verschieben/u }).click();
+    await button(form, 'Portionen verringern').click();
+    await button(form, 'Box auswählen: Box 2').click();
+  }
+  await draft();
+  await button(form, 'Abbrechen').click();
+  await expect(form).toBeHidden();
+  expect(await items(households, 'meal', id)).toEqual(before);
+  await draft();
+  await button(form, 'Speichern').click();
+  await expect(box(1, 1)).toBeVisible();
+  await expect(box(2, 2)).toBeVisible();
+  await poll(() => items(households, 'meal', id)).toEqual([expect.objectContaining({
+    portions: 3, portionLocations: expect.arrayContaining([
+      expect.objectContaining({ box: freezer.compartments[0].id, medium: 1 }),
+      expect.objectContaining({ box: freezer.compartments[1].id, medium: 2 })
+    ])
+  })]);
+  await button(page.getByRole('region', { name: freezer.name, exact: true }), 'Konfiguration bearbeiten').click();
+  await button(page, 'Box 1.2 entfernen').click();
+  await expect(page.getByText(/Eine belegte Box kann nicht entfernt werden/u)).toBeVisible();
+  await button(page, 'Abbrechen').click();
+  expect(await items(households, 'freezer_layout', freezer.id)).toEqual([freezer]);
+});

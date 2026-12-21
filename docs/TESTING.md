@@ -309,7 +309,7 @@ Before opening any PR, including a draft, run the preflight on the exact branch 
 npm run prepr
 ```
 
-It runs lint, the JavaScript suite, local browser scenarios, two SQL automation regressions, and the isolated Playwright v2 browser suite (16 scenarios on desktop and mobile Chromium). No skipped, filtered or missing scenario counts as full coverage. A failed or unexecuted v2 flow blocks opening the PR. Running after opening the PR or passing in demo mode is not a substitute.
+It runs lint, the JavaScript suite, local browser scenarios, two SQL automation regressions, and the isolated Playwright v2 browser suite (31 scenarios on desktop and mobile Chromium). No skipped, filtered or missing scenario counts as full coverage. A failed or unexecuted v2 flow blocks opening the PR. Running after opening the PR or passing in demo mode is not a substitute.
 
 Install Chromium once with `npx playwright install chromium`. The v2 suite uses a dedicated Supabase test project with the reviewed branch migrations already installed. Set `E2E_V2_SUPABASE_URL`, `E2E_V2_SUPABASE_PUBLISHABLE_KEY` and `E2E_V2_SUPABASE_SECRET_KEY` in the local process environment. Never use production, actual household records or secrets in a browser build, artifacts or Git. The URL allowlist is in `e2e/v2/environment.mjs`; the administrative key is fixture-side only. In place of the administrative key, an operator may supply an ephemeral JSON file via `E2E_V2_FIXTURE_FILE` with `{ projectUrl, groups }` and a fresh triple of pre-confirmed synthetic `{ email, password }` accounts per test. This mode consumes each triple once and the operator must remove the synthetic households and accounts afterward. Do not mix the two modes.
 
