@@ -12,6 +12,7 @@ export function HouseholdSetup({ houseName, setHouseName, joinCode, setJoinCode,
       <div className="setup-grid">
         <form onSubmit={e => { e.preventDefault(); createHome(); }}>
           <h3>{t('household.setup.create')}</h3>
+          <p>{t('onboarding.setup.create')}</p>
 
           <input
             value={houseName}
@@ -26,6 +27,7 @@ export function HouseholdSetup({ houseName, setHouseName, joinCode, setJoinCode,
 
         <form onSubmit={e => { e.preventDefault(); joinHome(); }}>
           <h3>{t('household.setup.join')}</h3>
+          <p>{t('onboarding.setup.join')}</p>
 
           <input
             value={joinCode}

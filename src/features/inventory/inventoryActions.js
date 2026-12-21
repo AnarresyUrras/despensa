@@ -28,6 +28,7 @@ export function createInventoryActions({
   update,
   logMove,
   formRetry,
+  onStockSaved,
   t = defaultTranslator.t
 }) {
 
@@ -45,6 +46,7 @@ export function createInventoryActions({
       setShowStockForm(false);
       setScanned(null);
       setMessage(t('inventory.actions.productSaved'));
+      onStockSaved?.();
     };
 
     if (supabase && dataRef.current.storageVersion === 2) {

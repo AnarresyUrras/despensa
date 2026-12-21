@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { expect, test, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { InventoryView } from '../../src/features/inventory/InventoryView.jsx';
 import { createInventoryActions } from '../../src/features/inventory/inventoryActions.js';
 import { createFreezerLayout } from '../../src/features/freezer/freezerLayoutRules.js';
@@ -10,7 +10,7 @@ const location = { id: 'loc-10000000-0000-4000-8000-000000000001', name: 'Vorrat
 const freezer = createFreezerLayout({ name: 'Test-TK', levels: 1, rows: 1, columns: 1 });
 const box = freezer.compartments[0];
 
-function Harness({ run }) {
+function Harness({ run, onStockSaved }) {
   const [stockForm, setStockForm] = useState({
     name: '', locationId: location.id, unit: 'Beutel', closed: '2', opened: '0',
     min: '0', expiry: '', ean: '', packSize: '', packUnit: ''
@@ -19,7 +19,7 @@ function Harness({ run }) {
   const { addStock } = createInventoryActions({
     supabase: {}, stockForm, setStockForm, setShowStockForm, setScanned: () => {}, setMessage: () => {},
     dataRef: { current: { storageVersion: 2, locations: [location], freezerLayouts: [freezer] } },
-    runInventoryWorkflow: run
+    runInventoryWorkflow: run, onStockSaved
   });
   return <InventoryView stockView="stock" searchBox={() => null} stockCount={0} stockGroups={[]}
     locations={[location]} normalizedFreezerLayouts={[freezer]} onMoveStockToFreezer={() => {}}
@@ -41,4 +41,27 @@ test('the v2 manual Vorrat form sends the actual box selected on the TK map', ()
     name: 'TK-Erbsen', locationId: null, freezerLayoutId: freezer.id, freezerBoxId: box.id,
     stockUnit: 'bags', closed: 2, opened: 0
   }), expect.any(Function));
+});
+
+test('the v2 first-product notification waits for confirmed successful stock creation', () => {
+  const onStockSaved = vi.fn();
+  const run = vi.fn(() => false);
+  render(<Harness run={run} onStockSaved={onStockSaved}/>);
+  fireEvent.click(screen.getByRole('button', { name: 'Manuell hinzufügen' }));
+  const form = within(screen.getByRole('form', { name: 'Produkt manuell hinzufügen' }));
+  fireEvent.change(form.getByLabelText('Produkt'), { target: { value: 'Fictional beans' } });
+  fireEvent.click(form.getByRole('button', { name: 'Im Bestand speichern' }));
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(onStockSaved).not.toHaveBeenCalled();
+  expect(form.getByLabelText('Produkt').value).toBe('Fictional beans');
+
+  // A submitted or queued operation alone cannot complete onboarding. The
+  // production workflow calls this callback only after confirmed success.
+  run.mockReturnValueOnce(true);
+  fireEvent.click(form.getByRole('button', { name: 'Im Bestand speichern' }));
+  expect(run).toHaveBeenCalledTimes(2);
+  expect(onStockSaved).not.toHaveBeenCalled();
+  act(() => run.mock.calls[1][2]());
+  expect(onStockSaved).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('form', { name: 'Produkt manuell hinzufügen' })).toBeNull();
 });

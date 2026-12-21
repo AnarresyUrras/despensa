@@ -12,6 +12,7 @@ export function AuthView({ authMode, setAuthMode, email, setEmail, password, set
         <h1>{authMode === 'login' ? t('auth.login') : t('auth.createAccount')}</h1>
 
         <p>{t('auth.privateAccess')}</p>
+        <p>{t('onboarding.auth.cloud')}</p>
 
         <form onSubmit={e => { e.preventDefault(); auth(); }}>
           <label>

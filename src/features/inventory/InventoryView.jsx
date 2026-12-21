@@ -367,6 +367,7 @@ function InventoryContents({
                     {t('inventory.form.product')}
                     <input
                       required
+                      data-onboarding-product-name
                       placeholder={t('inventory.entry.productExample')}
                       value={stockForm.name}
                       onChange={e =>

@@ -12,6 +12,8 @@ import { SearchBox, InventoryViewSwitch } from './components/ui/ViewControls.jsx
 import { AuthView } from './features/auth/AuthView.jsx';
 import { HouseholdSetup } from './features/household/HouseholdSetup.jsx';
 import { HouseholdSettings } from './features/household/HouseholdSettings.jsx';
+import { useOnboarding, isFirstLocalVisit } from './features/onboarding/useOnboarding.js';
+import { OnboardingGuide, OnboardingContext, OnboardingSettings } from './features/onboarding/OnboardingGuide.jsx';
 import {
   KINDS,
   KEY_BY_KIND,
@@ -98,6 +100,16 @@ const CLIENT_ID = crypto.randomUUID(); // um eigene Realtime-Echos zu ignorieren
 function App({ localeCatalogs } = {}) {
 
   const [message, setMessage] = useState('');
+  const [firstLocalVisit] = useState(() => isFirstLocalVisit(Boolean(supabase)));
+  const [guideFocus, setGuideFocus] = useState(null);
+
+  useEffect(() => {
+    if (!guideFocus) return;
+    const target = document.querySelector(guideFocus.selector) ?? document.querySelector('main h1');
+    if (!target) return;
+    if (!target.matches('input, button, select, textarea, a[href], [tabindex]')) target.tabIndex = -1;
+    target.focus();
+  }, [guideFocus]);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const receiptTriggerRef = useRef(null);
   const [cookingSelection, setCookingSelection] = useState(null);
@@ -370,13 +382,22 @@ function App({ localeCatalogs } = {}) {
 
   const {
     household, setHousehold, houseName, setHouseName, joinCode, setJoinCode,
-    membershipRequestRef, createHome, joinHome
+    membershipRequestRef, createHome, joinHome, membershipStatus, householdEntry, retryMembership
   } = useHousehold({
     t: translateShell,
     offlineSnapshotsEnabled: OUTBOX_ENABLED,
     userId: session?.user?.id, sessionVersion, activeUserRef, sessionEpochRef,
     setBusy, setMessage, loadCloud,
     isHouseholdChangeBlocked: () => mutationRef.current || fileActionRef.current || logoutPendingRef.current
+  });
+
+  const onboarding = useOnboarding({
+    cloudEnabled: Boolean(supabase),
+    verified: cloudReady && realtimeConfirmed,
+    projectUrl: import.meta.env.VITE_SUPABASE_URL,
+    userId: session?.user?.id,
+    householdId: household?.id,
+    sessionVersion
   });
 
   const { fileUrls, setFileUrls } = useSignedFileUrls({
@@ -604,6 +625,7 @@ function App({ localeCatalogs } = {}) {
     consumeStock,
     deleteStock
   } = createInventoryActions({
+    onStockSaved: () => onboarding.change({ type: 'complete', step: 'firstProduct' }),
     t: translateShell,
     supabase,
     dataRef: actionDataRef,
@@ -920,6 +942,13 @@ function App({ localeCatalogs } = {}) {
   const editingDisabled = !!supabase && ((!cloudReady && !offlineReady) || outboxStarting || mutationBusy || (adjustmentPending && !allowQueuedEdits) || planBusy || mealBusy || busy);
 
   const dashboardActionsDisabled = navigationDisabled || editingDisabled || Boolean(scanTarget || pickerDay || cookPicker);
+  const guideDisabled = dashboardActionsDisabled || adjustmentPending || Boolean(editing);
+  const guideOffer = !supabase ? firstLocalVisit ? 'local' : null : householdEntry;
+  const guideTarget = {
+    locations: 'stock', firstProduct: 'stock', kitchen: 'stock',
+    freezer: 'freezer', recipes: 'freezer', shopping: 'shopping'
+  };
+  const showGuideContext = onboarding.step && guideTarget[onboarding.step] === tab && tab !== 'home';
   const canOpenReceipt = !receiptOpen && !cookingCompletion && !cookingDestination && !editingDisabled && !adjustmentPending &&
     (!supabase || household) && !scanTarget && !pickerDay && !cookPicker;
 
@@ -1060,11 +1089,54 @@ function App({ localeCatalogs } = {}) {
   }
 
   function navigateTo(id) {
-    if (receiptOpen || cookingCompletion || cookingDestination) return;
+    if (receiptOpen || cookingCompletion || cookingDestination) return false;
+    onboarding.clearVisit();
     setTab(id);
     setSearch('');
     setMessage('');
     setEditing(null);
+    return true;
+  }
+
+  function focusGuide(selector = '[data-onboarding-heading]') {
+    setGuideFocus({ selector });
+  }
+
+  function openGuide(restart = false) {
+    if (guideDisabled || !onboarding.key || !navigateTo('home')) return;
+    const status = onboarding.progress.status;
+    if (restart) onboarding.change({ type: 'restart' });
+    else if (status === 'notStarted') onboarding.change({ type: 'start' });
+    else if (status === 'dismissed') onboarding.change({ type: 'resume' });
+    focusGuide();
+  }
+
+  function dismissGuide() {
+    if (!guideDisabled && onboarding.change({ type: 'dismiss' })) focusGuide('main h1');
+  }
+
+  function openGuideStep(step) {
+    if (guideDisabled || !guideTarget[step] || !navigateTo(guideTarget[step])) return;
+    if (!onboarding.visit(step)) return;
+    if (guideTarget[step] === 'stock') setStockView(step === 'kitchen' ? 'kitchen' : 'stock');
+    if (guideTarget[step] === 'freezer') setFreezerView(step === 'freezer' ? 'layout' : 'stock');
+    if (step === 'firstProduct' && locations.length > 0) {
+      // Use the existing manual form and its current draft, not a second writer.
+      setStockForm(previous => ({ ...previous, locationId: effectiveLocationId(previous.locationId, locations) }));
+      setShowStockForm(true);
+      focusGuide('[data-onboarding-product-name]');
+    } else {
+      focusGuide('main h1');
+    }
+  }
+
+  function backToGuide() {
+    if (!guideDisabled && navigateTo('home')) focusGuide();
+  }
+
+  function resolveGuideStep(type, step) {
+    if (guideDisabled || !onboarding.change({ type, step })) return;
+    focusGuide(tab === 'home' ? '[data-onboarding-heading]' : '[data-onboarding-context-heading]');
   }
 
   if (supabase && !session) {
@@ -1119,13 +1191,24 @@ function App({ localeCatalogs } = {}) {
         busy={busy || receiptOpen || Boolean(cookingCompletion || cookingDestination)} logout={logout}
       />
 
-      {supabase && !household && session && (
+      {supabase && !household && session && membershipStatus === 'none' && (
         <HouseholdSetup
           houseName={houseName} setHouseName={setHouseName}
           joinCode={joinCode} setJoinCode={setJoinCode}
           createHome={createHome} joinHome={joinHome}
           busy={busy} message={message}
         />
+      )}
+
+      {supabase && !household && session && membershipStatus !== 'none' && (
+        <section className="setup card">
+          {membershipStatus === 'checking'
+            ? <p role="status">{translateShell('onboarding.setup.checking')}</p>
+            : <><p role="status">{translateShell('onboarding.setup.unavailable')}</p>
+              <button type="button" className="secondary" disabled={busy} onClick={retryMembership}>
+                {translateShell('onboarding.setup.retry')}
+              </button></>}
+        </section>
       )}
 
       <AppNavigation
@@ -1159,9 +1242,17 @@ function App({ localeCatalogs } = {}) {
           />
         )}
 
+        {showGuideContext && <OnboardingContext guide={onboarding} disabled={guideDisabled}
+          hasStock={data.stock.length > 0} canAddStock={locations.length > 0}
+          onComplete={() => resolveGuideStep('complete', onboarding.step)}
+          onSkip={() => resolveGuideStep('skip', onboarding.step)} onBack={backToGuide}/>}
+
         {/* ÃœBERSICHT */}
         {tab === 'home' && (
           <DashboardView
+            onboarding={<OnboardingGuide guide={onboarding} offer={guideOffer} disabled={guideDisabled}
+              onStart={() => openGuide()} onDismiss={dismissGuide}
+              onOpen={openGuideStep} onSkip={step => resolveGuideStep('skip', step)}/>}
             onNavigate={navigateTo} navigationDisabled={navigationDisabled}
             editingDisabled={editingDisabled}
             quickActionsDisabled={dashboardActionsDisabled}
@@ -1186,6 +1277,9 @@ function App({ localeCatalogs } = {}) {
             household={household} disabled={navigationDisabled} client={supabase}
           />
         )}
+
+        {tab === 'settings' && <OnboardingSettings guide={onboarding} disabled={guideDisabled}
+          onOpen={() => openGuide()} onRestart={() => openGuide(true)}/>}
 
         <fieldset disabled={editingDisabled} hidden={tab === 'home' || tab === 'settings'} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
 
