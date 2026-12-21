@@ -30,7 +30,7 @@ const fixture = {
 describe('I18N-01A translation infrastructure', () => {
   test('keeps German as the fallback for unsupported locales', () => {
     expect(DEFAULT_LOCALE).toBe('de');
-    expect(i18n.locales).toEqual(['de', 'es']);
+    expect(i18n.locales).toEqual(['de', 'es', 'en']);
     const german = i18n.forLocale('zz-ZZ');
     expect(german.locale).toBe('de');
     expect(german.t('common.actions.cancel')).toBe('Abbrechen');

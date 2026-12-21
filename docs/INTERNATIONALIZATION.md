@@ -4,7 +4,7 @@
 translation API, not a language switch or a translation of the interface. The
 existing German UI, `<html lang="de">`, and storage schemas are unchanged.
 This first step registered only German. The current locale set is described
-in the Spanish release section below. Test fixtures never register locales.
+in the release sections below. Test fixtures never register locales.
 
 ## Why this approach
 
@@ -306,7 +306,7 @@ language's release. Cloud E2E and production deployment are separate gates.
 
 ## Spanish (I18N-15)
 
-The application registry ships German and Spanish. Spanish (Spain) browser
+Spanish was the first additional application locale. Spanish (Spain) browser
 preferences resolve to the Spanish catalog; German remains the fallback.
 The Spanish catalog covers all German resource keys, including plurals and
 interpolation tokens. User-entered text, preset data already stored in a
@@ -316,3 +316,13 @@ template are not translated by this registry.
 The browser regression covers Spanish navigation at 320 px and 1280 px,
 checks that key screens fit the viewport, and verifies that switching back
 to German persists after reload without mutating demo household records.
+
+
+## English (I18N-16)
+
+The registry now includes English. English browser locales such as
+`en-GB` resolve to the complete English catalog. German remains the fallback
+for unsupported locales, and display language does not alter household data.
+The English browser regression checks desktop and narrow mobile layouts,
+language selection and persistence, and unchanged demo records after reload.
+The same untranslated data and notification boundaries apply as for Spanish.

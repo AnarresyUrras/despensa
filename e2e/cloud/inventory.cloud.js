@@ -223,6 +223,6 @@ test.describe('Opt-in timeout regression', () => {
 });
 
 function contextOptions(use) {
-  const { baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = use;
-  return { baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, serviceWorkers: 'block' };
+  const { baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale } = use;
+  return { baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, serviceWorkers: 'block' };
 }
