@@ -8,7 +8,7 @@ import { consumptionCalendarDate, restockWarning, stockConsumptionForecast } fro
 import './consumptionRuleEditor.css';
 
 // This fieldset belongs to the product form; it never submits independently.
-export function ConsumptionRuleFields({ unit, startDate, draft, onChange, available, existingRule = null, requireValues = true }) {
+export function ConsumptionRuleFields({ unit, unitLabel = unit, startDate, draft, onChange, available, existingRule = null, requireValues = true, separate = false }) {
   const { t } = useInventoryLocale();
   const effective = consumptionDraftForUnit(draft, unit);
   const change = (key, value) => onChange({ ...effective, [key]: value });
@@ -24,12 +24,12 @@ export function ConsumptionRuleFields({ unit, startDate, draft, onChange, availa
         {draft.unit !== unit && <p className="inventory-consumption-error" role="status">{t('inventory.consumption.unitChanged')}</p>}
         <div className="inventory-consumption-grid">
           <FormField label={t('inventory.consumption.start')} type="date" required value={effective.startDate} onChange={event => change('startDate', event.target.value)}/>
-          <FormField label={t('inventory.consumption.quantity', { unit })} type="number" required={requireValues} min="1" step="1" value={effective.quantity} onChange={event => change('quantity', event.target.value)}/>
+          <FormField label={t('inventory.consumption.quantity', { unit: unitLabel })} type="number" required={requireValues} min="1" step="1" value={effective.quantity} onChange={event => change('quantity', event.target.value)}/>
           <FormField label={t('inventory.consumption.interval')} type="number" required min="1" step="1" value={effective.interval} onChange={event => change('interval', event.target.value)}/>
           <FormField as="select" label={t('inventory.consumption.period')} value={effective.intervalUnit} onChange={event => change('intervalUnit', event.target.value)}>
             <option value="day">{t('inventory.consumption.days')}</option><option value="week">{t('inventory.consumption.weeks')}</option><option value="month">{t('inventory.consumption.months')}</option>
           </FormField>
-          <FormField label={t('inventory.consumption.threshold', { unit })} type="number" required={requireValues} min="0" step="1" value={effective.minimumStock} onChange={event => change('minimumStock', event.target.value)}/>
+          <FormField label={t('inventory.consumption.threshold', { unit: unitLabel })} type="number" required={requireValues} min="0" step="1" value={effective.minimumStock} onChange={event => change('minimumStock', event.target.value)}/>
         </div>
         <div className="inventory-consumption-options">
           <label className="inventory-consumption-check">
@@ -41,7 +41,7 @@ export function ConsumptionRuleFields({ unit, startDate, draft, onChange, availa
             <span>{t('inventory.consumption.notifications')}</span>
           </label>
         </div>
-        <p className="muted">{t('inventory.consumption.noCatchUp')}</p>
+        <p className="muted">{t(separate ? 'inventory.consumption.noCatchUpRule' : 'inventory.consumption.noCatchUp')}</p>
       </>}
     </fieldset>
     {!draft && existingRule && <p className="muted" role="status">{t('inventory.consumption.removeWarning')}</p>}
@@ -89,6 +89,7 @@ export function ConsumptionRuleSummary({ product, rule, available = true, restoc
   const { t, formats } = useInventoryLocale();
   const quantity = value => inventoryQuantity(formats, value);
   const panelId = useId();
+  const ruleUnit = product.stockUnit === rule.stockUnit ? product.unit : rule.stockUnit;
   const [expanded, setExpanded] = useState(false);
   // The shared inventory refresh also advances the displayed calendar day.
   // Do not pin a forecast to the day when the disclosure was first opened.
@@ -102,8 +103,8 @@ export function ConsumptionRuleSummary({ product, rule, available = true, restoc
       {expanded ? <ChevronUp size={18} aria-hidden="true"/> : <ChevronDown size={18} aria-hidden="true"/>}
     </Button>
     <div id={panelId} hidden={!expanded} className="inventory-consumption-panel">
-      <p>{t('inventory.consumption.summary', { amount: quantity(rule.quantity), unit: rule.stockUnit, interval: quantity(rule.interval), period: Object.hasOwn(intervalKeys, rule.intervalUnit) ? t(intervalKeys[rule.intervalUnit]) : '' })}</p>
-      <p>{t('inventory.consumption.summaryThreshold', { amount: quantity(rule.minimumStock), unit: rule.stockUnit })}</p>
+      <p>{t('inventory.consumption.summary', { amount: quantity(rule.quantity), unit: ruleUnit, interval: quantity(rule.interval), period: Object.hasOwn(intervalKeys, rule.intervalUnit) ? t(intervalKeys[rule.intervalUnit]) : '' })}</p>
+      <p>{t('inventory.consumption.summaryThreshold', { amount: quantity(rule.minimumStock), unit: ruleUnit })}</p>
       {expanded && <StockForecast product={product} rule={rule} asOfDate={asOfDate} available={available} restockListed={restockListed} onAddRestock={onAddRestock}/>}
       <p className="muted">{t('inventory.consumption.summaryNotifications', { state: t(rule.notificationsEnabled ? 'inventory.consumption.active' : 'inventory.consumption.off') })}</p>
     </div>
