@@ -9,6 +9,8 @@ import { catalogFields } from './formFields.js';
 import { catalogPresentation } from './catalogPresentation.js';
 import { EditForm } from '../../components/ui/EditForm.jsx';
 import { Button, IconButton } from '../../components/ui/Button.jsx';
+import { NormalizedPurchaseForm } from '../spending/NormalizedPurchaseForm.jsx';
+import { normalizedOfferPurchaseDraft } from './normalizedOffers.js';
 import './offers.css';
 
 const filters = [
@@ -86,10 +88,11 @@ function PriceBadge({ verdict, best, t }) {
 }
 
 function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, setOpenHistory,
-  startEdit, deleteCatalog, verdictFor, offerPrice, setOfferPrice, savePrice, buyProduct, deletePrice, t, formats, display }) {
+  startEdit, deleteCatalog, verdictFor, offerPrice, setOfferPrice, savePrice, buyProduct, deletePrice, canBookPurchase = true, t, formats, display }) {
   const [priceShop, setPriceShop] = useState(() => rows.find(r => offerPrice[p.id + '|' + r.shop])?.shop ?? null);
   const [purchaseShop, setPurchaseShop] = useState(null);
   const availablePurchases = rows.filter(row => row.last);
+  const canBuy = canBookPurchase && (!p.normalizedProduct || p.normalizedProduct.stockUnit !== null);
   const selectedPurchase = availablePurchases.find(row => row.shop === purchaseShop);
   const history = [...(p.priceHistory || [])].reverse();
   const cheapest = Math.min(...rows.filter(r => r.last).map(r => r.last.price / r.size), Infinity);
@@ -124,7 +127,7 @@ function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, 
               <td data-label={t('catalog.comparison.rating')}>{last ? <PriceBadge verdict={verdict} t={t} best={last.price / size === cheapest}/> : '–'}</td>
               <td><div className="ux07-row-actions">
                 <IconButton label={t('catalog.price.recordAt', { shop })} onClick={() => { setPriceShop(shop); setPurchaseShop(null); }}><Pencil size={16}/></IconButton>
-                <Button variant="ghost" className="icon-btn ui-icon-button" title={t('catalog.purchase.help')} aria-label={t('catalog.purchase.boughtAt', { shop })} disabled={!last} onClick={() => buyProduct(p, shop, last)}><ShoppingCart size={16}/></Button>
+                <Button variant="ghost" className="icon-btn ui-icon-button" title={t('catalog.purchase.help')} aria-label={t('catalog.purchase.boughtAt', { shop })} disabled={!last || !canBuy} onClick={() => buyProduct(p, shop, last)}><ShoppingCart size={16}/></Button>
               </div></td>
             </tr>
           ))}</tbody>
@@ -132,7 +135,7 @@ function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, 
       </div>
       <div className="ux07-actions ux07-detail-actions">
         <Button onClick={() => { setPriceShop(selectedShop ? null : rows[0]?.shop ?? null); setPurchaseShop(null); }} disabled={!rows.length} aria-expanded={Boolean(selectedShop)}><Tag size={17}/> {t('catalog.price.record')}</Button>
-        <Button variant="outline" disabled={!availablePurchases.length} aria-expanded={purchaseShop !== null} onClick={() => { setPurchaseShop(purchaseShop === null ? '' : null); setPriceShop(null); }}><ShoppingCart size={17}/> {t('catalog.purchase.bought')}</Button>
+        <Button variant="outline" disabled={!availablePurchases.length || !canBuy} aria-expanded={purchaseShop !== null} onClick={() => { setPurchaseShop(purchaseShop === null ? '' : null); setPriceShop(null); }}><ShoppingCart size={17}/> {t('catalog.purchase.bought')}</Button>
         <Button variant="outline" onClick={() => addToStock(p)}><Package size={17}/> {t('catalog.detail.addOne')}</Button>
         <Button variant="outline" aria-expanded={Boolean(openHistory[p.id])} onClick={() => setOpenHistory(o => ({ ...o, [p.id]: !o[p.id] }))}><History size={17}/> {t('catalog.history.toggle', { count: display.number(history.length) })}</Button>
       </div>
@@ -140,7 +143,7 @@ function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, 
         <label>{t('catalog.purchase.shop')}<select value={purchaseShop} onChange={e => setPurchaseShop(e.target.value)}>
           <option value="">{t('catalog.purchase.selectShop')}</option>{availablePurchases.map(row => <option key={row.shop} value={row.shop}>{t('catalog.purchase.shopAndPrice', { shop: row.shop, price: display.eur(row.last.price) })}</option>)}
         </select></label>
-        <Button disabled={!selectedPurchase} onClick={() => { if (selectedPurchase) buyProduct(p, selectedPurchase.shop, selectedPurchase.last); }}>{t('catalog.purchase.book')}</Button>
+        <Button disabled={!selectedPurchase || !canBuy} onClick={() => { if (selectedPurchase) buyProduct(p, selectedPurchase.shop, selectedPurchase.last); }}>{t('catalog.purchase.book')}</Button>
       </div>}
       {selectedShop && (
         <div className="ux07-price-entry">
@@ -156,8 +159,8 @@ function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, 
         <h3>{t('catalog.history.heading')}</h3>
         {!history.length && <p className="muted">{t('catalog.history.empty')}</p>}
         {history.map((h, i) => <div key={i} className="ux07-retailer">
-          <div className="ux07-grow"><b>{h.shop || '–'}</b><small>{t('catalog.history.dateAndUnitPrice', { date: formats.formatDate(h.date), price: display.unitPrice(h.price, h.size || p.packSize || 1, p.unit) })}</small>
-            <PriceBadge t={t} verdict={verdictFor(p, h.price, h.size || p.packSize || 1)}/></div>
+          <div className="ux07-grow"><b>{h.shop || '–'}</b><small>{t('catalog.history.dateAndUnitPrice', { date: formats.formatDate(h.date), price: display.unitPrice(h.price, h.size || p.packSize || 1, h.unit === 'pieces' ? 'Stk' : h.unit ?? p.unit) })}</small>
+            {(!p.normalizedProduct || h.unit === (p.normalizedProduct.packUnit ?? 'pieces')) && <PriceBadge t={t} verdict={verdictFor(p, h.price, h.size || p.packSize || 1)}/>}</div>
           <strong>{display.eur(h.price)}</strong>
           <IconButton label={t('catalog.history.remove')} onClick={() => deletePrice(p, h)}><Trash2 size={14}/></IconButton>
         </div>)}
@@ -169,12 +172,19 @@ function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, 
 export function OffersView({ catalogForm, setCatalogForm, locations, addCatalog, onScan, catalogCount,
   searchBox, catalogView, isEditing, cancelEdit, saveCatalog, shopsOf, lastPrice, offerStock,
   addToStock, openHistory, setOpenHistory, startEdit, deleteCatalog, verdictFor, offerPrice, setOfferPrice,
-  savePrice, buyProduct, deletePrice, t: translator, formats: formatters }) {
+  savePrice, buyProduct, deletePrice, normalizedData, onNormalizedPurchase, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const display = catalogPresentation(t, formats);
   const [formOpen, setFormOpen] = useState(() => Boolean(catalogForm.ean || catalogForm.name || catalogForm.usual || catalogForm.size || catalogForm.target));
   const [selectedId, setSelectedId] = useState(null);
   const [filter, setFilter] = useState('all');
+  const [purchaseDraft, setPurchaseDraft] = useState(null);
+  const startPurchase = (product, shop, observation) => {
+    if (!normalizedData) return buyProduct(product, shop, observation);
+    const draft = normalizedOfferPurchaseDraft(product, shop, observation);
+    if (draft) setPurchaseDraft({ householdId: normalizedData.householdId, draft });
+  };
+  const activePurchase = normalizedData && purchaseDraft?.householdId === normalizedData.householdId ? purchaseDraft.draft : null;
   const entries = catalogView.map(product => {
     const rows = getRows(product, shopsOf, lastPrice, verdictFor);
     return { product, rows, offer: rows.some(r => r.verdict && r.verdict.kind !== 'bad'), target: rows.some(r => r.verdict?.kind === 'good') };
@@ -195,6 +205,13 @@ export function OffersView({ catalogForm, setCatalogForm, locations, addCatalog,
           <Button variant="outline" onClick={() => { openForm(); onScan(); }}><ScanLine size={16}/> {t('catalog.heading.scan')}</Button>
         </div>
       </div>
+      {activePurchase && onNormalizedPurchase && <NormalizedPurchaseForm key={activePurchase.id}
+        data={normalizedData} initialDraft={activePurchase} t={t} formats={formats}
+        onCancel={() => setPurchaseDraft(null)} onSubmit={async request => {
+          const accepted = await onNormalizedPurchase(request);
+          if (accepted === false) throw new Error(t('spending.validation.failed'));
+          setPurchaseDraft(null);
+        }}/>}
       {formVisible && <CatalogForm catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={locations} addCatalog={addCatalog} t={t}/>}
       <div className="ux07-offers-grid">
         <section className="card ux07-catalog" aria-label={t('catalog.list.label')}>
@@ -212,8 +229,8 @@ export function OffersView({ catalogForm, setCatalogForm, locations, addCatalog,
             </button>)}
           </div>
         </section>
-        {selected && (isEditing(selected.product.id) ? <EditForm key={selected.product.id} fields={catalogFields(locations, t)} t={t} initial={{ ...selected.product, defaultLocationId: legacyLocationId(locations, selected.product.defaultLocation), packSize: selected.product.packSizeKnown === false ? '' : selected.product.packSize }} onCancel={cancelEdit} onSave={f => saveCatalog(selected.product.id, f)}/> :
-          <ProductDetail key={selected.product.id} product={selected.product} rows={selected.rows} offerStock={offerStock} addToStock={addToStock} openHistory={openHistory} setOpenHistory={setOpenHistory} startEdit={startEdit} deleteCatalog={deleteCatalog} verdictFor={verdictFor} offerPrice={offerPrice} setOfferPrice={setOfferPrice} savePrice={savePrice} buyProduct={buyProduct} deletePrice={deletePrice} t={t} formats={formats} display={display}/>)}
+        {selected && (isEditing(selected.product.id) ? <EditForm key={selected.product.id} fields={catalogFields(locations, t).filter(([field]) => !normalizedData || field !== 'bestPrice')} t={t} initial={{ ...selected.product, defaultLocationId: normalizedData ? selected.product.defaultLocationId ?? '' : legacyLocationId(locations, selected.product.defaultLocation), packSize: selected.product.packSizeKnown === false ? '' : selected.product.packSize }} onCancel={cancelEdit} onSave={f => saveCatalog(selected.product.id, f)}/> :
+          <ProductDetail key={selected.product.id} product={selected.product} rows={selected.rows} offerStock={offerStock} addToStock={addToStock} openHistory={openHistory} setOpenHistory={setOpenHistory} startEdit={startEdit} deleteCatalog={deleteCatalog} verdictFor={verdictFor} offerPrice={offerPrice} setOfferPrice={setOfferPrice} savePrice={savePrice} buyProduct={startPurchase} canBookPurchase={!normalizedData || Boolean(onNormalizedPurchase)} deletePrice={deletePrice} t={t} formats={formats} display={display}/>)}
       </div>
     </div>
   );

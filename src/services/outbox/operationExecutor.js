@@ -192,6 +192,27 @@ function expectedReceiptRecords(record, operation, receipt) {
   }
 
   const actual = validateRecords(receipt);
+  if (operation.workflow === 'mutate_normalized_catalog_offer') {
+    const { id, product } = operation.request.p_payload;
+    if (typeof receipt.replayed !== 'boolean' || receipt.productId !== id ||
+        receipt.deleted !== (product === null)) throw new Error('Invalid normalized catalog receipt');
+    requireExactRecords(actual, new Map([[id, 'product']]));
+    return actual;
+  }
+  if (operation.workflow === 'void_normalized_expense') {
+    const { p_payload: { id, stockAdjustments }, p_operation_id } = operation.request;
+    if (typeof receipt.replayed !== 'boolean' || receipt.purchaseId !== id ||
+        typeof receipt.voidedAt !== 'string' || !Number.isFinite(Date.parse(receipt.voidedAt))) {
+      throw new Error('Invalid expense void receipt');
+    }
+    const records = new Map([[id, 'purchase']]);
+    stockAdjustments.forEach(({ expected }, index) => {
+      records.set(expected.id, 'stock');
+      records.set('expense-void:' + p_operation_id + ':' + (index + 1), 'log');
+    });
+    requireExactRecords(actual, records);
+    return actual;
+  }
   if (['create_normalized_freezer_batch','clear_normalized_freezer_batch','edit_normalized_freezer_ingredient'].includes(operation.workflow)) {
     return verifyFreezerBatchReceipt(operation.workflow, operation.request, receipt, actual);
   }

@@ -9,7 +9,14 @@ import {
 
 const PROJECT_URL = import.meta.env.VITE_SUPABASE_URL;
 
-export function useHousehold({ userId, sessionVersion, activeUserRef, sessionEpochRef, setBusy, setMessage, loadCloud, isHouseholdChangeBlocked, offlineSnapshotsEnabled = false, t = defaultTranslator.t }) {
+export function canCreateNormalizedHouseholds({
+  optedIn = false, outboxEnabled = false, mixedStorageEnabled = false, normalizedStorageEnabled = false
+} = {}) {
+  return optedIn === true && outboxEnabled === true &&
+    (mixedStorageEnabled === true || normalizedStorageEnabled === true);
+}
+
+export function useHousehold({ userId, sessionVersion, activeUserRef, sessionEpochRef, setBusy, setMessage, loadCloud, isHouseholdChangeBlocked, offlineSnapshotsEnabled = false, createHomesInV2 = false, t = defaultTranslator.t }) {
   const membershipRequestRef = useRef(0);
   const [household, setHousehold] = useState(null);
   const [houseName, setHouseName] = useState('Unser Zuhause');
@@ -139,7 +146,7 @@ export function useHousehold({ userId, sessionVersion, activeUserRef, sessionEpo
   }
 
   const createHome = () =>
-    enterHousehold('create_household', { household_name: houseName });
+    enterHousehold(createHomesInV2 ? 'create_normalized_household' : 'create_household', { household_name: houseName });
 
   const joinHome = () =>
     enterHousehold('join_household', { invite_code: joinCode.trim().toUpperCase() });

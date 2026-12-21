@@ -1,0 +1,135 @@
+import { isReservedPantryLocationName } from '../../domain/pantryLocationRename.js';
+
+const unitToWire = { g: 'g', ml: 'ml', Stk: 'pieces' };
+const emptyOffer = () => ({ usualCents: 0, targetCents: 0, observations: [] });
+const productPattern = /^product-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
+const wireUnits = new Set(['g', 'ml', 'pieces']);
+
+export function catalogCents(value) {
+  const match = /^(\d+)(?:[.,](\d{1,2}))?$/u.exec(String(value ?? '').trim());
+  if (!match) return null;
+  const amount = Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+  return Number.isSafeInteger(amount) ? amount : null;
+}
+
+export function projectNormalizedOffers(products, pricing) {
+  return products.map(product => {
+    const offer = pricing?.get(product.id) ?? null;
+    const packUnit = product.packUnit ?? 'pieces';
+    const observations = (offer?.observations ?? []).filter(entry => entry.unit === packUnit);
+    const comparable = observations.filter(entry => !product.packSize || entry.size === product.packSize);
+    const usualCents = offer?.usualCents ?? 0;
+    return {
+      ...product,
+      normalizedProduct: product,
+      offerSnapshot: offer,
+      packSize: product.packSize ?? 1,
+      unit: packUnit === 'pieces' ? 'Stk' : packUnit,
+      packSizeKnown: product.packSize !== null,
+      usualPrice: usualCents / 100,
+      bestPrice: (comparable.length ? Math.min(...comparable.map(entry => entry.amountCents)) : usualCents) / 100,
+      targetPrice: (offer?.targetCents ?? 0) / 100,
+      priceHistory: (offer?.observations ?? []).map(entry => ({ ...entry, price: entry.amountCents / 100 }))
+    };
+  });
+}
+
+// Keep exact server rows out of current UI/draft-only fields.
+export function observeNormalizedOffer(product) {
+  return product?.normalizedProduct ? {
+    expectedProduct: structuredClone(product.normalizedProduct),
+    expectedOffer: structuredClone(product.offerSnapshot)
+  } : null;
+}
+
+export function normalizedOfferEdit(observed, draft, id, locations) {
+  const old = observed?.expectedProduct ?? null;
+  const offer = observed?.expectedOffer ?? emptyOffer();
+  const name = String(draft.name ?? '').trim();
+  const sizeText = String(draft.packSize ?? '').trim();
+  const packSize = sizeText ? Number(sizeText.replace(',', '.')) : null;
+  const packUnit = packSize === null ? null : unitToWire[draft.unit];
+  const usualCents = catalogCents(draft.usualPrice);
+  const targetText = String(draft.targetPrice ?? '').trim();
+  const targetCents = targetText ? catalogCents(targetText) : usualCents && Math.floor(usualCents * 0.8);
+  const location = locations.find(entry => entry.id === draft.defaultLocationId);
+  const defaultLocationId = draft.defaultLocationId || null;
+  if (!productPattern.test(id) || !name || name.length > 300 || usualCents === null || usualCents < 1 ||
+      targetCents === null || (packSize !== null && (!Number.isFinite(packSize) || packSize <= 0 ||
+      packSize > Number.MAX_SAFE_INTEGER || !packUnit || (packUnit === 'pieces' && !Number.isSafeInteger(packSize)))) ||
+      (defaultLocationId !== null && (!location || (defaultLocationId !== old?.defaultLocationId &&
+      isReservedPantryLocationName(location.canonicalName ?? location.name))))) return null;
+
+  const ean = old?.ean ?? String(draft.ean ?? '').trim();
+  if (!old && !/^\d{0,80}$/u.test(ean)) return null;
+  const product = { ...(old ?? { id, categoryId: null, stockUnit: 'packages' }), name, ean,
+    stockUnit: old?.stockUnit ?? 'packages', defaultLocationId, packSize, packUnit };
+  return { id, expectedProduct: old, expectedOffer: observed?.expectedOffer ?? null,
+    product, offer: { ...offer, usualCents, targetCents } };
+}
+
+export function normalizedOfferObservation(product, { shop, draftPrice, id, date, removeId } = {}) {
+  const observed = observeNormalizedOffer(product);
+  if (!observed) return null;
+  const offer = observed.expectedOffer ?? emptyOffer();
+  const wireProduct = observed.expectedProduct;
+  const stockSize = wireProduct.packSize ?? 1;
+  const stockUnit = wireProduct.packUnit ?? 'pieces';
+  let next;
+  if (removeId) {
+    if (!offer.observations.some(observation => observation.id === removeId)) return null;
+    next = { ...offer, observations: offer.observations.filter(observation => observation.id !== removeId) };
+  } else {
+    const amountCents = catalogCents(draftPrice);
+    const canonicalShop = String(shop ?? '').trim();
+    if (!amountCents || !canonicalShop || canonicalShop.length > 120 || !id || !date) return null;
+    const usualCents = offer.usualCents || amountCents;
+    const targetCents = offer.usualCents ? offer.targetCents : Math.floor(usualCents * 0.8);
+    next = { usualCents, targetCents, observations: [...offer.observations, {
+      id, date, shop: canonicalShop, amountCents, size: stockSize, unit: stockUnit
+    }].slice(-150) };
+  }
+  return { id: product.id, ...observed, product: wireProduct, offer: next };
+}
+
+export function normalizedOfferStockCommand(data, product) {
+  const raw = data.products.find(row => row.id === product.id);
+  if (!raw?.stockUnit || !raw.defaultLocationId) return null;
+  const location = data.locations.find(row => row.id === raw.defaultLocationId);
+  if (!location || isReservedPantryLocationName(location.customName ?? '')) return null;
+  const placements = data.stock.filter(row => row.productId === raw.id && row.locationId === location.id);
+  if (placements.length > 1 || placements[0]?.freezerBoxId) return null;
+  if (placements.length) return {
+    action: 'adjust_normalized_closed_stock', payload: { stockId: placements[0].id, delta: 1 }
+  };
+  return {
+    action: 'create_existing_normalized_stock', payload: { productId: raw.id, locationId: location.id,
+      stockUnit: raw.stockUnit, packSize: raw.packSize, packUnit: raw.packUnit, closed: 1, opened: 0,
+      openedRemaining: null, remainingEstimated: false, min: 0, expiry: '' }
+  };
+}
+
+export function normalizedOfferPurchaseDraft(product, shop, observation, makeId = () => crypto.randomUUID()) {
+  const raw = product.normalizedProduct;
+  if (!raw?.stockUnit || typeof shop !== 'string' || !shop.trim() || !Number.isSafeInteger(observation?.amountCents) ||
+      observation.amountCents <= 0 || !wireUnits.has(observation.unit) || !Number.isFinite(observation.size) ||
+      observation.size <= 0 || (raw.packSize !== null && (raw.packUnit !== observation.unit || raw.packSize !== observation.size))) return null;
+  const amount = (observation.amountCents / 100).toFixed(2);
+  return { id: makeId(), store: shop.trim(), expectedTotal: amount, lines: [{
+    id: makeId(), description: raw.name, amount, destination: 'existing', productId: raw.id,
+    locationId: raw.defaultLocationId ?? '', packageCount: '1', packSize: String(observation.size),
+    packUnit: observation.unit, stockUnit: raw.stockUnit ?? 'packages', ean: '', onOffer: ''
+  }] };
+}
+
+export function isNormalizedCatalogOfferMutation(value) {
+  const keys = ['id','expectedProduct','expectedOffer','product','offer'];
+  if (!value || Object.keys(value).length !== keys.length || !keys.every(key => Object.hasOwn(value, key)) ||
+      !productPattern.test(value.id) ||
+      [value.expectedProduct, value.product].some(product => product !== null && product?.id !== value.id)) return false;
+  const validOffer = offer => offer && Number.isSafeInteger(offer.usualCents) && offer.usualCents > 0 &&
+    Number.isSafeInteger(offer.targetCents) && offer.targetCents >= 0 &&
+    Array.isArray(offer.observations) && offer.observations.length <= 150;
+  return (value.expectedOffer === null || validOffer(value.expectedOffer)) &&
+    (value.product === null ? value.expectedProduct !== null && value.offer === null : validOffer(value.offer));
+}

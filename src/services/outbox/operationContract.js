@@ -1,3 +1,4 @@
+import { isNormalizedCatalogOfferMutation } from '../../features/catalog/normalizedOffers.js';
 import { isNormalizedRecipeMutation } from '../../domain/normalizedRecipeMutation.js';
 import { isDatedMealPlanCompletion, isDatedMealPlanHistoryCleanup, isDatedMealPlanMutation } from '../../domain/normalizedDatedMealPlan.js';
 import { isFreezerPortionAdjustment, isFreezerPortionTransfer } from '../../domain/normalizedFreezerPortion.js';
@@ -41,6 +42,8 @@ const workflowActions = new Set([
   'rename_pantry_location',
   'register_purchase',
   'register_normalized_purchase',
+  'void_normalized_expense',
+  'mutate_normalized_catalog_offer',
   'adjust_normalized_closed_stock',
   'adjust_normalized_freezer_portion',
   'create_normalized_freezer_batch',
@@ -402,6 +405,32 @@ export function createInventoryOutboxDraft(
     ]);
 
     requireObject(request[payloadKey], 'workflow payload');
+    if (operation.workflow === 'mutate_normalized_catalog_offer' && !isNormalizedCatalogOfferMutation(request[payloadKey])) {
+      throw new TypeError('Invalid normalized catalog mutation');
+    }
+    if (operation.workflow === 'void_normalized_expense') {
+      const payload = request[payloadKey];
+      requireExactKeys(payload, ['id', 'expected', 'stockAdjustments']);
+      requireNonEmptyString(payload.id, 'expense ID');
+      if (payload.expected?.id !== payload.id || !Array.isArray(payload.expected.lines) ||
+          !Array.isArray(payload.stockAdjustments) || payload.stockAdjustments.length > 100) {
+        throw new TypeError('Invalid expense correction');
+      }
+      const seen = new Set();
+      for (const adjustment of payload.stockAdjustments) {
+        requireExactKeys(adjustment, ['expected', 'closed']);
+        const before = adjustment.expected;
+        requireNonEmptyString(before?.id, 'stock ID');
+        if (seen.has(before.id) || !Number.isSafeInteger(before.closed) ||
+            !Number.isSafeInteger(adjustment.closed) || adjustment.closed < 0 ||
+            adjustment.closed === before.closed || !payload.expected.lines.some(line =>
+              line.productId && line.locationId && line.productId === before.productId && line.locationId === before.locationId)) {
+          throw new TypeError('Invalid or unrelated stock recount');
+        }
+        seen.add(before.id);
+      }
+    }
+
     if (operation.workflow === 'create_normalized_freezer_batch') {
       const payload = request[payloadKey];
       requireExactKeys(payload, ['meal']);

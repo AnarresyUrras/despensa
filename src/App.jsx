@@ -4,7 +4,7 @@ import { isFreezerIngredient } from './domain/freezerItemType.js';
 import { supabase } from './services/supabaseClient.js';
 import { useAuthSession } from './features/auth/useAuthSession.js';
 import { useLogout } from './features/auth/useLogout.js';
-import { useHousehold } from './features/household/useHousehold.js';
+import { canCreateNormalizedHouseholds, useHousehold } from './features/household/useHousehold.js';
 import { AppHeader, AppNavigation, AppNotices, AppFooter } from './components/layout/AppShell.jsx';
 import { AppStyles } from './components/layout/AppStyles.jsx';
 import { AppLocale, useLocalePreference } from './i18n/appLocale.js';
@@ -71,6 +71,10 @@ import { CookingFreezerDialog } from './features/freezer/CookingFreezerDialog.js
 import { cookingYieldKey, hasCookingYield } from './features/recipes/cookingYield.js';
 import { DashboardView } from './features/dashboard/DashboardView.jsx';
 import { SpendingView } from './features/spending/SpendingView.jsx';
+import { useNormalizedExpenseVoids } from './features/spending/useNormalizedExpenseVoids.js';
+import { useNormalizedOffers } from './features/catalog/useNormalizedOffers.js';
+import { projectNormalizedOffers } from './features/catalog/normalizedOffers.js';
+import { selectNormalizedLocationOptions } from './domain/normalizedHousehold.js';
 import { CookPicker } from './features/meal-planning/CookPicker.jsx';
 import { PlanPicker } from './features/meal-planning/PlanPicker.jsx';
 import { BarcodeScanner } from './features/inventory/BarcodeScanner.jsx';
@@ -377,6 +381,10 @@ function App({ localeCatalogs } = {}) {
     membershipRequestRef, createHome, joinHome
   } = useHousehold({
     t: translateShell,
+    createHomesInV2: canCreateNormalizedHouseholds({
+      optedIn: import.meta.env.VITE_NEW_HOUSEHOLDS_V2 === 'true',
+      outboxEnabled: OUTBOX_ENABLED, mixedStorageEnabled, normalizedStorageEnabled: normalizedStorageRequested
+    }),
     offlineSnapshotsEnabled: OUTBOX_ENABLED,
     userId: session?.user?.id, sessionVersion, activeUserRef, sessionEpochRef,
     setBusy, setMessage, loadCloud,
@@ -717,14 +725,20 @@ function App({ localeCatalogs } = {}) {
 
   /* ----- Aktionen: Angebote ----- */
 
+  const normalizedOfferRead = useNormalizedOffers(supabase, household?.id, session?.user?.id, data.storageVersion === 2 && cloudReady);
+  const normalizedOffers = { ...normalizedOfferRead,
+    locations: data.storageVersion === 2 ? selectNormalizedLocationOptions(data) : [] };
+
   const {
     addCatalog,
     saveCatalog,
     addToStock,
     savePrice,
     deletePrice,
-    deleteCatalog
+    deleteCatalog,
+    startNormalizedCatalogEdit
   } = createCatalogActions({
+    normalizedOffers,
     t: translateShell,
     supabase,
     dataRef: actionDataRef,
@@ -831,18 +845,23 @@ function App({ localeCatalogs } = {}) {
 
   /* ----- Abgeleitete Daten ----- */
 
+  const expenseVoids = useNormalizedExpenseVoids(supabase, household?.id, data.storageVersion === 2 && cloudReady);
+
   const {
     mealsView, freezerLogAll, stockLogAll,
     freezerLog, stockLog, catalogView, expiring, resolvedStock,
     lowCount, totalPortions, totalStockUnits,
-    days, planByDate, plannedByMeal, monthPurchases,
+    days, planByDate, plannedByMeal, monthPurchases, effectivePurchases,
     spendTotal, saveTotal, spendByShop,
     last6, maxMonth, legendShops,
     locations, effectiveScanLocationId, needs, cookBySlot, stockGroups
   } = useHouseholdSelectors({
     data, search, mealSort, mealCat, mealStatus,
-    todayStr, spendMonth, scanLocationId
+    todayStr, spendMonth, scanLocationId, expenseVoids: expenseVoids.ids
   });
+
+  const offersForDisplay = data.storageVersion === 2
+    ? projectNormalizedOffers(catalogView, normalizedOfferRead.pricing) : catalogView;
 
   const shoppingNow = useShoppingClock(data.shopping);
 
@@ -1311,12 +1330,15 @@ function App({ localeCatalogs } = {}) {
           <OffersView
             catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={locations}
             addCatalog={addCatalog} onScan={() => setScanTarget('catalog')}
-            catalogCount={(data.storageVersion === 2 ? data.products : data.catalog).length} searchBox={searchBox} catalogView={catalogView}
+            catalogCount={(data.storageVersion === 2 ? data.products : data.catalog).length} searchBox={searchBox} catalogView={offersForDisplay}
             isEditing={id => isEditing('catalog', id)}
             cancelEdit={cancelEdit} saveCatalog={saveCatalog}
             shopsOf={shopsOf} lastPrice={lastPrice} offerStock={getOfferStock} addToStock={addToStock}
             openHistory={openHistory} setOpenHistory={setOpenHistory}
-            startEdit={id => startEdit('catalog', id)}
+            startEdit={id => data.storageVersion === 2
+              ? startNormalizedCatalogEdit(offersForDisplay.find(product => product.id === id)) : startEdit('catalog', id)}
+            normalizedData={data.storageVersion === 2 ? data : undefined}
+            onNormalizedPurchase={data.storageVersion === 2 && cloudReady ? coordinator.registerNormalizedPurchase : undefined}
             deleteCatalog={deleteCatalog}
             verdictFor={verdictFor} offerPrice={offerPrice} setOfferPrice={setOfferPrice}
             savePrice={savePrice} buyProduct={buyProduct} deletePrice={deletePrice}
@@ -1331,11 +1353,14 @@ function App({ localeCatalogs } = {}) {
             onNormalizedPurchase={data.storageVersion === 2 && cloudReady ? coordinator.registerNormalizedPurchase : undefined}
             onScanReceipt={openReceipt} receiptDisabled={!canOpenReceipt}
             spendMonth={spendMonth} setSpendMonth={setSpendMonth}
-            spendTotal={spendTotal} saveTotal={saveTotal} monthPurchases={monthPurchases} purchases={data.purchases}
+            spendTotal={spendTotal} saveTotal={saveTotal} monthPurchases={monthPurchases} purchases={effectivePurchases}
             last6={last6} maxMonth={maxMonth} legendShops={legendShops} spendByShop={spendByShop}
             purchaseForm={purchaseForm} setPurchaseForm={setPurchaseForm}
             addPurchaseFree={addPurchaseFree}
             deletePurchase={deletePurchase}
+            voidedExpenses={expenseVoids.ids}
+            onVoidExpense={data.storageVersion === 2 && expenseVoids.confirmed && cloudReady ? request =>
+              runInventoryWorkflow('void_normalized_expense', request, () => expenseVoids.retry()) : undefined}
           />
         )}
 
