@@ -33,7 +33,7 @@ async function addItem(page, name) {
   await expect(button(page, name + ' abhaken')).toBeEnabled();
 }
 
-test('v2 shopping: add, rename, change quantity, check, uncheck, delete and clear', async ({ page, households }) => {
+test('v2 shopping: add, rename, change quantity, check, uncheck, delete and clear', async ({ page, ownerHousehold: households }) => {
   const { a, shared } = households;
   await signIn(page, a);
   await nav(page, 'Einkaufsliste');
@@ -99,7 +99,7 @@ test('v2 shopping updates immediately in another signed-in browser without manua
   }
 });
 
-test('v2 consumption alert adds linked restock; check/uncheck leaves stock unchanged and a partial purchase credits only one unit', async ({ page, households }) => {
+test('v2 consumption alert adds linked restock; check/uncheck leaves stock unchanged and a partial purchase credits only one unit', async ({ page, ownerHousehold: households }) => {
   const { a, shared } = households;
   const hid = shared.id;
   const locations = await rows(a.client.from('household_items').select('id,data').eq('household_id', hid).eq('kind', 'location'));
@@ -155,7 +155,7 @@ test('v2 consumption alert adds linked restock; check/uncheck leaves stock uncha
   expect(await rows(a.client.from('household_items').select('id').eq('household_id', hid).eq('kind', 'purchase'))).toEqual([]);
 });
 
-test('v2 meal calendar creates, changes and removes a reservation without spending stock', async ({ page, households }) => {
+test('v2 meal calendar creates, changes and removes a reservation without spending stock', async ({ page, ownerHousehold: households }) => {
   const { a, shared } = households;
   const mealId = randomUUID();
   await rpc(a.client, 'create_normalized_freezer_batch', {

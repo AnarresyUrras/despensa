@@ -5,6 +5,17 @@ import { createClient } from '@supabase/supabase-js';
 import { readV2Environment } from './environment.mjs';
 
 const options = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
+// The hosted Auth token endpoint has a shared burst allowance. The preflight
+// runs with one Playwright worker; pace the fixture and UI password attempts
+// together instead of retrying rejected requests or raising the project's limit.
+let nextAuthAttempt = 0;
+async function paceAuthAttempt() {
+  const now = performance.now();
+  const admitted = Math.max(now, nextAuthAttempt);
+  nextAuthAttempt = admitted + 2200;
+  if (admitted > now) await new Promise(resolve => setTimeout(resolve, admitted - now));
+}
+
 const check = (result, operation) => {
   if (result.error) throw new Error(`${operation} failed (${result.error.code ?? result.error.status ?? 'unknown'}).`);
   return result.data;
@@ -56,7 +67,7 @@ async function cleanRecipeFiles({ id, owner }) {
   for (let i=0; i<paths.length; i+=100) check(await bucket.remove(paths.slice(i,i+100)), 'Delete synthetic recipe files');
 }
 
-async function provision({ url, key, secret, accountsFile }, provide, createHomes = true) {
+async function provision({ url, key, secret, accountsFile }, provide, topology = 'all') {
   const admin = secret ? createClient(url, secret, options) : null;
   const pooled = admin ? null : await leaseAccounts(accountsFile, url);
   const userIds = [];
@@ -73,6 +84,7 @@ async function provision({ url, key, secret, accountsFile }, provide, createHome
       userIds.push(fixture.user.id);
     }
     const client = createClient(url, key, options);
+    await paceAuthAttempt();
     const auth = check(await client.auth.signInWithPassword({ email, password }), 'Sign in synthetic user');
     return { id: auth.user.id, email, password, client };
   }
@@ -86,17 +98,19 @@ async function provision({ url, key, secret, accountsFile }, provide, createHome
   }
 
   try {
-    const a=await user('a',0), b=await user('b',1), c=await user('c',2);
-    if (!createHomes) {
+    const a = await user('a', 0);
+    const b = ['all', 'pair', 'fresh'].includes(topology) ? await user('b', 1) : null;
+    const c = ['all', 'outsider'].includes(topology) ? await user('c', 2) : null;
+    if (topology === 'fresh' || topology === 'fresh-owner') {
       // The onboarding scenario creates its own household through the browser.
-      await provide({ a,b,name: prefix+'-onboarding', trackHome: id => homes.push({
+      await provide({ a, b, name: prefix+'-onboarding', trackHome: id => homes.push({
         id, name: prefix+'-onboarding', createdBy: a.id, owner: a
       }) });
     } else {
       const shared = await household(a, 'shared');
-      check(await b.client.rpc('join_household', { invite_code: shared.joinCode }), 'Join fixture household');
-      const isolated = await household(c, 'isolated');
-      await provide({ a,b,c,shared,isolated });
+      if (b) check(await b.client.rpc('join_household', { invite_code: shared.joinCode }), 'Join fixture household');
+      const isolated = c ? await household(c, 'isolated') : null;
+      await provide({ a, b, c, shared, isolated });
     }
   } catch (error) {
     failures.push(error);
@@ -120,11 +134,17 @@ async function provision({ url, key, secret, accountsFile }, provide, createHome
   if (failures.length) throw new AggregateError(failures, 'v2 fixture setup, test or cleanup failed.');
 }
 
+function fixtureFor(topology) {
+  // eslint-disable-next-line no-empty-pattern
+  return [async ({}, use) => provision(readV2Environment(process.env), use, topology), { timeout: 90000 }];
+}
 export const test = base.extend({
-  // eslint-disable-next-line no-empty-pattern
-  households: [async ({}, use) => provision(readV2Environment(process.env), use), { timeout: 90000 }],
-  // eslint-disable-next-line no-empty-pattern
-  freshUsers: [async ({}, use) => provision(readV2Environment(process.env), use, false), { timeout: 90000 }]
+  households: fixtureFor('all'),
+  ownerHousehold: fixtureFor('owner'),
+  pairedHousehold: fixtureFor('pair'),
+  householdWithOutsider: fixtureFor('outsider'),
+  freshUsers: fixtureFor('fresh'),
+  freshOwner: fixtureFor('fresh-owner')
 });
 export { expect };
 
@@ -135,6 +155,7 @@ export async function authenticate(page, account) {
   try {
     await email.fill(account.email);
     await password.fill(account.password);
+    await paceAuthAttempt();
     await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
     await password.waitFor({ state: 'hidden', timeout: 18000 });
   } catch {

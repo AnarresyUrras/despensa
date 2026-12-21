@@ -30,7 +30,7 @@ async function action(scope, menuName, actionName) {
   return direct;
 }
 
-test('creates a pantry location, saves and edits stock, then deletes both in the UI', async ({ page, households }) => {
+test('creates a pantry location, saves and edits stock, then deletes both in the UI', async ({ page, ownerHousehold: households }) => {
   const locationName = 'E2E Vorratsplatz';
   const productName = 'E2E Vorratsreis';
   await signIn(page, households.a);
@@ -64,7 +64,7 @@ test('creates a pantry location, saves and edits stock, then deletes both in the
   await expect.poll(async () => (await items(households, 'location')).some(row => row.id === location.id)).toBe(false);
 });
 
-test('enters a synthetic EAN manually and saves its reviewed stock placement', async ({ page, households }) => {
+test('enters a synthetic EAN manually and saves its reviewed stock placement', async ({ page, ownerHousehold: households }) => {
   const ean = '2000000000015';
   const name = 'E2E Barcode Hafer';
   await page.route('https://world.openfoodfacts.org/api/v2/product/' + ean + '.json?*', route =>
@@ -82,7 +82,7 @@ test('enters a synthetic EAN manually and saves its reviewed stock placement', a
   await persisted(households, 'stock', row => row.productId === product.id && row.closed === 2);
 });
 
-test('creates and edits catalog prices, then adds a package without booking an expense', async ({ page, households }) => {
+test('creates and edits catalog prices, then adds a package without booking an expense', async ({ page, ownerHousehold: households }) => {
   await signIn(page, households.a);
   await nav(page, 'Angebote');
   const name = 'E2E Angebotsbohnen';
@@ -122,7 +122,7 @@ test('creates and edits catalog prices, then adds a package without booking an e
   expect(await items(households, 'purchase')).toEqual(spendingBefore);
 });
 
-test('books a normalized expense and voids it without removing its record', async ({ page, households }) => {
+test('books a normalized expense and voids it without removing its record', async ({ page, ownerHousehold: households }) => {
   await signIn(page, households.a);
   await nav(page, 'Ausgaben');
   const description = 'E2E geprüfte Ausgabe';

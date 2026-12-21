@@ -53,15 +53,25 @@ async function receiptPhoto(page) {
   return { name: 'fictional-mixed-receipt.png', mimeType: 'image/png', buffer: Buffer.from(image, 'base64') };
 }
 
-test('offers purchase review is cancellable and commits one expense and one package when confirmed', async ({ page, households }) => {
+test('offers purchase review is cancellable and commits one expense and one package when confirmed', async ({ page, ownerHousehold: households }) => {
   const name = 'E2E Angebotskauf';
   const existing = await seedStock(households, name);
+  const product = (await items(households, 'product')).find(row => row.id === existing.productId);
+  expect(product).toBeTruthy();
+  // Price entry has its own browser scenario. Seed a reviewed shop price so
+  // this one tests the cancel and purchase branches, not sidecar loading.
+  const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
+  checked(await households.a.client.rpc('mutate_normalized_catalog_offer', {
+    p_household_id: households.shared.id, p_operation_id: randomUUID(), p_payload: {
+      id: product.id, expectedProduct: product, expectedOffer: null, product,
+      offer: { usualCents: 320, targetCents: 277, observations: [
+        { id: randomUUID(), shop: 'Rewe', date: day, size: 400, unit: 'g', amountCents: 277 }
+      ] }
+    }
+  }));
   await signIn(page, households.a);
   await nav(page, 'Angebote');
   const detail = page.getByRole('region', { name: 'Details: ' + name });
-  await button(detail, 'Preis erfassen: Rewe').click();
-  await label(detail, 'Neuer Preis (€)').fill('2.77');
-  await button(detail, 'Preis speichern').click();
   const buy = button(detail, 'Gekauft: Rewe');
   await expect(buy).toBeEnabled({ timeout: 15000 });
   const before = await items(households, 'purchase');
@@ -85,7 +95,7 @@ test('offers purchase review is cancellable and commits one expense and one pack
   ]);
 });
 
-test('mixed receipt routes products and expenses, applies an item discount, and rejects a wrong total', async ({ page, households }) => {
+test('mixed receipt routes products and expenses, applies an item discount, and rejects a wrong total', async ({ page, ownerHousehold: households }) => {
   test.setTimeout(180000);
   const original = await seedStock(households, 'Fixture oats');
   const purchasesBefore = await items(households, 'purchase');
@@ -156,7 +166,7 @@ test('mixed receipt routes products and expenses, applies an item discount, and 
     expect.objectContaining({ productId: riceId, locationId: original.locationId, closed: 1 }));
 });
 
-test('voiding a v2 purchase applies the physical recount only to its placement and persists on reload', async ({ page, households }) => {
+test('voiding a v2 purchase applies the physical recount only to its placement and persists on reload', async ({ page, ownerHousehold: households }) => {
   const original = await seedStock(households, 'E2E Zählbestand', 3, 1);
   const unrelated = await seedStock(households, 'E2E Unberührter Bestand', 4, 1);
   await signIn(page, households.a);

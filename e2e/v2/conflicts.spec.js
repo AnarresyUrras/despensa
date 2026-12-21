@@ -14,7 +14,7 @@ async function editor(page, name) {
   return region;
 }
 
-test('two browser stock editors cannot overwrite a confirmed peer edit with a stale outbox write', async ({ page, browser, contextOptions, households }) => {
+test('two browser stock editors cannot overwrite a confirmed peer edit with a stale outbox write', async ({ page, browser, contextOptions, pairedHousehold: households }) => {
   const { a, b, shared } = households;
   const endpoint = new URL('/rest/v1/rpc/edit_normalized_stock', V2_TEST_SUPABASE_URL).href;
   const name = 'Fixture concurrent stock';

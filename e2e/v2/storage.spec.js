@@ -19,7 +19,7 @@ async function freezer(page, tab = 'Lagerorte') {
 
 const box = (page, name, portions) => page.getByRole('region', { name: name + ', ' + portions + ' Portionen', exact: true });
 
-test('freezer plan and prepared batch: create, consume, move, edit and clear without deleting the recipe', async ({ page, households }) => {
+test('freezer plan and prepared batch: create, consume, move, edit and clear without deleting the recipe', async ({ page, ownerHousehold: households }) => {
   const name = 'Fixture frozen stew';
   await signIn(page, households.a);
   await freezer(page);
@@ -91,7 +91,7 @@ const emptyPdf = (() => {
     `trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n${doc.length}\n%%EOF\n`);
 })();
 
-test('recipes: creates and opens private photo/PDF, edits, and deletes the empty recipe', async ({ page, households }) => {
+test('recipes: creates and opens private photo/PDF, edits, and deletes the empty recipe', async ({ page, ownerHousehold: households }) => {
   await signIn(page, households.a);
   await nav(page, 'Rezepte');
   await button(page, 'Neues Rezept').click();
@@ -124,7 +124,7 @@ test('recipes: creates and opens private photo/PDF, edits, and deletes the empty
   await persisted(() => items(households, 'meal', 'Fixture edited recipe')).toEqual([]);
 });
 
-test('kitchen plan: saves a renamed wall and new furniture, then restores it after reload', async ({ page, households }) => {
+test('kitchen plan: saves a renamed wall and new furniture, then restores it after reload', async ({ page, ownerHousehold: households }) => {
   const id = randomUUID();
   const { error } = await households.a.client.rpc('manage_normalized_pantry_location', {
     p_household_id: households.shared.id,

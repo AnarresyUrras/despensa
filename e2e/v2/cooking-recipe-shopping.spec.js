@@ -40,7 +40,7 @@ async function cookingPrerequisites(households, { closed, recipeName, ingredient
   return { mealId, stockId: stock.stockId };
 }
 
-test('Gekocht deducts whole packages, freezes the chosen count and persists both after reload', async ({ page, households }) => {
+test('Gekocht deducts whole packages, freezes the chosen count and persists both after reload', async ({ page, ownerHousehold: households }) => {
   const recipeName = 'Fixture cooked risotto', ingredient = 'Fixture cooking rice';
   const { mealId, stockId } = await cookingPrerequisites(households, { closed: 3, recipeName, ingredient });
   const freezerOp = randomUUID(), freezerId = 'freezer-layout:' + freezerOp, boxId = 'freezer-box:' + freezerOp;
@@ -78,7 +78,7 @@ test('Gekocht deducts whole packages, freezes the chosen count and persists both
     .getByRole('button', { name: /Fixture cooked risotto/ })).toBeVisible();
 });
 
-test('ingredient shortage added from the recipe can be removed without touching the recipe or stock', async ({ page, households }) => {
+test('ingredient shortage added from the recipe can be removed without touching the recipe or stock', async ({ page, ownerHousehold: households }) => {
   const recipeName = 'Fixture shortage recipe', ingredient = 'Fixture shortage rice';
   const { mealId, stockId } = await cookingPrerequisites(households, { closed: 1, recipeName, ingredient });
   const stockBefore = await rows(households, 'stock', stockId);

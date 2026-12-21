@@ -45,7 +45,7 @@ async function reveal(page, name) {
   return page.getByRole('region', { name, exact: true });
 }
 
-test('reuses one product in a second pantry location and clears the obsolete opened estimate on consumption', async ({ page, households }) => {
+test('reuses one product in a second pantry location and clears the obsolete opened estimate on consumption', async ({ page, ownerHousehold: households }) => {
   const name = 'E2E Packung Reis', target = 'E2E zweiter Lagerort', op = randomUUID();
   const source = await stock(households, name);
   await rpc(households, 'manage_normalized_pantry_location', { mode: 'create', name: target }, op);
@@ -53,8 +53,8 @@ test('reuses one product in a second pantry location and clears the obsolete ope
   await nav(page, 'Vorrat');
   await button(page, 'Vorhandenes Produkt hinzufügen').click();
   const form = page.getByRole('form', { name: 'Bestand für ein vorhandenes Produkt' });
-  await field(form, 'Produkt').selectOption(source.productId);
-  await field(form, 'Zielort').selectOption('loc-' + op);
+  await form.getByRole('combobox', { name: 'Produkt', exact: true }).selectOption(source.productId);
+  await form.getByRole('combobox', { name: 'Zielort', exact: true }).selectOption('loc-' + op);
   await field(form, 'Geschlossene Packungen').fill('2');
   await field(form, 'Geöffnete Packungen').fill('1');
   await field(form, 'Restmenge (%)').fill('50');
@@ -68,7 +68,7 @@ test('reuses one product in a second pantry location and clears the obsolete ope
   expect((await items(households, 'product')).filter(row => row.name === name).map(row => row.id)).toEqual([source.productId]);
 });
 
-test('moves a pantry placement into the selected freezer box without a duplicate stock identity', async ({ page, households }) => {
+test('moves a pantry placement into the selected freezer box without a duplicate stock identity', async ({ page, ownerHousehold: households }) => {
   const name = 'E2E TK Erbsen', freezer = await layout(households), source = await stock(households, name);
   const destination = freezer.compartments[1];
   await signIn(page, households.a);
@@ -88,7 +88,7 @@ test('moves a pantry placement into the selected freezer box without a duplicate
   await expect(page.getByRole('region', { name: 'Box 2, 0 Portionen', exact: true }).getByText(name, { exact: true })).toBeVisible();
 });
 
-test('cancels a split transfer, moves only two portions, and refuses removing its occupied compartment', async ({ page, households }) => {
+test('cancels a split transfer, moves only two portions, and refuses removing its occupied compartment', async ({ page, ownerHousehold: households }) => {
   const freezer = await layout(households), id = randomUUID(), name = 'E2E Eintopf teilen';
   const date = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
   await rpc(households, 'create_normalized_freezer_batch', { meal: { id, name, date, portions: 3, small: 0,

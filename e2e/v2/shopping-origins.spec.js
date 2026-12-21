@@ -44,7 +44,7 @@ async function addManual(page, name) {
   await expect(button(page, name+' abhaken')).toBeEnabled();
 }
 
-test('hide and restore a real automatic suggestion across reloads without changing pantry stock', async ({ page, households }) => {
+test('hide and restore a real automatic suggestion across reloads without changing pantry stock', async ({ page, ownerHousehold: households }) => {
   const name = 'Fixture suggested corn';
   await seedStock(households, await cabinet(households), name, 1, 2);
   const initialStock = await list(households, 'stock');
@@ -71,7 +71,7 @@ test('hide and restore a real automatic suggestion across reloads without changi
 
 for (const existing of [true, false]) {
   const choiceName = existing ? 'links to existing stock' : 'creates a new product';
-  test('a recipe shortage purchase '+choiceName+' and removes the covered item', async ({ page, households }) => {
+  test('a recipe shortage purchase '+choiceName+' and removes the covered item', async ({ page, ownerHousehold: households }) => {
     const name = existing ? 'Fixture beans for stew' : 'Fixture chickpeas for stew';
     const location = await cabinet(households);
     const stock = existing ? await seedStock(households, location, name, 1) : null;
@@ -119,7 +119,7 @@ for (const existing of [true, false]) {
   });
 }
 
-test('mixed cleanup leaves a checked restock untouched and two confirmations fulfill it without an expense', async ({ page, households }) => {
+test('mixed cleanup leaves a checked restock untouched and two confirmations fulfill it without an expense', async ({ page, ownerHousehold: households }) => {
   const name = 'Fixture weekly lentils';
   const locationId = await cabinet(households);
   const { stockId } = await seedStock(households, locationId, name, 3);
@@ -137,10 +137,18 @@ test('mixed cleanup leaves a checked restock untouched and two confirmations ful
   const closed = async () => (await list(households, 'stock')).find(row => row.id === stockId).closed;
 
   await signIn(page, a);
+  // Book a real unrelated expense first; clearing shopping history must keep it.
+  await nav(page, 'Ausgaben');
+  await button(page, 'Einkauf erfassen').click();
+  await input(page, 'Beschreibung').fill('Fixture earlier receipt');
+  await input(page, 'Betrag (€)').fill('3.12');
+  await button(page, 'Einkauf speichern').click();
+  await persisted(async () => (await list(households, 'purchase')).map(row => row.totalCents)).toEqual([312]);
+  const purchasesBefore = await list(households, 'purchase');
   await nav(page, 'Vorrat');
   const cupboard = button(page, 'Lagerort Schrank 1');
   if (await cupboard.getAttribute('aria-expanded') === 'false') await cupboard.click();
-  const stockCard = page.locator('.inventory-product').filter({ has: button(page, name+' abhaken').or(button(page, name+' abhaken aufheben')) });
+  const stockCard = page.locator('.inventory-product').filter({ has: page.getByText(name, { exact: true }) });
   await button(stockCard, 'Automatischer Verbrauch: '+name).click();
   await button(stockCard, 'Auf die Einkaufsliste').click();
   await nav(page, 'Einkaufsliste');
@@ -158,6 +166,7 @@ test('mixed cleanup leaves a checked restock untouched and two confirmations ful
   await expect(button(page, name+' abhaken aufheben')).toBeEnabled();
   expect((await list(households, 'shopping')).filter(row => row.name === name || row.checkedFor)).toEqual(protectedBefore);
   expect(await closed()).toBe(3);
+  expect(await list(households, 'purchase')).toEqual(purchasesBefore);
 
   // The checked bit is presentation-only; the physical purchase moves stock.
   await button(page, name+' abhaken aufheben').click();
@@ -171,7 +180,7 @@ test('mixed cleanup leaves a checked restock untouched and two confirmations ful
     if (index === 0) expect(await restockEntries()).toEqual([expect.objectContaining({ qty: 1, stockId })]);
   }
   expect(await restockEntries()).toEqual([]);
-  expect(await list(households, 'purchase')).toEqual([]);
+  expect(await list(households, 'purchase')).toEqual(purchasesBefore);
   await page.reload();
   await nav(page, 'Einkaufsliste');
   await expect(shoppingRow(page, name)).toHaveCount(0);

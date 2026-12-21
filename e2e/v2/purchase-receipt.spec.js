@@ -37,7 +37,7 @@ async function records(households, kind) {
   return data.map(row => row.data);
 }
 
-test('reads a receipt photo with real OCR and books the reviewed v2 purchase and stock', async ({ page, households }) => {
+test('reads a receipt photo with real OCR and books the reviewed v2 purchase and stock', async ({ page, ownerHousehold: households }) => {
   test.setTimeout(180000);
   await signIn(page, households.a);
   await nav(page, 'Ausgaben');

@@ -4,7 +4,7 @@ import { V2_TEST_SUPABASE_URL } from './environment.mjs';
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const html = page => page.locator('html');
 
-test('one browser keeps separate household language preferences after logout and copies invites only on request', async ({ context, page, households }) => {
+test('one browser keeps separate household language preferences after logout and copies invites only on request', async ({ context, page, pairedHousehold: households }) => {
   const { a, b, shared } = households;
   await signIn(page, a);
   await nav(page, 'Einstellungen');
@@ -35,24 +35,27 @@ test('one browser keeps separate household language preferences after logout and
 
   await authenticate(page, a);
   await expect(html(page)).toHaveAttribute('lang', 'es');
-  await expect(page.getByText('Sincronizado', { exact: true })).toBeVisible();
+  await expect(page.getByText('Sincronizado', { exact: true })).toBeVisible({ timeout: 25000 });
   await page.reload();
   await expect(html(page)).toHaveAttribute('lang', 'es');
-  await expect(page.getByText('Sincronizado', { exact: true })).toBeVisible();
+  await expect(page.getByText('Sincronizado', { exact: true })).toBeVisible({ timeout: 25000 });
 });
 
-test('rejects an invalid invite without opening a household', async ({ page, freshUsers }) => {
+test('rejects an invalid invite without opening a household', async ({ page, freshOwner: freshUsers }) => {
   await authenticate(page, freshUsers.a);
   await expect(page.getByRole('heading', { name: 'Haushalt einrichten' })).toBeVisible();
   const invite = page.getByLabel('Einladungscode', { exact: true });
   await invite.fill('NOT-A-REAL-INVITE');
   await button(page, 'Beitreten').click();
-  await expect(page.getByText('Código de invitación no válido', { exact: true })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: /^Código de invitación no válido$/u })).toBeVisible({ timeout: 15000 });
   await expect(invite).toBeEnabled();
-  await expect(page.getByRole('heading', { name: 'Was haben wir zu Hause?' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Haushalt einrichten' })).toBeVisible();
+  const memberships = await freshUsers.a.client.from('household_members').select('household_id').eq('user_id', freshUsers.a.id);
+  expect(memberships.error).toBeNull();
+  expect(memberships.data).toEqual([]);
 });
 
-test('closing a tab before its first shopping write is dispatched preserves the queued item', async ({ page, context, households }) => {
+test('closing a tab before its first shopping write is dispatched preserves the queued item', async ({ page, context, ownerHousehold: households }) => {
   const { a } = households;
   const name = 'Fixture persisted after closing tab';
   const mutation = new URL('/rest/v1/rpc/add_normalized_manual_shopping_item', V2_TEST_SUPABASE_URL).href;

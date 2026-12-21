@@ -5,7 +5,7 @@ const workflow = 'add_normalized_manual_shopping_item';
 const itemName = 'Fictional reconnect oats';
 const endpoint = new URL('/rest/v1/rpc/' + workflow, V2_TEST_SUPABASE_URL).href;
 
-test('a committed shopping write with a lost reply is replayed exactly once after reconnect', async ({ page, browser, context, contextOptions, households }) => {
+test('a committed shopping write with a lost reply is replayed exactly once after reconnect', async ({ page, browser, context, contextOptions, pairedHousehold: households }) => {
   const { a, b, shared } = households;
   const peerContext = await browser.newContext({ ...contextOptions, baseURL: test.info().project.use.baseURL });
   const requests = [];

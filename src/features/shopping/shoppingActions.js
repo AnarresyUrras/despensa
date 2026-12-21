@@ -3,6 +3,7 @@ import {
   normalizedRestockUnit, prepareNormalizedRestockMutation
 } from '../../domain/normalizedRestockShopping.js';
 import { canHideShoppingSuggestion, isShoppingVisibilityPayload } from '../../domain/normalizedShoppingVisibility.js';
+import { selectResolvedStock } from '../../domain/normalizedHousehold.js';
 import { clearableShoppingBatch, isNormalizedShoppingCleanup } from '../../domain/normalizedShoppingCleanup.js';
 import { isManualShoppingEdit, isManualShoppingRemoval, isValidManualShoppingQty } from '../../domain/normalizedManualShoppingEdit.js';
 import { isManualShoppingCheckable, isManualShoppingCheck } from '../../domain/normalizedManualShoppingCheck.js';
@@ -363,7 +364,10 @@ export function createShoppingActions({
     const data = dataRef.current;
     if (supabase && data.storageVersion === 2) {
       if (id.startsWith('auto:') || id.startsWith('rez:')) {
-        const item = selectShoppingItems(projectShoppingState(data)).find(entry => entry.id === id);
+        // The UI projects normalized stock with product metadata resolved. Match
+        // that projection here; raw placements do not have a name or unit.
+        const stock = selectResolvedStock(data);
+        const item = selectShoppingItems(projectShoppingState({ ...data, stock })).find(entry => entry.id === id);
         if (!canHideShoppingSuggestion(item)) {
           setMessage(t('shopping.dismissed.refresh'));
           return false;

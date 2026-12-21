@@ -16,7 +16,7 @@ function pdf(label) {
     `trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n${doc.length}\n%%EOF\n`);
 }
 
-test('replaces then detaches private recipe files; a freshly authenticated outsider cannot list or sign them', async ({ page, households }) => {
+test('replaces then detaches private recipe files; a freshly authenticated outsider cannot list or sign them', async ({ page, householdWithOutsider: households }) => {
   const name = 'E2E Rezept Dateiwechsel';
   const fetchRecipe = async () => {
     const { data, error } = await households.a.client.from('household_items').select('data')
@@ -30,7 +30,7 @@ test('replaces then detaches private recipe files; a freshly authenticated outsi
     const skip = button(page, 'Ohne Übernahme fortfahren');
     if (await skip.isVisible()) await skip.click();
     await button(page, 'Speichern').click();
-    await expect(page.getByRole('link', { name: 'Rezept (PDF)', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Rezept (PDF)', exact: true })).toBeVisible({ timeout: 20000 });
   };
   const bytesOf = url => page.evaluate(async url => {
     const result = await fetch(url);
@@ -48,6 +48,11 @@ test('replaces then detaches private recipe files; a freshly authenticated outsi
   expect(old.pdfPath).not.toBe('');
   await button(page, 'Rezept bearbeiten').click();
   await upload('replacement fixture', secondPng);
+  await expect.poll(async () => {
+    const row = await fetchRecipe();
+    return Boolean(row?.photoPath && row.photoPath !== old.photoPath &&
+      row.pdfPath && row.pdfPath !== old.pdfPath);
+  }, { timeout: 20000 }).toBe(true);
   const replacement = await fetchRecipe();
   expect(replacement.id).toBe(old.id);
   expect(replacement.photoPath).not.toBe(old.photoPath);
@@ -55,8 +60,10 @@ test('replaces then detaches private recipe files; a freshly authenticated outsi
   const photo = page.locator('.recipe-library-detail img');
   await expect(photo).toBeVisible();
   const pdfLink = page.getByRole('link', { name: 'Rezept (PDF)', exact: true });
-  expect(Buffer.from(await bytesOf(await photo.getAttribute('src')))).toEqual(secondPng);
-  expect(Buffer.from(await bytesOf(await pdfLink.getAttribute('href')))).toEqual(pdf('replacement fixture'));
+  await expect.poll(async () => Buffer.from(await bytesOf(await photo.getAttribute('src'))),
+    { timeout: 15000 }).toEqual(secondPng);
+  await expect.poll(async () => Buffer.from(await bytesOf(await pdfLink.getAttribute('href'))),
+    { timeout: 15000 }).toEqual(pdf('replacement fixture'));
 
   const { url, key } = readV2Environment(process.env, { fixtures: false });
   const outsider = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
