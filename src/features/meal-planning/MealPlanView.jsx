@@ -5,7 +5,7 @@ import './meal-plan.css';
 
 export function MealPlanView({
   days, todayDate = days[0], planByDate, meals, fileUrls, fillPlan,
-  setPickerDay, removePlan, t: translator, formats: formatters
+  setPickerDay, removePlan, reservationsOnly = false, t: translator, formats: formatters
 }) {
   const { t, formats } = useAppLocale(translator, formatters);
   return (
@@ -14,12 +14,14 @@ export function MealPlanView({
         <div>
           <h2 id="meal-plan-heading">{t('mealPlan.heading')}</h2>
           <small className="muted">
-            <span className="dashboard-plan-desktop-explanation">
-              {t('mealPlan.deductionDesktop')}
-            </span>
-            <span className="dashboard-plan-mobile-explanation">
-              {t('mealPlan.deductionMobile')}
-            </span>
+            {reservationsOnly ? t('mealPlan.reservationsOnly') : <>
+              <span className="dashboard-plan-desktop-explanation">
+                {t('mealPlan.deductionDesktop')}
+              </span>
+              <span className="dashboard-plan-mobile-explanation">
+                {t('mealPlan.deductionMobile')}
+              </span>
+            </>}
           </small>
         </div>
 
@@ -56,7 +58,7 @@ export function MealPlanView({
                     </div>
                   </div>
 
-                  <div className="dashboard-plan-actions">
+                  {(!reservationsOnly || !e.done) && <div className="dashboard-plan-actions">
                     <Button variant="secondary" className="dashboard-plan-edit" title={t('mealPlan.edit')} aria-label={t('mealPlan.editDate', { date: label })} onClick={() => setPickerDay(dt)}>
                       <Pencil size={14} aria-hidden="true"/> <span className="dashboard-plan-edit-label">{t('mealPlan.edit')}</span>
                     </Button>
@@ -64,7 +66,7 @@ export function MealPlanView({
                       title={t('mealPlan.remove')} aria-label={t('mealPlan.removeDate', { date: label })} onClick={() => removePlan(dt)}>
                       <X size={16} aria-hidden="true"/>
                     </Button>
-                  </div>
+                  </div>}
                 </>
               ) : (
                 <Button variant="outline" className="plan-add" aria-label={t('mealPlan.addDate', { date: label })} onClick={() => setPickerDay(dt)}>

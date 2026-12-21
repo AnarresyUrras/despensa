@@ -1,4 +1,5 @@
 import { isNormalizedRecipeMutation } from '../../domain/normalizedRecipeMutation.js';
+import { isDatedMealPlanMutation } from '../../domain/normalizedDatedMealPlan.js';
 import { isFreezerPortionAdjustment, isFreezerPortionTransfer } from '../../domain/normalizedFreezerPortion.js';
 import { isShoppingVisibilityPayload } from '../../domain/normalizedShoppingVisibility.js';
 import { isNormalizedShoppingCleanup } from '../../domain/normalizedShoppingCleanup.js';
@@ -25,6 +26,7 @@ const workflowActions = new Set([
   'complete_normalized_cooking',
   'recook_normalized_meal',
   'set_normalized_cooking_slot',
+  'set_normalized_dated_meal_plan',
   'assign_normalized_recipe_stock',
   'mutate_normalized_recipe',
   'move_normalized_stock_to_freezer',
@@ -437,6 +439,10 @@ export function createInventoryOutboxDraft(
         throw new TypeError('Invalid ingredient index');
       }
       requireObject(payload.expectedIngredients[payload.index], 'expected ingredient');
+    }
+
+    if (operation.workflow === 'set_normalized_dated_meal_plan' && !isDatedMealPlanMutation(request[payloadKey])) {
+      throw new TypeError('Invalid dated meal plan mutation');
     }
 
     if (operation.workflow === 'set_normalized_cooking_slot') {

@@ -10,7 +10,8 @@ export function PlanPicker({ day, current, meals, availableOf, fileUrls, expirin
   const { t, formats } = useAppLocale(translator, formatters);
   const number = value => formats.formatNumber(value, { useGrouping: false });
   const [q, setQ] = useState('');
-  const [isNew] = useState(!current);
+  const [original] = useState(() => current ? structuredClone(current) : null);
+  const isNew = original === null;
   const [chosenDay, setChosenDay] = useState(day);
   const dateAvailable = !isNew || (/^\d{4}-\d{2}-\d{2}$/.test(chosenDay) &&
     chosenDay >= todayDate && !occupiedDates.includes(chosenDay));
@@ -144,14 +145,14 @@ export function PlanPicker({ day, current, meals, availableOf, fileUrls, expirin
           <button
             type="button"
             className="primary"
-            disabled={!selected || selected.avail <= 0 || !dateAvailable || saving}
-            onClick={() => onSave(sel, p, chosenDay, isNew)}
+            disabled={!selected || selected.avail <= 0 || !dateAvailable || saving || (unifiedPortions && original?.done === true)}
+            onClick={() => onSave(sel, p, chosenDay, isNew, ...(unifiedPortions ? [original] : []))}
           >
             <Check size={16}/> {t('mealPlan.picker.save')}
           </button>
 
           {!isNew && current && (
-            <button type="button" className="secondary" disabled={saving} onClick={onRemove}>
+            <button type="button" className="secondary" disabled={saving || (unifiedPortions && original?.done === true)} onClick={() => onRemove(original)}>
               <Trash2 size={15}/> {t('mealPlan.remove')}
             </button>
           )}

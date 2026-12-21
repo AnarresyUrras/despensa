@@ -136,6 +136,7 @@ export const en = {
   },
   mealPlan: {
     heading: 'Meal plan',
+    reservationsOnly: 'The plan reserves portions. V2 does not yet deduct them automatically from the freezer.',
     deductionDesktop: 'Portions are automatically taken out of your freezer stock at the end of the day (midnight).',
     deductionMobile: 'Portions are automatically taken out of freezer stock at midnight.',
     suggest: 'Suggest a meal for the next free day',
@@ -163,6 +164,7 @@ export const en = {
     'picker.available': '{amount} available',
     'picker.portions': 'Portions',
     'picker.save': 'Save',
+    'validation.changed': 'The meal plan changed. Open it again.',
     'validation.occupied': 'A meal is already planned for this day.',
     'validation.noDay': 'No free day selected.',
     'validation.inventoryChanged': 'The inventory changed while you were making your selection.',

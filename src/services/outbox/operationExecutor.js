@@ -284,6 +284,17 @@ function expectedReceiptRecords(record, operation, receipt) {
     return actual;
   }
 
+  if (operation.workflow === 'set_normalized_dated_meal_plan') {
+    const { date, mealId, portions } = operation.request.p_payload;
+    const planId = 'plan:' + date;
+    if (typeof receipt.replayed !== 'boolean' || receipt.planId !== planId ||
+        receipt.mealId !== mealId || receipt.portions !== portions) {
+      throw new Error('Invalid dated meal plan receipt');
+    }
+    requireExactRecords(actual, new Map([[planId, 'plan']]));
+    return actual;
+  }
+
   if (operation.workflow === 'set_normalized_cooking_slot') {
     const { p_payload: { slot, mealId }, p_operation_id: op } = operation.request;
     const slotId = 'cook:' + slot;
