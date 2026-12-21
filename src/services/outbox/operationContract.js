@@ -1,3 +1,4 @@
+import { isNormalizedRestockMutation } from '../../domain/normalizedRestockShopping.js';
 import { isNormalizedCatalogOfferMutation } from '../../features/catalog/normalizedOffers.js';
 import { isNormalizedRecipeMutation } from '../../domain/normalizedRecipeMutation.js';
 import { isDatedMealPlanCompletion, isDatedMealPlanHistoryCleanup, isDatedMealPlanMutation } from '../../domain/normalizedDatedMealPlan.js';
@@ -72,7 +73,8 @@ const workflowActions = new Set([
   'save_normalized_kitchen_layout',
   'mutate_normalized_freezer_layout',
   'add_restock_shopping_item',
-  'add_normalized_restock_shopping_item'
+  'add_normalized_restock_shopping_item',
+  'mutate_normalized_restock_shopping_item',
 ]);
 
 const quantities = new Set([
@@ -572,6 +574,10 @@ export function createInventoryOutboxDraft(
 
     if (operation.workflow === 'edit_normalized_manual_shopping_item' && !isManualShoppingEdit(request[payloadKey])) {
       throw new TypeError('Invalid manual shopping edit payload');
+    }
+
+    if (operation.workflow === 'mutate_normalized_restock_shopping_item' && !isNormalizedRestockMutation(request[payloadKey])) {
+      throw new TypeError('Invalid normalized restock shopping mutation');
     }
 
     if (operation.workflow === 'set_normalized_manual_shopping_checked' && !isManualShoppingCheck(request[payloadKey])) {

@@ -1,3 +1,7 @@
+import {
+  isNormalizedRestockItem, normalizedRestockCheck, normalizedRestockPurchaseRemaining,
+  normalizedRestockUnit, prepareNormalizedRestockMutation
+} from '../../domain/normalizedRestockShopping.js';
 import { canHideShoppingSuggestion, isShoppingVisibilityPayload } from '../../domain/normalizedShoppingVisibility.js';
 import { clearableShoppingBatch, isNormalizedShoppingCleanup } from '../../domain/normalizedShoppingCleanup.js';
 import { isManualShoppingEdit, isManualShoppingRemoval, isValidManualShoppingQty } from '../../domain/normalizedManualShoppingEdit.js';
@@ -132,6 +136,17 @@ export function createShoppingActions({
     const data = dataRef.current;
     if (supabase && data.storageVersion === 2) {
       const expected = data.shopping.find(item => item.id === id);
+      if (isNormalizedRestockItem(expected)) {
+        const expectedCheck = normalizedRestockCheck(data, id);
+        const checked = !selectShoppingItems(data).find(item => item.id === id)?.checked;
+        try {
+          const restock = prepareNormalizedRestockMutation(data, { mode: 'check', shopping: expected, expectedCheck, checked });
+          return runInventoryWorkflow('mutate_normalized_restock_shopping_item', restock);
+        } catch {
+          setMessage(t('shopping.action.purchaseChanged'));
+          return false;
+        }
+      }
       const payload = { id, expected, checked: expected?.done === false };
       if (!isManualShoppingCheck(payload)) {
         setMessage(t('shopping.row.checkManualOnly'));
@@ -160,6 +175,23 @@ export function createShoppingActions({
 
   const registerReviewedShoppingPurchase = (payload, operationId, onSaved) => {
     if (dataRef.current.storageVersion === 2) {
+      if (payload?.mode === 'purchase' && isNormalizedRestockItem(payload.shopping)) {
+        let reviewed;
+        try {
+          reviewed = prepareNormalizedRestockMutation(dataRef.current, payload);
+        } catch {
+          setMessage(t('shopping.action.purchaseChanged'));
+          return false;
+        }
+        return runInventoryWorkflow('mutate_normalized_restock_shopping_item', reviewed, () => {
+          const remaining = normalizedRestockPurchaseRemaining(reviewed.shopping, reviewed.packages);
+          setMessage(remaining > 0
+            ? t('shopping.action.purchaseRemaining', { count: shoppingNumber(formats, remaining),
+              unit: t('spending.unit.' + normalizedRestockUnit(reviewed.shopping.unit)) })
+            : t('shopping.action.purchaseRemoved'));
+          onSaved?.();
+        }, [], operationId);
+      }
       let reviewed;
       try {
         reviewed = prepareNormalizedRecipePurchase(dataRef.current, payload);
