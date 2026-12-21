@@ -1,3 +1,4 @@
+import { isExistingStockPayload } from '../../domain/normalizedExistingStock.js';
 import { isPantryLocationMutation } from '../../domain/pantryLocationMutation.js';
 import { isLocationRenamePayload } from '../../domain/pantryLocationRename.js';
 import { isNormalizedStockDeletion, isNormalizedStockEdit } from '../../domain/normalizedStockEdit.js';
@@ -20,6 +21,7 @@ const workflowActions = new Set([
   'assign_normalized_recipe_stock',
   'move_normalized_stock_to_freezer',
   'create_normalized_manual_stock',
+  'create_existing_normalized_stock',
   'edit_normalized_stock',
   'delete_normalized_stock',
   'rename_normalized_pantry_location',
@@ -385,6 +387,9 @@ export function createInventoryOutboxDraft(
     }
     if (operation.workflow === 'edit_normalized_stock' && !isNormalizedStockEdit(request[payloadKey])) {
       throw new TypeError('Invalid normalized stock edit');
+    }
+    if (operation.workflow === 'create_existing_normalized_stock' && !isExistingStockPayload(request[payloadKey])) {
+      throw new TypeError('Invalid existing product placement payload');
     }
     if (operation.workflow === 'create_normalized_manual_stock' && !isManualStockPayload(request[payloadKey])) {
       throw new TypeError('Invalid manual stock payload');

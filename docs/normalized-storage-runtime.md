@@ -271,3 +271,14 @@ shopping entries and recipe links to the product remain untouched. Re-run
 `supabase/tests/normalized_stock_deletion.sql` on an isolated database
 after the pantry renaming migration and this migration. No data changes at
 installation and no changes to legacy writers.
+
+
+### Adding a placement for an existing product
+
+For v2 households, the pantry can create a second placement for an existing
+product by selecting its catalog identity and an unoccupied pantry location.
+The existing product metadata and any other placements are unchanged. The
+workflow rejects duplicate placements, stale packaging details, and freezer
+destinations while holding the household writer lock. It records exactly one
+incoming inventory movement; retries return the original result. It does not
+record a purchase or change the v1 add-stock flow.

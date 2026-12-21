@@ -17,6 +17,10 @@
   align-items: end;
 }
 
+.inventory-existing-action {
+  grid-column: 1 / -1;
+}
+
 .inventory-entry-actions button,
 .inventory-scan-controls button {
   min-width: 0;

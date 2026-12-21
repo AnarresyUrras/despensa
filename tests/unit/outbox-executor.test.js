@@ -942,3 +942,23 @@ test.each([0,2])('v2 stock deletion verifies exact receipt for quantity %s', asy
   await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid normalized stock deletion receipt');
   await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
 });
+
+test('existing product placement validates exact stock and movement without a product write', async () => {
+  const { context, rpc } = setup();
+  const action = 'create_existing_normalized_stock';
+  const p_payload = { productId: 'product-' + USER, locationId: 'loc-' + HOUSEHOLD,
+    stockUnit: 'bags', packSize: null, packUnit: null, closed: 3, opened: 0,
+    openedRemaining: null, remainingEstimated: false, min: 0, expiry: '' };
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION, p_payload };
+  const record = processing(createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW));
+  const result = { action, replayed: false, stockId: 'stock-' + OPERATION,
+    productId: p_payload.productId, locationId: p_payload.locationId,
+    records: [{ id: 'stock-' + OPERATION, kind: 'stock' }, { id: 'op:' + OPERATION, kind: 'log' }] };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, productId: 'product-' + OPERATION }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: [...result.records, { id: p_payload.productId, kind: 'product' }] }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, request);
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid existing product placement receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+});

@@ -224,6 +224,17 @@ function expectedReceiptRecords(record, operation, receipt) {
     return actual;
   }
 
+  if (operation.workflow === 'create_existing_normalized_stock') {
+    const { p_payload: payload, p_operation_id: op } = operation.request;
+    const stockId = 'stock-' + op;
+    if (typeof receipt.replayed !== 'boolean' || receipt.stockId !== stockId ||
+        receipt.productId !== payload.productId || receipt.locationId !== payload.locationId) {
+      throw new Error('Invalid existing product placement receipt');
+    }
+    requireExactRecords(actual, new Map([[stockId, 'stock'], ['op:' + op, 'log']]));
+    return actual;
+  }
+
   if (operation.workflow === 'create_normalized_manual_stock') {
     const { p_payload: payload, p_operation_id: op } = operation.request;
     const stockId = 'stock-' + op;
