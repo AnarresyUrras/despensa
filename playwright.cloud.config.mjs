@@ -15,8 +15,8 @@ export default defineConfig({
   reporter: [['list']],
   use: { actionTimeout: 15_000, navigationTimeout: 20_000, baseURL, serviceWorkers: 'block', trace: 'off', screenshot: 'off' },
   projects: [
-    { name: 'chromium-desktop', use: { ...devices['Desktop Chrome'] } },
-    { name: 'chromium-mobile', use: { ...devices['Pixel 7'] } }
+    { name: 'chromium-desktop', use: { ...devices['Desktop Chrome'], locale: 'de-DE' } },
+    { name: 'chromium-mobile', use: { ...devices['Pixel 7'], locale: 'de-DE' } }
   ],
   webServer: {
     command: 'npm run build -- --outDir dist-e2e-cloud && npm run preview -- --host 127.0.0.1 --port 4180 --strictPort --outDir dist-e2e-cloud',

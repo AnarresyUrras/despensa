@@ -78,7 +78,7 @@ describe('I18N-02 application shell', () => {
 
   test('confirms demo reset in German after Spanish is registered', () => {
     renderApp({}, 'Übersicht');
-    expect(i18n.locales).toEqual(['de', 'es']);
+    expect(i18n.locales).toEqual(['de', 'es', 'en']);
     expect(screen.getByRole('navigation', { name: 'Hauptnavigation' })).toBeTruthy();
     const confirmReset = vi.fn(() => false);
     vi.stubGlobal('confirm', confirmReset);

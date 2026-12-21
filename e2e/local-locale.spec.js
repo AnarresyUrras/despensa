@@ -57,3 +57,45 @@ test.describe('Spanish', () => {
     expect(await readDemo()).toEqual(before);
   });
 });
+
+test.describe('English', () => {
+  test.use({ locale: 'en-GB' });
+
+  test('fits the core screens and preserves demo records when switching languages', async ({ page }, testInfo) => {
+    await page.setViewportSize(testInfo.project.name === 'chromium-mobile'
+      ? { width: 320, height: 800 }
+      : { width: 1280, height: 720 });
+    const readDemo = () => page.evaluate(() => JSON.parse(localStorage.getItem('vorratsmanager:v2:demo')));
+    const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+    const nav = page.getByRole('navigation', { name: 'Main navigation' });
+    const navigate = async label => {
+      const button = nav.getByRole('button', { name: label, exact: true });
+      if (!(await button.isVisible())) await nav.getByRole('button', { name: 'More', exact: true }).click();
+      await button.click();
+    };
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.getByRole('heading', { name: 'What do we have at home?' })).toBeVisible();
+    await expect.poll(async () => (await readDemo())?.catalog.length ?? 0).toBeGreaterThan(0);
+    const before = await readDemo();
+    for (const [label, heading] of [
+      ['Pantry', 'Pantry'],
+      ['Freezer', 'Freezer stock'],
+      ['Shopping list', 'Shopping list'],
+      ['Offers', 'Offers and prices'],
+      ['Spending', 'Spending']
+    ]) {
+      await navigate(label);
+      await expect(page.getByRole('heading', { name: heading, exact: true }).first()).toBeVisible();
+      expect(await noOverflow(), label).toBe(true);
+    }
+    await navigate('Settings');
+    const picker = page.getByRole('combobox', { name: 'Language' });
+    await expect(picker).toHaveValue('en');
+    await picker.selectOption('de');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+    expect(await readDemo()).toEqual(before);
+  });
+});
