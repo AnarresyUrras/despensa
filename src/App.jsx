@@ -42,7 +42,6 @@ import { useShoppingClock } from './features/shopping/useShoppingClock.js';
 import { useSpendingUi } from './features/spending/useSpendingUi.js';
 import { usePlanningUi } from './features/meal-planning/usePlanningUi.js';
 import { useEditing } from './hooks/useEditing.js';
-import { catalogFields } from './features/catalog/formFields.js';
 import { SHOPPING_FIELDS } from './features/shopping/formFields.js';
 import { verdictFor, lastPrice, shopsOf, offerStock } from './features/catalog/priceRules.js';
 import { createCatalogActions } from './features/catalog/catalogActions.js';
@@ -891,8 +890,8 @@ function App() {
     }
   }
 
-  const searchBox = placeholder => (
-    <SearchBox placeholder={placeholder} search={search} setSearch={setSearch} />
+  const searchBox = (placeholder, t) => (
+    <SearchBox placeholder={placeholder} search={search} setSearch={setSearch} t={t}/>
   );
 
   const viewSwitch = (view, setView, logCount, resetSearch = true, showLayout = false) => (
@@ -1247,7 +1246,7 @@ function App() {
             catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={locations}
             addCatalog={addCatalog} onScan={() => setScanTarget('catalog')}
             catalogCount={(data.storageVersion === 2 ? data.products : data.catalog).length} searchBox={searchBox} catalogView={catalogView}
-            isEditing={id => isEditing('catalog', id)} fields={catalogFields(locations)}
+            isEditing={id => isEditing('catalog', id)}
             cancelEdit={cancelEdit} saveCatalog={saveCatalog}
             shopsOf={shopsOf} lastPrice={lastPrice} offerStock={getOfferStock} addToStock={addToStock}
             openHistory={openHistory} setOpenHistory={setOpenHistory}

@@ -35,7 +35,7 @@ export function createBarcodeActions({
     if (!isCurrentScope(scope)) return;
     const target = scanTarget;
     setScanTarget(null);
-    setMessage(target === 'stock' ? t('inventory.scan.lookup', { code: ean }) : 'Suche Produkt zu ' + ean + '…');
+    setMessage(t(target === 'stock' ? 'inventory.scan.lookup' : 'catalog.scan.lookup', { code: ean }));
 
     const known = dataRef.current.stock.find(s => s.ean === ean);
 
@@ -99,8 +99,8 @@ export function createBarcodeActions({
     }));
     setMessage(
       info
-        ? 'Produkt erkannt – bitte Angaben prüfen.'
-        : `Barcode ${ean} nicht gefunden. Bitte den Namen manuell eintragen.`
+        ? t('catalog.scan.recognized')
+        : t('catalog.scan.notFound', { code: ean })
     );
   }
 
