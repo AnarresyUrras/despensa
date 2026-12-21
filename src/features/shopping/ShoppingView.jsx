@@ -1,3 +1,4 @@
+import { clearableShoppingBatch, isClearableShoppingItem } from '../../domain/normalizedShoppingCleanup.js';
 import { isRemovableRecipeShortage } from '../../domain/normalizedManualShoppingEdit.js';
 import { isManualShoppingCheckable } from '../../domain/normalizedManualShoppingCheck.js';
 import { useAppLocale } from '../../i18n/appLocale.js';
@@ -40,6 +41,9 @@ export function ShoppingView({
   ) : items;
   const openItems = visibleItems.filter(item => !isShoppingCompleted(item));
   const completedItems = visibleItems.filter(isShoppingCompleted);
+  const clearableCount = v2Checkable === null ? doneCount : clearableShoppingBatch(purchaseData.shopping ?? []).length;
+  const hasProtectedCompletions = v2Checkable !== null && completedItems.length >
+    (purchaseData.shopping ?? []).filter(isClearableShoppingItem).length;
   const focusedToggle = useRef(null);
 
   // Keep the focused checkbox usable when its keyed row moves between groups.
@@ -242,10 +246,13 @@ export function ShoppingView({
                     {t('shopping.group.completed')} <span>{shoppingNumber(formats, completedItems.length)}</span>
                   </h2>,
                   ...completedItems.map(renderRow),
-                  ...(!searchTerm ? [<button key="action:clear" type="button" className="secondary shopping-clear-done"
+                  ...(!searchTerm && clearableCount > 0 ? [<button key="action:clear" type="button" className="secondary shopping-clear-done"
                     disabled={mutationBusy} onClick={clearDone}>
-                    <Trash2 size={15}/> {t('shopping.group.clear', { count: shoppingNumber(formats, doneCount) })}
-                  </button>] : [])
+                    <Trash2 size={15}/> {t('shopping.group.clear', { count: shoppingNumber(formats, clearableCount) })}
+                  </button>] : []),
+                  ...(!searchTerm && hasProtectedCompletions ? [
+                    <p key="hint:protected" className="shopping-group-empty muted">{t('shopping.cleanup.protected')}</p>
+                  ] : [])
                 ] : [])
               ]}
             </div>

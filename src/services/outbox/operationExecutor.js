@@ -297,6 +297,15 @@ function expectedReceiptRecords(record, operation, receipt) {
     ]));
     return actual;
   }
+  if (operation.workflow === 'clear_normalized_completed_shopping_items') {
+    const { items } = operation.request.p_payload;
+    if (typeof receipt.replayed !== 'boolean' || receipt.deletedCount !== items.length) {
+      throw new Error('Invalid completed shopping cleanup receipt');
+    }
+    requireExactRecords(actual, new Map(items.map(item => [item.id, 'shopping'])));
+    return actual;
+  }
+
   if (operation.workflow === 'delete_normalized_manual_shopping_item') {
     const { id } = operation.request.p_payload;
     if (typeof receipt.replayed !== 'boolean' || receipt.shoppingId !== id || receipt.deleted !== true) {
