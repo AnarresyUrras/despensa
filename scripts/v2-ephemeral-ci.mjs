@@ -71,6 +71,18 @@ try {
   }
   const migrations = readdirSync(join(root, 'supabase/migrations')).filter(name => /^\d{8}_.+\.sql$/u.test(name)).sort();
   if (!migrations.length || migrations[0] !== '20261208_baseline.sql') throw new Error('Invalid migration sequence.');
+  // DB-03 has multiple SQL files with the same date prefix. The rehearsed
+  // dependency order is inventory -> meal planning -> cooking/purchases,
+  // then the remaining chronological files. Preserve the actual SQL; don't
+  // use the CLI's duplicate-version migration tracker for this history.
+  const inventory = '20261209_atomic_inventory.sql';
+  const planning = '20261209_atomic_meal_planning.sql';
+  const cooking = '20261209_atomic_cooking_purchases.sql';
+  if (![inventory, planning, cooking].every(name => migrations.includes(name))) {
+    throw new Error('Missing DB-03 migration in fresh-install chain.');
+  }
+  migrations.splice(migrations.indexOf(cooking), 1);
+  migrations.splice(migrations.indexOf(planning) + 1, 0, cooking);
   const admin = createClient(target.url, target.secret, { auth: { persistSession: false, autoRefreshToken: false } });
   for (const name of migrations) {
     try {
