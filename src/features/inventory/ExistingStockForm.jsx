@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useInventoryLocale } from './inventoryLocale.js';
+import { useInventoryLocale, localizeConstraint, clearConstraint } from './inventoryLocale.js';
 import { additionalPantryLocations, isExistingStockPayload } from '../../domain/normalizedExistingStock.js';
 import { remainingFromPercentage } from './stockPackageRules.js';
 
@@ -34,7 +34,7 @@ export function ExistingStockForm({ products, stock, locations, save, close }) {
     <input {...props} value={form[key]} onChange={event => change(key, event.target.value)}/>
   </label>;
 
-  return <form className="form-card card inventory-manual-form" aria-label={t('inventory.existing.title')} onSubmit={submit}>
+  return <form className="form-card card inventory-manual-form" aria-label={t('inventory.existing.title')} onSubmit={submit} onInvalid={event => localizeConstraint(event, t)} onInput={clearConstraint}>
     <h2>{t('inventory.existing.title')}</h2>
     <p>{t('inventory.existing.description')}</p>
     <div className="form-grid">

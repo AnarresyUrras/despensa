@@ -1,7 +1,8 @@
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { FreezerLocale, freezerQuantity, useFreezerLocale } from './freezerLocale.js';
 import { useState } from 'react';
-import { X, Plus, CookingPot, Ellipsis, FileText, ExternalLink, Minus, Pencil, Trash2 } from 'lucide-react';
+import { Button } from '../../components/ui/Button.jsx';
+import { X, Plus, CookingPot, Ellipsis, BookOpen, Minus, Pencil, Trash2 } from 'lucide-react';
 import { MEAL_LOCATIONS } from '../../constants/locations.js';
 import { MEAL_CATS } from '../../constants/mealPlanning.js';
 import { daysSince } from '../../utils/dates.js';
@@ -68,7 +69,7 @@ function FreezerContents({
   mealsView, isEditing, cancelEdit, saveMeal, editPhotoFile,
   setEditPhotoFile, editPhotoRemove, setEditPhotoRemove, editPdfFile, setEditPdfFile,
   editPdfRemove, setEditPdfRemove, editIngredients, setEditIngredients, fileUrls,
-  openRecipes, setOpenRecipes, plannedByMeal, recookMeal, takeMeal,
+  openRecipes, setOpenRecipes, onOpenRecipe, plannedByMeal, recookMeal, takeMeal,
   addMealPortion, allowManualAddToEmpty = false, startEdit, deleteMeal, freezerLog, structuredRecipeEditing = false, canEditFreezerType = true, onStartCooking, cookingModeDisabled
 }) {
   const { t, formats, unifiedPortions } = useFreezerLocale();
@@ -321,7 +322,6 @@ function FreezerContents({
             const age = ageKey(x.date);
             const empty = x.portions <= 0;
             const url = fileUrls[x.photoPath];
-            const pdf = fileUrls[x.pdfPath];
             const detailKey = JSON.stringify([columnId, x.id]);
             const open = Boolean(openRecipes[detailKey]);
             const panelId = `freezer-details-${encodeURIComponent(detailKey)}`;
@@ -349,6 +349,13 @@ function FreezerContents({
                 </div>
                 <div className="freezer-compact-summary">
                   <div className="freezer-compact-portions">
+                    {x.date && <small className="freezer-card-date">
+                      <span title={t(empty ? 'freezer.item.emptyLowercase' : ageKeys[age])}
+                        className="freezer-age-indicator" style={{ background: empty ? 'var(--color-muted)' : AGE_COLOR[age] }}/>
+                      <time dateTime={x.date} title={empty ? undefined : t('freezer.age.days', { count: quantity(daysSince(x.date)) })}>
+                        {empty ? t('freezer.age.last', { date: formats.formatDate(x.date) }) : formats.formatDate(x.date)}
+                      </time>
+                    </small>}
                     <b>{quantity(entry.portions)}</b>{' '}<small className="freezer-portion-label">{t('freezer.item.portions')}</small><small className="freezer-portion-short" aria-hidden="true">{t('freezer.item.portionShort')}</small>
                     {!unifiedPortions && entry.small > 0 && <small className="freezer-compact-sizes">
                       {allocatedMedium > 0 ? t('freezer.item.sizeSplit', { medium: quantity(allocatedMedium), small: quantity(entry.small) }) : t('freezer.item.allSmall')}
@@ -366,46 +373,24 @@ function FreezerContents({
                 {empty && <span className="freezer-empty-label" style={badgeStyle('warn')}>{t('freezer.item.empty')}</span>}
                 <div id={panelId} className="freezer-compact-expanded" hidden={!open}>
                   {open && <>
-                    <div className="freezer-compact-details">
-                      <div className="plan-head">
-                        <span title={t(empty ? 'freezer.item.emptyLowercase' : ageKeys[age])}
-                          className="freezer-age-indicator" style={{ background: empty ? 'var(--color-muted)' : AGE_COLOR[age] }}/>
-                        <small title={formats.formatDate(x.date)}>{empty ? t('freezer.age.last', { date: formats.formatDate(x.date) }) : t('freezer.age.days', { count: quantity(daysSince(x.date)) })}</small>
-                      </div>
-                      {x.category && <small>{x.category}</small>}
-                      <small className="freezer-compact-links">
-                        {x.pdfPath && (pdf
-                          ? <a href={pdf} target="_blank" rel="noreferrer"><FileText size={12}/> PDF</a>
-                          : <span className="muted">{t('freezer.item.pdfLoading')}</span>)}
-                        {x.recipeUrl && <a href={x.recipeUrl} target="_blank" rel="noreferrer"><ExternalLink size={12}/> {t('freezer.item.link')}</a>}
-                      </small>
-                    </div>
-                    <div className="freezer-compact-recipe-details">
-                      <small style={{ display: 'block' }}>
-                        {formats.formatDate(x.date)} · {entry.locations.length > 0
-                          ? entry.locations.map(location => {
-                              const label = locationLabel(location) || t('freezer.location.unassigned');
-                              return x.portionLocations !== undefined
-                                ? describeAllocation(label, location.medium + location.small) : label;
-                            }).join(' / ')
-                          : locationLabel(x)}
-                      </small>
-                      {x.ingredients?.length > 0 && (
-                        <small style={{ display: 'block' }}>
-                          {t('freezer.item.recipeIngredients', { items: x.ingredients.map(i => i.name + (i.qty > 1 ? ' ×' + quantity(i.qty) : '')).join(' · ') })}
-                        </small>
-                      )}
-                      {x.recipeText && (
-                        <p style={{ whiteSpace: 'pre-wrap', margin: '6px 0 0' }}>
-                          {x.recipeText}
-                        </p>
-                      )}
-                    </div>
-
+                    <small className="freezer-card-location">
+                      {entry.locations.length > 0
+                        ? entry.locations.map(location => {
+                            const label = locationLabel(location) || t('freezer.location.unassigned');
+                            return x.portionLocations !== undefined
+                              ? describeAllocation(label, location.medium + location.small) : label;
+                          }).join(' / ')
+                        : locationLabel(x)}
+                    </small>
                     {x.portionLocations !== undefined && <small className="muted freezer-whole-meal-note">
                       {t('freezer.item.wholeMeal', { count: quantity(x.portions) })}
                     </small>}
                     <div className="meal-actions">
+                      {onOpenRecipe && !isFreezerIngredient(x) && (
+                        <Button variant="secondary" onClick={() => onOpenRecipe(x.id)}>
+                          <BookOpen size={16} aria-hidden="true"/>{t('freezer.actions.openRecipe')}
+                        </Button>
+                      )}
                       {onStartCooking && !isFreezerIngredient(x) && (
                         <button type="button" className="primary" id={'cooking-recipe-' + x.id}
                           disabled={cookingModeDisabled} onClick={event => onStartCooking(x.id, event.currentTarget.id)}>

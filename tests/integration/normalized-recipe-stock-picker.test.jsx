@@ -38,11 +38,20 @@ test('the v2 picker finds the frozen placement by box and saves its canonical pr
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'TK erbsen' } });
   expect(screen.queryByRole('radio', { name: /Dose/ })).toBeNull();
   fireEvent.click(screen.getByRole('radio', { name: /TK Erbsen.*Box A/ }));
-  fireEvent.click(screen.getByRole('button', { name: 'Zuordnung speichern' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Für dieses Rezept verwenden' }));
   expect(assign).toHaveBeenCalledExactlyOnceWith({ mealId: meal.id, index: 0,
     expectedIngredients: meal.recipeIngredients, stockId: 'frozen' });
   await expect(assign.mock.results[0].value).resolves.toEqual([
     { ...meal.recipeIngredients[0], stockId: 'frozen', productId: frozen, productEan: '0001234' }
   ]);
+  const larger = { ...meal, recipeIngredients: [{ ...meal.recipeIngredients[0], qty: 600 }] };
+  const draft = { mealId: meal.id, index: 0, expectedIngredients: larger.recipeIngredients,
+    allocations: [{ stockId: 'canned', qty: 200 }, { stockId: 'frozen', qty: 400 }] };
+  const snapshot = { ...data, freezerMeals: [larger] };
+  const before = structuredClone(snapshot);
+  const split = planRecipeStockAssignment(snapshot, draft);
+  expect(split.ingredients.map(i => i.productId)).toEqual([canned, frozen]);
+  expect(snapshot).toEqual(before);
+  expect(() => planRecipeStockAssignment(data, draft)).toThrow(/geändert/);
   expect(data.stock[0].closed).toBe(3);
 });

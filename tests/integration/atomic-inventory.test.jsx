@@ -863,7 +863,7 @@ describe('Explicit recipe-to-stock assignment', () => {
       rows = rows.map(r => r.id === meal.id ? updated : r);
       return { data: workflowReceipt('edit_inventory_item', [updated]), error: null };
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Zuordnung speichern' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Für dieses Rezept verwenden' }));
     await screen.findByText('Alle Zutaten vorhanden');
     expect(rpc).toHaveBeenCalledExactlyOnceWith('edit_inventory_item', {
       p_household_id: household.id, p_operation_id: expect.any(String),
@@ -882,7 +882,7 @@ describe('Explicit recipe-to-stock assignment', () => {
     rows = rows.map(r => r.id === meal.id ? changed : r);
     const onChange = channel.on.mock.calls.find(([, filter]) => filter.event === '*')[2];
     await act(async () => onChange({ eventType: 'UPDATE', new: { ...changed, household_id: household.id, client: null } }));
-    fireEvent.click(screen.getByRole('button', { name: 'Zuordnung speichern' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Für dieses Rezept verwenden' }));
     await screen.findByText('Das Rezept wurde geändert. Bitte öffne die Zuordnung erneut.');
     expect(rpc).not.toHaveBeenCalled();
     expect(cache().freezerMeals[0].recipeIngredients).toEqual([{ ...ingredient, qty: 750 }]);

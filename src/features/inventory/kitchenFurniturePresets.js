@@ -24,13 +24,14 @@ export const KITCHEN_PRESETS = Object.freeze([
 
 export const kitchenFurnitureNames = Object.fromEntries(KITCHEN_PRESETS.map(({ type, name }) => [type, name]));
 
-export function kitchenPresetPlacement(wall, type) {
+export function kitchenPresetPlacement(wall, type, localizedName) {
   const preset = KITCHEN_PRESETS.find(item => item.type === type);
   if (!preset) throw new TypeError('Unknown furniture preset');
   const geometry = findKitchenFurnitureSpace(wall, preset.width, preset.height);
   if (!geometry) return null;
   const names = new Set(wall.furniture.map(item => item.name));
-  let name = preset.name;
-  for (let suffix = 2; names.has(name); suffix++) name = `${preset.name} ${suffix}`;
+  const base = localizedName ?? preset.name;
+  let name = base;
+  for (let suffix = 2; names.has(name); suffix++) name = `${base} ${suffix}`;
   return { ...preset, ...geometry, name, locationId: null };
 }

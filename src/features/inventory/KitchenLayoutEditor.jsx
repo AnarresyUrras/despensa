@@ -32,7 +32,7 @@ export function KitchenLayoutEditor({ initialLayout, categories, onApply, onCanc
   // Seed only a new, unsaved draft; never recreate a previously saved layout.
   const [draft, setDraft] = useState(() => initialLayout
     ? structuredClone(initialLayout)
-    : addKitchenWall(createKitchenLayout(), { ...blankWall, name: 'Küchenwand 1' }));
+    : addKitchenWall(createKitchenLayout(), { ...blankWall, name: t('inventory.kitchen.defaultWall', { number: 1 }) }));
   const [wallId, setWallId] = useState(null);
   const [form, setForm] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
@@ -50,7 +50,7 @@ export function KitchenLayoutEditor({ initialLayout, categories, onApply, onCanc
   }
   function insertPreset(type) {
     if (!wall || form || saving) return;
-    const values = kitchenPresetPlacement(wall, type);
+    const values = kitchenPresetPlacement(wall, type, furnitureLabel(t, type));
     if (!values) {
       setError(t('inventory.kitchen.error.noSpace'));
       return;

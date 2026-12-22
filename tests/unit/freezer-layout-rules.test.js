@@ -118,3 +118,12 @@ test('FREEZER-01: distributed portions are projected into each box without dupli
   expect(() => updateFreezerLayout(second, { ...config, levels: 1 }, [original])).toThrow('occupied');
   expect(original).toEqual(before);
 });
+
+test('localized box proposals preserve previously stored names during expansion', () => {
+  const boxName = number => `Caja ${number}`;
+  const layout = createFreezerLayout({ name: 'Nuevo congelador', levels: 1, rows: 1, columns: 1 }, undefined, boxName);
+  expect(layout.compartments[0].name).toBe('Caja 1');
+  const resized = updateFreezerLayout(layout, { ...layout, columns: 2 }, [], undefined, [], number => `Box ${number}`);
+  expect(resized.compartments[0]).toEqual(layout.compartments[0]);
+  expect(resized.compartments[1].name).toBe('Box 1');
+});

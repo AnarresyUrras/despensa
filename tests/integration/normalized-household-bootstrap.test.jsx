@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { canCreateNormalizedHouseholds, useHousehold } from '../../src/features/household/useHousehold.js';
 
@@ -65,8 +65,12 @@ test('keeps the existing join RPC under the normalized bootstrap flag', async ()
 test('fails closed without falling back when the normalized RPC is unavailable', async () => {
   client.rpc.mockResolvedValueOnce({ data: null, error: { message: 'RPC unavailable' } });
   const { result, deps } = setup({ createHomesInV2: true });
+  await waitFor(() => expect(result.current.membershipStatus).toBe('none'));
   await act(async () => { await result.current.createHome(); });
   expect(client.rpc).toHaveBeenCalledTimes(1);
   expect(deps.setMessage).toHaveBeenCalledWith('RPC unavailable');
   expect(deps.loadCloud).not.toHaveBeenCalled();
+  expect(result.current.membershipStatus).toBe('unavailable');
+  await act(async () => { await result.current.createHome(); });
+  expect(client.rpc).toHaveBeenCalledTimes(1);
 });

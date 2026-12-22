@@ -29,7 +29,7 @@ function SummaryCard({ section, icon: Icon, label, value, children, disabled, on
 }
 
 export function DashboardView({
-  onNavigate, navigationDisabled, editingDisabled,
+  onboarding, onNavigate, navigationDisabled, editingDisabled,
   quickActionsDisabled,
   stockCount, totalStockUnits, lowCount, totalPortions, availableMealCount,
   mealCount, catalogCount, shopping, expiring, days, todayDate = days[0],
@@ -54,6 +54,8 @@ export function DashboardView({
           <p>{t('dashboard.header.description')}</p>
         </div>
       </div>
+
+      {onboarding}
 
       <TodayMeal
         date={todayDate} entry={planByDate[todayDate]} meals={meals}
