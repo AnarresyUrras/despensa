@@ -88,6 +88,11 @@ export function createRecipeActions({
     if (!action) return;
     try {
       const rawIngredient = isFreezerIngredient(mealForm);
+      const normalized = Boolean(supabase && dataRef.current.storageVersion === 2);
+      if (normalized && (!Number.isSafeInteger(Number(mealForm.portions)) || Number(mealForm.portions) < 1)) {
+        setMessage(t('freezer.validation.counts'));
+        return false;
+      }
       const details = rawIngredient ? {} : recipeDetailsForSave(mealForm.recipeDetails);
       const draft = getFileDraft('add-meal', [mealForm, mealIngredients], mealPhotoFile, mealPdfFile);
       const id = draft.id;
@@ -95,7 +100,7 @@ export function createRecipeActions({
       if (!files || !currentFileAction(action)) return;
       const { photoPath, pdfPath } = files;
       const nM = Math.max(0, Math.round(+mealForm.portions || 0));
-      const nS = Math.max(0, Math.round(+mealForm.portionsS || 0));
+      const nS = normalized ? 0 : Math.max(0, Math.round(+mealForm.portionsS || 0));
 
       const meal = {
         id,
@@ -108,7 +113,7 @@ export function createRecipeActions({
         category: mealForm.category,
         photoPath,
         pdfPath,
-        ingredients: rawIngredient ? [] : cleanIngs(mealIngredients),
+        ingredients: rawIngredient ? [] : normalized ? libraryIngredients(dataRef.current, mealIngredients) : cleanIngs(mealIngredients),
         ...freezerItemTypeForEdit({}, mealForm.freezerItemType),
         recipeUrl: normUrl(mealForm.recipeUrl),
         recipeText: mealForm.recipeText,
@@ -131,7 +136,8 @@ export function createRecipeActions({
       };
       if (supabase) {
         finishFileAction(action);
-        return await runInventoryWorkflow('create_cooked_meal', { meal }, onSaved, files.attachments);
+        return await runInventoryWorkflow(normalized ? 'create_normalized_freezer_batch' : 'create_cooked_meal',
+          { meal }, onSaved, files.attachments, normalized ? id : undefined);
       }
       let res = { used: [], missing: [] };
       update(d => {
@@ -152,7 +158,24 @@ export function createRecipeActions({
 
   const saveMeal = async (id, f) => {
     const cur = dataRef.current.freezerMeals.find(x => x.id === id);
-    if (!cur || !validAssignment(f.box, editing?.original?.box ?? cur.box)) return;
+    if (!cur) return;
+    if (supabase && dataRef.current.storageVersion === 2) {
+      const original = editing?.original;
+      if (!original || original.id !== id || !f.name.trim()) return false;
+      if (isFreezerIngredient(original)) {
+        return runInventoryWorkflow('edit_normalized_freezer_ingredient', {
+          id, expected: original, changes: { name: f.name.trim(), date: f.date, category: f.category ?? '',
+            freezerItemType: f.freezerItemType }
+        }, () => setEditing(null));
+      }
+      const saved = await saveLibraryRecipe(original, {
+        ...f, ingredients: editIngredients, photo: editPhotoFile, pdf: editPdfFile,
+        removePhoto: editPhotoRemove, removePdf: editPdfRemove
+      });
+      if (saved) setEditing(null);
+      return saved;
+    }
+    if (!validAssignment(f.box, editing?.original?.box ?? cur.box)) return;
     if (isFreezerIngredient(f) && !isFreezerIngredient(cur) && isPendingFreezerMeal(dataRef.current, id)) {
       setMessage(t('recipes.action.removeFromPlan'));
       return false;

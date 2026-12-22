@@ -4,7 +4,7 @@ import { isFreezerIngredient } from './domain/freezerItemType.js';
 import { supabase } from './services/supabaseClient.js';
 import { useAuthSession } from './features/auth/useAuthSession.js';
 import { useLogout } from './features/auth/useLogout.js';
-import { useHousehold } from './features/household/useHousehold.js';
+import { canCreateNormalizedHouseholds, useHousehold } from './features/household/useHousehold.js';
 import { AppHeader, AppNavigation, AppNotices, AppFooter } from './components/layout/AppShell.jsx';
 import { AppStyles } from './components/layout/AppStyles.jsx';
 import { AppLocale, useLocalePreference } from './i18n/appLocale.js';
@@ -73,6 +73,10 @@ import { CookingFreezerDialog } from './features/freezer/CookingFreezerDialog.js
 import { cookingYieldKey, hasCookingYield } from './features/recipes/cookingYield.js';
 import { DashboardView } from './features/dashboard/DashboardView.jsx';
 import { SpendingView } from './features/spending/SpendingView.jsx';
+import { useNormalizedExpenseVoids } from './features/spending/useNormalizedExpenseVoids.js';
+import { useNormalizedOffers } from './features/catalog/useNormalizedOffers.js';
+import { projectNormalizedOffers } from './features/catalog/normalizedOffers.js';
+import { selectNormalizedLocationOptions } from './domain/normalizedHousehold.js';
 import { CookPicker } from './features/meal-planning/CookPicker.jsx';
 import { PlanPicker } from './features/meal-planning/PlanPicker.jsx';
 import { BarcodeScanner } from './features/inventory/BarcodeScanner.jsx';
@@ -380,6 +384,10 @@ function App({ localeCatalogs } = {}) {
     membershipRequestRef, createHome, joinHome
   } = useHousehold({
     t: translateShell,
+    createHomesInV2: canCreateNormalizedHouseholds({
+      optedIn: import.meta.env.VITE_NEW_HOUSEHOLDS_V2 === 'true',
+      outboxEnabled: OUTBOX_ENABLED, mixedStorageEnabled, normalizedStorageEnabled: normalizedStorageRequested
+    }),
     offlineSnapshotsEnabled: OUTBOX_ENABLED,
     userId: session?.user?.id, sessionVersion, activeUserRef, sessionEpochRef,
     setBusy, setMessage, loadCloud,
@@ -532,7 +540,7 @@ function App({ localeCatalogs } = {}) {
         setMessage(translateShell('inventory.kitchen.cloudRequired'));
         return false;
       }
-      return runInventoryWorkflow('save_kitchen_layout', {
+      return runInventoryWorkflow(dataRef.current.storageVersion === 2 ? 'save_normalized_kitchen_layout' : 'save_kitchen_layout', {
         expected: expectedLayout ?? null, next: next.kitchenLayouts[0]
       }, onSaved);
     } catch {
@@ -594,6 +602,7 @@ function App({ localeCatalogs } = {}) {
     setShowStockForm,
     setStockForm,
     setCatalogForm,
+    onCatalogBarcodeMatch: product => setSearch(product.name),
     scanned,
     scanQty,
     adjustInventory,
@@ -720,14 +729,20 @@ function App({ localeCatalogs } = {}) {
 
   /* ----- Aktionen: Angebote ----- */
 
+  const normalizedOfferRead = useNormalizedOffers(supabase, household?.id, session?.user?.id, data.storageVersion === 2 && cloudReady);
+  const normalizedOffers = { ...normalizedOfferRead,
+    locations: data.storageVersion === 2 ? selectNormalizedLocationOptions(data) : [] };
+
   const {
     addCatalog,
     saveCatalog,
     addToStock,
     savePrice,
     deletePrice,
-    deleteCatalog
+    deleteCatalog,
+    startNormalizedCatalogEdit
   } = createCatalogActions({
+    normalizedOffers,
     t: translateShell,
     supabase,
     dataRef: actionDataRef,
@@ -834,18 +849,23 @@ function App({ localeCatalogs } = {}) {
 
   /* ----- Abgeleitete Daten ----- */
 
+  const expenseVoids = useNormalizedExpenseVoids(supabase, household?.id, data.storageVersion === 2 && cloudReady);
+
   const {
     mealsView, freezerLogAll, stockLogAll,
     freezerLog, stockLog, catalogView, expiring, resolvedStock,
     lowCount, totalPortions, totalStockUnits,
-    days, planByDate, plannedByMeal, monthPurchases,
+    days, planByDate, plannedByMeal, monthPurchases, effectivePurchases,
     spendTotal, saveTotal, spendByShop,
     last6, maxMonth, legendShops,
     locations, effectiveScanLocationId, needs, cookBySlot, stockGroups
   } = useHouseholdSelectors({
     data, search, mealSort, mealCat, mealStatus,
-    todayStr, spendMonth, scanLocationId
+    todayStr, spendMonth, scanLocationId, expenseVoids: expenseVoids.ids
   });
+
+  const offersForDisplay = data.storageVersion === 2
+    ? projectNormalizedOffers(catalogView, normalizedOfferRead.pricing) : catalogView;
 
   const shoppingNow = useShoppingClock(data.shopping);
 
@@ -1279,7 +1299,8 @@ function App({ localeCatalogs } = {}) {
             kitchenLayout={data.kitchenLayouts?.[0]} onSaveKitchenLayout={saveKitchenLayout}
             isRestockListed={product => hasRestockShoppingItem(shoppingItems, product)}
             onAddRestock={(product, rule) => runInventoryWorkflow(
-              'add_restock_shopping_item', { stockId: product.id, revision: rule.revision },
+              data.storageVersion === 2 ? 'add_normalized_restock_shopping_item' : 'add_restock_shopping_item',
+              { stockId: product.id, revision: rule.revision },
               () => setMessage(translateShell('inventory.consumption.addedToShopping'))
             )}
             consumptionConnection={supabase && household?.id ? {
@@ -1294,6 +1315,8 @@ function App({ localeCatalogs } = {}) {
           <FreezerView unifiedPortions={data.storageVersion === 2}
             totalPortions={totalPortions} freezerView={freezerView} viewControl={viewSwitch(freezerView, setFreezerView, freezerLogAll.length, true, true)}
             layouts={data.freezerLayouts} updateLayouts={update} setMessage={setMessage}
+            onMutateLayout={data.storageVersion === 2 ? (payload, onSaved) =>
+              runInventoryWorkflow('mutate_normalized_freezer_layout', payload, onSaved) : undefined}
             onMoveLayoutMeal={moveMeal} onTransferPortions={transferPortions}
             showMealForm={showMealForm} setShowMealForm={setShowMealForm} addMeal={addMeal}
             mealForm={mealForm} setMealForm={setMealForm} mealFileKey={mealFileKey}
@@ -1322,12 +1345,16 @@ function App({ localeCatalogs } = {}) {
           <OffersView
             catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={locations}
             addCatalog={addCatalog} onScan={() => setScanTarget('catalog')}
-            catalogCount={(data.storageVersion === 2 ? data.products : data.catalog).length} searchBox={searchBox} catalogView={catalogView}
+            catalogCount={(data.storageVersion === 2 ? data.products : data.catalog).length} searchBox={searchBox} catalogView={offersForDisplay}
             isEditing={id => isEditing('catalog', id)}
             cancelEdit={cancelEdit} saveCatalog={saveCatalog}
             shopsOf={shopsOf} lastPrice={lastPrice} offerStock={getOfferStock} addToStock={addToStock}
             openHistory={openHistory} setOpenHistory={setOpenHistory}
-            startEdit={id => startEdit('catalog', id)}
+            startEdit={id => data.storageVersion === 2
+              ? startNormalizedCatalogEdit(offersForDisplay.find(product => product.id === id)) : startEdit('catalog', id)}
+            normalizedData={data.storageVersion === 2 ? data : undefined}
+            normalizedOffersReady={data.storageVersion !== 2 || normalizedOfferRead.ready}
+            onNormalizedPurchase={data.storageVersion === 2 && cloudReady ? coordinator.registerNormalizedPurchase : undefined}
             deleteCatalog={deleteCatalog}
             verdictFor={verdictFor} offerPrice={offerPrice} setOfferPrice={setOfferPrice}
             savePrice={savePrice} buyProduct={buyProduct} deletePrice={deletePrice}
@@ -1342,11 +1369,14 @@ function App({ localeCatalogs } = {}) {
             onNormalizedPurchase={data.storageVersion === 2 && cloudReady ? coordinator.registerNormalizedPurchase : undefined}
             onScanReceipt={openReceipt} receiptDisabled={!canOpenReceipt}
             spendMonth={spendMonth} setSpendMonth={setSpendMonth}
-            spendTotal={spendTotal} saveTotal={saveTotal} monthPurchases={monthPurchases} purchases={data.purchases}
+            spendTotal={spendTotal} saveTotal={saveTotal} monthPurchases={monthPurchases} purchases={effectivePurchases}
             last6={last6} maxMonth={maxMonth} legendShops={legendShops} spendByShop={spendByShop}
             purchaseForm={purchaseForm} setPurchaseForm={setPurchaseForm}
             addPurchaseFree={addPurchaseFree}
             deletePurchase={deletePurchase}
+            voidedExpenses={expenseVoids.ids}
+            onVoidExpense={data.storageVersion === 2 && expenseVoids.confirmed && cloudReady ? request =>
+              runInventoryWorkflow('void_normalized_expense', request, () => expenseVoids.retry()) : undefined}
           />
         )}
 
@@ -1440,7 +1470,8 @@ function App({ localeCatalogs } = {}) {
           message={message}
           saving={mutationBusy || planBusy || mealBusy}
           meals={preparedFreezerMeals}
-          stock={data.stock}
+          stock={resolvedStock}
+          storageVersion={data.storageVersion}
           fileUrls={fileUrls}
           onPick={id => setCook(cookPicker, id, () => setCookPicker(null))}
           onCreate={createRecipe}

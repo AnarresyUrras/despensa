@@ -60,7 +60,7 @@ export function FreezerView({ t: translator, formats: formatters, unifiedPortion
 
 function FreezerContents({
   totalPortions, freezerView, viewControl, showMealForm, setShowMealForm,
-  layouts = [], updateLayouts, setMessage, onMoveLayoutMeal, onTransferPortions,
+  layouts = [], updateLayouts, onMutateLayout, setMessage, onMoveLayoutMeal, onTransferPortions,
   addMeal, mealForm, setMealForm, mealFileKey, setMealPhotoFile,
   setMealPdfFile, stock, stockForFreezerPlan = [], mealIngredients, setMealIngredients, mealPhotoPreview,
   setMealFileKey, mealBusy, meals, searchBox, searchQuery = '', mealStatus,
@@ -76,6 +76,7 @@ function FreezerContents({
   const describeAllocation = (location, count) => t('freezer.location.allocated', { location: location || t('freezer.location.unassigned'), count: quantity(count) });
   const locationLabel = value => freezerLocationLabel(layouts, value, describeAllocation);
   const [locationFilter, setLocationFilter] = useState('all');
+  const ingredientStock = unifiedPortions ? stockForFreezerPlan : stock;
   const selectedLocation = resolveFreezerInventoryLocation(layouts, locationFilter);
   const activeSearch = searchQuery.trim();
   const assignedStock = stockForFreezerPlan.filter(item => item.freezerBoxId);
@@ -102,7 +103,7 @@ function FreezerContents({
       <div className="freezer-view-navigation">{viewControl}</div>
 
       {freezerView === 'layout' && (
-        <FreezerLayoutView layouts={layouts} meals={meals} stock={stockForFreezerPlan} update={updateLayouts} setMessage={setMessage}
+        <FreezerLayoutView layouts={layouts} meals={meals} stock={stockForFreezerPlan} update={updateLayouts} onMutateLayout={onMutateLayout} setMessage={setMessage}
           onMoveMeal={onMoveLayoutMeal} onTransferPortions={onTransferPortions} fileUrls={fileUrls}/>
       )}
 
@@ -125,7 +126,7 @@ function FreezerContents({
                 />
               </label>
 
-              {canEditFreezerType && <FreezerItemTypeSelect value={mealForm.freezerItemType}
+              {(canEditFreezerType || unifiedPortions) && <FreezerItemTypeSelect value={mealForm.freezerItemType}
                 onChange={freezerItemType => setMealForm(previous => ({ ...previous, freezerItemType }))}/>}
 
               <label>
@@ -143,7 +144,7 @@ function FreezerContents({
                 {t(unifiedPortions ? 'freezer.form.total' : 'freezer.form.medium')}
                 <input
                   type="number"
-                  min="0"
+                  min={unifiedPortions ? 1 : 0}
                   value={mealForm.portions}
                   onChange={e =>
                     setMealForm({ ...mealForm, portions: e.target.value, ...(unifiedPortions ? { portionsS: 0 } : {}) })
@@ -222,12 +223,12 @@ function FreezerContents({
               </label>
             </div>
 
-            {!isFreezerIngredient(mealForm) && structuredRecipeEditing && <StructuredRecipeEditor t={t} formats={formats} stock={stock} meals={meals}
+            {!isFreezerIngredient(mealForm) && structuredRecipeEditing && <StructuredRecipeEditor t={t} formats={formats} stock={ingredientStock} meals={meals} storageVersion={unifiedPortions ? 2 : 1}
               value={mealForm.recipeDetails ?? createRecipeDetailsDraft()}
               onChange={recipeDetails => setMealForm(previous => ({ ...previous, recipeDetails }))}/>}
 
-            {!isFreezerIngredient(mealForm) && <IngredientsEditor t={t}
-              stock={stock}
+            {!isFreezerIngredient(mealForm) && <IngredientsEditor t={t} normalized={unifiedPortions}
+              stock={ingredientStock}
               value={mealIngredients}
               onChange={setMealIngredients}
             />}
@@ -272,20 +273,24 @@ function FreezerContents({
             renderMeal={(entry, columnId) => {
             const x = entry.meal;
             if (isEditing(x.id)) {
+              const normalizedIngredient = unifiedPortions && isFreezerIngredient(x);
+              const editableFields = normalizedIngredient ? ['name', 'freezerItemType', 'date', 'category'] :
+                unifiedPortions ? ['name', 'category', 'recipeUrl', 'recipeText'] : null;
               return (
                 <div key={x.id} className="freezer-meal-editor">
                 <EditForm
                   key={x.id}
                   t={t}
                   fields={[
-                    ...mealFields(t, unifiedPortions).filter(([key]) => canEditFreezerType || key !== 'freezerItemType'),
-                    ...(structuredRecipeEditing ? [['recipeDetails']] : [])
+                    ...mealFields(t, unifiedPortions).filter(([key]) => editableFields
+                      ? editableFields.includes(key) : canEditFreezerType || key !== 'freezerItemType'),
+                    ...(structuredRecipeEditing && !normalizedIngredient ? [['recipeDetails']] : [])
                   ]}
                   renderField={(field, values, setValues) => field === 'freezerItemType'
                     ? <FreezerItemTypeSelect key="freezerItemType" value={values.freezerItemType}
                       onChange={freezerItemType => setValues(previous => ({ ...previous, freezerItemType }))}/>
                     : field === 'recipeDetails'
-                    ? <StructuredRecipeEditor t={t} formats={formats} stock={stock} meals={meals} key="recipeDetails" value={values.recipeDetails}
+                    ? <StructuredRecipeEditor t={t} formats={formats} stock={ingredientStock} meals={meals} storageVersion={unifiedPortions ? 2 : 1} key="recipeDetails" value={values.recipeDetails}
                       onChange={recipeDetails => setValues(previous => ({ ...previous, recipeDetails }))}/>
                     : field === 'portions' && unifiedPortions
                     ? <p key="portions">{t('freezer.item.portionCount', { count: quantity(x.portions) })}</p>
@@ -301,8 +306,8 @@ function FreezerContents({
                   onCancel={cancelEdit}
                   onSave={f => saveMeal(x.id, f)}
                   extra={
-                    <RecipeEditor t={t}
-                      meal={x} stock={stock} editPhotoFile={editPhotoFile}
+                    !normalizedIngredient && <RecipeEditor t={t} normalized={unifiedPortions}
+                      meal={x} stock={ingredientStock} editPhotoFile={editPhotoFile}
                       setEditPhotoFile={setEditPhotoFile} editPhotoRemove={editPhotoRemove} setEditPhotoRemove={setEditPhotoRemove}
                       editPdfFile={editPdfFile} setEditPdfFile={setEditPdfFile} editPdfRemove={editPdfRemove}
                       setEditPdfRemove={setEditPdfRemove} editIngredients={editIngredients} setEditIngredients={setEditIngredients}
@@ -455,13 +460,13 @@ function FreezerContents({
                         <Pencil size={16} aria-hidden="true"/> {t('freezer.actions.edit')}
                       </button>
 
-                      <button
+                      {(!unifiedPortions || !empty) && <button
                         type="button" className="danger-icon"
-                        title={t('freezer.actions.deleteMeal')}
+                        title={t(unifiedPortions ? 'freezer.actions.clearBatch' : 'freezer.actions.deleteMeal')}
                         onClick={() => deleteMeal(x)}
                       >
-                        <Trash2 size={16} aria-hidden="true"/> {t('freezer.actions.delete')}
-                      </button>
+                        <Trash2 size={16} aria-hidden="true"/> {t(unifiedPortions ? 'freezer.actions.clearBatch' : 'freezer.actions.delete')}
+                      </button>}
                     </div>
                   </>}
                 </div>

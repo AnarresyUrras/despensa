@@ -1,0 +1,96 @@
+name: V2 authenticated preflight (Lau tests)
+
+on:
+  push:
+    branches:
+      - work/v2-local-parity
+    paths:
+      - '.github/workflows/v2-preflight.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: squiroo-lau-tests-v2
+  cancel-in-progress: false
+
+jobs:
+  v2-browser:
+    if: github.repository == 'AnarresyUrras/despensa' && github.ref == 'refs/heads/work/v2-local-parity'
+    runs-on: ubuntu-latest
+    environment: lau-tests-v2
+    timeout-minutes: 90
+    env:
+      E2E_V2_SUPABASE_URL: https://edrkiqpiubobpxwligfi.supabase.co
+      E2E_V2_REQUIRED_MATRIX: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: npm
+      - run: npm ci
+      - name: Validate isolated environment guards
+        run: node --test e2e/v2/environment.test.mjs e2e/v2/sql-environment.test.mjs
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run lint, unit and integration checks on combined source
+        run: |
+          npm run lint
+          npm test
+          npm run build
+      - name: Local browser regression
+        run: npm run test:e2e
+      - name: Prepare single-use accounts
+        shell: bash
+        env:
+          FIXTURE_BUNDLE: ${{ secrets.SQUIROO_V2_FIXTURE_BUNDLE }}
+          E2E_V2_FIXTURE_FILE: ${{ runner.temp }}/squiroo-v2-fixtures.json
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const fail = () => { throw new Error('Missing or invalid isolated v2 fixture bundle'); };
+          let bundle;
+          try { bundle = JSON.parse(process.env.FIXTURE_BUNDLE ?? ''); } catch { fail(); }
+          if (bundle.projectUrl !== process.env.E2E_V2_SUPABASE_URL ||
+              !/^sb_publishable_[A-Za-z0-9_-]+$/.test(bundle.publishableKey ?? '') ||
+              !Array.isArray(bundle.pools)) fail();
+          const groups = [];
+          const emails = new Set();
+          for (const pool of bundle.pools) {
+            if (!/^[a-f0-9]{12}$/.test(pool.prefix ?? '') ||
+                !Number.isInteger(pool.start) || !Number.isInteger(pool.end) ||
+                pool.start < 1 || pool.end > 1000 || pool.end < pool.start ||
+                !/^Qa![a-f0-9]{48}$/.test(pool.password ?? '')) fail();
+            console.log('::add-mask::' + pool.password);
+            for (let i = pool.start; i <= pool.end; i++) {
+              const group = ['a', 'b', 'c'].map(role => {
+                const email = 'dotqa-v2-' + pool.prefix + '-' + i + '-' + role + '@example.com';
+                if (emails.has(email)) fail();
+                emails.add(email);
+                return { email, password: pool.password };
+              });
+              groups.push(group);
+            }
+          }
+          if (groups.length !== 72 || emails.size !== 216) fail();
+          console.log('::add-mask::' + bundle.publishableKey);
+          fs.writeFileSync(process.env.E2E_V2_FIXTURE_FILE, JSON.stringify({
+            projectUrl: bundle.projectUrl, groups
+          }), { mode: 0o600, flag: 'wx' });
+          fs.appendFileSync(process.env.GITHUB_ENV, 'E2E_V2_SUPABASE_PUBLISHABLE_KEY=' + bundle.publishableKey + '\n' +
+            'E2E_V2_FIXTURE_FILE=' + process.env.E2E_V2_FIXTURE_FILE + '\n');
+          console.log('72 independent synthetic account groups ready.');
+          JS
+      # Run with fresh single-use fixtures after verifying durable recipe links.
+      - name: Authenticated desktop and mobile matrix
+        run: npm run test:e2e:v2
+      - name: Remove runner-local credentials
+        if: always()
+        env:
+          E2E_V2_FIXTURE_FILE: ${{ runner.temp }}/squiroo-v2-fixtures.json
+        run: |
+          rm -f -- "$E2E_V2_FIXTURE_FILE"
+          rm -rf -- "${E2E_V2_FIXTURE_FILE}.leases"

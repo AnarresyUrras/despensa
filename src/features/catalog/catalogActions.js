@@ -3,6 +3,8 @@ import { assertFormUnchanged } from '../../services/outbox/outboxReview.js';
 import { defaultTranslator } from '../../i18n/index.js';
 import { num } from '../../utils/numbers.js';
 import { parsePrice } from '../../utils/prices.js';
+import { today } from '../../utils/dates.js';
+import { normalizedOfferEdit, normalizedOfferObservation, normalizedOfferStockCommand, observeNormalizedOffer } from './normalizedOffers.js';
 import { addCatalogProductToStock, catalogPackageMetadata } from '../inventory/catalogStockRules.js';
 
 function catalogPackageFields(size, unit) {
@@ -23,6 +25,7 @@ export function createCatalogActions({
   setOfferPrice,
   setEditing,
   editing = null,
+  normalizedOffers,
   runInventoryWorkflow,
   update,
   logMove,
@@ -30,8 +33,36 @@ export function createCatalogActions({
   t = defaultTranslator.t
 }) {
 
+  const currentNormalized = () => dataRef?.current?.storageVersion === 2;
+  const fail = key => { setMessage(t(key)); return false; };
+  const dispatchNormalized = (payload, onSuccess) => {
+    if (!normalizedOffers?.ready) return fail('catalog.validation.normalizedUnavailable');
+    if (!payload) return fail('catalog.validation.normalizedOffer');
+    return runInventoryWorkflow('mutate_normalized_catalog_offer', payload, () => {
+      normalizedOffers.refresh();
+      onSuccess?.();
+    });
+  };
+
+  const startNormalizedCatalogEdit = product => {
+    if (!normalizedOffers?.ready) return fail('catalog.validation.normalizedUnavailable');
+    const observed = observeNormalizedOffer(product);
+    if (!observed) return false;
+    setEditing({ kind: 'catalog', id: product.id, observed });
+  };
+
   const addCatalog = e => {
     e.preventDefault();
+    if (currentNormalized()) {
+      const current = dataRef.current;
+      const defaultLocationId = effectiveLocationId(catalogForm.defaultLocationId, normalizedOffers?.locations ?? []);
+      return dispatchNormalized(normalizedOfferEdit(null, {
+        name: catalogForm.name, packSize: catalogForm.size, unit: catalogForm.unit,
+        usualPrice: catalogForm.usual, targetPrice: catalogForm.target, ean: catalogForm.ean, defaultLocationId
+      }, 'product-' + crypto.randomUUID(), normalizedOffers?.locations ?? current.locations), () => {
+        setCatalogForm(previous => ({ ...previous, name: '', size: '', usual: '', target: '', ean: '' }));
+      });
+    }
 
     if (!catalogForm.name.trim() || !(+catalogForm.usual > 0)) return;
     let defaultLocation;
@@ -63,6 +94,11 @@ export function createCatalogActions({
   };
 
   const saveCatalog = (id, f) => {
+    if (currentNormalized()) {
+      if (editing?.id !== id || !editing.observed) return fail('catalog.validation.normalizedOffer');
+      return dispatchNormalized(normalizedOfferEdit(editing.observed, f, id, normalizedOffers?.locations ?? []),
+        () => setEditing(null));
+    }
     let defaultLocation;
     try {
       defaultLocation = legacyLocationName(dataRef.current.categories, f.defaultLocationId);
@@ -88,6 +124,11 @@ export function createCatalogActions({
   };
 
   const addToStock = product => {
+    if (currentNormalized()) {
+      const command = normalizedOfferStockCommand(dataRef.current, product);
+      if (!command) return fail('catalog.validation.location');
+      return runInventoryWorkflow(command.action, command.payload);
+    }
     if (supabase) return runInventoryWorkflow('add_catalog_stock', { productId: product.id });
     update(d => {
       const s = addCatalogProductToStock(d, product, 1);
@@ -97,17 +138,25 @@ export function createCatalogActions({
 
   const savePrice = (p, shop) => {
     const key = p.id + '|' + shop;
+    if (currentNormalized()) return dispatchNormalized(normalizedOfferObservation(p, {
+      shop, draftPrice: offerPrice[key], id: crypto.randomUUID(), date: today()
+    }), () => setOfferPrice(previous => ({ ...previous, [key]: '' })));
     const v = parsePrice(offerPrice[key]);
     if (!v) return;
 
     update(d => recordPrice(d, p, shop, v), () => setOfferPrice(o => ({ ...o, [key]: '' })), formRetry('price-' + key, v));
   };
 
-  const deletePrice = (p, entry) =>
+  const deletePrice = (p, entry) => currentNormalized() ?
+    dispatchNormalized(normalizedOfferObservation(p, { removeId: entry.id })) :
     update(d => removePrice(d, p, entry));
 
   const deleteCatalog = p => {
     if (!confirm(t('catalog.action.remove', { name: p.name }))) return;
+    if (currentNormalized()) {
+      const observed = observeNormalizedOffer(p);
+      return dispatchNormalized(observed && { id: p.id, ...observed, product: null, offer: null });
+    }
     update(d => {
       d.catalog = d.catalog.filter(x => x.id !== p.id);
     });
@@ -115,6 +164,7 @@ export function createCatalogActions({
 
   return {
     addCatalog,
+    startNormalizedCatalogEdit,
     saveCatalog,
     addToStock,
     savePrice,

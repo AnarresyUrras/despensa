@@ -1,3 +1,4 @@
+import { isNormalizedRestockItem, normalizedRestockTarget, normalizedRestockUnit } from '../../domain/normalizedRestockShopping.js';
 import { clearableShoppingBatch, isClearableShoppingItem } from '../../domain/normalizedShoppingCleanup.js';
 import { isRemovableRecipeShortage } from '../../domain/normalizedManualShoppingEdit.js';
 import { isManualShoppingCheckable } from '../../domain/normalizedManualShoppingCheck.js';
@@ -27,8 +28,9 @@ export function ShoppingView({
 }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const [query, setQuery] = useState('');
-  const canReviewPurchase = purchaseData?.storageVersion === 2
-    ? canConfirmNormalizedRecipePurchase : canReviewShoppingPurchase;
+  const normalized = purchaseData?.storageVersion === 2;
+  const canReviewPurchase = normalized
+    ? item => canConfirmNormalizedRecipePurchase(item) || isNormalizedRestockItem(item) : canReviewShoppingPurchase;
   const v2Checkable = purchaseData?.storageVersion === 2
     ? new Set((purchaseData.shopping ?? []).filter(isManualShoppingCheckable).map(item => item.id)) : null;
   const v2RecipeShortages = new Set(purchaseData?.storageVersion === 2
@@ -71,9 +73,13 @@ export function ShoppingView({
   // One flat keyed sibling list preserves row identity across completion changes.
   function renderRow(x) {
     const completed = isShoppingCompleted(x);
-    const checkRestricted = v2Checkable !== null && !v2Checkable.has(x.id);
+    const restock = normalized && isNormalizedRestockItem(x);
+    const restockReady = restock && Boolean(normalizedRestockTarget(purchaseData, x));
+    const purchaseUnavailable = restock ? !restockReady : Boolean(x.stockId && x.purchaseReady === false);
+    const checkRestricted = v2Checkable !== null && !v2Checkable.has(x.id) && !restockReady;
     const isRecipeShortage = v2RecipeShortages.has(x.id);
-    const canAdjustQuantity = !x.auto && !completed && !checkRestricted;
+    const canAdjustQuantity = !restock && !x.auto && !completed && !checkRestricted;
+    const unitLabel = restock ? t('spending.unit.' + normalizedRestockUnit(x.unit)) : x.unit;
     if (isEditing(x.id)) {
       return (
         <EditForm
@@ -99,7 +105,7 @@ export function ShoppingView({
           aria-label={completed ? t('shopping.row.uncheck', { name: x.name }) : t('shopping.row.check', { name: x.name })}
           aria-pressed={completed}
           title={checkRestricted ? t('shopping.row.checkManualOnly') : undefined}
-          disabled={mutationBusy || checkRestricted || (x.done && !!x.stockId)}
+          disabled={mutationBusy || checkRestricted || (restock && reviewDisabled) || (x.done && !!x.stockId)}
           onClick={event => {
             focusedToggle.current = document.activeElement === event.currentTarget
               ? { id: x.id, completed, element: event.currentTarget }
@@ -115,7 +121,7 @@ export function ShoppingView({
             <b>{!canAdjustQuantity && x.qty > 1 ? t('shopping.row.quantityName', { count: shoppingNumber(formats, x.qty), name: x.name }) : x.name}</b>
             <small className="shopping-row-meta">
               <span>{x.done && x.stockId ? t('shopping.row.bought') : completed ? t('shopping.row.checked') : t('shopping.row.open')}</span>
-              {x.unit && <span className="shopping-unit">{x.unit}</span>}
+              {unitLabel && <span className="shopping-unit">{unitLabel}</span>}
               <span className={'shopping-origin' + (x.auto ? ' shopping-origin--automatic' : '')}>
                 {x.auto && <Sparkles size={14} aria-hidden="true"/>}
                 {x.auto ? t('shopping.row.automatic') : t(isRecipeShortage ? 'shopping.row.fromRecipe' : 'shopping.row.manual')}
@@ -141,13 +147,13 @@ export function ShoppingView({
         )}
 
         {registerReviewedShoppingPurchase && canReviewPurchase(x) && (
-          <button type="button" className="secondary shopping-row-purchase" disabled={mutationBusy || reviewDisabled || !!reviewItem || (x.stockId && x.purchaseReady === false)}
-            title={x.stockId && x.purchaseReady === false ? t('shopping.row.checkStock') : undefined}
+          <button type="button" className="secondary shopping-row-purchase" disabled={mutationBusy || reviewDisabled || !!reviewItem || purchaseUnavailable}
+            title={purchaseUnavailable ? t('shopping.row.checkStock') : undefined}
             onClick={() => setReviewItem(x)}>{t('shopping.row.register')}</button>
         )}
 
         <ShoppingRowMenu
-          item={x} t={t} canEdit={canAdjustQuantity} canRemove={!checkRestricted || isRecipeShortage || canHideShoppingSuggestion(x)}
+          item={x} t={t} canEdit={canAdjustQuantity} canRemove={!restock && (!checkRestricted || isRecipeShortage || canHideShoppingSuggestion(x))}
           labelAsHide={checkRestricted && canHideShoppingSuggestion(x)} disabled={mutationBusy}
           onEdit={() => startEdit(x.id)} onRemove={() => deleteItem(x.id)}
         />

@@ -2,7 +2,7 @@ import { useAppLocale } from '../../i18n/appLocale.js';
 import { IngredientsEditor } from './IngredientsEditor.jsx';
 
 export function RecipeEditor({
-  meal, stock, editPhotoFile, setEditPhotoFile, editPhotoRemove,
+  meal, stock, normalized = false, editPhotoFile, setEditPhotoFile, editPhotoRemove,
   setEditPhotoRemove, editPdfFile, setEditPdfFile, editPdfRemove, setEditPdfRemove,
   editIngredients, setEditIngredients, t: translator
 }) {
@@ -56,7 +56,7 @@ export function RecipeEditor({
         </label>
       )}
 
-      <IngredientsEditor t={t}
+      <IngredientsEditor t={t} normalized={normalized}
         stock={stock}
         value={editIngredients}
         onChange={setEditIngredients}

@@ -1,3 +1,7 @@
+import { normalizedRestockPurchaseRemaining } from '../../domain/normalizedRestockShopping.js';
+import { rpcWithConsumptionReconciliation } from '../consumptionReconciliation.js';
+import { verifyFreezerBatchReceipt } from '../../features/freezer/freezerBatchReceipt.js';
+import { layoutMutationReceiptRecords } from '../../features/freezer/layoutMutationReceipt.js';
 import { manualShoppingId } from '../../domain/normalizedManualShopping.js';
 import { isNormalizedLocationId } from '../../domain/normalizedManualStock.js';
 import { normalizedRecipePurchaseRemaining } from '../../domain/normalizedRecipePurchase.js';
@@ -190,6 +194,34 @@ function expectedReceiptRecords(record, operation, receipt) {
   }
 
   const actual = validateRecords(receipt);
+  if (operation.workflow === 'mutate_normalized_catalog_offer') {
+    const { id, product } = operation.request.p_payload;
+    if (typeof receipt.replayed !== 'boolean' || receipt.productId !== id ||
+        receipt.deleted !== (product === null)) throw new Error('Invalid normalized catalog receipt');
+    requireExactRecords(actual, new Map([[id, 'product']]));
+    return actual;
+  }
+  if (operation.workflow === 'void_normalized_expense') {
+    const { p_payload: { id, stockAdjustments }, p_operation_id } = operation.request;
+    if (typeof receipt.replayed !== 'boolean' || receipt.purchaseId !== id ||
+        typeof receipt.voidedAt !== 'string' || !Number.isFinite(Date.parse(receipt.voidedAt))) {
+      throw new Error('Invalid expense void receipt');
+    }
+    const records = new Map([[id, 'purchase']]);
+    stockAdjustments.forEach(({ expected }, index) => {
+      records.set(expected.id, 'stock');
+      records.set('expense-void:' + p_operation_id + ':' + (index + 1), 'log');
+    });
+    requireExactRecords(actual, records);
+    return actual;
+  }
+  if (['create_normalized_freezer_batch','clear_normalized_freezer_batch','edit_normalized_freezer_ingredient'].includes(operation.workflow)) {
+    return verifyFreezerBatchReceipt(operation.workflow, operation.request, receipt, actual);
+  }
+  if (['save_normalized_kitchen_layout', 'mutate_normalized_freezer_layout'].includes(operation.workflow)) {
+    requireExactRecords(actual, layoutMutationReceiptRecords(operation.workflow, operation.request.p_payload, receipt));
+    return actual;
+  }
   if (['rename_normalized_pantry_location', 'rename_pantry_location'].includes(operation.workflow)) {
     validateLocationRenameReceipt(operation, receipt);
     return actual;
@@ -402,6 +434,28 @@ function expectedReceiptRecords(record, operation, receipt) {
     return actual;
   }
 
+  if (operation.workflow === 'mutate_normalized_restock_shopping_item') {
+    const { p_payload: payload, p_operation_id: op } = operation.request;
+    const item = payload.shopping;
+    const expected = new Map([['check:' + item.id, 'shopping']]);
+    if (typeof receipt.replayed !== 'boolean' || receipt.mode !== payload.mode || receipt.shoppingId !== item.id) {
+      throw new Error('Invalid normalized restock receipt');
+    }
+    if (payload.mode === 'purchase') {
+      if (receipt.addedPackages !== payload.packages ||
+          receipt.remainingQuantity !== normalizedRestockPurchaseRemaining(item, payload.packages)) {
+        throw new Error('Invalid normalized restock purchase receipt');
+      }
+      expected.set(item.id, 'shopping');
+      expected.set(item.stockId, 'stock');
+      expected.set('workflow:' + op + ':1', 'log');
+    } else if (receipt.checked !== payload.checked) {
+      throw new Error('Invalid normalized restock check receipt');
+    }
+    requireExactRecords(actual, expected);
+    return actual;
+  }
+
   if (operation.workflow === 'set_normalized_manual_shopping_checked') {
     const { id, checked } = operation.request.p_payload;
     if (typeof receipt.replayed !== 'boolean' || receipt.shoppingId !== id || receipt.checked !== checked) {
@@ -568,7 +622,10 @@ export async function submitOutboxOperation(context, record) {
 
     case OPERATION_TYPES.INVENTORY_WORKFLOW:
       if (isNormalizedInventoryWorkflow(operation.workflow)) {
-        const { data, error, status } = await client.rpc(operation.workflow, operation.request);
+        const { data, error, status } = operation.workflow === 'mutate_normalized_restock_shopping_item' &&
+          operation.request.p_payload.mode === 'purchase'
+          ? await rpcWithConsumptionReconciliation(client, operation.workflow, operation.request, () => context.isCurrent())
+          : await client.rpc(operation.workflow, operation.request);
         if (error) throw { code: error.code, status: error.status ?? status };
         receipt = data;
       } else {

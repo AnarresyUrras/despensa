@@ -1,0 +1,189 @@
+import { randomUUID } from 'node:crypto';
+import { test, expect, signIn, nav } from './fixture.mjs';
+
+const button = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' });
+const shopping = (client, hid) => client.from('household_items').select('id,data')
+  .eq('household_id', hid).eq('kind', 'shopping');
+const item = (page, name) => page.locator('.shopping-row').filter({
+  has: page.getByText(name, { exact: true })
+});
+const dayInBerlin = offset => {
+  const localDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin',
+    year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const day = new Date(localDay + 'T12:00Z');
+  day.setUTCDate(day.getUTCDate() + offset);
+  return day.toISOString().slice(0, 10);
+};
+
+async function rpc(client, functionName, args) {
+  const { data, error } = await client.rpc(functionName, args);
+  expect(error, functionName).toBeNull();
+  return data;
+}
+
+async function rows(query) {
+  const { data, error } = await query;
+  expect(error).toBeNull();
+  return data;
+}
+
+async function addItem(page, name) {
+  await page.getByRole('textbox', { name: 'Produkt hinzufügen', exact: true }).fill(name);
+  await button(page, 'Hinzufügen').click();
+  await expect(button(page, name + ' abhaken')).toBeEnabled();
+}
+
+test('v2 shopping: add, rename, change quantity, check, uncheck, delete and clear', async ({ page, ownerHousehold: households }) => {
+  const { a, shared } = households;
+  await signIn(page, a);
+  await nav(page, 'Einkaufsliste');
+
+  await addItem(page, 'Reis');
+  await button(page, 'Reis Aktionen').click();
+  await button(page, 'Reis bearbeiten').click();
+  await page.getByLabel('Produkt', { exact: true }).fill('Basmatireis');
+  await page.getByLabel('Menge', { exact: true }).fill('3');
+  await button(page, 'Speichern').click();
+  await expect(button(page, 'Basmatireis abhaken')).toBeEnabled();
+  await expect(item(page, 'Basmatireis').locator('.shopping-row-quantity')).toHaveText('3');
+  await button(page, 'Basmatireis Menge erhöhen').click();
+  await expect(item(page, 'Basmatireis').locator('.shopping-row-quantity')).toHaveText('4');
+  await button(page, 'Basmatireis Menge verringern').click();
+  await expect(item(page, 'Basmatireis').locator('.shopping-row-quantity')).toHaveText('3');
+  await button(page, 'Basmatireis abhaken').click();
+  await expect(button(page, 'Basmatireis abhaken aufheben')).toHaveAttribute('aria-pressed', 'true');
+  await button(page, 'Basmatireis abhaken aufheben').click();
+  await expect(button(page, 'Basmatireis abhaken')).toHaveAttribute('aria-pressed', 'false');
+
+  await button(page, 'Basmatireis Aktionen').click();
+  page.once('dialog', dialog => dialog.accept());
+  await button(page, 'Basmatireis entfernen').click();
+  await expect(item(page, 'Basmatireis')).toHaveCount(0);
+  await addItem(page, 'Bohnen');
+  await addItem(page, 'Hafer');
+  await button(page, 'Bohnen abhaken').click();
+  await expect(button(page, 'Bohnen abhaken aufheben')).toBeEnabled();
+  page.once('dialog', dialog => dialog.accept());
+  await button(page, 'Erledigtes aufräumen (1)').click();
+  await expect(item(page, 'Bohnen')).toHaveCount(0);
+  await expect(button(page, 'Hafer abhaken')).toBeEnabled();
+  await expect.poll(async () => (await rows(shopping(a.client, shared.id))).map(row => row.data.name)).toEqual(['Hafer']);
+});
+
+test('v2 shopping updates immediately in another signed-in browser without manual reload', async ({ page, browser, households }) => {
+  const { a, b, c, shared } = households;
+  await signIn(page, a);
+  await nav(page, 'Einkaufsliste');
+  const peerContext = await browser.newContext({ baseURL: new URL(page.url()).origin, locale: 'de-DE' });
+  try {
+    const peer = await peerContext.newPage();
+    await signIn(peer, b);
+    await nav(peer, 'Einkaufsliste');
+    await expect(item(peer, 'Geteilte Linsen')).toHaveCount(0);
+    const pageNavigations = [];
+    const peerNavigations = [];
+    page.on('framenavigated', frame => { if (frame === page.mainFrame()) pageNavigations.push(frame.url()); });
+    peer.on('framenavigated', frame => { if (frame === peer.mainFrame()) peerNavigations.push(frame.url()); });
+    await addItem(page, 'Geteilte Linsen');
+    await expect(button(peer, 'Geteilte Linsen abhaken')).toBeEnabled({ timeout: 10_000 });
+    await button(peer, 'Geteilte Linsen abhaken').click();
+    await expect(button(page, 'Geteilte Linsen abhaken aufheben')).toHaveAttribute('aria-pressed', 'true', { timeout: 10_000 });
+    expect(pageNavigations).toEqual([]);
+    expect(peerNavigations).toEqual([]);
+    expect(await rows(shopping(c.client, shared.id))).toEqual([]);
+    await peer.reload();
+    await nav(peer, 'Einkaufsliste');
+    await expect(button(peer, 'Geteilte Linsen abhaken aufheben')).toHaveAttribute('aria-pressed', 'true');
+  } finally {
+    await peerContext.close();
+  }
+});
+
+test('v2 consumption alert adds linked restock; check/uncheck leaves stock unchanged and a partial purchase credits only one unit', async ({ page, ownerHousehold: households }) => {
+  const { a, shared } = households;
+  const hid = shared.id;
+  const locations = await rows(a.client.from('household_items').select('id,data').eq('household_id', hid).eq('kind', 'location'));
+  const cabinet = locations.find(location => location.data.type === 'cabinet' && location.data.number === 1);
+  expect(cabinet).toBeDefined();
+  const created = await rpc(a.client, 'create_normalized_manual_stock', {
+    p_household_id: hid, p_operation_id: randomUUID(), p_payload: {
+      name: 'Vorratsbohnen', ean: '', locationId: cabinet.id, freezerLayoutId: null, freezerBoxId: null,
+      stockUnit: 'cans', packSize: 400, packUnit: 'g', closed: 3, opened: 0,
+      openedRemaining: null, remainingEstimated: false, min: 1, expiry: ''
+    }
+  });
+  const stockId = created.stockId;
+  expect(stockId).toBeTruthy();
+  await rpc(a.client, 'save_inventory_consumption_rule_checked', {
+    p_household_id: hid, p_stock_id: stockId, p_expected_unit: 'cans',
+    p_expected_revision: null, p_rule: {
+      startDate: dayInBerlin(0), quantity: 2, interval: 1, intervalUnit: 'day',
+      minimumStock: 7, enabled: true, notificationsEnabled: true
+    }
+  });
+  const stockCount = async () => (await rows(a.client.from('household_items').select('data')
+    .eq('household_id', hid).eq('id', stockId).single())).data.closed;
+  await signIn(page, a);
+  await nav(page, 'Vorrat');
+  const cupboard = button(page, 'Lagerort Schrank 1');
+  await expect(cupboard).toBeVisible();
+  if (await cupboard.getAttribute('aria-expanded') === 'false') await cupboard.click();
+  const card = page.locator('.inventory-product').filter({ has: page.getByText('Vorratsbohnen', { exact: true }) });
+  await button(card, 'Automatischer Verbrauch: Vorratsbohnen').click();
+  await button(card, 'Auf die Einkaufsliste').click();
+  await expect(card.getByText('Auf der Einkaufsliste', { exact: true })).toBeVisible();
+
+  await nav(page, 'Einkaufsliste');
+  await button(page, 'Vorratsbohnen abhaken').click();
+  await expect(button(page, 'Vorratsbohnen abhaken aufheben')).toBeEnabled();
+  expect(await stockCount()).toBe(3);
+  await button(page, 'Vorratsbohnen abhaken aufheben').click();
+  await expect(button(page, 'Vorratsbohnen abhaken')).toBeEnabled();
+  expect(await stockCount()).toBe(3);
+  await button(page, 'Kauf erfassen').click();
+  const review = page.getByRole('form', { name: 'Manuellen Einkauf erfassen' });
+  await review.getByLabel('Gekaufte Einheiten (Dosen)').fill('1');
+  await expect(review.getByRole('status')).toContainText('1 Dosen');
+  await button(review, 'Einkauf bestätigen').click();
+  await expect(review).toHaveCount(0);
+  await expect(button(page, 'Vorratsbohnen abhaken')).toBeEnabled();
+  await expect.poll(stockCount).toBe(4);
+  const restock = await rows(shopping(a.client, hid));
+  expect(restock).toHaveLength(1);
+  expect(restock[0].id).toMatch(/^restock:/u);
+  expect(restock[0].data).toMatchObject({ stockId, qty: 1, done: false });
+  expect(await rows(a.client.from('household_items').select('id').eq('household_id', hid).eq('kind', 'purchase'))).toEqual([]);
+});
+
+test('v2 meal calendar creates, changes and removes a reservation without spending stock', async ({ page, ownerHousehold: households }) => {
+  const { a, shared } = households;
+  const mealId = randomUUID();
+  await rpc(a.client, 'create_normalized_freezer_batch', {
+    p_household_id: shared.id, p_operation_id: mealId, p_payload: {
+      meal: { id: mealId, name: 'Kalender-Eintopf', date: dayInBerlin(0), portions: 5,
+        small: 0, location: 'Großer Gefrierschrank', box: '', category: '',
+        photoPath: '', pdfPath: '', recipeUrl: '', recipeText: '', ingredients: [] }
+    }
+  });
+  await signIn(page, a);
+  const day = dayInBerlin(1);
+  const plan = page.getByRole('region', { name: 'Essensplan', exact: true });
+  const card = plan.locator('.plan-card[data-date="' + day + '"]');
+  await button(plan.locator('.plan-card.today'), /^Essen planen –/u).click();
+  await page.getByLabel('Datum', { exact: true }).fill(day);
+  await button(page, /^Kalender-Eintopf/u).click();
+  await page.getByLabel('Portionen', { exact: true }).fill('2');
+  await button(page, 'Speichern').click();
+  await expect(card.getByText('Kalender-Eintopf', { exact: true })).toBeVisible();
+  await expect(card.getByText('2 Portionen', { exact: true })).toBeVisible();
+
+  await button(card, /^Ändern –/u).click();
+  await page.getByLabel('Portionen', { exact: true }).fill('3');
+  await button(page, 'Speichern').click();
+  await expect(card.getByText('3 Portionen', { exact: true })).toBeVisible();
+  await button(card, /^Entfernen –/u).click();
+  await expect(card).toHaveCount(0);
+  const get = id => rows(a.client.from('household_items').select('data').eq('household_id', shared.id).eq('id', id).maybeSingle());
+  await expect.poll(() => get('plan:' + day), { timeout: 15000 }).toBeNull();
+  expect((await get(mealId)).data.portions).toBe(5);
+});

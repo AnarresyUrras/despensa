@@ -29,7 +29,7 @@ export function useHouseholdSelectors({
   mealStatus,
   todayStr,
   spendMonth,
-  scanLocationId
+  scanLocationId, expenseVoids
 }) {
   const q = search.toLowerCase();
   const normalized = data.storageVersion === 2;
@@ -94,8 +94,10 @@ export function useHouseholdSelectors({
     [data.purchases, spendMonth]
   );
 
+  const effectivePurchases = expenseVoids ? data.purchases.filter(purchase => !expenseVoids.has(purchase.id)) : data.purchases;
   const spending = summarizeSpending(
-    monthPurchases, data.purchases, spendMonth, data.retailers
+    expenseVoids ? monthPurchases.filter(purchase => !expenseVoids.has(purchase.id)) : monthPurchases,
+    effectivePurchases, spendMonth, data.retailers
   );
 
   const effectiveScanLocationId = effectiveLocationId(scanLocationId, locations);
@@ -119,7 +121,7 @@ export function useHouseholdSelectors({
     days,
     planByDate,
     plannedByMeal,
-    monthPurchases,
+    monthPurchases, effectivePurchases,
     ...spending,
     locations,
     effectiveScanLocationId,

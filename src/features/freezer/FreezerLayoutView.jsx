@@ -343,7 +343,7 @@ function MoveMealForm({ original, source, initialDestination, layouts, onMove, o
   </form>;
 }
 
-export function FreezerLayoutView({ layouts, meals, stock = [], update, setMessage, onMoveMeal, onTransferPortions, fileUrls = {} }) {
+export function FreezerLayoutView({ layouts, meals, stock = [], update, onMutateLayout, setMessage, onMoveMeal, onTransferPortions, fileUrls = {} }) {
   const { t, formats } = useFreezerLocale();
   const quantity = value => freezerQuantity(formats, value);
   const [editing, setEditing] = useState(null);
@@ -355,6 +355,9 @@ export function FreezerLayoutView({ layouts, meals, stock = [], update, setMessa
 
   function save(original, next, onSuccess) {
     try {
+      if (onMutateLayout) {
+        return onMutateLayout({ id: next.id, next, expectedLayouts: editing.expectedLayouts }, onSuccess);
+      }
       update(data => {
         const current = data.freezerLayouts.find(item => item.id === next.id);
         if (original ? !sameLayout(current, original) : current) {
@@ -388,6 +391,9 @@ export function FreezerLayoutView({ layouts, meals, stock = [], update, setMessa
     }
     if (!confirm(t('freezer.layout.confirmDelete', { name: layout.name }))) return;
     try {
+      if (onMutateLayout) {
+        return onMutateLayout({ id: layout.id, next: null, expectedLayouts: structuredClone(layouts) });
+      }
       update(data => {
         const current = data.freezerLayouts.find(item => item.id === layout.id);
         if (!sameLayout(current, layout)) throw new Error(t('freezer.validation.changed'));
@@ -399,6 +405,10 @@ export function FreezerLayoutView({ layouts, meals, stock = [], update, setMessa
     } catch (error) {
       setMessage(error.message);
     }
+  }
+
+  function startEdit(original) {
+    setEditing({ original, expectedLayouts: onMutateLayout ? structuredClone(layouts) : undefined });
   }
 
   function startMove(tile, initialDestination) {
@@ -427,13 +437,13 @@ export function FreezerLayoutView({ layouts, meals, stock = [], update, setMessa
       onMove={onMoveMeal} onTransferPortions={onTransferPortions} onCancel={() => setMoving(null)}/>}
     {editing ? <LayoutEditor key={editing.original?.id ?? 'new'} original={editing.original}
       meals={meals} stock={stock} onSave={save} onCancel={() => setEditing(null)}/> :
-      <button type="button" className="primary" disabled={busy} onClick={() => setEditing({ original: null })}>{t('freezer.layout.create')}</button>}
+      <button type="button" className="primary" disabled={busy} onClick={() => startEdit(null)}>{t('freezer.layout.create')}</button>}
     <label style={{ display: 'block', margin: '12px 0' }}>{t('freezer.layout.searchLocation')}
       <input value={search} onChange={e => setSearch(e.target.value)} placeholder={t('freezer.filter.searchMeal')}/>
     </label>
     {!freezers.length && <p className="muted">{t('freezer.location.notConfigured')}</p>}
     {freezers.map(layout => <FreezerGrid key={layout.id} layout={layout} search={search} editing={busy} fileUrls={fileUrls}
-      onEdit={() => setEditing({ original: layouts.find(item => item.id === layout.id) })}
+      onEdit={() => startEdit(layouts.find(item => item.id === layout.id))}
       dragTarget={dragTarget}
       onRemove={() => remove(layouts.find(item => item.id === layout.id))} onEditMeal={startMove}/>)}
     <section className="card freezer-plan-unassigned" aria-label={t('freezer.location.unassigned')}>

@@ -9,6 +9,8 @@ import { catalogFields } from './formFields.js';
 import { catalogPresentation } from './catalogPresentation.js';
 import { EditForm } from '../../components/ui/EditForm.jsx';
 import { Button, IconButton } from '../../components/ui/Button.jsx';
+import { NormalizedPurchaseForm } from '../spending/NormalizedPurchaseForm.jsx';
+import { normalizedOfferPurchaseDraft } from './normalizedOffers.js';
 import './offers.css';
 
 const filters = [
@@ -17,10 +19,10 @@ const filters = [
   { id: 'target', label: 'catalog.filter.target' }
 ];
 
-function CatalogForm({ catalogForm, setCatalogForm, locations, addCatalog, t }) {
+function CatalogForm({ catalogForm, setCatalogForm, locations, addCatalog, ready, t }) {
   const change = key => e => setCatalogForm({ ...catalogForm, [key]: e.target.value });
   return (
-    <form className="form-card card" onSubmit={addCatalog}>
+    <form className="form-card card" onSubmit={e => { if (!ready) e.preventDefault(); else addCatalog(e); }}>
       <h2><Plus size={18}/> {t('catalog.form.heading')}</h2>
       <div className="form-grid">
         <label>{t('catalog.field.name')}<input required value={catalogForm.name} onChange={change('name')}/></label>
@@ -32,7 +34,7 @@ function CatalogForm({ catalogForm, setCatalogForm, locations, addCatalog, t }) 
         <label>{t('catalog.field.targetPrice')}<input type="number" step="0.01" value={catalogForm.target} onChange={change('target')} placeholder={t('catalog.form.targetPlaceholder')}/></label>
         <label>{t('catalog.field.location')}<LocationSelect locations={locations} t={t} value={effectiveLocationId(catalogForm.defaultLocationId, locations)} onChange={change('defaultLocationId')}/></label>
       </div>
-      <Button type="submit"><Plus size={16}/> {t('catalog.form.add')}</Button>
+      <Button type="submit" disabled={!ready}><Plus size={16}/> {t('catalog.form.add')}</Button>
       {catalogForm.ean && <small className="muted ux07-barcode">{t('catalog.form.barcode', { code: catalogForm.ean })}</small>}
     </form>
   );
@@ -86,10 +88,11 @@ function PriceBadge({ verdict, best, t }) {
 }
 
 function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, setOpenHistory,
-  startEdit, deleteCatalog, verdictFor, offerPrice, setOfferPrice, savePrice, buyProduct, deletePrice, t, formats, display }) {
+  startEdit, deleteCatalog, verdictFor, offerPrice, setOfferPrice, savePrice, buyProduct, deletePrice, canBookPurchase = true, ready = true, t, formats, display }) {
   const [priceShop, setPriceShop] = useState(() => rows.find(r => offerPrice[p.id + '|' + r.shop])?.shop ?? null);
   const [purchaseShop, setPurchaseShop] = useState(null);
   const availablePurchases = rows.filter(row => row.last);
+  const canBuy = ready && canBookPurchase && (!p.normalizedProduct || p.normalizedProduct.stockUnit !== null);
   const selectedPurchase = availablePurchases.find(row => row.shop === purchaseShop);
   const history = [...(p.priceHistory || [])].reverse();
   const cheapest = Math.min(...rows.filter(r => r.last).map(r => r.last.price / r.size), Infinity);
@@ -101,8 +104,8 @@ function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, 
       <div className="ux07-detail-head">
         <ProductIllustration name={p.name}/>
         <div className="ux07-grow"><h2>{p.name}</h2><p className="muted">{t('catalog.detail.packAndStock', { pack: display.pack(p), count: display.number(offerStock(p)) })}</p></div>
-        <IconButton label={t('catalog.detail.edit')} onClick={() => startEdit(p.id)}><Pencil size={16}/></IconButton>
-        <IconButton label={t('catalog.detail.delete')} onClick={() => deleteCatalog(p)}><Trash2 size={16}/></IconButton>
+        <IconButton label={t('catalog.detail.edit')} disabled={!ready} onClick={() => startEdit(p.id)}><Pencil size={16}/></IconButton>
+        <IconButton label={t('catalog.detail.delete')} disabled={!ready} onClick={() => deleteCatalog(p)}><Trash2 size={16}/></IconButton>
       </div>
       <div className="ux07-price-summary">
         <div><small>{t('catalog.detail.usualPrice')}</small><strong>{display.eur(p.usualPrice)}</strong></div>
@@ -123,32 +126,32 @@ function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, 
               <td data-label={t('catalog.comparison.date')}>{last ? formats.formatDate(last.date) : '–'}</td>
               <td data-label={t('catalog.comparison.rating')}>{last ? <PriceBadge verdict={verdict} t={t} best={last.price / size === cheapest}/> : '–'}</td>
               <td><div className="ux07-row-actions">
-                <IconButton label={t('catalog.price.recordAt', { shop })} onClick={() => { setPriceShop(shop); setPurchaseShop(null); }}><Pencil size={16}/></IconButton>
-                <Button variant="ghost" className="icon-btn ui-icon-button" title={t('catalog.purchase.help')} aria-label={t('catalog.purchase.boughtAt', { shop })} disabled={!last} onClick={() => buyProduct(p, shop, last)}><ShoppingCart size={16}/></Button>
+                <IconButton label={t('catalog.price.recordAt', { shop })} disabled={!ready} onClick={() => { setPriceShop(shop); setPurchaseShop(null); }}><Pencil size={16}/></IconButton>
+                <Button variant="ghost" className="icon-btn ui-icon-button" title={t('catalog.purchase.help')} aria-label={t('catalog.purchase.boughtAt', { shop })} disabled={!last || !canBuy} onClick={() => buyProduct(p, shop, last)}><ShoppingCart size={16}/></Button>
               </div></td>
             </tr>
           ))}</tbody>
         </table>
       </div>
       <div className="ux07-actions ux07-detail-actions">
-        <Button onClick={() => { setPriceShop(selectedShop ? null : rows[0]?.shop ?? null); setPurchaseShop(null); }} disabled={!rows.length} aria-expanded={Boolean(selectedShop)}><Tag size={17}/> {t('catalog.price.record')}</Button>
-        <Button variant="outline" disabled={!availablePurchases.length} aria-expanded={purchaseShop !== null} onClick={() => { setPurchaseShop(purchaseShop === null ? '' : null); setPriceShop(null); }}><ShoppingCart size={17}/> {t('catalog.purchase.bought')}</Button>
-        <Button variant="outline" onClick={() => addToStock(p)}><Package size={17}/> {t('catalog.detail.addOne')}</Button>
+        <Button onClick={() => { setPriceShop(selectedShop ? null : rows[0]?.shop ?? null); setPurchaseShop(null); }} disabled={!ready || !rows.length} aria-expanded={Boolean(selectedShop)}><Tag size={17}/> {t('catalog.price.record')}</Button>
+        <Button variant="outline" disabled={!availablePurchases.length || !canBuy} aria-expanded={purchaseShop !== null} onClick={() => { setPurchaseShop(purchaseShop === null ? '' : null); setPriceShop(null); }}><ShoppingCart size={17}/> {t('catalog.purchase.bought')}</Button>
+        <Button variant="outline" disabled={!ready} onClick={() => addToStock(p)}><Package size={17}/> {t('catalog.detail.addOne')}</Button>
         <Button variant="outline" aria-expanded={Boolean(openHistory[p.id])} onClick={() => setOpenHistory(o => ({ ...o, [p.id]: !o[p.id] }))}><History size={17}/> {t('catalog.history.toggle', { count: display.number(history.length) })}</Button>
       </div>
       {purchaseShop !== null && <div className="ux07-price-entry">
         <label>{t('catalog.purchase.shop')}<select value={purchaseShop} onChange={e => setPurchaseShop(e.target.value)}>
           <option value="">{t('catalog.purchase.selectShop')}</option>{availablePurchases.map(row => <option key={row.shop} value={row.shop}>{t('catalog.purchase.shopAndPrice', { shop: row.shop, price: display.eur(row.last.price) })}</option>)}
         </select></label>
-        <Button disabled={!selectedPurchase} onClick={() => { if (selectedPurchase) buyProduct(p, selectedPurchase.shop, selectedPurchase.last); }}>{t('catalog.purchase.book')}</Button>
+        <Button disabled={!selectedPurchase || !canBuy} onClick={() => { if (selectedPurchase) buyProduct(p, selectedPurchase.shop, selectedPurchase.last); }}>{t('catalog.purchase.book')}</Button>
       </div>}
       {selectedShop && (
         <div className="ux07-price-entry">
           <label>{t('catalog.price.shop')}<select value={selectedShop} onChange={e => setPriceShop(e.target.value)}>{rows.map(r => <option key={r.shop} value={r.shop}>{r.shop}</option>)}</select></label>
           <label>{t('catalog.price.newPrice')}<input inputMode="decimal" placeholder={formats.formatNumber(0.89)} value={offerPrice[priceKey] || ''}
             onChange={e => setOfferPrice(o => ({ ...o, [priceKey]: e.target.value }))}
-            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (Number.isFinite(typed) && typed > 0) savePrice(p, selectedShop); } }}/></label>
-          <Button variant="secondary" title={t('catalog.price.save')} disabled={!(Number.isFinite(typed) && typed > 0)} onClick={() => savePrice(p, selectedShop)}><Check size={15}/> {t('catalog.price.save')}</Button>
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (ready && Number.isFinite(typed) && typed > 0) savePrice(p, selectedShop); } }}/></label>
+          <Button variant="secondary" title={t('catalog.price.save')} disabled={!ready || !(Number.isFinite(typed) && typed > 0)} onClick={() => savePrice(p, selectedShop)}><Check size={15}/> {t('catalog.price.save')}</Button>
           <Button variant="ghost" onClick={() => setPriceShop(null)}>{t('catalog.price.close')}</Button>
         </div>
       )}
@@ -156,10 +159,10 @@ function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, 
         <h3>{t('catalog.history.heading')}</h3>
         {!history.length && <p className="muted">{t('catalog.history.empty')}</p>}
         {history.map((h, i) => <div key={i} className="ux07-retailer">
-          <div className="ux07-grow"><b>{h.shop || '–'}</b><small>{t('catalog.history.dateAndUnitPrice', { date: formats.formatDate(h.date), price: display.unitPrice(h.price, h.size || p.packSize || 1, p.unit) })}</small>
-            <PriceBadge t={t} verdict={verdictFor(p, h.price, h.size || p.packSize || 1)}/></div>
+          <div className="ux07-grow"><b>{h.shop || '–'}</b><small>{t('catalog.history.dateAndUnitPrice', { date: formats.formatDate(h.date), price: display.unitPrice(h.price, h.size || p.packSize || 1, h.unit === 'pieces' ? 'Stk' : h.unit ?? p.unit) })}</small>
+            {(!p.normalizedProduct || h.unit === (p.normalizedProduct.packUnit ?? 'pieces')) && <PriceBadge t={t} verdict={verdictFor(p, h.price, h.size || p.packSize || 1)}/>}</div>
           <strong>{display.eur(h.price)}</strong>
-          <IconButton label={t('catalog.history.remove')} onClick={() => deletePrice(p, h)}><Trash2 size={14}/></IconButton>
+          <IconButton label={t('catalog.history.remove')} disabled={!ready} onClick={() => deletePrice(p, h)}><Trash2 size={14}/></IconButton>
         </div>)}
       </section>}
     </section>
@@ -169,12 +172,20 @@ function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, 
 export function OffersView({ catalogForm, setCatalogForm, locations, addCatalog, onScan, catalogCount,
   searchBox, catalogView, isEditing, cancelEdit, saveCatalog, shopsOf, lastPrice, offerStock,
   addToStock, openHistory, setOpenHistory, startEdit, deleteCatalog, verdictFor, offerPrice, setOfferPrice,
-  savePrice, buyProduct, deletePrice, t: translator, formats: formatters }) {
+  savePrice, buyProduct, deletePrice, normalizedData, normalizedOffersReady = true, onNormalizedPurchase, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const display = catalogPresentation(t, formats);
+  const ready = !normalizedData || normalizedOffersReady;
   const [formOpen, setFormOpen] = useState(() => Boolean(catalogForm.ean || catalogForm.name || catalogForm.usual || catalogForm.size || catalogForm.target));
   const [selectedId, setSelectedId] = useState(null);
   const [filter, setFilter] = useState('all');
+  const [purchaseDraft, setPurchaseDraft] = useState(null);
+  const startPurchase = (product, shop, observation) => {
+    if (!normalizedData) return buyProduct(product, shop, observation);
+    const draft = normalizedOfferPurchaseDraft(product, shop, observation);
+    if (draft) setPurchaseDraft({ householdId: normalizedData.householdId, draft });
+  };
+  const activePurchase = normalizedData && purchaseDraft?.householdId === normalizedData.householdId ? purchaseDraft.draft : null;
   const entries = catalogView.map(product => {
     const rows = getRows(product, shopsOf, lastPrice, verdictFor);
     return { product, rows, offer: rows.some(r => r.verdict && r.verdict.kind !== 'bad'), target: rows.some(r => r.verdict?.kind === 'good') };
@@ -195,7 +206,15 @@ export function OffersView({ catalogForm, setCatalogForm, locations, addCatalog,
           <Button variant="outline" onClick={() => { openForm(); onScan(); }}><ScanLine size={16}/> {t('catalog.heading.scan')}</Button>
         </div>
       </div>
-      {formVisible && <CatalogForm catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={locations} addCatalog={addCatalog} t={t}/>}
+      {!ready && <p className="muted" role="status">{t('catalog.validation.normalizedUnavailable')}</p>}
+      {activePurchase && onNormalizedPurchase && <NormalizedPurchaseForm key={activePurchase.id}
+        data={normalizedData} initialDraft={activePurchase} t={t} formats={formats}
+        onCancel={() => setPurchaseDraft(null)} onSubmit={async request => {
+          const accepted = await onNormalizedPurchase(request);
+          if (accepted === false) throw new Error(t('spending.validation.failed'));
+          setPurchaseDraft(null);
+        }}/>}
+      {formVisible && <CatalogForm catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={locations} addCatalog={addCatalog} ready={ready} t={t}/>}
       <div className="ux07-offers-grid">
         <section className="card ux07-catalog" aria-label={t('catalog.list.label')}>
           <h2>{t('catalog.list.heading', { count: display.number(catalogCount) })}</h2>
@@ -212,8 +231,8 @@ export function OffersView({ catalogForm, setCatalogForm, locations, addCatalog,
             </button>)}
           </div>
         </section>
-        {selected && (isEditing(selected.product.id) ? <EditForm key={selected.product.id} fields={catalogFields(locations, t)} t={t} initial={{ ...selected.product, defaultLocationId: legacyLocationId(locations, selected.product.defaultLocation), packSize: selected.product.packSizeKnown === false ? '' : selected.product.packSize }} onCancel={cancelEdit} onSave={f => saveCatalog(selected.product.id, f)}/> :
-          <ProductDetail key={selected.product.id} product={selected.product} rows={selected.rows} offerStock={offerStock} addToStock={addToStock} openHistory={openHistory} setOpenHistory={setOpenHistory} startEdit={startEdit} deleteCatalog={deleteCatalog} verdictFor={verdictFor} offerPrice={offerPrice} setOfferPrice={setOfferPrice} savePrice={savePrice} buyProduct={buyProduct} deletePrice={deletePrice} t={t} formats={formats} display={display}/>)}
+        {selected && (isEditing(selected.product.id) ? <EditForm key={selected.product.id} fields={catalogFields(locations, t).filter(([field]) => !normalizedData || field !== 'bestPrice')} t={t} initial={{ ...selected.product, defaultLocationId: normalizedData ? selected.product.defaultLocationId ?? '' : legacyLocationId(locations, selected.product.defaultLocation), packSize: selected.product.packSizeKnown === false ? '' : selected.product.packSize }} busy={!ready} onCancel={cancelEdit} onSave={f => saveCatalog(selected.product.id, f)}/> :
+          <ProductDetail key={selected.product.id} product={selected.product} rows={selected.rows} offerStock={offerStock} addToStock={addToStock} openHistory={openHistory} setOpenHistory={setOpenHistory} startEdit={startEdit} deleteCatalog={deleteCatalog} verdictFor={verdictFor} offerPrice={offerPrice} setOfferPrice={setOfferPrice} savePrice={savePrice} buyProduct={startPurchase} canBookPurchase={!normalizedData || Boolean(onNormalizedPurchase)} ready={ready} deletePrice={deletePrice} t={t} formats={formats} display={display}/>)}
       </div>
     </div>
   );

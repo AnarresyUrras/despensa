@@ -8,7 +8,7 @@ import { createRecipeDetailsDraft } from '../recipes/recipeDetails.js';
 import { useRecipePdfImport } from '../recipes/import/useRecipePdfImport.js';
 import { RecipePdfReview } from '../recipes/import/RecipePdfReview.jsx';
 
-export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCreate, onClose, message, saving, structuredRecipeEditing = false, t: translator, formats: formatters }) {
+export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCreate, onClose, message, saving, storageVersion = 1, structuredRecipeEditing = false, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const [mode, setMode] = useState('pick'); // 'pick' | 'new'
   const [q, setQ] = useState('');
@@ -210,10 +210,10 @@ export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCr
 
             {structuredRecipeEditing && <RecipePdfReview t={t} formats={formats} state={pdfImport.state}
               onAccept={acceptPdf} onSkip={pdfImport.skip}/>}
-            {structuredRecipeEditing && <StructuredRecipeEditor t={t} formats={formats} stock={stock} meals={meals}
+            {structuredRecipeEditing && <StructuredRecipeEditor t={t} formats={formats} stock={stock} meals={meals} storageVersion={storageVersion}
               value={form.recipeDetails ?? createRecipeDetailsDraft()}
               onChange={recipeDetails => setForm(previous => ({ ...previous, recipeDetails }))}/>}
-            <IngredientsEditor t={t} stock={stock} value={ings} onChange={setIngs}/>
+            <IngredientsEditor t={t} stock={stock} normalized={storageVersion === 2} value={ings} onChange={setIngs}/>
 
             <button className="primary" disabled={busy || (structuredRecipeEditing && pdfImport.blocked)}>
               <Check size={16}/> {busy ? t('common.actions.saving') : t('recipes.editor.saveAndSelect')}

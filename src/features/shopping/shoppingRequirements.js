@@ -416,7 +416,9 @@ export function hasExpiredShoppingDismissal(d, now) {
 export function hasRestockShoppingItem(items, product) {
   return items.some(item => !item.done && (
     item.stockId === product.id || (!item.stockId &&
-      normName(item.name) === normName(product.name) &&
-      (!item.unit || item.unit === product.unit))
+      (product.productId && item.productId
+        ? item.productId === product.productId
+        : normName(item.name) === normName(product.name)) &&
+      (!item.unit || item.unit === product.unit || item.unit === product.stockUnit))
   ));
 }

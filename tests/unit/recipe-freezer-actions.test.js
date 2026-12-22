@@ -343,3 +343,42 @@ describe('ARCH-08: Freezer actions', () => {
       .not.toHaveBeenCalled();
   });
 });
+
+describe('v2 freezer batches', () => {
+  const v2 = { storageVersion: 2, stock: [], products: [], freezerMeals: [] };
+  test('uses the freezer batch RPC with one portion size and a stable operation ID', async () => {
+    const { recipes, dependencies } = setup({ supabase: {}, dataRef: { current: v2 } });
+    await recipes.addMeal({ preventDefault: vi.fn() });
+    expect(dependencies.runInventoryWorkflow).toHaveBeenCalledExactlyOnceWith(
+      'create_normalized_freezer_batch', { meal: expect.objectContaining({ id: 'fictional-meal', portions: 3, small: 0 }) },
+      expect.any(Function), undefined, 'fictional-meal');
+    expect(dependencies.update).not.toHaveBeenCalled();
+  });
+
+  test('clears only stored portions of a v2 batch and hides the action for an empty batch', () => {
+    const confirm = vi.fn(() => true);
+    vi.stubGlobal('confirm', confirm);
+    try {
+      const fixture = { id: 'fixture', name: 'Frozen food', portions: 3, recipeText: 'Retain this recipe' };
+      const { freezer, dependencies } = setup({ supabase: {}, dataRef: { current: v2 } });
+      freezer.deleteMeal({ ...fixture, portions: 0 });
+      expect(confirm).not.toHaveBeenCalled();
+      freezer.deleteMeal(fixture);
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining('3'));
+      expect(dependencies.runInventoryWorkflow).toHaveBeenCalledExactlyOnceWith(
+        'clear_normalized_freezer_batch', { id: fixture.id, expected: fixture });
+      expect(dependencies.update).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  test('allows a v2 raw ingredient metadata edit without submitting editable physical quantities', async () => {
+    const fixture = { id: 'fixture', name: 'Raw carrots', date: '2026-01-01', portions: 3, freezerItemType: 'ingredient' };
+    const { recipes, dependencies } = setup({ supabase: {}, editing: { original: fixture },
+      dataRef: { current: { ...v2, freezerMeals: [fixture] } } });
+    await recipes.saveMeal(fixture.id, { ...fixture, name: 'Cut carrots', portions: 50, box: 'other', category: '' });
+    expect(dependencies.runInventoryWorkflow).toHaveBeenCalledExactlyOnceWith('edit_normalized_freezer_ingredient', {
+      id: fixture.id, expected: fixture,
+      changes: { name: 'Cut carrots', date: fixture.date, category: '', freezerItemType: 'ingredient' }
+    }, expect.any(Function));
+  });
+});
