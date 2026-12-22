@@ -47,11 +47,11 @@ test('manual stock selection distinguishes walls, groups unmapped locations, and
 
 test.each([
   ['es', 'Despensa', 'Añadir a mano', 'Añadir producto a mano', 'Ubicación', 'Elige una opción',
-    'Sin asignar', 'Acciones de la ubicación Schrank 1', 'Renombrar ubicación Schrank 1', 'Renombrar ubicación', 'Nombre nuevo', 'Guardar', 'Escribe un nombre.'],
+    'Sin asignar', 'Armario 1', 'Acciones de la ubicación Armario 1', 'Renombrar ubicación Armario 1', 'Renombrar ubicación', 'Nombre nuevo', 'Guardar', 'Escribe un nombre.'],
   ['en', 'Pantry', 'Add manually', 'Add a product manually', 'Location', 'Choose an option',
-    'Not mapped', 'Actions for location Schrank 1', 'Rename location Schrank 1', 'Rename location', 'New name', 'Save', 'Enter a name.']
-])('location grouping and rename use the active %s locale without translating saved names', async (
-  locale, tab, open, manualTitle, field, placeholder, unmapped, actions, rename, renameTitle, renameField, save, blank
+    'Not mapped', 'Cabinet 1', 'Actions for location Cabinet 1', 'Rename location Cabinet 1', 'Rename location', 'New name', 'Save', 'Enter a name.']
+])('location grouping and rename use the active %s locale with localized built-in names and unchanged saved furniture', async (
+  locale, tab, open, manualTitle, field, placeholder, unmapped, defaultName, actions, rename, renameTitle, renameField, save, blank
 ) => {
   localStorage.setItem(localePreferenceKey(null), locale);
   renderApp({ categories: locations, kitchenLayouts: [layout] }, tab);
@@ -60,15 +60,20 @@ test.each([
   expect(within(select).getByRole('option', { name: placeholder }).value).toBe('');
   expect(within(select).getByRole('group', { name: unmapped })).toBeTruthy();
   expect(within(select).getByRole('option', {
-    name: 'Puzzle wand › Unterschrank 2; Fensterwand › Unterschrank 2 · Schrank 1'
+    name: 'Puzzle wand › Unterschrank 2; Fensterwand › Unterschrank 2 · ' + defaultName
   }).value).toBe(locations[0].id);
   fireEvent.click(button(actions));
   fireEvent.click(button(rename));
   const form = within(screen.getByRole('form', { name: renameTitle }));
-  expect(form.getByLabelText(renameField).value).toBe('Schrank 1');
-  fireEvent.change(form.getByLabelText(renameField), { target: { value: ' ' } });
+  expect(form.getByLabelText(renameField).value).toBe(defaultName);
   fireEvent.click(form.getByRole('button', { name: save }));
-  await waitFor(() => expect(form.getByRole('alert').textContent).toBe(blank));
+  expect(state().categories[0].name).toBe('Schrank 1');
+  fireEvent.click(button(actions));
+  fireEvent.click(button(rename));
+  const reopened = within(screen.getByRole('form', { name: renameTitle }));
+  fireEvent.change(reopened.getByLabelText(renameField), { target: { value: ' ' } });
+  fireEvent.click(reopened.getByRole('button', { name: save }));
+  await waitFor(() => expect(reopened.getByRole('alert').textContent).toBe(blank));
 });
 
 test('rename is explicit, rejects blank and duplicate names, preserves draft on failure, and reloads all references', async () => {

@@ -84,8 +84,13 @@ test('v2 shopping updates immediately in another signed-in browser without manua
     const peerNavigations = [];
     page.on('framenavigated', frame => { if (frame === page.mainFrame()) pageNavigations.push(frame.url()); });
     peer.on('framenavigated', frame => { if (frame === peer.mainFrame()) peerNavigations.push(frame.url()); });
+    const peerDraft = peer.getByRole('textbox', { name: 'Produkt hinzufügen', exact: true });
+    await peerDraft.fill('Fictional unsaved draft');
     await addItem(page, 'Geteilte Linsen');
     await expect(button(peer, 'Geteilte Linsen abhaken')).toBeEnabled({ timeout: 10_000 });
+    await expect(peerDraft).toHaveValue('Fictional unsaved draft');
+    expect((await rows(shopping(a.client, shared.id))).some(row => row.data.name === 'Fictional unsaved draft')).toBe(false);
+    await peerDraft.clear();
     await button(peer, 'Geteilte Linsen abhaken').click();
     await expect(button(page, 'Geteilte Linsen abhaken aufheben')).toHaveAttribute('aria-pressed', 'true', { timeout: 10_000 });
     expect(pageNavigations).toEqual([]);

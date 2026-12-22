@@ -144,21 +144,91 @@ describe('BUG-143 gated cloud bootstrap and compatibility', () => {
     expect(deps.setMessage).toHaveBeenLastCalledWith(expect.stringContaining('neueres Speicherformat'));
   });
 
-  test.each(['UPDATE', 'DELETE'])('keeps the active tab when a normalized remote %s reloads the household', async eventType => {
+  const restock = { id: 'restock:fictional', name: 'Fictional beans', qty: 2, done: false };
+  const shoppingRow = data => ({ household_id: householdId, id: data.id, kind: 'shopping', data, seq: 1 });
+  async function normalizedShopping(initial = null) {
     client.rpc.mockResolvedValue(upgraded);
-    pageRead.mockResolvedValue({ data: [], error: null });
-    const { result, deps, load } = setup(true, true);
-    await load();
-    expect(result.current.cloudReady).toBe(true);
-    expect(deps.resetHouseholdUi).toHaveBeenLastCalledWith({ preserveTab: false });
-    await act(async () => {
-      const row = { household_id: householdId, id: 'stock-1' };
+    let server = initial ? [shoppingRow(initial)] : [];
+    pageRead.mockImplementation(async cursor => ({
+      data: cursor ? [] : server, error: null
+    }));
+    const hook = setup(true, true);
+    await hook.load();
+    expect(hook.result.current.cloudReady).toBe(true);
+    function setServer(item) { server = item ? [shoppingRow(item)] : []; }
+    function emit(eventType = 'UPDATE') {
+      const row = { ...shoppingRow(restock), client: 'fictional-client' };
       if (eventType === 'DELETE') callbacks.DELETE({ eventType, old: row });
       else callbacks['*']({ eventType, new: row });
+    }
+    return { ...hook, setServer, emit };
+  }
+
+  test.each(['UPDATE', 'DELETE'])('refreshes a normalized %s without resetting the active UI or subscription', async eventType => {
+    const { result, deps, setServer, emit } = await normalizedShopping(eventType === 'DELETE' ? restock : null);
+    const scope = result.current.captureScope();
+    const before = deps.dataRef.current;
+    const expected = eventType === 'DELETE' ? [] : [restock];
+    setServer(expected[0]);
+    await act(async () => { emit(eventType); });
+    await waitFor(() => expect(deps.dataRef.current.shopping).toEqual(expected));
+    expect(deps.dataRef.current).not.toBe(before);
+    expect(result.current.cloudReady).toBe(true);
+    expect(result.current.isCurrentScope(scope)).toBe(true);
+    expect(result.current.realtimeConfirmed).toBe(true);
+    expect(deps.resetHouseholdUi).toHaveBeenCalledExactlyOnceWith({ preserveTab: false });
+    expect(client.channel).toHaveBeenCalledTimes(1);
+    expect(client.removeChannel).not.toHaveBeenCalled();
+  });
+
+  test('coalesces a burst of normalized notifications and retries a read superseded by a newer revision', async () => {
+    const { result, deps, setServer, emit } = await normalizedShopping();
+    const scope = result.current.captureScope();
+    let release;
+    pageRead.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+    setServer(restock);
+    await act(async () => { emit(); emit(); });
+    await waitFor(() => expect(release).toBeTypeOf('function'));
+    const updated = { ...restock, qty: 3 };
+    setServer(updated);
+    await act(async () => {
+      emit();
+      release({ data: [shoppingRow(restock)], error: null });
     });
-    await waitFor(() => expect(result.current.cloudReady).toBe(true));
+    await waitFor(() => expect(deps.dataRef.current.shopping).toEqual([updated]));
+    expect(deps.commit.mock.calls.some(([snapshot]) => snapshot.shopping?.[0]?.qty === 2)).toBe(false);
+    expect(result.current.isCurrentScope(scope)).toBe(true);
+    expect(deps.resetHouseholdUi).toHaveBeenCalledTimes(1);
+  });
+
+  test('ignores a late normalized refresh after a local write installs a newer snapshot', async () => {
+    const { result, deps, setServer, emit } = await normalizedShopping();
+    const scope = result.current.captureScope();
+    let release;
+    pageRead.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+    setServer(restock);
+    await act(async () => { emit(); });
+    await waitFor(() => expect(release).toBeTypeOf('function'));
+    const updated = { ...restock, qty: 4 };
+    await act(async () => {
+      deps.canReloadOutbox.mockReturnValue(false);
+      deps.commit({ ...deps.dataRef.current, shopping: [updated] }, { replaceRows: [shoppingRow(updated)] });
+      release({ data: [shoppingRow(restock)], error: null });
+    });
+    expect(deps.dataRef.current.shopping).toEqual([updated]);
+    expect(result.current.isCurrentScope(scope)).toBe(true);
+    expect(deps.resetHouseholdUi).toHaveBeenCalledTimes(1);
+  });
+
+  test('still closes the write gate when Realtime detects an unverified storage contract', async () => {
+    const { result, deps, emit } = await normalizedShopping();
+    const scope = result.current.captureScope();
+    client.rpc.mockResolvedValue({ data: { version: 2, writesPaused: true }, error: null });
+    await act(async () => { emit(); });
+    await waitFor(() => expect(result.current.cloudReady).toBe(false));
+    expect(result.current.isCurrentScope(scope)).toBe(false);
     expect(deps.resetHouseholdUi).toHaveBeenLastCalledWith({ preserveTab: true });
-    expect(client.rpc.mock.calls.length).toBeGreaterThan(3);
+    expect(deps.setMessage).toHaveBeenLastCalledWith(expect.stringContaining('gewartet'));
   });
 
   test('mixed mode pins the server format per household and does not reuse the v1 cache for v2', async () => {
@@ -293,12 +363,16 @@ describe('BUG-143 gated cloud bootstrap and compatibility', () => {
       let respond;
       client.rpc.mockImplementationOnce(() => new Promise(resolve => { respond = resolve; }));
       await act(async () => callbacks.DELETE({ eventType: 'DELETE', old: { household_id: householdId, id: 'peer' } }));
-      expect(result.current.cloudReady).toBe(false);
+      await waitFor(() => expect(respond).toBeTypeOf('function'));
+      expect(result.current.cloudReady).toBe(true);
+      const oldScope = result.current.captureScope();
       online.mockReturnValue(false);
       await act(async () => {
         window.dispatchEvent(new Event('offline'));
         respond({ data: null, error: { code: 'network' } });
       });
+      expect(result.current.cloudReady).toBe(false);
+      expect(result.current.isCurrentScope(oldScope)).toBe(false);
       online.mockReturnValue(true);
       await act(async () => window.dispatchEvent(new Event('online')));
       await waitFor(() => expect(result.current.cloudReady).toBe(true));

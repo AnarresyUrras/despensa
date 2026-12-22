@@ -231,6 +231,7 @@
 }
 
 .freezer-inventory-board .freezer-compact-meal {
+  align-self: start;
   min-height: 0;
   min-width: 0;
   padding: 6px;
@@ -267,10 +268,15 @@
 .freezer-compact-summary .freezer-compact-disclosure[aria-expanded="true"] {
   background: var(--color-freezer-surface);
 }
-.freezer-compact-details { display: grid; gap: var(--space-1); }
-.freezer-compact-details .plan-head { justify-content: flex-start; gap: var(--space-1); }
+.freezer-card-date {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
 .freezer-age-indicator { display: inline-block; flex: 0 0 8px; height: 8px; border-radius: 50%; }
-.freezer-compact-links { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .freezer-empty-label { align-self: flex-start; }
 .freezer-whole-meal-note { font-size: 0.75rem; }
 .freezer-inventory-board .meal-actions > button {
@@ -290,7 +296,7 @@
   min-width: 0;
 }
 .freezer-compact-expanded[hidden] { display: none; }
-.freezer-compact-recipe-details { font-size: var(--text-supporting); }
+.freezer-card-location { font-size: var(--text-supporting); }
 .freezer-inventory-board .freezer-compact-expanded .meal-actions { margin-top: 0; }
 .freezer-inventory-board .freezer-compact-expanded .meal-actions > button {
   display: inline-flex;

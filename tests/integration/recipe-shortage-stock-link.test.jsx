@@ -19,11 +19,11 @@ test('links a differently named pantry item directly from the shortage and survi
   expect(screen.queryByRole('combobox', { name: 'Vorratsprodukt' })).toBeNull();
   const hit = screen.getByRole('radio', { name: /Gemischtes Hackfleisch.*Kühlschrank.*500 g/ });
   expect(hit.checked).toBe(false);
-  expect(screen.getByRole('button', { name: 'Zuordnung speichern' }).disabled).toBe(true);
+  expect(screen.getByRole('button', { name: 'Für dieses Rezept verwenden' }).disabled).toBe(true);
   selectHit(/Gemischtes Hackfleisch/);
   expect(hit.checked).toBe(true);
   expect(state().freezerMeals[0].recipeIngredients[0]).not.toHaveProperty('stockId');
-  fireEvent.click(screen.getByRole('button', { name: 'Zuordnung speichern' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Für dieses Rezept verwenden' }));
 
   await waitFor(() => expect(screen.getByText('Alle Zutaten vorhanden')).toBeTruthy());
   const saved = state();
@@ -69,13 +69,13 @@ test('searches ordinary pantry and freezer stock, but does not offer a cooked TK
   const search = screen.getByRole('searchbox', { name: 'Vorrat und TK durchsuchen' });
   fireEvent.change(search, { target: { value: 'nichts vorhanden' } });
   expect(screen.getByText('Keine Produkte gefunden.')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Zuordnung speichern' }).disabled).toBe(true);
+  expect(screen.getByRole('button', { name: 'Für dieses Rezept verwenden' }).disabled).toBe(true);
   fireEvent.change(search, { target: { value: 'TK erbsen' } });
   const filtered = within(screen.getByRole('group', { name: 'Passende Produkte' }));
   expect(filtered.queryByRole('radio', { name: /Schrank 1/ })).toBeNull();
   expect(filtered.getByRole('radio', { name: /Erbsen.*Gefrierschrank.*400 g/ })).toBeTruthy();
   selectHit(/Erbsen.*Gefrierschrank/);
-  fireEvent.click(screen.getByRole('button', { name: 'Zuordnung speichern' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Für dieses Rezept verwenden' }));
   await screen.findByText('Alle Zutaten vorhanden');
   expect(state().freezerMeals.find(item => item.id === planned.id).recipeIngredients[0].stockId).toBe('frozen-peas');
   expect(state().stock.find(item => item.id === freezerItem.id).closed).toBe(1);
@@ -96,8 +96,8 @@ test('keeps long result sets compact and does not save a selection hidden by a n
   const search = screen.getByRole('searchbox', { name: 'Vorrat und TK durchsuchen' });
   fireEvent.change(search, { target: { value: 'Sorte 2' } });
   expect(screen.getAllByRole('radio')).toHaveLength(1);
-  expect(screen.getByRole('button', { name: 'Zuordnung speichern' }).disabled).toBe(true);
+  expect(screen.getByRole('button', { name: 'Für dieses Rezept verwenden' }).disabled).toBe(true);
   selectHit(/Hackfleisch Sorte 2/);
-  expect(screen.getByRole('button', { name: 'Zuordnung speichern' }).disabled).toBe(false);
+  expect(screen.getByRole('button', { name: 'Für dieses Rezept verwenden' }).disabled).toBe(false);
   expect(state().freezerMeals[0].recipeIngredients[0]).not.toHaveProperty('stockId');
 });

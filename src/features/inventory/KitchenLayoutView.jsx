@@ -7,13 +7,12 @@ import { KitchenFurnitureDrawing } from './KitchenFurnitureDrawing.jsx';
 import { createKitchenPreview } from './kitchenLayoutPreview.js';
 import './kitchenLayout.css';
 
-const preview = createKitchenPreview();
-
 const isStorage = item => KITCHEN_STORAGE_TYPES.includes(item.type);
 
-export function KitchenLayoutView({ layout = preview, isPreview = true, groups = [],
+export function KitchenLayoutView({ layout: savedLayout, isPreview = true, groups = [],
   selectedLocationId = null, onSelectLocation, onApplyLayout, temporary = false, persistent = false, search = '', active = true, desktop = false, children }) {
   const { t, formats } = useInventoryLocale();
+  const layout = savedLayout ?? createKitchenPreview(t);
   const quantity = value => inventoryQuantity(formats, value);
   const productCount = count => t('inventory.stock.productCount', { count, formattedCount: quantity(count) });
   const locationLabel = item => item.location

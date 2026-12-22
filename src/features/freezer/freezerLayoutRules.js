@@ -40,15 +40,17 @@ function containsPosition(size, { level, row, column }) {
     Number.isInteger(column) && column >= 0 && column < size.columns;
 }
 
-function createCompartment(position, names, makeId) {
+const defaultBoxName = number => `Box ${number}`;
+
+function createCompartment(position, names, makeId, boxName = defaultBoxName) {
   let number = 1;
-  while (names.has(`Box ${number}`)) number++;
-  const name = `Box ${number}`;
+  while (names.has(boxName(number))) number++;
+  const name = boxName(number);
   names.add(name);
   return { id: `freezer-box:${makeId()}`, name, ...position };
 }
 
-function buildCompartments(size, previous, meals, makeId, previousSize, stock) {
+function buildCompartments(size, previous, meals, makeId, previousSize, stock, boxName) {
   const { levels, rows, columns } = size;
   const old = new Map(previous.map(box => [key(box), box]));
   const removed = previous.filter(box =>
@@ -69,34 +71,34 @@ function buildCompartments(size, previous, meals, makeId, previousSize, stock) {
         // Missing positions inside the old geometry are intentional gaps.
         // Only newly introduced coordinates receive default compartments.
         if (previousSize && containsPosition(previousSize, position)) continue;
-        boxes.push(createCompartment(position, names, makeId));
+        boxes.push(createCompartment(position, names, makeId, boxName));
       }
     }
   }
   return boxes;
 }
 
-export function createFreezerLayout(config, makeId = newId) {
+export function createFreezerLayout(config, makeId = newId, boxName) {
   const name = requiredName(config.name);
   const size = dimensions(config);
   return {
     id: `freezer-layout:${makeId()}`, name, ...size, preferred: config.preferred === true,
     ...(config.initialFreezing === undefined ? {} : { initialFreezing: config.initialFreezing === true }),
-    compartments: buildCompartments(size, [], [], makeId)
+    compartments: buildCompartments(size, [], [], makeId, undefined, [], boxName)
   };
 }
 
-export function updateFreezerLayout(layout, config, meals, makeId = newId, stock = []) {
+export function updateFreezerLayout(layout, config, meals, makeId = newId, stock = [], boxName) {
   const name = requiredName(config.name);
   const size = dimensions(config);
   return {
     ...layout, name, ...size, preferred: config.preferred === undefined ? layout.preferred === true : config.preferred === true,
     ...(config.initialFreezing === undefined ? {} : { initialFreezing: config.initialFreezing === true }),
-    compartments: buildCompartments(size, layout.compartments, meals, makeId, layout, stock)
+    compartments: buildCompartments(size, layout.compartments, meals, makeId, layout, stock, boxName)
   };
 }
 
-export function setFreezerCompartmentEnabled(layout, position, enabled, meals, makeId = newId, stock = []) {
+export function setFreezerCompartmentEnabled(layout, position, enabled, meals, makeId = newId, stock = [], boxName) {
   if (!position || !containsPosition(dimensions(layout), position)) {
     throw new RangeError('Invalid freezer compartment position');
   }
@@ -110,7 +112,7 @@ export function setFreezerCompartmentEnabled(layout, position, enabled, meals, m
   }
   // Re-enabling creates a new identity, never reviving an old recipe assignment.
   const names = new Set(layout.compartments.map(box => box.name));
-  const compartment = createCompartment({ level, row, column }, names, makeId);
+  const compartment = createCompartment({ level, row, column }, names, makeId, boxName);
   return {
     ...layout,
     compartments: [...layout.compartments, compartment].sort((a, b) =>

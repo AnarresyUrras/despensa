@@ -542,7 +542,7 @@ InventoryView owns pantry forms, category and product cards, and inventory/histo
 
 ### Phase 4: Freezer and recipes
 
-FreezerView owns preparation forms, portion filters, freezer cards, and recipe details. RecipeEditor owns the controlled attachment replacement/removal controls and ingredient editor used in meal editing. ActivityView is shared with inventory for movement history. App retains form and attachment state, file lifecycle, navigation, inventory workflow orchestration, and all mutations. The original recook and delete handlers are moved out of the JSX into named App callbacks without changing their operations, confirmation, or cloud/local paths. The view imports existing formatting and presentation helpers and does not import App or persistence services. Two navigation characterization tests supplement the existing freezer, recipe, cloud and atomic inventory integration tests. The characterization tests passed in the final validation.
+FreezerView owns preparation forms, portion filters and compact freezer cards. Its recipe shortcut passes the meal ID to App, which opens the original detail in RecipesView. RecipeEditor owns the controlled attachment replacement/removal controls and ingredient editor used in meal editing. ActivityView is shared with inventory for movement history. App retains form and attachment state, file lifecycle, navigation, inventory workflow orchestration, and all mutations. The original recook and delete handlers are moved out of the JSX into named App callbacks without changing their operations, confirmation, or cloud/local paths. The view imports existing formatting and presentation helpers and does not import App or persistence services. Two navigation characterization tests supplement the existing freezer, recipe, cloud and atomic inventory integration tests. The characterization tests passed in the final validation.
 
 ### Phase 5: Dashboard, meal planning and cooking
 
@@ -1835,6 +1835,25 @@ packages. The completion report identifies quantities not deducted and does
 not offer to create new shopping entries for ingredients already used.
 Planned shopping requirements and explicit purchase registration remain
 separate workflows.
+
+### Recipe-specific stock selection (#158)
+
+The ingredient picker searches pantry and freezer stock, including named
+compartments. Selecting a source does not reserve stock. The picker keeps
+amounts in memory until confirmation and checks the original ingredient list
+against the current recipe before saving.
+
+A single full match uses the existing recipe link. For a split, each chosen
+source becomes a structured ingredient line with its assigned quantity in
+grams, milliliters or pieces. Any remainder becomes a separate unlinked line
+subject to normal recipe matching. This preserves the total requirement and
+lets users change individual links. Each split allocation must correspond to
+whole closed packages. A single compatible link can still describe a partial
+package for manual review at cooking time.
+
+The local editor, guarded v1 meal edit and v2 recipe mutation save only the
+ingredient list. Cooking completion rechecks stock and applies the existing
+deduction rules. No inventory migration is needed for these lines.
 
 ### Freezer destination and preferences
 

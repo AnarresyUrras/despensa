@@ -164,6 +164,8 @@
   display: grid;
   gap: var(--space-2);
   margin-block-start: var(--space-1);
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   padding: var(--space-2);
   border: 1px solid var(--color-divider);
   border-radius: var(--radius-control);
@@ -299,3 +301,6 @@
   justify-content: center;
 }
 .cooking-ingredient-row .dashboard-recipe-stock-assignment > div:not([hidden]) { grid-column: 1 / -1; }
+
+.recipe-stock-sources { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.recipe-stock-sources button { min-height: 44px; flex: 1 1 auto; }

@@ -4,7 +4,8 @@ import { locationRenameError } from '../../domain/pantryLocationRename.js';
 
 export function LocationRenameForm({ draft, locations, legacy, onSave, onClose }) {
   const { t } = useInventoryLocale();
-  const [name, setName] = useState(draft.name);
+  const initialName = draft.displayName ?? draft.name;
+  const [name, setName] = useState(initialName);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const inputRef = useRef(null);
@@ -13,6 +14,10 @@ export function LocationRenameForm({ draft, locations, legacy, onSave, onClose }
   async function submit(event) {
     event.preventDefault();
     if (saving) return;
+    if (name.trim() === initialName) {
+      onClose();
+      return;
+    }
     const request = { locationId: draft.id, expectedName: draft.name, name: name.trim() };
     const validation = locationRenameError(locations, request, { legacy });
     if (validation) {
@@ -36,7 +41,7 @@ export function LocationRenameForm({ draft, locations, legacy, onSave, onClose }
   }
 
   return <form className="card inventory-location-rename" aria-label={t('inventory.location.rename')} onSubmit={submit}>
-    <h3>{t('inventory.location.renameNamed', { name: draft.name })}</h3>
+    <h3>{t('inventory.location.renameNamed', { name: initialName })}</h3>
     <label>{t('inventory.location.renameName')}
       <input ref={inputRef} value={name} onChange={event => { setName(event.target.value); setError(''); }} disabled={saving}/>
     </label>

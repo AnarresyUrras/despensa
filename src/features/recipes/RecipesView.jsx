@@ -79,7 +79,7 @@ function RecipeDetail({ meal, fileUrls, onBack, onCook, onPlan, onEdit, onDelete
 }
 
 export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCreate, onSave, onDelete, onStartCooking, onSetCook,
-  disabled, cookingDisabled, connected, mutable, canDelete = mutable, structured }) {
+  disabled, cookingDisabled, connected, mutable, canDelete = mutable, structured, example }) {
   const { t, locale, formats } = useAppLocale();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
@@ -162,6 +162,7 @@ export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCre
       {!mutable && <p className="notice" role="status">{t('recipes.library.unsupported')}</p>}
       <div className="recipe-library-workspace">
         <section className="recipe-library-list">
+          {example}
           <div className="recipe-library-filters">
             <label className="recipe-library-search"><Search size={19}/><input aria-label={t('recipes.library.search')} placeholder={t('recipes.library.search')} value={query} onChange={event => { setQuery(event.target.value); setPlanning(null); }}/></label>
             <label className="recipe-library-filter"><ListFilter size={18}/><select aria-label={t('recipes.library.category')} value={category} onChange={event => { setCategory(event.target.value); setPlanning(null); }}>

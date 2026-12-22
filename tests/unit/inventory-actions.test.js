@@ -339,3 +339,12 @@ describe('ARCH-08: Inventory actions', () => {
     expect(data.categories).toHaveLength(1);
   });
 });
+
+test('barcode progress is completed only after confirmation', () => {
+  const { barcode, dependencies } = setup({ supabase: {}, onStockSaved: vi.fn(),
+    scanned: { knownId: 'stock-1', name: 'Rice', ean: '1234567890123' } });
+  barcode.saveScanned();
+  expect(dependencies.onStockSaved).not.toHaveBeenCalled();
+  dependencies.adjustInventory.mock.calls[0][3]();
+  expect(dependencies.onStockSaved).toHaveBeenCalledTimes(1);
+});

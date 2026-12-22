@@ -68,7 +68,7 @@ test('puts one product in Vorrat and the TK map, retains it on reload and links 
   fireEvent.change(screen.getByRole('searchbox', { name: 'Vorrat und TK durchsuchen' }), { target: { value: 'TK Hack' } });
   const result = within(screen.getByRole('group', { name: 'TK' })).getByRole('radio', { name: /Hackfleisch gemischt.*Fiktive große TK.*Box 2.*700 g/ });
   fireEvent.click(result);
-  fireEvent.click(screen.getByRole('button', { name: 'Zuordnung speichern' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Für dieses Rezept verwenden' }));
   await screen.findByText('100 g fehlen');
   expect(state().freezerMeals.find(x => x.id === recipe.id).recipeIngredients[0].stockId).toBe(product.id);
   expect(state().stock).toHaveLength(1);

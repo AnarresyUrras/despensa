@@ -1193,7 +1193,7 @@ export function registerHouseholdCloudContinuity() {
     });
 
     test('a failed join preserves the invitation draft and permits a retry', async () => {
-      client.rpc.mockResolvedValueOnce({ data: null, error: { message: 'Fictional invitation error' } });
+      client.rpc.mockResolvedValueOnce({ data: null, error: { code: 'P0001', message: 'Fictional invitation error' } });
       const join = await openSetup();
       const input = screen.getByPlaceholderText('Einladungscode');
       fireEvent.change(input, { target: { value: 'test-code' } });

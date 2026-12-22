@@ -1,6 +1,7 @@
 import { test, expect, authenticate, nav } from './fixture.mjs';
 
 test('a new household can invite a second account and share a v2 list without a reload', async ({ page, browser, freshUsers, contextOptions }) => {
+  test.setTimeout(150000);
   const { a, b, name, trackHome } = freshUsers;
   const peer = await browser.newContext({ ...contextOptions, baseURL: test.info().project.use.baseURL });
   try {
@@ -19,16 +20,63 @@ test('a new household can invite a second account and share a v2 list without a 
     trackHome(home.id);
     await expect(page.getByText('Synchronisiert', { exact: true })).toBeVisible({ timeout: 25000 });
 
+    const guide = page.getByRole('region', { name: 'Erste Schritte', exact: true });
+    const readItems = async () => {
+      const result = await a.client.from('household_items').select('kind,id,data').eq('household_id', home.id).order('id');
+      expect(result.error).toBeNull();
+      return result.data;
+    };
+    const before = await readItems();
+    await expect(guide).toBeVisible();
+    await guide.getByRole('button', { name: 'Anleitung starten', exact: true }).click();
+    await guide.getByRole('button', { name: 'Küche erkunden überspringen', exact: true }).click();
+    expect(await readItems()).toEqual(before);
+    await page.reload();
+    await expect(guide).toBeVisible();
+    await expect(guide.getByText('Übersprungen', { exact: true })).toBeVisible();
+    await guide.getByRole('button', { name: 'Erstes Produkt im Vorrat öffnen', exact: true }).click();
+    await page.getByRole('button', { name: 'Manuell hinzufügen', exact: true }).click();
+    const form = page.getByRole('form', { name: 'Produkt manuell hinzufügen' });
+    await form.getByLabel('Produkt', { exact: true }).fill('Fictional guided lentils');
+    const location = before.find(row => row.kind === 'location' && row.data.type === 'cabinet');
+    expect(location).toBeTruthy();
+    await form.getByRole('combobox', { name: 'Lagerort', exact: true }).selectOption(location.id);
+    await form.getByRole('button', { name: 'Im Bestand speichern', exact: true }).click();
+    await expect.poll(async () => (await readItems()).some(row => row.kind === 'product' && row.data.name === 'Fictional guided lentils')).toBe(true);
+    await page.getByRole('button', { name: 'Zurück zur Anleitung', exact: true }).click();
+    await expect(guide.getByText('Abgeschlossen', { exact: true })).toBeVisible();
+    const afterStock = await readItems();
+    await guide.getByRole('button', { name: 'Anleitung ausblenden', exact: true }).click();
+    await expect(guide).toHaveCount(0);
+    expect(await readItems()).toEqual(afterStock);
+
     const other = await peer.newPage();
     await authenticate(other, b);
     await other.getByLabel('Einladungscode', { exact: true }).fill(home.join_code);
     await other.getByRole('button', { name: 'Beitreten', exact: true }).click();
     await expect(other.getByRole('heading', { name: 'Was haben wir zu Hause?' })).toBeVisible();
     await expect(other.getByText('Synchronisiert', { exact: true })).toBeVisible({ timeout: 25000 });
+    const peerGuide = other.getByRole('region', { name: 'Erste Schritte', exact: true });
+    await expect(peerGuide.getByText(/Willkommen im Haushalt/)).toBeVisible();
+    await expect(peerGuide.getByRole('button', { name: 'Anleitung starten', exact: true })).toBeVisible();
+    expect(await readItems()).toEqual(afterStock);
     await nav(page, 'Einkaufsliste');
     await nav(other, 'Einkaufsliste');
-    await page.getByLabel('Produkt hinzufügen', { exact: true }).fill('Fictional onboarding item');
+    const peerNavigations = [];
+    other.on('framenavigated', frame => { if (frame === other.mainFrame()) peerNavigations.push(frame.url()); });
+    const sharedItemName = 'Fictional onboarding item';
+    await expect(other.getByText(sharedItemName, { exact: true })).toHaveCount(0);
+    await page.getByLabel('Produkt hinzufügen', { exact: true }).fill(sharedItemName);
     await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
-    await expect(other.getByText('Fictional onboarding item', { exact: true })).toBeVisible();
+    // Match the explicit 10-second realtime assertion in shopping-planning.
+    // The failed CI run persisted the write; verify both durability and the
+    // other actor's visible update without any reload, not just the DB row.
+    await Promise.all([
+      expect(other.getByText(sharedItemName, { exact: true })).toBeVisible({ timeout: 10_000 }),
+      expect.poll(async () => (await readItems()).filter(row =>
+        row.kind === 'shopping' && row.data.name === sharedItemName).length,
+      { timeout: 10_000 }).toBe(1)
+    ]);
+    expect(peerNavigations).toEqual([]);
   } finally { await peer.close(); }
 });
