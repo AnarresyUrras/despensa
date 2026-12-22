@@ -84,7 +84,14 @@ try {
         allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
       });
       if (result.error) throw new Error('Private fixture bucket could not be created.');
-      console.log('Baseline and private fixture bucket ready.');
+      // Managed Supabase installations and the original SEC-04 migration
+      // expect no direct client access to the identity sequence or schema
+      // CREATE permission. A newly booted CLI stack grants these by default.
+      // Reproduce those least-privilege prerequisites on this disposable
+      // database only; the original migration and every RLS check stay intact.
+      sql('REVOKE ALL PRIVILEGES ON SEQUENCE public.household_items_seq_seq FROM PUBLIC, anon, authenticated, service_role');
+      sql('REVOKE CREATE ON SCHEMA public FROM PUBLIC, anon, authenticated, service_role');
+      console.log('Baseline, private fixture bucket and least-privilege prerequisites ready.');
     }
   }
   sql("notify pgrst, 'reload schema'");
