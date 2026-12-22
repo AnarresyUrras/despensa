@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, signIn, nav } from './fixture.mjs';
-import { V2_TEST_SUPABASE_URL } from './environment.mjs';
+import { v2ApiUrl } from './environment.mjs';
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 
@@ -17,7 +17,7 @@ async function editor(page, name) {
 
 test('two browser stock editors cannot overwrite a confirmed peer edit with a stale outbox write', async ({ page, browser, contextOptions, pairedHousehold: households }) => {
   const { a, b, shared } = households;
-  const endpoint = new URL('/rest/v1/rpc/edit_normalized_stock', V2_TEST_SUPABASE_URL).href;
+  const endpoint = new URL('/rest/v1/rpc/edit_normalized_stock', v2ApiUrl()).href;
   const name = 'Fixture concurrent stock';
   const peerContext = await browser.newContext({ ...contextOptions, baseURL: test.info().project.use.baseURL });
   let release;
@@ -110,7 +110,7 @@ test('a concurrent recipe edit conflicts rather than replacing peer metadata, an
     name: original, ingredients: [], recipeServings: 2, recipeSteps: ['Mix.']
   } }, id);
   await rpc(households, 'set_normalized_cooking_slot', { slot: 1, mealId: id, expected: null });
-  const endpoint = new URL('/rest/v1/rpc/mutate_normalized_recipe', V2_TEST_SUPABASE_URL).href;
+  const endpoint = new URL('/rest/v1/rpc/mutate_normalized_recipe', v2ApiUrl()).href;
   const peerContext = await browser.newContext({ ...contextOptions, baseURL: test.info().project.use.baseURL });
   let release;
   const held = new Promise(resolve => { release = resolve; });

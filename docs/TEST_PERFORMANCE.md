@@ -203,3 +203,120 @@ npm run build
 Verify all required checks on the actual PR head, record any agreed deviation
 from the performance target, and verify CI on the merged revision. No production
 database or deployment changes are required by the test-only implementation.
+
+## TEST-02 · Authenticated v2 matrix (pilot, not rollout)
+
+Tracked by [#251](https://github.com/AnarresyUrras/despensa/issues/251).
+Baseline: the validated [72-case hosted run](https://github.com/AnarresyUrras/despensa/actions/runs/51086180282)
+took 36.7 minutes for the authenticated browser matrix using one Playwright
+worker. The independent local browser suite took 28.4 seconds (65 applicable
+cases; 11 platform-specific skips). The integrated v2 matrix contains 37
+scenarios × two device projects, or 74 actual cases. It is not equivalent to
+the demo suite.
+
+### First controlled experiment
+
+The existing fixture logs an actor into Supabase using its real credentials
+to seed and inspect v2 records. In ordinary non-authentication journeys the
+browser then logs the same actor in a second time. This duplicates password
+attempts, which are paced at 11 seconds to respect hosted Auth rate limits.
+The experiment removes only the duplicate password call: the browser
+receives the actor's actual, freshly authenticated Supabase SDK session on
+the isolated local app origin. No network response, RPC, Realtime event or
+authorization decision is mocked. The runner does not fabricate a JWT or
+introduce an app production flag. The active application still loads member
+records, uses its real v2 transport and signed URLs, and must display its
+synchronized state.
+
+- Default `E2E_V2_SESSION_MODE=ui`, `E2E_V2_WORKERS=1` preserves genuine UI
+  password login for every scenario; no rollout or speed claim is made by
+  adding the opt-in pilot.
+- The pilot mode `E2E_V2_SESSION_MODE=fixture` uses each role's actual
+  one-time session **within its own scenario**. It does not yet reuse a user
+  across different households or workflows. The browser refuses hydration
+  at any origin other than `http://127.0.0.1:4197`, with existing auth state,
+  mismatched role/project or insufficient token lifetime. It reloads once
+  after storing the session; it does not install an init script that could
+  silently reauthenticate after a sign-out. Explicit login, invalid invite,
+  new household/join, account switching/logout/re-login and outsider fresh
+  login paths retain genuine auth attempts.
+- Pool users remain one-time fixture groups. For the hosted pilot, each
+  worker leases its own triple through the existing atomic lease mechanism.
+  Each case creates its own new v2 household(s). A runner-local file lock and
+  admission timestamp enforce one global interval across workers, including
+  restarts (and the fresh outsider login). Broken pacing state fails instead
+  of permitting bursts. Two workers are allowed only with an explicit
+  authenticated-session pilot and a shared account pool. A worker crash
+  leaving a lock must stop the run and provision a fresh verified pool; do
+  not erase a lock during a live run. Keep one CI job per test project.
+- The aggregate report includes total admitted password requests and total
+  worker wait time (sum over workers, **not wall-clock**). No passwords,
+  token values, identities, or browser storage snapshots are emitted.
+  With traces/screenshots/video disabled, sessions remain in memory. The
+  runner's job-scoped pool and pacing files must be destroyed after use.
+- Run the pilot only when no other test run is using that project's
+  fixtures. Generate a fresh isolated fixture pool for every measurement,
+  and verify cleanup via the project's approved teardown workflow.
+
+With the approved test project and disposable credentials configured in
+process environment (see TESTING.md), for **preliminary targeted tests**:
+
+```sh
+E2E_V2_SESSION_MODE=fixture E2E_V2_WORKERS=1 npm run test:e2e:v2 -- e2e/v2/shopping-planning.spec.js
+```
+
+For a measured candidate run, compare the exact same source, cases, host,
+CI image and cleanup process: first default mode, then one-worker session
+reuse, then two-worker session reuse. Run the entire matrix for each mode
+(not just an arbitrary filtered subset). Use a new account pool for each.
+For a release gate, require the full matrix in both projects and all tests
+successful; any unexecuted or expected-to-fail scenario blocks review. Use
+`E2E_V2_REQUIRED_MATRIX=1` for full runs.
+
+Record total job time, matrix wall time, pass count, Auth admissions,
+cumulative wait, worker count and validation failures. Report medians and
+variability across three comparable **successful** complete runs, retain
+failed measurements and diagnose them. No speed conclusion from the
+guard/unit tests alone.
+
+### Remaining work to reach the target
+
+Reusing a real session within a scenario removes redundant sign-ins without
+changing data isolation. Reusing an actor across unrelated scenarios is
+only safe with proven membership cleanup, isolated role state, session
+revocation/refresh handling and restart ownership. Do not reuse the existing
+managed account pool across cases without that cleanup contract.
+
+A second candidate is an ephemeral, real Supabase stack on GitHub Actions
+Linux runners with all reviewed migrations installed, real Auth, Storage,
+PostgREST and Realtime, and disposable credentials. This permits 2–4 workers
+without sharing the hosted test project's password budget. No Docker or WSL
+dependency on the user's Windows computer. Investigate it against the real
+migration history: some historical files share a date prefix, so do not feed
+them blindly to the CLI migration tracker; the exact sorted fresh-install
+migration sequence, private bucket and cron/email isolation must be proven.
+Pin the CLI and service versions, allow only a verified loopback test URL and
+never copy production data or keys. Retain the managed-project environment
+guard for hosted verification; add separate fail-closed local guard tests
+before accepting any new backend. The experimental branch includes a dedicated ephemeral CI pilot workflow
+and an unlinked, loopback-only setup script (Supabase CLI pinned to 3.7.0).
+It provisions a temporary project on the Linux runner, applies sorted
+migrations with psql, creates the private bucket via the local Storage API,
+runs the two transactional SQL regressions before browser workers, uses a
+local-only Auth budget of 600 requests/5 minutes (shared admission interval
+600 ms), runs the 74-case gate with four workers, and checks that all fixture
+users, homes and Storage objects are gone. It never uses the hosted project's
+secrets, alters hosted Auth limits or calls a remote link. The existing
+hosted workflow and default local preflight remain required; the ephemeral
+job is isolated to the experimental branch until it is validated.
+
+Target: 5–10 minutes for the ordinary changed-flow gate and 10–15 for the
+complete real v2 matrix, subject to measurements. Keep the existing hosted
+full-gate requirement unchanged until the replacement proves all 74+
+scenarios, RLS/Realtime/Storage and recovery invariants. After validation,
+document the distinction between an impacted-flow gate, full isolated gate,
+and managed release smoke; use a full hosted matrix for backend/auth/sync
+or v1 retirement changes. Never replace the v2 gate with a demo pass.
+
+References: [Playwright authentication](https://playwright.dev/docs/auth#moderate-one-account-per-parallel-worker),
+[Supabase Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits).

@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { readV2Environment } from './e2e/v2/environment.mjs';
+import { v2WorkerCount } from './e2e/v2/fixture-session.mjs';
 
 const { url, key } = readV2Environment(process.env);
 const baseURL = 'http://127.0.0.1:4197';
@@ -12,7 +13,7 @@ export default defineConfig({
   testDir: './e2e/v2',
   testMatch: '**/*.spec.js',
   forbidOnly: true,
-  workers: 1,
+  workers: v2WorkerCount(process.env),
   retries: 0,
   timeout: 90000,
   outputDir: 'test-results/v2-cloud',

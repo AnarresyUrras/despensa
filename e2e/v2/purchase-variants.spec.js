@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, signIn, nav } from './fixture.mjs';
-import { V2_TEST_SUPABASE_URL } from './environment.mjs';
+import { v2ApiUrl } from './environment.mjs';
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const label = (scope, name) => scope.getByLabel(name, { exact: true });
@@ -227,7 +227,7 @@ test('two accounts cannot both void the same purchase and overwrite the confirme
     await expect(card.getByRole('spinbutton')).toHaveCount(1);
     return card;
   };
-  const endpoint = new URL('/rest/v1/rpc/void_normalized_expense', V2_TEST_SUPABASE_URL).href;
+  const endpoint = new URL('/rest/v1/rpc/void_normalized_expense', v2ApiUrl()).href;
   const peerContext = await browser.newContext({ ...contextOptions, baseURL: test.info().project.use.baseURL });
   let release;
   const held = new Promise(resolve => { release = resolve; });

@@ -1,12 +1,12 @@
-import { test, expect, authenticate, nav, signIn } from './fixture.mjs';
-import { V2_TEST_SUPABASE_URL } from './environment.mjs';
+import { test, expect, authenticate, nav, signIn, signInViaUi } from './fixture.mjs';
+import { v2ApiUrl } from './environment.mjs';
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const html = page => page.locator('html');
 
 test('one browser keeps separate household language preferences after logout and copies invites only on request', async ({ context, page, pairedHousehold: households }) => {
   const { a, b, shared } = households;
-  await signIn(page, a);
+  await signInViaUi(page, a);
   await nav(page, 'Einstellungen');
   const code = page.locator('.settings-code');
   await expect(code).toHaveCount(0);
@@ -25,7 +25,7 @@ test('one browser keeps separate household language preferences after logout and
   await button(page, 'Cerrar sesión').click();
   await expect(page.getByLabel('Passwort', { exact: true })).toBeVisible();
 
-  await signIn(page, b);
+  await signInViaUi(page, b);
   await nav(page, 'Einstellungen');
   await page.getByRole('combobox', { name: 'Sprache', exact: true }).selectOption('de');
   await expect(html(page)).toHaveAttribute('lang', 'de');
@@ -58,7 +58,7 @@ test('rejects an invalid invite without opening a household', async ({ page, fre
 test('closing a tab before its first shopping write is dispatched preserves the queued item', async ({ page, context, ownerHousehold: households }) => {
   const { a } = households;
   const name = 'Fixture persisted after closing tab';
-  const mutation = new URL('/rest/v1/rpc/add_normalized_manual_shopping_item', V2_TEST_SUPABASE_URL).href;
+  const mutation = new URL('/rest/v1/rpc/add_normalized_manual_shopping_item', v2ApiUrl()).href;
   await signIn(page, a);
   await nav(page, 'Einkaufsliste');
 
