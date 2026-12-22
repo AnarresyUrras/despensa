@@ -84,6 +84,7 @@ jobs:
             'E2E_V2_FIXTURE_FILE=' + process.env.E2E_V2_FIXTURE_FILE + '\n');
           console.log('72 independent synthetic account groups ready.');
           JS
+      # Run with fresh single-use fixtures after verifying durable recipe links.
       - name: Authenticated desktop and mobile matrix
         run: npm run test:e2e:v2
       - name: Remove runner-local credentials

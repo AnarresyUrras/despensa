@@ -102,8 +102,16 @@ test('recipes: creates and opens private photo/PDF, edits, and deletes the empty
   const skipImport = button(page, 'Ohne Übernahme fortfahren');
   if (await skipImport.isVisible()) await skipImport.click();
   await button(page, 'Speichern').click();
+  // Uploads and the durable RPC are asynchronous. Confirm the real v2 row
+  // before expecting its signed URL rather than racing the five-second default.
+  const pathPrefix = households.shared.id + '/recipes/';
+  await expect.poll(async () => (await items(households, 'meal', 'Fixture recipe with files'))[0],
+    { timeout: 20000 }).toMatchObject({
+    photoPath: expect.stringContaining(pathPrefix),
+    pdfPath: expect.stringContaining(pathPrefix)
+  });
   const pdf = page.getByRole('link', { name: 'Rezept (PDF)', exact: true });
-  await expect(pdf).toBeVisible();
+  await expect(pdf).toBeVisible({ timeout: 20000 });
   const signedUrl = await pdf.getAttribute('href');
   const response = await page.evaluate(async url => {
     const result = await fetch(url);
@@ -116,8 +124,13 @@ test('recipes: creates and opens private photo/PDF, edits, and deletes the empty
   await button(page, 'Rezept bearbeiten').click();
   await name.fill('Fixture edited recipe');
   await button(page, 'Speichern').click();
-  await expect(page.getByRole('heading', { name: 'Fixture edited recipe', exact: true })).toBeVisible();
-  await expect(pdf).toBeVisible();
+  await expect.poll(async () => (await items(households, 'meal', 'Fixture edited recipe'))[0],
+    { timeout: 20000 }).toMatchObject({
+    photoPath: expect.stringContaining(pathPrefix),
+    pdfPath: expect.stringContaining(pathPrefix)
+  });
+  await expect(page.getByRole('heading', { name: 'Fixture edited recipe', exact: true })).toBeVisible({ timeout: 20000 });
+  await expect(pdf).toBeVisible({ timeout: 20000 });
   await page.getByText('Weitere Aktionen', { exact: true }).click();
   page.once('dialog', dialog => dialog.accept());
   await button(page, 'Rezept löschen').click();
