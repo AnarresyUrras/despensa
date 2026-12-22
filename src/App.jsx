@@ -1456,7 +1456,8 @@ function App({ localeCatalogs } = {}) {
           message={message}
           saving={mutationBusy || planBusy || mealBusy}
           meals={preparedFreezerMeals}
-          stock={data.stock}
+          stock={resolvedStock}
+          storageVersion={data.storageVersion}
           fileUrls={fileUrls}
           onPick={id => setCook(cookPicker, id, () => setCookPicker(null))}
           onCreate={createRecipe}

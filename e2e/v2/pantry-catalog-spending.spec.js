@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { test, expect, signIn, nav } from './fixture.mjs';
+import { V2_TEST_SUPABASE_URL } from './environment.mjs';
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const label = (scope, name) => scope.getByLabel(name, { exact: true });
@@ -136,4 +138,72 @@ test('books a normalized expense and voids it without removing its record', asyn
   await button(page.getByRole('form', { name: 'Fehlerhaften Einkauf stornieren' }), 'Nur Ausgabe stornieren').click();
   await expect(historyRow.getByRole('status')).toHaveText('Storniert');
   await persisted(households, 'purchase', row => row.id === expense.id && row.totalCents === 761);
+});
+
+test('price history removal preserves stock, referenced catalog products are protected and unused entries are deletable', async ({ page, ownerHousehold: households }) => {
+  const { a, shared } = households;
+  async function rpc(action, payload) {
+    const { data, error } = await a.client.rpc(action, { p_household_id: shared.id, p_operation_id: randomUUID(), p_payload: payload });
+    expect(error).toBeNull();
+    return data;
+  }
+  const name = 'Fixture protected catalog';
+  const unused = 'Fixture unused catalog';
+  const location = (await items(households, 'location')).find(row => row.type === 'cabinet');
+  const existing = await rpc('create_normalized_manual_stock', {
+    name, ean: '', locationId: location.id, freezerLayoutId: null, freezerBoxId: null,
+    stockUnit: 'packages', packSize: 400, packUnit: 'g', closed: 3, opened: 0,
+    openedRemaining: null, remainingEstimated: false, min: 0, expiry: ''
+  });
+  const product = (await items(households, 'product')).find(row => row.id === existing.productId);
+  const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
+  const offer = { usualCents: 320, targetCents: 277, observations: [
+    { id: randomUUID(), date: day, shop: 'Rewe', size: 400, unit: 'g', amountCents: 250 }
+  ] };
+  await rpc('mutate_normalized_catalog_offer', { id: product.id, expectedProduct: product, expectedOffer: null, product, offer });
+  const unusedId = 'product-' + randomUUID();
+  const unusedProduct = { id: unusedId, name: unused, ean: '', categoryId: null, defaultLocationId: location.id,
+    stockUnit: 'packages', packSize: 400, packUnit: 'g' };
+  await rpc('mutate_normalized_catalog_offer', { id: unusedId, expectedProduct: null, expectedOffer: null,
+    product: unusedProduct, offer: { ...offer, observations: [] } });
+  const before = await items(households, 'stock');
+  const expenses = await items(households, 'purchase');
+  const readOffer = async id => {
+    const { data, error } = await a.client.from('normalized_catalog_offers').select('data').eq('household_id', shared.id).eq('product_id', id).maybeSingle();
+    expect(error).toBeNull();
+    return data?.data ?? null;
+  };
+  await signIn(page, a);
+  await nav(page, 'Angebote');
+  await page.getByRole('button', { name: new RegExp(name) }).click();
+  const detail = page.getByRole('region', { name: 'Details: ' + name });
+  await button(detail, 'Preisverlauf (1)').click();
+  await button(detail, 'Eintrag löschen').click();
+  await expect.poll(() => readOffer(product.id)).toMatchObject({ usualCents: 320, targetCents: 277, observations: [] });
+  await expect(button(detail, 'Preisverlauf (0)')).toBeVisible();
+  expect(await items(households, 'stock')).toEqual(before);
+  expect(await items(households, 'purchase')).toEqual(expenses);
+  await page.getByRole('button', { name: new RegExp(unused) }).click();
+  const unusedDetail = page.getByRole('region', { name: 'Details: ' + unused });
+  page.once('dialog', dialog => dialog.accept());
+  await button(unusedDetail, 'Löschen').click();
+  await expect.poll(async () => (await items(households, 'product')).some(row => row.id === unusedId)).toBe(false);
+  await expect.poll(() => readOffer(unusedId)).toBeNull();
+  await page.getByRole('button', { name: new RegExp(name) }).click();
+  const endpoint = new URL('/rest/v1/rpc/mutate_normalized_catalog_offer', V2_TEST_SUPABASE_URL).href;
+  const rejected = page.waitForResponse(r => r.url() === endpoint && r.request().method() === 'POST' &&
+    r.request().postDataJSON().p_payload.product === null);
+  page.once('dialog', dialog => dialog.accept());
+  await button(detail, 'Löschen').click();
+  expect(await (await rejected).json()).toMatchObject({ code: 'PT409' });
+  const outbox = page.getByRole('region', { name: 'Synchronisierung', exact: true });
+  await expect(outbox.getByText('Synchronisierungskonflikt', { exact: true })).toBeVisible();
+  await outbox.getByText('Lokale Vorgänge prüfen', { exact: true }).click();
+  page.once('dialog', dialog => dialog.accept());
+  await button(outbox, 'Konflikt und ausstehende Eingaben verwerfen').click();
+  await expect(outbox).toHaveCount(0);
+  await expect(page.getByText('Synchronisiert', { exact: true })).toBeVisible();
+  expect((await items(households, 'product')).find(row => row.id === product.id)).toEqual(product);
+  expect(await items(households, 'stock')).toEqual(before);
+  expect(await items(households, 'purchase')).toEqual(expenses);
 });

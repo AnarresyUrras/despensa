@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, signIn, nav } from './fixture.mjs';
+import { V2_TEST_SUPABASE_URL } from './environment.mjs';
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const label = (scope, name) => scope.getByLabel(name, { exact: true });
@@ -198,4 +199,82 @@ test('voiding a v2 purchase applies the physical recount only to its placement a
   expect(corrected.find(row => row.id === original.id)).toEqual({ ...original, closed: 2 });
   expect(corrected.find(row => row.id === unrelated.id)).toEqual(unrelated);
   expect((await items(households, 'purchase')).find(row => row.id === receipt.id)).toEqual(receipt);
+});
+
+test('two accounts cannot both void the same purchase and overwrite the confirmed stock recount', async ({ page, browser, contextOptions, pairedHousehold: households }) => {
+  test.setTimeout(120000);
+  const { a, b, shared } = households;
+  const stock = await seedStock(households, 'Fixture concurrent purchase', 3);
+  await signIn(page, a);
+  await nav(page, 'Ausgaben');
+  await button(page, 'Einkauf erfassen').click();
+  const form = formWithSave(page, page);
+  await label(form, 'Beschreibung').fill('Fixture concurrent receipt');
+  await label(form, 'Betrag (€)').fill('8.19');
+  await select(form, 'Zuordnung').selectOption({ label: 'Vorhandenes Produkt' });
+  await select(form, 'Produkt').selectOption(stock.productId);
+  await select(form, 'Lagerort').selectOption(stock.locationId);
+  await label(form, 'Anzahl').fill('2');
+  await button(form, 'Einkauf speichern').click();
+  await expect(form).toHaveCount(0, { timeout: 25000 });
+  await waitFor(() => count(households, stock.id)).toBe(5);
+  const receipt = (await items(households, 'purchase')).find(row => row.totalCents === 819);
+  expect(receipt).toBeTruthy();
+  const history = p => p.getByRole('table', { name: 'Erfasste Einkäufe' }).getByRole('row').filter({ hasText: /8,19\s*€/u });
+  const correction = async p => {
+    await button(history(p), 'Fehlerhaften Einkauf stornieren').click();
+    const card = p.getByRole('form', { name: 'Fehlerhaften Einkauf stornieren' });
+    await expect(card.getByRole('spinbutton')).toHaveCount(1);
+    return card;
+  };
+  const endpoint = new URL('/rest/v1/rpc/void_normalized_expense', V2_TEST_SUPABASE_URL).href;
+  const peerContext = await browser.newContext({ ...contextOptions, baseURL: test.info().project.use.baseURL });
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  try {
+    const mine = await correction(page);
+    const peer = await peerContext.newPage();
+    await signIn(peer, b);
+    await nav(peer, 'Ausgaben');
+    const theirs = await correction(peer);
+    let stale;
+    await page.route(endpoint, async route => {
+      if (route.request().method() !== 'POST' || stale) return route.fallback();
+      stale = route.request().postDataJSON();
+      await held;
+      return route.fallback();
+    });
+    await mine.getByRole('spinbutton').fill('1');
+    await button(mine, 'Ausgabe stornieren und Bestand korrigieren').click();
+    await expect.poll(() => Boolean(stale), { timeout: 15000 }).toBe(true);
+    expect(stale.p_payload.stockAdjustments[0].expected.closed).toBe(5);
+    await theirs.getByRole('spinbutton').fill('4');
+    const confirmed = peer.waitForResponse(r => r.url() === endpoint && r.request().method() === 'POST');
+    await button(theirs, 'Ausgabe stornieren und Bestand korrigieren').click();
+    expect((await confirmed).ok()).toBe(true);
+    await expect(history(peer).getByRole('status')).toHaveText('Storniert');
+    const rejected = page.waitForResponse(r => r.url() === endpoint && r.request().method() === 'POST' &&
+      r.request().postDataJSON().p_operation_id === stale.p_operation_id);
+    release();
+    expect(await (await rejected).json()).toMatchObject({ code: 'PT409' });
+    const outbox = page.getByRole('region', { name: 'Synchronisierung', exact: true });
+    await expect(outbox.getByText('Synchronisierungskonflikt', { exact: true })).toBeVisible();
+    await outbox.getByText('Lokale Vorgänge prüfen', { exact: true }).click();
+    page.once('dialog', dialog => dialog.accept());
+    await button(outbox, 'Konflikt und ausstehende Eingaben verwerfen').click();
+    await expect(outbox).toHaveCount(0);
+    await expect(page.getByText('Synchronisiert', { exact: true })).toBeVisible();
+    await page.reload();
+    await nav(page, 'Ausgaben');
+    await expect(history(page).getByRole('status')).toHaveText('Storniert');
+    expect(await count(households, stock.id)).toBe(4);
+    expect((await items(households, 'purchase')).find(row => row.id === receipt.id)).toEqual(receipt);
+    expect(checked(await a.client.from('normalized_expense_voids').select('purchase_id').eq('household_id', shared.id)))
+      .toEqual([{ purchase_id: receipt.id }]);
+    expect((await items(households, 'log')).filter(row => row.id?.startsWith('expense-void:'))).toHaveLength(1);
+  } finally {
+    release();
+    await page.unroute(endpoint);
+    await peerContext.close();
+  }
 });

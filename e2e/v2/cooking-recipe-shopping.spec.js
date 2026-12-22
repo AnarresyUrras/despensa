@@ -101,3 +101,98 @@ test('ingredient shortage added from the recipe can be removed without touching 
   await nav(page, 'Einkaufsliste');
   await expect(button(page, ingredient + ' Aktionen')).toHaveCount(0);
 });
+
+// A small, genuine PDF text stream: the browser's PDF.js worker must read it,
+// rather than accepting a fabricated extraction result or an empty attachment.
+function recipePdf(lines) {
+  const stream = 'BT /F1 14 Tf 50 750 Td ' + lines.map((line, index) =>
+    (index ? '0 -25 Td ' : '') + '(' + line.replace(/[\\()]/g, '\\$&') + ') Tj').join('\n') + ' ET\n';
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Length ' + Buffer.byteLength(stream) + ' >>\nstream\n' + stream + 'endstream'
+  ];
+  let doc = '%PDF-1.4\n';
+  const offsets = [];
+  for (const [index, obj] of objects.entries()) {
+    offsets.push(Buffer.byteLength(doc));
+    doc += (index + 1) + ' 0 obj\n' + obj + '\nendobj\n';
+  }
+  const xref = Buffer.byteLength(doc);
+  return Buffer.from(doc + 'xref\n0 6\n0000000000 65535 f \n' +
+    offsets.map(value => String(value).padStart(10, '0') + ' 00000 n \n').join('') +
+    'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
+}
+
+test('imports real PDF text, reviews ingredient mapping, uses cooking steps and timer, then cooks without freezing', async ({ page, ownerHousehold: households }) => {
+  test.setTimeout(120000);
+  const title = 'Fixture PDF risotto', ingredient = 'Fixture PDF rice';
+  const locationOp = randomUUID();
+  await rpc(households, 'manage_normalized_pantry_location', { mode: 'create', name: 'Fixture PDF shelf' }, locationOp);
+  const stock = await rpc(households, 'create_normalized_manual_stock', {
+    name: ingredient, ean: '', locationId: 'loc-' + locationOp, freezerLayoutId: null, freezerBoxId: null,
+    stockUnit: 'packages', packSize: 500, packUnit: 'g', closed: 3, opened: 0,
+    openedRemaining: null, remainingEstimated: false, min: 0, expiry: ''
+  });
+  const pdf = recipePdf(['Recipe: ' + title, 'Servings: 4', 'Ingredients', '1000 g ' + ingredient,
+    'Instructions', '1. Wash rice.', '2. Cook rice.']);
+  await signIn(page, households.a);
+  await button(firstSlot(page), 'Rezept wählen – Kochen 1').click();
+  await button(page, 'Neues Rezept').click();
+  await page.getByLabel('PDF (optional)', { exact: true }).setInputFiles({ name: 'fixture-actual-recipe.pdf', mimeType: 'application/pdf', buffer: pdf });
+  const accept = button(page, 'Erkannte Rezeptdaten übernehmen');
+  await expect(accept).toBeVisible({ timeout: 30000 });
+  await expect(button(page, 'Rezept speichern und wählen')).toBeDisabled();
+  await accept.click();
+  await expect(page.getByLabel('Name des Rezepts', { exact: true })).toHaveValue(title);
+  await expect(page.getByLabel('Rezept ergibt (Portionen)', { exact: true })).toHaveValue('4');
+  await expect(page.getByLabel('Rezeptzutat 1', { exact: true })).toHaveValue(ingredient);
+  await expect(page.getByLabel('Menge der Rezeptzutat 1', { exact: true })).toHaveValue('1000');
+  await page.getByRole('combobox', { name: 'Vorratsprodukt 1', exact: true }).selectOption(stock.stockId);
+  await expect(page.getByLabel('Schritt 1', { exact: true })).toHaveValue('Wash rice.');
+  await page.getByLabel('Schritt 2', { exact: true }).fill('Cook and serve rice.');
+  await button(page, 'Rezept speichern und wählen').click();
+  await expect(firstSlot(page).getByText(title, { exact: true })).toBeVisible({ timeout: 25000 });
+  await persisted(async () => (await rows(households, 'meal')).find(row => row.name === title)).toMatchObject({
+    recipeServings: 4, portions: 0, recipeSteps: ['Wash rice.', 'Cook and serve rice.'],
+    recipeIngredients: [expect.objectContaining({ name: ingredient, qty: 1000 })]
+  });
+  const [recipe] = (await rows(households, 'meal')).filter(row => row.name === title);
+  expect(recipe.pdfPath).toBeTruthy();
+  await button(firstSlot(page), 'Kochmodus starten').click();
+  const mode = page.getByRole('main', { name: 'Kochmodus', exact: true });
+  const ingredientTab = button(mode, 'Zutaten'), stepsTab = button(mode, 'Zubereitung');
+  if (await ingredientTab.isVisible()) await ingredientTab.click();
+  const ingredients = mode.getByRole('region', { name: 'Zutaten', exact: true });
+  await ingredients.getByRole('checkbox', { name: new RegExp(ingredient) }).check();
+  if (await stepsTab.isVisible()) await stepsTab.click();
+  await expect(mode.getByText('Schritt 1 von 2', { exact: true })).toBeVisible();
+  await expect(mode.getByText('Wash rice.', { exact: true })).toBeVisible();
+  await button(mode, 'Timer').click();
+  await mode.getByLabel('Name', { exact: true }).fill('Fixture timer');
+  await mode.getByLabel('Minuten', { exact: true }).fill('1');
+  await button(mode, 'Timer hinzufügen').click();
+  const timer = mode.getByRole('group', { name: 'Fixture timer', exact: true });
+  await button(timer, 'Fixture timer: Pause').click();
+  await expect(button(timer, 'Fixture timer: Start')).toBeVisible();
+  const paused = await timer.getByRole('timer').textContent();
+  await button(timer, 'Fixture timer: Start').click();
+  await expect.poll(() => timer.getByRole('timer').textContent()).not.toBe(paused);
+  await button(mode, 'Weiter').click();
+  await expect(mode.getByText('Schritt 2 von 2', { exact: true })).toBeVisible();
+  await expect(mode.getByText('Cook and serve rice.', { exact: true })).toBeVisible();
+  await button(mode, 'Gekocht').click();
+  const completion = page.getByRole('dialog', { name: 'Kochvorgang abschließen' });
+  await expect(completion.getByRole('spinbutton', { name: /Gekochte Portionen insgesamt/ })).toHaveValue('4');
+  await completion.getByRole('spinbutton', { name: /Anzahl zum Einfrieren/ }).fill('0');
+  await button(completion, 'Gekocht speichern').click();
+  await expect(mode).toBeHidden();
+  await persisted(() => rows(households, 'cook', 'cook:1')).toEqual([]);
+  await persisted(() => rows(households, 'stock', stock.stockId)).toEqual([expect.objectContaining({ closed: 1, opened: 0 })]);
+  await persisted(() => rows(households, 'meal', recipe.id)).toEqual([expect.objectContaining({ portions: 0, small: 0, pdfPath: recipe.pdfPath })]);
+  expect((await rows(households, 'log')).filter(row => row.scope === 'freezer')).toEqual([]);
+  await page.reload();
+  await expect(button(firstSlot(page), 'Rezept wählen – Kochen 1')).toBeVisible();
+});

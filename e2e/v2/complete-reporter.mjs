@@ -10,7 +10,7 @@ export default class CompleteV2Reporter {
       !entry.results.some(run => run.status === 'passed'));
     const matrix = process.env.E2E_V2_REQUIRED_MATRIX === '1' &&
       ['chromium-desktop', 'chromium-mobile'].some(project =>
-        this.tests.filter(entry => entry.parent.project()?.name === project).length < 31);
+        this.tests.filter(entry => entry.parent.project()?.name === project).length < 36);
     if (!this.tests.length || incomplete.length || matrix) {
       console.error('The v2 preflight did not execute every requested scenario successfully.');
       for (const entry of incomplete) console.error(entry.titlePath().join(' › '));
