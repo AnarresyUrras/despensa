@@ -203,6 +203,7 @@ describe('BarcodeScanner', () => {
     camera.decode.mockRejectedValue(new Error('Test camera error'));
     render(<BarcodeScanner onDetect={onDetect} onClose={vi.fn()}/>);
     await screen.findByText(/Kamera nicht verfügbar: Test camera error/);
+    expect(screen.getByRole('alert').textContent).toContain('Test camera error');
     const input = screen.getByPlaceholderText(/EAN, z. B./);
     fireEvent.change(input, { target: { value: '   ' } });
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
