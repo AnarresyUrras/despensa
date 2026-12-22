@@ -1836,6 +1836,25 @@ not offer to create new shopping entries for ingredients already used.
 Planned shopping requirements and explicit purchase registration remain
 separate workflows.
 
+### Recipe-specific stock selection (#158)
+
+The ingredient picker searches pantry and freezer stock, including named
+compartments. Selecting a source does not reserve stock. The picker keeps
+amounts in memory until confirmation and checks the original ingredient list
+against the current recipe before saving.
+
+A single full match uses the existing recipe link. For a split, each chosen
+source becomes a structured ingredient line with its assigned quantity in
+grams, milliliters or pieces. Any remainder becomes a separate unlinked line
+subject to normal recipe matching. This preserves the total requirement and
+lets users change individual links. Each split allocation must correspond to
+whole closed packages. A single compatible link can still describe a partial
+package for manual review at cooking time.
+
+The local editor, guarded v1 meal edit and v2 recipe mutation save only the
+ingredient list. Cooking completion rechecks stock and applies the existing
+deduction rules. No inventory migration is needed for these lines.
+
 ### Freezer destination and preferences
 
 When M/S portions are to be frozen and layouts exist, the completion workflow

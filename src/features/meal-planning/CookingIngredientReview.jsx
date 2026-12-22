@@ -68,14 +68,14 @@ export function CookingIngredientReview({ id, open, rows, meal, stock, freezerLo
                 </div>
                 {row.required !== null && (
                   <div className="cooking-ingredient-quantities">
-                    <small>{t('recipes.availability.required', { amount: number(row.required), unit: row.unit })}</small>
+                    <small>{t('recipes.availability.required', { amount: number(row.required), unit: row.unit })}</small>{' '}
                     <small>{t(row.estimated ? 'recipes.availability.estimated' : 'recipes.availability.stock', { amount: number(row.available), unit: row.unit })}</small>
                   </div>
                 )}
                 {row.status === 'review' && <small className="cooking-ingredient-review-note">{t('recipes.availability.checkQty')}</small>}
                 {row.status === 'available' && <small className="cooking-ingredient-available-note">{t('recipes.availability.sufficient')}</small>}
               </div>
-              {onAssign && row.status !== 'available' && (
+              {onAssign && (row.status !== 'available' || meal.recipeIngredients[index].stockId) && (
                 <RecipeStockAssignment key={JSON.stringify([meal.id, meal.recipeIngredients[index].name])}
                   meal={meal} index={index} stock={stock} t={t} formats={formats} freezerLocations={freezerLocations} onAssign={onAssign} compact/>
               )}

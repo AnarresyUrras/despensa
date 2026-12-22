@@ -3,7 +3,7 @@ import { normalizeIngredientName } from './ingredientMatching.js';
 import { collectRecipeEquivalences, ingredientCandidates } from './recipeEquivalences.js';
 import { getAvailableQuantity } from '../inventory/stockPackageRules.js';
 
-function physicalRequirement(ingredient) {
+export function physicalRequirement(ingredient) {
   for (const unit of ['g', 'ml', 'Stk']) {
     const result = convertIngredientQuantity(ingredient, { qty: 1, unit });
     if (result.status === 'converted') return { required: result.quantity, unit };

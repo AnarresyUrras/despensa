@@ -1,5 +1,9 @@
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { useId, useRef, useState } from 'react';
+import { physicalRequirement } from '../recipes/recipeAvailability.js';
+import { allocateIngredient } from '../recipes/recipeStockAssignment.js';
+import { parseQuantity } from '../recipes/ingredientConversion.js';
+import { getAvailableQuantity } from '../../domain/stockPackageRules.js';
 import { Search } from 'lucide-react';
 import { Button } from '../../components/ui/Button.jsx';
 import { stockFreezerBox } from '../../domain/stockFreezerPlacement.js';
@@ -26,13 +30,16 @@ export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [
   const number = value => formats.formatNumber(value, { maximumSignificantDigits: 17, useGrouping: false });
   const [expected, setExpected] = useState(null);
   const [stockId, setStockId] = useState('');
+  const [source, setSource] = useState('all');
+  const [allocations, setAllocations] = useState([]);
+  const [amount, setAmount] = useState('');
   const [query, setQuery] = useState('');
   const [showAll, setShowAll] = useState(false);
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
   const trigger = useRef(null);
   const panelId = useId();
-  const ingredient = meal.recipeIngredients[index];
+  const ingredient = expected?.[index] ?? meal.recipeIngredients[index];
   const words = normalizeSearch(query).split(/\s+/u).filter(Boolean);
   const layouts = freezerLocations.filter(location => Array.isArray(location?.compartments));
   const names = freezerLocations.map(location => typeof location === 'string' ? location : location?.name);
@@ -44,8 +51,32 @@ export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [
     const contents = normalizeSearch([item.name, stored, label, item.ean, keywords].filter(Boolean).join(' '));
     return { item, label, group, contents };
   });
-  const results = options.filter(option => words.every(word => option.contents.includes(word)));
+  const filtered = options.filter(option => source === 'all' || source === option.group);
+  const hits = filtered.filter(option => words.every(word => option.contents.includes(word)));
+  // A descriptive recipe label may have no exact hits. Offer alternatives on first open.
+  const showAlternatives = !hits.length && query === ingredient.name && filtered.length > 0;
+  const results = showAlternatives ? filtered : hits;
+  const { required, unit } = physicalRequirement(ingredient);
+  const left = required - allocations.reduce((sum, entry) => sum + entry.qty, 0);
+  const selection = stock.find(item => item.id === stockId);
+  const available = getAvailableQuantity(selection ?? {});
+  const qty = parseQuantity(amount);
+  const draft = stockId ? [...allocations, { stockId, qty }] : allocations;
+  let valid = false;
+  if (draft.length && required) {
+    try {
+      allocateIngredient(ingredient, draft, stock);
+      valid = true;
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+    }
+  }
   const selectable = results.some(({ item }) => item.id === stockId);
+  // A single compatible link also supports the existing manual review flow
+  // for non-integral packages. A split must be fully deductible.
+  const linkOnly = !allocations.length && selectable && required > 0 && qty === required &&
+    available.unit === unit && available.quantity >= required;
+  const canSave = linkOnly || (valid && (selectable || !stockId));
   const groups = searchGroups.map(group => {
     const matches = results.filter(option => option.group === group);
     const initial = matches.slice(0, initialResultsPerGroup);
@@ -62,12 +93,21 @@ export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [
     if (restoreFocus) trigger.current?.focus();
   }
 
+  function describeStock(item) {
+    const value = getAvailableQuantity(item);
+    if (value.quantity === null) return t('recipes.availability.checkQty');
+    const label = t(value.estimated ? 'recipes.availability.estimated' : 'recipes.assignment.available',
+      { amount: number(value.quantity), unit: value.unit });
+    return value.status === 'partial' ? [label, t('recipes.availability.checkQty')].join(' · ') : label;
+  }
+
   async function save() {
-    if (busy.current || !expected || !selectable) return;
+    if (busy.current || !expected || !canSave) return;
     busy.current = true;
     setSaving(true);
     try {
-      if (await onAssign({ mealId: meal.id, index, expectedIngredients: expected, stockId })) close(false);
+      const assignment = allocations.length || (required && qty !== required) ? { allocations: draft } : { stockId };
+      if (await onAssign({ mealId: meal.id, index, expectedIngredients: expected, ...assignment })) close(true);
     } finally {
       busy.current = false;
       setSaving(false);
@@ -79,7 +119,11 @@ export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [
       aria-label={t('recipes.assignment.choose', { ingredient: ingredient.name, meal: meal.name })} disabled={saving}
       onClick={() => {
         if (expected) return close(true);
-        setQuery('');
+        setQuery(ingredient.name ?? '');
+        setSource('all');
+        const linked = stock.find(item => item.id === ingredient.stockId);
+        setAmount(linked && required ? String(Math.min(required, getAvailableQuantity(linked).quantity ?? 0)) : '');
+        setAllocations([]);
         setShowAll(false);
         setStockId(ingredient.stockId || '');
         setExpected(structuredClone(meal.recipeIngredients));
@@ -89,6 +133,15 @@ export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [
     </Button>
     <div id={panelId} hidden={!expected}>
       {expected && <>
+        <div className="recipe-stock-sources" role="group" aria-label={t('recipes.assignment.search')}>
+          {['all', ...searchGroups].map(group => (
+            <Button key={group} variant={source === group ? 'primary' : 'secondary'}
+              aria-pressed={source === group} disabled={saving}
+              onClick={() => { setSource(group); setShowAll(false); setStockId(''); setAmount(''); }}>
+              {t('recipes.assignment.' + group)}
+            </Button>
+          ))}
+        </div>
         <FormField type="search" label={t('recipes.assignment.search')} value={query} disabled={saving}
           placeholder={t('recipes.assignment.example')} onChange={event => {
             setQuery(event.target.value);
@@ -96,7 +149,8 @@ export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [
           }}/>
         <small className="recipe-stock-hint" role="status">{results.length === 0
           ? t('recipes.assignment.empty')
-          : t('recipes.assignment.count', { count: number(results.length) })}</small>
+          : showAlternatives ? t('recipes.assignment.alternatives')
+            : t('recipes.assignment.count', { count: number(results.length) })}</small>
         {results.length > 0 && <>
           <fieldset id={`${panelId}-results`} className="recipe-stock-results" aria-label={t('recipes.assignment.results')} disabled={saving}>
             {groups.map(({ group, matches, initial }) => (
@@ -107,10 +161,15 @@ export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [
                     <li key={item.id}>
                       <label className="recipe-stock-hit" data-selected={stockId === item.id}>
                         <input type="radio" name={`${panelId}-stock`} value={item.id}
-                          checked={stockId === item.id} onChange={() => setStockId(item.id)}/>
+                          checked={stockId === item.id} disabled={allocations.some(entry => entry.stockId === item.id)}
+                          onChange={() => {
+                            setStockId(item.id);
+                            setAmount(String(Math.min(left, getAvailableQuantity(item).quantity ?? 0)));
+                          }}/>
                         <span className="recipe-stock-hit-text">
                           <strong>{item.name}</strong>
                           <small>{[label, item.packSize && item.packUnit ? t('recipes.assignment.amount', { count: Number.isFinite(item.packSize) ? number(item.packSize) : item.packSize, unit: item.packUnit }) : ''].filter(Boolean).join(' · ')}</small>
+                          <small>{describeStock(item)}</small>
                         </span>
                       </label>
                     </li>
@@ -126,8 +185,26 @@ export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [
           </Button>}
           <small className="recipe-stock-hint">{t('recipes.assignment.hint')}</small>
         </>}
+        {allocations.map(entry => {
+          const name = stock.find(item => item.id === entry.stockId)?.name ?? ingredient.name;
+          return <Button key={entry.stockId} variant="secondary" disabled={saving}
+            aria-label={t('recipes.assignment.remove', { name })}
+            onClick={() => setAllocations(previous => previous.filter(item => item !== entry))}>
+            {name} · {number(entry.qty)} {unit} ×
+          </Button>;
+        })}
+        {required && selectable && <FormField type="text" inputMode="decimal" disabled={saving}
+          label={t('recipes.assignment.quantity', { unit })} value={amount}
+          onChange={event => setAmount(event.target.value)}/>}
+        {draft.length > 0 && <small role="status">{valid
+          ? t('recipes.assignment.left', { amount: number(left - (stockId ? qty : 0)), unit })
+          : t('recipes.assignment.check')}</small>}
+        {selectable && valid && qty < left && <Button variant="secondary" disabled={saving}
+          onClick={() => { setAllocations(draft); setStockId(''); setAmount(''); setQuery(''); }}>
+          {t('recipes.assignment.add')}
+        </Button>}
         <div className="dashboard-recipe-stock-actions">
-          <Button onClick={save} pending={saving} disabled={!selectable}>{t('recipes.assignment.save')}</Button>
+          <Button onClick={save} pending={saving} disabled={!canSave}>{t('recipes.assignment.use')}</Button>
           <Button variant="secondary" disabled={saving} onClick={() => close(true)}>{t('common.actions.cancel')}</Button>
         </div>
       </>}

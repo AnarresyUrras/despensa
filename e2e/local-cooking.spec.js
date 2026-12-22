@@ -384,7 +384,7 @@ test('finds and assigns a freezer product to a differently named missing ingredi
   await button(page, `Aus Vorrat auswählen: ${ingredientName} – ${name}`).click();
   const hits = page.getByRole('group', { name: 'Passende Produkte', exact: true });
   await expect(page.getByRole('combobox', { name: 'Vorratsprodukt', exact: true })).toHaveCount(0);
-  await expect(button(page, 'Zuordnung speichern')).toBeDisabled();
+  await expect(button(page, 'Für dieses Rezept verwenden')).toBeDisabled();
   await page.getByRole('searchbox', { name: 'Vorrat und TK durchsuchen', exact: true }).fill('TK beans');
   await expect(hits.getByRole('radio', { name: /browser rice/ })).toHaveCount(0);
   const hit = hits.getByRole('radio', { name: /browser beans.*Gefrierschrank/ });
@@ -392,7 +392,7 @@ test('finds and assigns a freezer product to a differently named missing ingredi
   await hit.check();
   await expect(hit).toBeChecked();
   expect((await readDemo(page)).freezerMeals[0].recipeIngredients[0]).not.toHaveProperty('stockId');
-  await button(page, 'Zuordnung speichern').click();
+  await button(page, 'Für dieses Rezept verwenden').click();
   await expect(firstSlot(page).getByText('Alle Zutaten vorhanden', { exact: true })).toBeVisible();
   await expect.poll(async () => (await readDemo(page)).freezerMeals[0].recipeIngredients).toEqual([
     { name: ingredientName, qty: 500, unit: 'g', stockId: 'e2e-cooking-beans' }
@@ -405,4 +405,41 @@ test('finds and assigns a freezer product to a differently named missing ingredi
   await expect(firstSlot(page).getByText('Alle Zutaten vorhanden', { exact: true })).toBeVisible();
   await button(firstSlot(page), 'Zutaten und Vorrat').click();
   await expect(firstSlot(page).getByText('Vorrat: 800 g', { exact: true })).toBeVisible();
+});
+
+test('splits an ingredient between pantry and freezer, then confirms both deductions exactly once', async ({ page }) => {
+  const name = 'Fictional browser split';
+  const ingredient = 'Gemüsemischung aus dem Vorrat und dem Gefrierschrank';
+  await openNewRecipe(page, name);
+  const editor = page.getByRole('region', { name: 'Kochrezept', exact: true });
+  await button(editor, 'Rezeptzutat hinzufügen').click();
+  await editor.getByRole('textbox', { name: 'Rezeptzutat 1', exact: true }).fill(ingredient);
+  await editor.getByRole('textbox', { name: 'Menge der Rezeptzutat 1', exact: true }).fill('900');
+  await editor.getByRole('textbox', { name: 'Einheit der Rezeptzutat 1', exact: true }).fill('g');
+  await saveAndChooseRecipe(page, name);
+  const before = await readDemo(page);
+  const slot = firstSlot(page);
+  await button(slot, 'Zutaten und Vorrat').click();
+  await button(slot, `Aus Vorrat auswählen: ${ingredient} – ${name}`).click();
+  const search = slot.getByRole('searchbox');
+  await expect(search).toHaveValue(ingredient);
+  await search.fill('rice');
+  await button(slot, 'Vorrat').click();
+  await slot.getByRole('radio', { name: /browser rice/ }).check();
+  await slot.getByRole('textbox', { name: 'Menge (g)' }).fill('500');
+  await button(slot, 'Menge übernehmen').click();
+  await expect(slot.getByText('Noch offen: 400 g')).toBeVisible();
+  await button(slot, 'TK').click();
+  await slot.getByRole('radio', { name: /browser beans/ }).check();
+  await expect(slot.getByText('Noch offen: 0 g')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await button(slot, 'Für dieses Rezept verwenden').click();
+  await expect(slot.getByText('Alle Zutaten vorhanden')).toBeVisible();
+  await finishCooking(page, [null]);
+  expect((await readDemo(page)).stock).toEqual(before.stock);
+  await finishCooking(page, ['0', '0']);
+  await expect.poll(async () => (await readDemo(page)).cooks).toEqual([]);
+  await page.reload();
+  await expect(button(firstSlot(page), 'Rezept wählen – Kochen 1')).toBeVisible();
+  expect((await readDemo(page)).stock.map(item => item.closed)).toEqual([2, 1]);
 });

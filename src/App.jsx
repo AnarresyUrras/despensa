@@ -901,6 +901,11 @@ function App({ localeCatalogs } = {}) {
       if (ingredients === meal.recipeIngredients) return true;
       if (supabase) {
         if (actionDataRef.current.storageVersion === 2) {
+          if (request.allocations) {
+            return runInventoryWorkflow('mutate_normalized_recipe', {
+              id: meal.id, expected: meal, changes: { recipeIngredients: ingredients }
+            });
+          }
           return runInventoryWorkflow('assign_normalized_recipe_stock', request);
         }
         return runInventoryWorkflow('edit_inventory_item',
@@ -910,7 +915,7 @@ function App({ localeCatalogs } = {}) {
         draft.freezerMeals.find(item => item.id === meal.id).recipeIngredients = ingredients;
       });
     } catch (error) {
-      setMessage(error.message);
+      setMessage(error instanceof RangeError ? translateShell('recipes.assignment.check') : error.message);
       return false;
     }
   }

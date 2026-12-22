@@ -71,6 +71,8 @@ export function ShoppingView({
   // One flat keyed sibling list preserves row identity across completion changes.
   function renderRow(x) {
     const completed = isShoppingCompleted(x);
+    const measured = /^(g|kg|ml|l|stk\.?|stück)$/iu.test(x.unit) && x.qty > 0;
+    const unit = /^stk\.?$|^stück$/iu.test(x.unit) ? t('shopping.row.pieces') : x.unit;
     const checkRestricted = v2Checkable !== null && !v2Checkable.has(x.id);
     const isRecipeShortage = v2RecipeShortages.has(x.id);
     const canAdjustQuantity = !x.auto && !completed && !checkRestricted;
@@ -112,10 +114,11 @@ export function ShoppingView({
 
         <div className="item-main">
           <div>
-            <b>{!canAdjustQuantity && x.qty > 1 ? t('shopping.row.quantityName', { count: shoppingNumber(formats, x.qty), name: x.name }) : x.name}</b>
+            <b>{measured ? [shoppingNumber(formats, x.qty), unit, x.name].join(' ')
+              : !canAdjustQuantity && x.qty > 1 ? t('shopping.row.quantityName', { count: shoppingNumber(formats, x.qty), name: x.name }) : x.name}</b>
             <small className="shopping-row-meta">
               <span>{x.done && x.stockId ? t('shopping.row.bought') : completed ? t('shopping.row.checked') : t('shopping.row.open')}</span>
-              {x.unit && <span className="shopping-unit">{x.unit}</span>}
+              {x.unit && !measured && <span className="shopping-unit">{x.unit}</span>}
               <span className={'shopping-origin' + (x.auto ? ' shopping-origin--automatic' : '')}>
                 {x.auto && <Sparkles size={14} aria-hidden="true"/>}
                 {x.auto ? t('shopping.row.automatic') : t(isRecipeShortage ? 'shopping.row.fromRecipe' : 'shopping.row.manual')}
