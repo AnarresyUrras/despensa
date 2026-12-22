@@ -62,8 +62,21 @@ test('a new household can invite a second account and share a v2 list without a 
     expect(await readItems()).toEqual(afterStock);
     await nav(page, 'Einkaufsliste');
     await nav(other, 'Einkaufsliste');
-    await page.getByLabel('Produkt hinzufügen', { exact: true }).fill('Fictional onboarding item');
+    const peerNavigations = [];
+    other.on('framenavigated', frame => { if (frame === other.mainFrame()) peerNavigations.push(frame.url()); });
+    const sharedItemName = 'Fictional onboarding item';
+    await expect(other.getByText(sharedItemName, { exact: true })).toHaveCount(0);
+    await page.getByLabel('Produkt hinzufügen', { exact: true }).fill(sharedItemName);
     await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
-    await expect(other.getByText('Fictional onboarding item', { exact: true })).toBeVisible();
+    // Match the explicit 10-second realtime assertion in shopping-planning.
+    // The failed CI run persisted the write; verify both durability and the
+    // other actor's visible update without any reload, not just the DB row.
+    await Promise.all([
+      expect(other.getByText(sharedItemName, { exact: true })).toBeVisible({ timeout: 10_000 }),
+      expect.poll(async () => (await readItems()).filter(row =>
+        row.kind === 'shopping' && row.data.name === sharedItemName).length,
+      { timeout: 10_000 }).toBe(1)
+    ]);
+    expect(peerNavigations).toEqual([]);
   } finally { await peer.close(); }
 });
