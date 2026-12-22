@@ -182,7 +182,8 @@ export function useHousehold({ userId, sessionVersion, activeUserRef, sessionEpo
         // Do not offer another create/join if the RPC outcome is uncertain.
         // An explicitly rejected RPC retains its existing form and draft.
         if (!rpcRejected) setMembershipResult({ scope: membershipScope, status: 'unavailable' });
-        setMessage(error.message || String(error));
+        const invalidInvite = rpcRejected && fnName === 'join_household' && error.message === 'Código de invitación no válido';
+        setMessage(invalidInvite ? t('household.setup.invalidInvite') : error.message || String(error));
       }
     } finally {
       if (current()) setBusy(false);

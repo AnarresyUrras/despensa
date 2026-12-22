@@ -9,15 +9,12 @@ import {
   reviewSignature,
   manualRetryEvent
 } from '../../services/outbox/outboxReview.js';
+import { useAppLocale } from '../../i18n/appLocale.js';
 
-const labels = {
-  pending: 'Lokal gespeichert',
-  processing: 'Wird synchronisiert',
-  retry_wait: 'Wartet auf Wiederholung',
-  auth_required: 'Anmeldung erforderlich',
-  conflict: 'Synchronisierungskonflikt',
-  failed: 'Synchronisierung fehlgeschlagen',
-  confirmed: 'Serverbestätigung vorhanden'
+const stateKeys = {
+  pending: 'pending', processing: 'processing', retry_wait: 'retryWait',
+  auth_required: 'authRequired', conflict: 'conflict', failed: 'failed',
+  confirmed: 'confirmed'
 };
 
 export function OutboxReview({
@@ -25,10 +22,13 @@ export function OutboxReview({
   retry,
   discard,
   version,
-  disabled
+  disabled,
+  t: translator
 }) {
+  const { t } = useAppLocale(translator);
   const [records, setRecords] = useState([]);
   const [unavailable, setUnavailable] = useState(false);
+  const [readRevision, setReadRevision] = useState(0);
 
   const readLatest = useEffectEvent(() => read());
 
@@ -53,19 +53,21 @@ export function OutboxReview({
     return () => {
       active = false;
     };
-  }, [version]);
+  }, [version, readRevision]);
 
   if (unavailable) {
     return (
-      <p className="notice" role="alert">
-        Lokale Warteschlange konnte nicht gelesen werden.
-      </p>
+      <div className="notice">
+        <p role="alert">{t('sync.review.unavailable')}</p>
+        <button type="button" className="secondary" disabled={disabled} onClick={() => setReadRevision(value => value + 1)}>{t('sync.review.readAgain')}</button>
+      </div>
     );
   }
 
   if (!records.length) return null;
 
   const head = records[0];
+  const stateKey = status => `sync.review.state.${stateKeys[status] ?? 'failed'}`;
 
   const canRetry = Boolean(
     manualRetryEvent(head) ||
@@ -75,11 +77,7 @@ export function OutboxReview({
   );
 
   function discardReviewed() {
-    const message =
-      records.length +
-      ' lokale(n) Vorgang/Vorgänge verwerfen? ' +
-      'Diese Eingaben werden nicht synchronisiert. ' +
-      'Bereits bestätigte Serverdaten bleiben unverändert.';
+    const message = t('sync.review.confirmDiscard', { count: records.length });
 
     if (window.confirm(message)) {
       void discard(reviewSignature(records));
@@ -87,24 +85,26 @@ export function OutboxReview({
   }
 
   return (
-    <section className="notice" aria-label="Synchronisierung">
+    <section className="notice" aria-label={t('sync.review.heading')}>
       <p role="status">
         <strong>
-          {records.length} ausstehende Vorgänge
+          {t('sync.pendingOperations', { count: records.length })}
         </strong>
       </p>
 
-      <p>{labels[head.status] ?? head.status}</p>
+      <p role={['conflict', 'failed', 'auth_required'].includes(head.status) ? 'alert' : 'status'}>
+        {t(stateKey(head.status))}
+      </p>
 
       <details>
-        <summary>Lokale Vorgänge prüfen</summary>
+        <summary>{t('sync.review.inspect')}</summary>
 
         {records.map((record, index) => (
           <details key={record.operationId}>
             <summary>
               {index + 1}. {record.payload.rpc}
               {' - '}
-              {labels[record.status] ?? record.status}
+              {t(stateKey(record.status))}
             </summary>
 
             <pre style={{
@@ -128,20 +128,16 @@ export function OutboxReview({
           disabled={disabled}
           onClick={() => void retry()}
         >
-          Jetzt synchronisieren
+          {t('sync.review.retry')}
         </button>
       )}
 
       {head.status === 'conflict' && (
-        <p>
-          Der Cloud-Bestand hat sich geändert.
-          Bitte lokale Eingaben prüfen und bei Bedarf
-          nach dem Verwerfen erneut eingeben.
-        </p>
+        <p>{t('sync.review.conflict')}</p>
       )}
 
       {head.status === 'failed' && canDiscardRejectedQueue(records) && (
-        <p>Der Einkauf wurde abgelehnt. Bitte den lokalen Vorgang verwerfen und die Angaben korrigieren.</p>
+        <p>{t('sync.review.rejectedPurchase')}</p>
       )}
 
       {canDiscardRejectedQueue(records) && (
@@ -151,7 +147,7 @@ export function OutboxReview({
           disabled={disabled}
           onClick={discardReviewed}
         >
-          {head.status === 'conflict' ? 'Konflikt und ausstehende Eingaben verwerfen' : 'Abgelehnten Vorgang verwerfen'}
+          {t(head.status === 'conflict' ? 'sync.review.discardConflict' : 'sync.review.discardRejected')}
         </button>
       )}
     </section>

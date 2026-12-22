@@ -222,7 +222,7 @@ export function OffersView({ catalogForm, setCatalogForm, locations, addCatalog,
           <div className="ux07-filters" aria-label={t('catalog.filter.label')}>
             {filters.map(f => <Button key={f.id} variant={filter === f.id ? 'secondary' : 'outline'} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{t(f.label, { count: display.number(entries.filter(e => f.id === 'all' || e[f.id]).length) })}</Button>)}
           </div>
-          {!visible.length && <p className="muted">{t('catalog.list.empty')}</p>}
+          {!visible.length && <p role="status" className="muted">{t('catalog.list.empty')}</p>}
           <div className="ux07-product-list" tabIndex={0} role="group" aria-label={t('catalog.list.items')}>
             {visible.map(({ product: p }) => <button key={p.id} type="button" className="ux07-product" aria-pressed={selected?.product.id === p.id} onClick={() => { if (selected?.product.id !== p.id) cancelEdit(); setSelectedId(p.id); }}>
               <ProductIllustration name={p.name}/>

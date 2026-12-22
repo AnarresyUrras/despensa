@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { SHOPPING_REFRESH_INTERVAL_MS, useCloudSync } from '../../src/features/sync/useCloudSync.js';
 import { defaultCategories, emptyData, fromRows, KINDS, KEY_BY_KIND, normalize, toRows } from '../../src/domain/householdData.js';
+import { i18n } from '../../src/i18n/index.js';
 import { getHouseholdCacheKey } from '../../src/services/localCache.js';
 
 const { client } = vi.hoisted(() => ({ client: { rpc: vi.fn(), from: vi.fn(), channel: vi.fn(), removeChannel: vi.fn() } }));
@@ -25,7 +26,7 @@ const v2Rows = [
 ].map(row => ({ ...row, household_id: otherHousehold }));
 let pageRead, itemUpsert, legacyUpsert, legacyRead, shoppingRead, callbacks, statusCallback;
 
-function setup(gate = true, normalizedStorageEnabled = false, mixedStorageEnabled = false) {
+function setup(gate = true, normalizedStorageEnabled = false, mixedStorageEnabled = false, translator) {
   const ref = current => ({ current });
   const deps = {
     activeUserRef: ref(userId), sessionEpochRef: ref(1),
@@ -33,7 +34,7 @@ function setup(gate = true, normalizedStorageEnabled = false, mixedStorageEnable
     cacheKeyRef: ref(null), dataRef: ref(emptyData()), adjustmentReadRef: ref(null),
     resetHouseholdUi: vi.fn(), setMessage: vi.fn(),
     normalize, emptyData, defaultCategories, toRows, fromRows, KINDS, KEY_BY_KIND, CLIENT_ID: 'fictional-client',
-    storageContractGateEnabled: gate, normalizedStorageEnabled, mixedStorageEnabled,
+    storageContractGateEnabled: gate, normalizedStorageEnabled, mixedStorageEnabled, t: translator,
     canReloadOutbox: vi.fn(() => true),
     commit: vi.fn(data => { deps.dataRef.current = data; return true; })
   };
@@ -83,6 +84,14 @@ beforeEach(() => {
 });
 
 describe('BUG-143 gated cloud bootstrap and compatibility', () => {
+  test.each([['es', 'El hogar está en mantenimiento. Las operaciones locales siguen guardadas.'], ['en', 'The household is undergoing maintenance. Local operations remain saved.']])('reports paused writes in %s without loading records', async (locale, message) => {
+    client.rpc.mockResolvedValue(paused);
+    const { result, deps, load } = setup(true, false, false, i18n.forLocale(locale).t);
+    await load();
+    expect(deps.setMessage).toHaveBeenCalledWith(message);
+    expect(result.current.cloudReady).toBe(false);
+    expect(pageRead).not.toHaveBeenCalled();
+  });
   test.each([paused, upgraded, { data: null, error: { code: 'PGRST202' } }])('does not load or initialize incompatible/unverified storage: %j', async response => {
     client.rpc.mockResolvedValue(response);
     const cached = JSON.stringify(normalize({ stock: [{ id: 'old', name: 'Fictional cached stock', location: 'Schrank 1' }] }));

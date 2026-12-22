@@ -3,7 +3,7 @@ import { ArrowDownToLine, ArrowUpFromLine } from 'lucide-react';
 
 export function LogList({ entries, empty, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
-  if (!entries.length) return <p className="muted">{empty}</p>;
+  if (!entries.length) return <p role="status" className="muted">{empty}</p>;
 
   return entries.map(x => (
     <div className="item-row card" key={x.id}>

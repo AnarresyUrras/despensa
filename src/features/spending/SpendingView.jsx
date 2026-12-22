@@ -106,7 +106,7 @@ function PurchaseHistory({ monthPurchases, spendMonth, deletePurchase, onVoidExp
     <div className="ux07-history-header"><h2>{t('spending.history.heading', { month: display.monthLong(spendMonth), count: display.number(monthPurchases.length) })}</h2>
       <label className="ux07-history-filter">{t('spending.history.market')}<select value={selectedRetailer} onChange={e => setRetailer(e.target.value)}><option value="">{t('spending.history.allMarkets')}</option>{retailers.map(shop => <option key={shop} value={shop}>{monthPurchases.find(purchase => purchase.shop === shop)?.displayShop ?? shop}</option>)}</select></label>
     </div>
-    {!monthPurchases.length ? <p className="muted">{t('spending.history.empty')}</p> : <table className="ux07-purchase-table" aria-label={t('spending.history.label')} role="table">
+    {!monthPurchases.length ? <p role="status" className="muted">{t('spending.history.empty')}</p> : <table className="ux07-purchase-table" aria-label={t('spending.history.label')} role="table">
       <thead><tr><th scope="col">{t('spending.history.dateSort')}</th><th scope="col">{t('spending.field.description')}</th><th scope="col">{t('spending.history.market')}</th><th scope="col">{t('spending.history.amount')}</th><th scope="col">{t('spending.history.actions')}</th></tr></thead>
       <tbody>{visible.map(x => <tr key={x.id}>
         <td data-label={t('spending.field.date')}>{formats.formatDate(x.date)}</td>

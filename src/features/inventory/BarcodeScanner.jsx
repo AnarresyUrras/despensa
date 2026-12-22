@@ -63,7 +63,7 @@ export function BarcodeScanner({ onDetect, onClose }) {
         </div>
 
         {err
-          ? <p className="notice">{err}</p>
+          ? <p className="notice" role="alert">{err}</p>
           : (
             <video
               ref={videoRef}

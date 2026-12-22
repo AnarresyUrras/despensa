@@ -1,5 +1,16 @@
 # Software Architecture
 
+## Synchronization feedback (#106)
+
+The header derives its label from the active household's confirmed cloud state,
+connectivity and outbox outcome. An offline outbox outcome remains visible even
+when the browser reports an online connection. Storage contract and format
+failures are errors, never a successful sync indication. The read-only cloud
+notice is an alert and retains its explicit reload action. The existing
+outbox review owns retry and discard actions for queued writes. This feedback
+uses the active application locale and announces failures as alerts. It does
+not create a household notification record.
+
 For a dated current-state summary, deployed/test boundaries and rollout flags, see the [project baseline](PROJECT_BASELINE.md). The numbered implementation notes and target designs below retain their original historical context.
 
 ## 1. Overview

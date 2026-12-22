@@ -7,6 +7,7 @@ import { PlanPicker } from '../../src/features/meal-planning/PlanPicker.jsx';
 import { EditForm } from '../../src/components/ui/EditForm.jsx';
 import { LogList } from '../../src/components/LogList.jsx';
 import { BarcodeScanner } from '../../src/features/inventory/BarcodeScanner.jsx';
+import { i18n } from '../../src/i18n/index.js';
 
 const camera = vi.hoisted(() => ({ decode: vi.fn() }));
 vi.mock('@zxing/browser', () => ({
@@ -52,6 +53,30 @@ describe('EditForm', () => {
     fireEvent.change(screen.getByLabelText('Notizen'), { target: { value: 'Test' } });
     fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
     expect(onSave).toHaveBeenCalledWith({ name: 'Linsen', qty: '2', location: 'Schrank 2', notes: 'Test' });
+  });
+  test('retains the draft and prevents duplicate submission while awaiting confirmation', async () => {
+    let complete;
+    const onSave = vi.fn().mockImplementationOnce(() => new Promise(resolve => { complete = resolve; })).mockReturnValueOnce(true);
+    render(<EditForm fields={fields} initial={initial} onSave={onSave} onCancel={vi.fn()} t={i18n.forLocale('es').t}/>);
+    fireEvent.change(screen.getByLabelText('Produkt'), { target: { value: 'Linsen' } });
+    const save = screen.getByRole('button', { name: 'Guardar' });
+    fireEvent.click(save);
+    fireEvent.submit(save.closest('form'));
+    expect(onSave).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: 'Guardando…' }).disabled).toBe(true);
+    await act(async () => complete(false));
+    expect(screen.getByRole('alert').textContent).toContain('Guardado sin confirmar');
+    expect(screen.getByLabelText('Produkt').value).toBe('Linsen');
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(onSave).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+  test('announces rejected saves without clearing inputs', async () => {
+    render(<EditForm fields={fields} initial={initial} onSave={async () => { throw Error('fictional failure'); }} onCancel={vi.fn()}/>);
+    fireEvent.change(screen.getByLabelText('Menge'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Speicherung nicht bestätigt');
+    expect(screen.getByLabelText('Menge').value).toBe('3');
   });
   test('disables save while busy and preserves cancel callback', () => {
     const onSave = vi.fn(), onCancel = vi.fn();
@@ -203,6 +228,7 @@ describe('BarcodeScanner', () => {
     camera.decode.mockRejectedValue(new Error('Test camera error'));
     render(<BarcodeScanner onDetect={onDetect} onClose={vi.fn()}/>);
     await screen.findByText(/Kamera nicht verfügbar: Test camera error/);
+    expect(screen.getByRole('alert').textContent).toContain('Test camera error');
     const input = screen.getByPlaceholderText(/EAN, z. B./);
     fireEvent.change(input, { target: { value: '   ' } });
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));

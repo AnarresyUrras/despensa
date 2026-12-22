@@ -381,6 +381,7 @@ function App({ localeCatalogs } = {}) {
     adjustmentReadRef,
     resetHouseholdUi,
     setMessage,
+    t: translateShell,
     commit,
     normalize,
     emptyData,
@@ -505,6 +506,7 @@ function App({ localeCatalogs } = {}) {
         ...legacyCoordinator,
         ...createDurableWriteCoordinator({
           ...writeDependencies,
+          t: translateShell,
           projectUrl: import.meta.env.VITE_SUPABASE_URL,
           publicKey: import.meta.env.VITE_SUPABASE_ANON_KEY,
           getConfirmedRows: () =>

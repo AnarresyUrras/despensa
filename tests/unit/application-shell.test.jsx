@@ -119,6 +119,15 @@ describe('ARCH-08: Application shell', () => {
     expect(joinHome).toHaveBeenCalledTimes(1);
   });
 
+  test('announces a failed household setup without clearing either draft', () => {
+    render(<HouseholdSetup houseName="Fictional home" joinCode="TEST-CODE"
+      setHouseName={vi.fn()} setJoinCode={vi.fn()} createHome={vi.fn()}
+      joinHome={vi.fn()} busy={false} message="Fictional join failure"/>);
+    expect(screen.getByRole('alert').textContent).toBe('Fictional join failure');
+    expect(screen.getByRole('textbox', { name: 'Name des Haushalts' }).value).toBe('Fictional home');
+    expect(screen.getByRole('textbox', { name: 'Einladungscode' }).value).toBe('TEST-CODE');
+  });
+
   test('preserves local and cloud status presentation and footer actions', () => {
     const logout = vi.fn();
     const resetDemo = vi.fn();
@@ -234,6 +243,18 @@ describe('ARCH-08: Application shell', () => {
     expect(onNavigate).toHaveBeenCalledTimes(1);
   });
 
+  test('announces cloud loading as status, then exposes a reload action on failure', () => {
+    const props = { cloudEnabled: true, household: { id: 'fictional' }, cloudReady: false, reloadCloud: vi.fn() };
+    const { rerender } = render(<AppNotices {...props} cloudLoading/>);
+    expect(screen.getByRole('status').textContent).toContain('Cloud-Daten werden geladen');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    rerender(<AppNotices {...props} cloudLoading={false}/>);
+    expect(screen.getByRole('alert')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cloud-Daten erneut laden' }));
+    expect(props.reloadCloud).toHaveBeenCalledOnce();
+  });
+
   test('preserves cloud reload, cache warnings and pending adjustment controls', () => {
     const reloadCloud = vi.fn();
     const retryInventoryAdjustment = vi.fn();
@@ -267,6 +288,7 @@ describe('ARCH-08: Application shell', () => {
     expect(screen.getByText(
       'Cloud-Daten noch nicht bestätigt. Nur-Lese-Ansicht.'
     )).toBeTruthy();
+    expect(screen.getByText('Cloud-Daten noch nicht bestätigt. Nur-Lese-Ansicht.').closest('[role="alert"]')).toBeTruthy();
 
     fireEvent.click(
       screen.getByRole('button', {

@@ -1,3 +1,4 @@
+import { defaultTranslator } from '../../i18n/index.js';
 import { isNormalizedStockEdit, observeNormalizedStock } from '../../domain/normalizedStockEdit.js';
 import {
   attachFilesToDraft
@@ -131,6 +132,7 @@ export function createDurableWriteCoordinator({
   setMutationBusy,
   setAdjustmentPending,
   setMessage,
+  t = defaultTranslator.t,
   captureScope,
   isCurrentScope,
   getConfirmedRows,
@@ -258,29 +260,29 @@ export function createDurableWriteCoordinator({
   function pendingMessage(outcome) {
     switch (outcome) {
       case 'storage_contract_changed':
-        return 'Das Speicherformat konnte nicht bestätigt werden. Bitte den Haushalt erneut laden. Lokale Vorgänge bleiben gespeichert.';
+        return t('sync.operation.contractUnconfirmed');
 
       case 'storage_format_mismatch':
-        return 'Ein lokaler Vorgang gehört zu einem anderen Speicherformat und bleibt gespeichert.';
+        return t('sync.operation.formatMismatch');
 
       case 'authorization_required':
       case 'auth_required':
-        return 'Anmeldung erforderlich. Lokale Vorg\u00e4nge bleiben gespeichert.';
+        return t('sync.operation.authRequired');
 
       case 'conflict':
-        return 'Synchronisierungskonflikt. Der lokale Vorgang bleibt gespeichert.';
+        return t('sync.operation.conflict');
 
       case 'failed':
-        return 'Synchronisierung fehlgeschlagen. Der lokale Vorgang bleibt gespeichert.';
+        return t('sync.operation.failed');
 
       case 'coordination_unavailable':
-        return 'Sichere Synchronisierung wird von diesem Browser nicht unterst\u00fctzt.';
+        return t('sync.operation.coordinationUnavailable');
 
       case 'worker_busy':
-        return 'Ein anderer Tab synchronisiert den Haushalt.';
+        return t('sync.operation.workerBusy');
 
       default:
-        return 'Lokal gespeichert. Synchronisierung ausstehend.';
+        return t('sync.operation.pending');
     }
   }
 
@@ -309,7 +311,7 @@ export function createDurableWriteCoordinator({
 
     if (prepare && previousPending && !mayAppend) {
       setMessage(
-        'Bitte zuerst den ausstehenden Vorgang synchronisieren.'
+        t('sync.operation.previousPending')
       );
 
       return Promise.resolve(false);
@@ -394,7 +396,7 @@ export function createDurableWriteCoordinator({
           try {
             onSuccess?.();
           } catch {
-            setMessage('Bitte die Ansicht aktualisieren.');
+            setMessage(t('sync.operation.refreshView'));
           }
 
           return Promise.resolve(true);
@@ -425,7 +427,7 @@ export function createDurableWriteCoordinator({
       release();
 
       setMessage(
-        'Vorgang konnte nicht vorbereitet werden. Bitte Cloud-Daten pr\u00fcfen.'
+        t('sync.operation.prepareFailed')
       );
 
       return Promise.resolve(false);
@@ -457,7 +459,7 @@ export function createDurableWriteCoordinator({
           }
 
           setMessage(
-            'Lokal gespeichert. Synchronisierung l\u00e4uft.'
+            t('sync.operation.savingLocally')
           );
         }
 
@@ -619,7 +621,7 @@ export function createDurableWriteCoordinator({
             // Another tab may have reconciled its own view.
             // Do not execute a callback against an unverified view.
             setMessage(
-              'Vorgang bereits synchronisiert. Bitte Cloud-Daten erneut laden.'
+              t('sync.operation.alreadySynced')
             );
           }
 
@@ -633,7 +635,7 @@ export function createDurableWriteCoordinator({
           if (!target || completedHere) {
             setMessage(
               target
-                ? 'Änderungen gespeichert.'
+                ? t('sync.operation.saved')
                 : ''
             );
           }
@@ -653,8 +655,8 @@ export function createDurableWriteCoordinator({
         if (current()) {
           setMessage(
             pending.accepted
-              ? 'Synchronisierung nicht abgeschlossen. Lokale Vorg\u00e4nge bleiben gespeichert.'
-              : 'Lokale Speicherung oder Wiederherstellung fehlgeschlagen. Bitte erneut versuchen.'
+              ? t('sync.operation.syncIncomplete')
+              : t('sync.operation.localFailed')
           );
         }
 
@@ -691,12 +693,12 @@ export function createDurableWriteCoordinator({
 
             if (locallyAccepted) {
               setMessage(
-                'Lokal gespeichert. Synchronisierung ausstehend.'
+                t('sync.operation.pending')
               );
             }
           } catch {
             setMessage(
-              'Änderungen gespeichert. Bitte die Ansicht aktualisieren.'
+              t('sync.operation.savedRefresh')
             );
           }
         }
@@ -736,11 +738,11 @@ export function createDurableWriteCoordinator({
         const stock = data.stock?.find(item => item.id === id);
         const request = { stockId: id, mode: 'consumeOpened', expected: observeNormalizedStock(data, stock), changes: null };
         if (isNormalizedStockEdit(request)) return runInventoryWorkflow('edit_normalized_stock', request, onSuccess);
-        setMessage('Keine geöffnete Packung zum Verbrauchen vorhanden.');
+        setMessage(t('sync.operation.noOpened'));
         return Promise.resolve(false);
       }
       if (quantity !== 'closed') {
-        setMessage('Diese Mengenänderung wird im neuen Speicherformat nicht unterstützt.');
+        setMessage(t('sync.operation.unsupportedQuantity'));
         return Promise.resolve(false);
       }
       return runInventoryWorkflow('adjust_normalized_closed_stock', { stockId: id, delta }, onSuccess);
@@ -766,7 +768,7 @@ export function createDurableWriteCoordinator({
     operationId
   ) {
     if ((dataRef.current.storageVersion === 2) !== isNormalizedInventoryWorkflow(action)) {
-      setMessage('Der Vorgang ist mit dem Speicherformat nicht kompatibel.');
+      setMessage(t('sync.operation.incompatible'));
       return Promise.resolve(false);
     }
     return start(
@@ -835,7 +837,7 @@ export function createDurableWriteCoordinator({
 
     if (!locks || typeof locks.request !== 'function') {
       setMessage(
-        'Sichere Synchronisierung nicht verf\u00fcgbar.'
+        t('sync.operation.coordinationFailed')
       );
 
       return Promise.resolve(false);
@@ -900,7 +902,7 @@ export function createDurableWriteCoordinator({
                 setAdjustmentPending(true);
 
                 setMessage(
-                  'Konflikt verworfen. Cloud-Bestand wird neu geladen.'
+                  t('sync.operation.discarded')
                 );
               }
 
@@ -931,7 +933,7 @@ export function createDurableWriteCoordinator({
 
         if (!changed && current()) {
           setMessage(
-            'Ein anderer Tab synchronisiert den Haushalt. Bitte erneut versuchen.'
+            t('sync.operation.workerBusyRetry')
           );
         }
 
@@ -939,7 +941,7 @@ export function createDurableWriteCoordinator({
       } catch {
         if (current()) {
           setMessage(
-            'Vorgang konnte nicht bearbeitet werden. Bitte Warteschlange erneut pr\u00fcfen.'
+            t('sync.operation.reviewFailed')
           );
         }
 

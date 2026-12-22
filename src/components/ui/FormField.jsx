@@ -21,7 +21,7 @@ export function FormField({ as: Control = 'input', label, hint, error, id, child
         {children}
       </Control>
       {hint && <small id={hintId} className="ui-field-hint">{hint}</small>}
-      {error && <small id={errorId} className="ui-field-error">{error}</small>}
+      {error && <small id={errorId} className="ui-field-error" role="alert">{error}</small>}
     </label>
   );
 }

@@ -61,6 +61,8 @@ test('a committed shopping write with a lost reply is replayed exactly once afte
     expect(committed.id).toBe('manual-shopping:' + committed.operationId);
     await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
     await expect(add).toBeDisabled();
+    await expect(page.locator('[data-sync-state]')).toHaveAttribute('data-sync-state', 'offline');
+    await expect(page.locator('[data-sync-state]')).not.toHaveText('Synchronisiert');
     expect(requests).toEqual([committed.operationId]);
 
     const replayResponse = page.waitForResponse(response => response.url() === endpoint &&
@@ -74,6 +76,7 @@ test('a committed shopping write with a lost reply is replayed exactly once afte
     });
     expect(requests).toEqual([committed.operationId, committed.operationId]);
 
+    await expect(page.locator('[data-sync-state]')).toHaveAttribute('data-sync-state', 'success');
     await expect(page.getByText('Synchronisiert', { exact: true })).toBeVisible();
     await expect(findItem(page)).toHaveCount(1);
     // The peer is never reloaded by the test. Its update comes from the app's

@@ -20,3 +20,11 @@ The [playground](prototypes/design-playground.html) demonstrates visual patterns
 ## Interaction rules
 
 Make common actions prominent; defer secondary actions into an accessible menu. Do not conflate package opening, consumption and deletion. Keep quantities and units unambiguous. Confirm destructive changes when necessary and preserve business safeguards. Real synchronization failures must not clear input or pretend success. Provide error recovery and avoid duplicate operations while pending. Use existing Lucide React icons, not a new icon package. Prefer native controls and CSS; add dependencies only after justification and review.
+
+## Application feedback contract (#106)
+
+- A ready cloud snapshot is not sufficient to announce synchronization success. Pending, processing, retry-wait, confirmed-but-unreconciled and cross-tab worker outcomes remain pending; authorization, storage and contract failures remain errors. Offline and saving take their explicit states. No presentation state authorizes a write.
+- Announce initial cloud loading politely and reserve the read-only alert plus reload action for an unconfirmed snapshot. Durable operation and cloud-gate messages use the active account's German, Spanish or English locale. Locally accepted is not server-confirmed: preserved operations remain discoverable in the queue.
+- A shared edit form keeps entered values after a failed or unconfirmed save, guards duplicate submissions until completion and never displays success itself. The user can retry after checking the authoritative sync state. Field errors keep their accessible association and are announced.
+- The queue read-error recovery button re-inspects only the local queue; it does not dispatch, retry or discard a write. Explicit sync and discard actions continue to use existing scope, receipt and confirmation checks.
+- Pantry, freezer, catalog, recipes, planning, shopping, spending and movement history retain contextual empty states; search and retry feedback remains available without destructive effects. Existing receipt OCR and recipe PDF manual fallback flows use their established alerts and status messages. Notification center work stays in #73.

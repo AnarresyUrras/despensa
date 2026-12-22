@@ -173,7 +173,7 @@ function InventoryContents({
   const inventoryResults = (
     <>
       {filtering && matchCount === 0 && !visibleGroups.some(group => group.items.length === 0) && (
-        <p className="card inventory-no-matches">{t('inventory.filter.empty')}</p>
+        <p role="status" className="card inventory-no-matches">{t('inventory.filter.empty')}</p>
       )}
 
       {filtering && visibleGroups.some(group => group.items.length > group.matchCount) && (
