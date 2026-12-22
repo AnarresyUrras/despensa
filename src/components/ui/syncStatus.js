@@ -7,6 +7,8 @@ const failureOutcomes = new Set([
   'storage_contract_changed', 'storage_format_mismatch'
 ]);
 
+const pendingOutcomes = new Set(['pending', 'processing', 'retry_wait', 'confirmed', 'worker_busy']);
+
 export function resolveSyncStatus({
   cloudEnabled = false,
   cloudReady = false,
@@ -24,7 +26,7 @@ export function resolveSyncStatus({
   outboxOutcome
 } = {}, t = defaultTranslator.t) {
   const saving = mutationBusy || planBusy || mealBusy;
-  const pending = saving || adjustmentPending;
+  const pending = saving || adjustmentPending || pendingOutcomes.has(outboxOutcome);
   if (cacheWarning) return { kind: 'error', label: t('sync.status.storageError') };
   if (!cloudEnabled) return { kind: 'local', label: t('sync.status.local') };
   if (offlineReady || !online || outboxOutcome === 'offline') {
@@ -34,7 +36,7 @@ export function resolveSyncStatus({
   if (failureOutcomes.has(outboxOutcome)) {
     return { kind: 'error', label: t('sync.status.failed') };
   }
-  if (adjustmentPending) return { kind: 'pending', label: t('sync.status.pending') };
+  if (pending) return { kind: 'pending', label: t('sync.status.pending') };
   if (cloudLoading || outboxStarting || !household) return { kind: 'connecting', label: t('sync.status.connecting') };
   if (!cloudReady || !realtimeConfirmed) return { kind: 'error', label: t('sync.status.unconfirmed') };
   return { kind: 'success', label: t('sync.status.ready') };

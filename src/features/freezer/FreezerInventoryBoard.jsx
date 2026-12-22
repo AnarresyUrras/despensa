@@ -127,6 +127,6 @@ export function FreezerInventoryBoard({ layouts, meals, stock = [], isEditing, r
       {loose.map(column => <LooseSection key={column.id} column={column} revealKey={revealKey} revealMatches={revealMatches}
         isEditing={isEditing} renderMeal={renderMeal}/>)}
     </div>}
-    {!hasEntries && <p className="muted freezer-no-matches">{t('freezer.item.emptyFilter')}</p>}
+    {!hasEntries && <p role="status" className="muted freezer-no-matches">{t('freezer.item.emptyFilter')}</p>}
   </div>;
 }

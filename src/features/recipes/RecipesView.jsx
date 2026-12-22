@@ -79,7 +79,7 @@ function RecipeDetail({ meal, fileUrls, onBack, onCook, onPlan, onEdit, onDelete
 }
 
 export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCreate, onSave, onDelete, onStartCooking, onSetCook,
-  disabled, cookingDisabled, connected, mutable, canDelete = mutable, structured }) {
+  disabled, cookingDisabled, connected, mutable, canDelete = mutable, structured, example }) {
   const { t, locale, formats } = useAppLocale();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
@@ -162,6 +162,7 @@ export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCre
       {!mutable && <p className="notice" role="status">{t('recipes.library.unsupported')}</p>}
       <div className="recipe-library-workspace">
         <section className="recipe-library-list">
+          {example}
           <div className="recipe-library-filters">
             <label className="recipe-library-search"><Search size={19}/><input aria-label={t('recipes.library.search')} placeholder={t('recipes.library.search')} value={query} onChange={event => { setQuery(event.target.value); setPlanning(null); }}/></label>
             <label className="recipe-library-filter"><ListFilter size={18}/><select aria-label={t('recipes.library.category')} value={category} onChange={event => { setCategory(event.target.value); setPlanning(null); }}>
@@ -172,7 +173,7 @@ export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCre
           <div className="recipe-library-list-head"><h2>{t('recipes.library.mine')} <span>{formats.formatNumber(visible.length)}</span></h2>
             <Button variant="ghost" onClick={() => setSort(sort === 'asc' ? 'desc' : 'asc')}>{t('recipes.library.sortName')}{sort === 'asc' ? <ArrowDownAZ size={18}/> : <ArrowUpAZ size={18}/>}</Button>
           </div>
-          {!visible.length ? <div className="card recipe-library-empty"><BookOpen size={28}/><p>{t(recipes.length ? 'recipes.library.noResults' : 'recipes.library.empty')}</p></div> :
+          {!visible.length ? <div className="card recipe-library-empty"><BookOpen size={28} aria-hidden="true"/><p role="status">{t(recipes.length ? 'recipes.library.noResults' : 'recipes.library.empty')}</p></div> :
             <div className="recipe-library-rows">{visible.map(meal => <button type="button" className={`recipe-library-row${selected?.id === meal.id ? ' selected' : ''}`}
               key={meal.id} aria-pressed={selected?.id === meal.id} onClick={() => choose(meal)}>
               <RecipeImage meal={meal} fileUrls={fileUrls}/><span className="recipe-library-row-content"><b>{meal.name}</b>

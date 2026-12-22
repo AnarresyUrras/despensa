@@ -77,7 +77,7 @@ export function PlanPicker({ day, current, meals, availableOf, fileUrls, expirin
         />
 
         {!shown.length && (
-          <p className="muted">{t('mealPlan.picker.noResults')}</p>
+          <p role="status" className="muted">{t('mealPlan.picker.noResults')}</p>
         )}
 
         {shown.map(({ m, avail }) => {

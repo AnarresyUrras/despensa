@@ -31,6 +31,18 @@ test('announces a queue read failure and clears it when a later read succeeds', 
   expect(screen.getByText('Lokal gespeichert')).toBeTruthy();
 });
 
+test('retries a failed local inspection without dispatching or discarding operations', async () => {
+  const read = vi.fn().mockRejectedValueOnce(new Error('fictional storage error')).mockResolvedValueOnce([record('pending')]);
+  const retry = vi.fn(), discard = vi.fn();
+  render(<OutboxReview t={i18n.forLocale('es').t} read={read} retry={retry} discard={discard} version={1}/>);
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Volver a leer la cola' }));
+  expect(await screen.findByText('Guardado localmente')).toBeTruthy();
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(retry).not.toHaveBeenCalled();
+  expect(discard).not.toHaveBeenCalled();
+});
+
 test('requires a localized confirmation before discarding a conflicted operation', async () => {
   const discard = vi.fn();
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);

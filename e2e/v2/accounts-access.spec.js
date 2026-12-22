@@ -47,8 +47,9 @@ test('rejects an invalid invite without opening a household', async ({ page, fre
   const invite = page.getByLabel('Einladungscode', { exact: true });
   await invite.fill('NOT-A-REAL-INVITE');
   await button(page, 'Beitreten').click();
-  await expect(page.getByRole('status').filter({ hasText: /^Código de invitación no válido$/u })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole('alert').filter({ hasText: /^Ungültiger Einladungscode\.$/u })).toBeVisible({ timeout: 15000 });
   await expect(invite).toBeEnabled();
+  await expect(invite).toHaveValue('NOT-A-REAL-INVITE');
   await expect(page.getByRole('heading', { name: 'Haushalt einrichten' })).toBeVisible();
   const memberships = await freshUsers.a.client.from('household_members').select('household_id').eq('user_id', freshUsers.a.id);
   expect(memberships.error).toBeNull();

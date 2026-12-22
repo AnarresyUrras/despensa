@@ -25,6 +25,8 @@ describe('UX-02 synchronization status', () => {
     [{ outboxOutcome: 'offline', adjustmentPending: true }, 'offline', 'Offline · Änderungen ausstehend'],
     [{ outboxOutcome: 'retry_wait', adjustmentPending: true }, 'pending', 'Änderungen ausstehend'],
     [{ outboxOutcome: 'worker_busy', adjustmentPending: true }, 'pending', 'Änderungen ausstehend'],
+    ...['pending', 'processing', 'retry_wait', 'confirmed', 'worker_busy'].map(outboxOutcome => [{ outboxOutcome }, 'pending', 'Änderungen ausstehend']),
+    [{ outboxOutcome: 'retry_wait', online: false }, 'offline', 'Offline · Änderungen ausstehend'],
     [{ cloudEnabled: false, online: false }, 'local', 'Lokaler Modus'],
     [{ cloudEnabled: false, cacheWarning: true }, 'error', 'Speicherfehler']
   ])('classifies %j without changing write permissions', (flags, kind, label) => {

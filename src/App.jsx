@@ -14,6 +14,8 @@ import { PasswordRecoveryView } from './features/auth/PasswordRecoveryView.jsx';
 import { AccountEmailSettings } from './features/auth/AccountEmailSettings.jsx';
 import { HouseholdSetup } from './features/household/HouseholdSetup.jsx';
 import { HouseholdSettings } from './features/household/HouseholdSettings.jsx';
+import { useOnboarding, isFirstLocalVisit } from './features/onboarding/useOnboarding.js';
+import { OnboardingGuide, OnboardingContext, OnboardingSettings } from './features/onboarding/OnboardingGuide.jsx';
 import {
   KINDS,
   KEY_BY_KIND,
@@ -68,6 +70,7 @@ import { InventoryView } from './features/inventory/InventoryView.jsx';
 import { replaceKitchenLayout } from './features/inventory/kitchenLayoutPersistence.js';
 import { FreezerView } from './features/freezer/FreezerView.jsx';
 import { CookingCompletionDialog } from './features/cooking-mode/CookingCompletionDialog.jsx';
+import { OnboardingRecipeDemo, createExampleRecipe } from './features/onboarding/OnboardingRecipeDemo.jsx';
 import { CookingModeView } from './features/cooking-mode/CookingModeView.jsx';
 import { CookingFreezerDialog } from './features/freezer/CookingFreezerDialog.jsx';
 import { cookingYieldKey, hasCookingYield } from './features/recipes/cookingYield.js';
@@ -106,6 +109,17 @@ const CLIENT_ID = crypto.randomUUID(); // um eigene Realtime-Echos zu ignorieren
 function App({ localeCatalogs } = {}) {
 
   const [message, setMessage] = useState('');
+  const [firstLocalVisit] = useState(() => isFirstLocalVisit(Boolean(supabase)));
+  const [guideFocus, setGuideFocus] = useState(null);
+  const [demoCookingScope, setDemoCookingScope] = useState(null);
+
+  useEffect(() => {
+    if (!guideFocus) return;
+    const target = document.querySelector(guideFocus.selector) ?? document.querySelector('main h1');
+    if (!target) return;
+    if (!target.matches('input, button, select, textarea, a[href], [tabindex]')) target.tabIndex = -1;
+    target.focus();
+  }, [guideFocus]);
   const [selectedRecipeId, setSelectedRecipeId] = useState(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const receiptTriggerRef = useRef(null);
@@ -259,6 +273,7 @@ function App({ localeCatalogs } = {}) {
     setCookingSelection(null);
     resetNavigationUi({ preserveTab });
     setSelectedRecipeId(null);
+    setDemoCookingScope(null);
     resetInventoryUi();
     resetFreezerUi();
     resetCatalogUi();
@@ -287,7 +302,7 @@ function App({ localeCatalogs } = {}) {
     setBusy(false);
     setPassword('');
     setEmail('');
-    setHouseName('Unser Zuhause');
+    setHouseName(null);
     setJoinCode('');
     commit(emptyData());
   }
@@ -366,6 +381,7 @@ function App({ localeCatalogs } = {}) {
     adjustmentReadRef,
     resetHouseholdUi,
     setMessage,
+    t: translateShell,
     commit,
     normalize,
     emptyData,
@@ -381,7 +397,7 @@ function App({ localeCatalogs } = {}) {
 
   const {
     household, setHousehold, houseName, setHouseName, joinCode, setJoinCode,
-    membershipRequestRef, createHome, joinHome
+    membershipRequestRef, createHome, joinHome, membershipStatus, householdEntry, retryMembership
   } = useHousehold({
     t: translateShell,
     createHomesInV2: canCreateNormalizedHouseholds({
@@ -392,6 +408,15 @@ function App({ localeCatalogs } = {}) {
     userId: session?.user?.id, sessionVersion, activeUserRef, sessionEpochRef,
     setBusy, setMessage, loadCloud,
     isHouseholdChangeBlocked: () => mutationRef.current || fileActionRef.current || logoutPendingRef.current
+  });
+
+  const onboarding = useOnboarding({
+    cloudEnabled: Boolean(supabase),
+    verified: cloudReady && realtimeConfirmed,
+    projectUrl: import.meta.env.VITE_SUPABASE_URL,
+    userId: session?.user?.id,
+    householdId: household?.id,
+    sessionVersion
   });
 
   const { fileUrls, setFileUrls } = useSignedFileUrls({
@@ -481,6 +506,7 @@ function App({ localeCatalogs } = {}) {
         ...legacyCoordinator,
         ...createDurableWriteCoordinator({
           ...writeDependencies,
+          t: translateShell,
           projectUrl: import.meta.env.VITE_SUPABASE_URL,
           publicKey: import.meta.env.VITE_SUPABASE_ANON_KEY,
           getConfirmedRows: () =>
@@ -588,6 +614,7 @@ function App({ localeCatalogs } = {}) {
     handleScan,
     saveScanned
   } = createBarcodeActions({
+    onStockSaved: () => onboarding.change({ type: 'complete', step: 'firstProduct' }),
     t: translateShell,
     supabase,
     captureScope,
@@ -621,6 +648,7 @@ function App({ localeCatalogs } = {}) {
     consumeStock,
     deleteStock
   } = createInventoryActions({
+    onStockSaved: () => onboarding.change({ type: 'complete', step: 'firstProduct' }),
     t: translateShell,
     supabase,
     dataRef: actionDataRef,
@@ -924,6 +952,11 @@ function App({ localeCatalogs } = {}) {
       if (ingredients === meal.recipeIngredients) return true;
       if (supabase) {
         if (actionDataRef.current.storageVersion === 2) {
+          if (request.allocations) {
+            return runInventoryWorkflow('mutate_normalized_recipe', {
+              id: meal.id, expected: meal, changes: { recipeIngredients: ingredients }
+            });
+          }
           return runInventoryWorkflow('assign_normalized_recipe_stock', request);
         }
         return runInventoryWorkflow('edit_inventory_item',
@@ -933,7 +966,7 @@ function App({ localeCatalogs } = {}) {
         draft.freezerMeals.find(item => item.id === meal.id).recipeIngredients = ingredients;
       });
     } catch (error) {
-      setMessage(error.message);
+      setMessage(error instanceof RangeError ? translateShell('recipes.assignment.check') : error.message);
       return false;
     }
   }
@@ -953,6 +986,14 @@ function App({ localeCatalogs } = {}) {
   const editingDisabled = !!supabase && ((!cloudReady && !offlineReady) || outboxStarting || mutationBusy || (adjustmentPending && !allowQueuedEdits) || planBusy || mealBusy || busy);
 
   const dashboardActionsDisabled = navigationDisabled || editingDisabled || Boolean(scanTarget || pickerDay || cookPicker);
+  const guideDisabled = dashboardActionsDisabled || adjustmentPending || Boolean(editing);
+  const guideOffer = !supabase ? firstLocalVisit ? 'local' : null : householdEntry;
+  const guideTarget = {
+    locations: 'stock', firstProduct: 'stock', kitchen: 'stock',
+    freezer: 'freezer', recipes: 'recipes', shopping: 'shopping'
+  };
+  const showRecipeDemo = Boolean(onboarding.key && onboarding.step === 'recipes' && tab === 'recipes');
+  const showGuideContext = onboarding.step && guideTarget[onboarding.step] === tab;
   const canOpenReceipt = !receiptOpen && !cookingCompletion && !cookingDestination && !editingDisabled && !adjustmentPending &&
     (!supabase || household) && !scanTarget && !pickerDay && !cookPicker;
 
@@ -1093,11 +1134,53 @@ function App({ localeCatalogs } = {}) {
   }
 
   function navigateTo(id) {
-    if (receiptOpen || cookingCompletion || cookingDestination) return;
+    if (receiptOpen || cookingCompletion || cookingDestination) return false;
+    onboarding.clearVisit();
+    setDemoCookingScope(null);
     setTab(id);
     setSearch('');
     setMessage('');
     setEditing(null);
+    return true;
+  }
+
+  function focusGuide(selector = '[data-onboarding-heading]') {
+    setGuideFocus({ selector });
+  }
+
+  function openGuide(restart = false) {
+    if (guideDisabled || !onboarding.key || !navigateTo('home')) return;
+    const status = onboarding.progress.status;
+    if (restart) onboarding.change({ type: 'restart' });
+    else if (status === 'notStarted') onboarding.change({ type: 'start' });
+    else if (status === 'dismissed') onboarding.change({ type: 'resume' });
+    focusGuide();
+  }
+
+  function dismissGuide() {
+    if (!guideDisabled && onboarding.change({ type: 'dismiss' })) focusGuide('main h1');
+  }
+
+  function openGuideStep(step) {
+    if (guideDisabled || !guideTarget[step] || !navigateTo(guideTarget[step])) return;
+    if (!onboarding.visit(step)) return;
+    if (guideTarget[step] === 'stock') setStockView('stock');
+    if (guideTarget[step] === 'freezer') setFreezerView('layout');
+    if (step === 'recipes') setSelectedRecipeId(null);
+    if (step === 'firstProduct') {
+      focusGuide('[data-onboarding-stock-entry]');
+    } else {
+      focusGuide('main h1');
+    }
+  }
+
+  function backToGuide() {
+    if (!guideDisabled && navigateTo('home')) focusGuide();
+  }
+
+  function resolveGuideStep(type, step) {
+    if (guideDisabled || !onboarding.change({ type, step })) return;
+    focusGuide(tab === 'home' ? '[data-onboarding-heading]' : '[data-onboarding-context-heading]');
   }
 
   if (supabase && (checkingRecovery || isRecovering)) {
@@ -1122,6 +1205,20 @@ function App({ localeCatalogs } = {}) {
       disabled={editingDisabled || adjustmentPending} onClose={closeCookingDestination}
       onConfirm={confirmCookingDestination}/>
   );
+
+  if (showRecipeDemo && demoCookingScope === onboarding.key) {
+    const exitDemo = () => {
+      setDemoCookingScope(null);
+      focusGuide('[data-onboarding-demo-start]');
+    };
+    return <AppLocale.Provider value={locale}>
+      <CookingModeView meal={createExampleRecipe(translateShell)} onClose={exitDemo}
+        demo onFinish={() => {
+          onboarding.change({ type: 'complete', step: 'recipes' });
+          exitDemo();
+        }} message={translateShell('onboarding.demo.notice')}/>
+    </AppLocale.Provider>;
+  }
 
   if (activeCookingMeal) {
     return <AppLocale.Provider value={locale}>
@@ -1158,13 +1255,24 @@ function App({ localeCatalogs } = {}) {
         busy={busy || receiptOpen || Boolean(cookingCompletion || cookingDestination)} logout={logout}
       />
 
-      {supabase && !household && session && (
+      {supabase && !household && session && membershipStatus === 'none' && (
         <HouseholdSetup
           houseName={houseName} setHouseName={setHouseName}
           joinCode={joinCode} setJoinCode={setJoinCode}
           createHome={createHome} joinHome={joinHome}
           busy={busy} message={message}
         />
+      )}
+
+      {supabase && !household && session && membershipStatus !== 'none' && (
+        <section className="setup card">
+          {membershipStatus === 'checking'
+            ? <p role="status">{translateShell('onboarding.setup.checking')}</p>
+            : <><p role="status">{translateShell('onboarding.setup.unavailable')}</p>
+              <button type="button" className="secondary" disabled={busy} onClick={retryMembership}>
+                {translateShell('onboarding.setup.retry')}
+              </button></>}
+        </section>
       )}
 
       <AppNavigation
@@ -1198,9 +1306,17 @@ function App({ localeCatalogs } = {}) {
           />
         )}
 
+        {showGuideContext && <OnboardingContext guide={onboarding} disabled={guideDisabled}
+          hasStock={data.stock.length > 0} canAddStock={locations.length > 0}
+          onComplete={() => resolveGuideStep('complete', onboarding.step)}
+          onSkip={() => resolveGuideStep('skip', onboarding.step)} onBack={backToGuide}/>}
+
         {/* ÃœBERSICHT */}
         {tab === 'home' && (
           <DashboardView
+            onboarding={<OnboardingGuide guide={onboarding} offer={guideOffer} disabled={guideDisabled}
+              onStart={() => openGuide()} onDismiss={dismissGuide}
+              onOpen={openGuideStep} onSkip={step => resolveGuideStep('skip', step)}/>}
             onNavigate={navigateTo} navigationDisabled={navigationDisabled}
             editingDisabled={editingDisabled}
             quickActionsDisabled={dashboardActionsDisabled}
@@ -1232,10 +1348,14 @@ function App({ localeCatalogs } = {}) {
           </>
         )}
 
+        {tab === 'settings' && <OnboardingSettings guide={onboarding} disabled={guideDisabled}
+          onOpen={() => openGuide()} onRestart={() => openGuide(true)}/>}
         {tab === 'recipes' && (
           <RecipesView key={JSON.stringify([session?.user?.id ?? 'local', household?.id ?? 'local', sessionVersion])}
             data={data} stock={resolvedStock} fileUrls={fileUrls}
             selectedId={selectedRecipeId} onSelect={setSelectedRecipeId}
+            example={showRecipeDemo ? <OnboardingRecipeDemo disabled={guideDisabled}
+              onStart={() => setDemoCookingScope(onboarding.key)}/> : null}
             onCreate={async form => {
               const id = await createRecipe(form);
               if (id) setMessage(translateShell('recipes.library.saved'));
@@ -1262,6 +1382,8 @@ function App({ localeCatalogs } = {}) {
         {tab === 'stock' && (
           <InventoryView
             key={supabase ? `${session?.user?.id ?? 'none'}:${household?.id ?? 'none'}` : 'local'}
+            initialProductView={onboarding.step === 'kitchen' ? 'kitchen' : 'products'}
+            onManualFormOpened={onboarding.step === 'firstProduct' ? () => focusGuide('[data-onboarding-product-name]') : undefined}
             stockView={stockView} viewControl={viewSwitch(stockView, setStockView, stockLogAll.length)}
             renderDesktopViewControl={(view, setView) => <InventoryViewSwitch view={view} setView={next => {
               setView(next);
@@ -1283,6 +1405,7 @@ function App({ localeCatalogs } = {}) {
               save: (payload, close) => runInventoryWorkflow('create_existing_normalized_stock', payload, () => {
                 close();
                 setMessage(translateShell('inventory.existing.saved'));
+                onboarding.change({ type: 'complete', step: 'firstProduct' });
               })
             } : undefined}
             freezerLayouts={data.storageVersion === 2 ? [] : data.freezerLayouts}
@@ -1313,6 +1436,10 @@ function App({ localeCatalogs } = {}) {
         {/* GEFRIERSCHRANK */}
         {tab === 'freezer' && (
           <FreezerView unifiedPortions={data.storageVersion === 2}
+            onOpenRecipe={navigationDisabled ? undefined : id => {
+              setSelectedRecipeId(id);
+              navigateTo('recipes');
+            }}
             totalPortions={totalPortions} freezerView={freezerView} viewControl={viewSwitch(freezerView, setFreezerView, freezerLogAll.length, true, true)}
             layouts={data.freezerLayouts} updateLayouts={update} setMessage={setMessage}
             onMutateLayout={data.storageVersion === 2 ? (payload, onSaved) =>

@@ -76,6 +76,19 @@ test('Gekocht deducts whole packages, freezes the chosen count and persists both
   await button(page, 'Lagerorte').click();
   await expect(page.getByRole('region', { name: 'Fixture batch box, 2 Portionen', exact: true })
     .getByRole('button', { name: /Fixture cooked risotto/ })).toBeVisible();
+  const before = await rows(households, 'meal', mealId);
+  await button(page, 'Bestand').click();
+  await page.getByRole('textbox', { name: 'Gericht suchen…', exact: true }).fill(recipeName);
+  const card = page.locator('[data-freezer-meal-id="' + mealId + '"]');
+  await expect(card).toBeVisible();
+  await expect(card.locator('time')).toHaveAttribute('datetime', before[0].date);
+  await button(card, 'Details: ' + recipeName).click();
+  await expect(card).not.toContainText('Cook the fixture ingredient.');
+  await button(card, 'Rezept öffnen').click();
+  const detail = page.getByRole('article', { name: 'Rezeptdetails' });
+  await expect(detail.getByRole('heading', { name: recipeName })).toBeVisible();
+  await expect(detail).toContainText('Cook the fixture ingredient.');
+  expect(await rows(households, 'meal', mealId)).toEqual(before);
 });
 
 test('ingredient shortage added from the recipe can be removed without touching the recipe or stock', async ({ page, ownerHousehold: households }) => {

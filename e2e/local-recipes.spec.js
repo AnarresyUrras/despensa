@@ -39,3 +39,45 @@ test('recipes are reachable, responsive, and saved independently of freezer stoc
   await navigate(page);
   await expect(page.getByRole('button', { name: /Fictional pasta/ })).toBeVisible();
 });
+
+test('a long frozen recipe opens in its own detail without stretching adjacent cards', async ({ page }, testInfo) => {
+  if (testInfo.project.name.includes('mobile')) await page.setViewportSize({ width: 320, height: 720 });
+  const meal = { id: 'long', name: 'Test Zucchini', portions: 3, small: 0, date: '2026-02-01',
+    location: 'Test freezer', box: '', recipeText: 'Simmer the vegetables. '.repeat(400),
+    recipeUrl: 'https://example.invalid/vegetables', pdfPath: 'fixture/vegetables.pdf',
+    ingredients: [{ name: 'Fictional spice', qty: 1 }] };
+  const sibling = { id: 'other', name: 'Test Apple', portions: 1, small: 0, date: meal.date,
+    location: meal.location, box: '', ingredients: [] };
+  await page.goto('/');
+  await expect(page.getByText('Lokaler Modus', { exact: true })).toBeVisible();
+  await page.evaluate(({ key, data }) => localStorage.setItem(key, JSON.stringify(data)),
+    { key, data: { ...fixture, freezerMeals: [sibling, meal] } });
+  await page.reload();
+  await page.getByRole('navigation', { name: 'Hauptnavigation' })
+    .getByRole('button', { name: 'Gefrierschrank', exact: true }).click();
+  await page.getByRole('button', { name: 'Bestand', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Gericht suchen…', exact: true }).fill('Test');
+  const card = page.locator('[data-freezer-meal-id="long"]');
+  const other = page.locator('[data-freezer-meal-id="other"]');
+  await expect(other).toBeVisible();
+  await expect(card.locator('time')).toHaveAttribute('datetime', meal.date);
+  const height = (await other.boundingBox()).height;
+  const before = await read(page);
+  await card.getByRole('button', { name: 'Details: ' + meal.name }).click();
+  await expect(card).not.toContainText('Simmer');
+  await expect(card).not.toContainText('Fictional spice');
+  await expect(card).not.toContainText('PDF');
+  await expect(card.locator('a')).toHaveCount(0);
+  expect((await other.boundingBox()).height).toBeCloseTo(height, 0);
+  expect((await card.boundingBox()).height).toBeLessThan(600);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
+  const open = card.getByRole('button', { name: 'Rezept öffnen' });
+  expect((await open.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await open.press('Enter');
+  const detail = page.getByRole('article', { name: 'Rezeptdetails' });
+  await expect(detail.getByRole('heading', { name: meal.name })).toBeVisible();
+  await expect(detail).toContainText('Fictional spice');
+  await expect(detail).toContainText(meal.recipeText.trim());
+  await expect(detail.locator('a')).toHaveAttribute('href', meal.recipeUrl);
+  expect((await read(page)).freezerMeals).toEqual(before.freezerMeals);
+});

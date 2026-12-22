@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - work/v2-local-parity
+      - work/v2-ui-integration
     paths:
       - '.github/workflows/v2-preflight.yml'
 
@@ -16,7 +17,7 @@ concurrency:
 
 jobs:
   v2-browser:
-    if: github.repository == 'AnarresyUrras/despensa' && github.ref == 'refs/heads/work/v2-local-parity'
+    if: github.repository == 'AnarresyUrras/despensa' && (github.ref == 'refs/heads/work/v2-local-parity' || github.ref == 'refs/heads/work/v2-ui-integration')
     runs-on: ubuntu-latest
     environment: lau-tests-v2
     timeout-minutes: 90
@@ -46,7 +47,7 @@ jobs:
       - name: Prepare single-use accounts
         shell: bash
         env:
-          FIXTURE_BUNDLE: ${{ secrets.SQUIROO_V2_FIXTURE_BUNDLE }}
+          FIXTURE_BUNDLE: ${{ secrets[github.ref == 'refs/heads/work/v2-ui-integration' && 'SQUIROO_V2_UI_SYNC_BUNDLE' || 'SQUIROO_V2_FIXTURE_BUNDLE'] }}
           E2E_V2_FIXTURE_FILE: ${{ runner.temp }}/squiroo-v2-fixtures.json
         run: |
           node --input-type=module <<'JS'
@@ -75,14 +76,15 @@ jobs:
               groups.push(group);
             }
           }
-          if (groups.length !== 72 || emails.size !== 216) fail();
+          const expected = process.env.GITHUB_REF === 'refs/heads/work/v2-ui-integration' ? 74 : 72;
+          if (groups.length !== expected || emails.size !== expected * 3) fail();
           console.log('::add-mask::' + bundle.publishableKey);
           fs.writeFileSync(process.env.E2E_V2_FIXTURE_FILE, JSON.stringify({
             projectUrl: bundle.projectUrl, groups
           }), { mode: 0o600, flag: 'wx' });
           fs.appendFileSync(process.env.GITHUB_ENV, 'E2E_V2_SUPABASE_PUBLISHABLE_KEY=' + bundle.publishableKey + '\n' +
             'E2E_V2_FIXTURE_FILE=' + process.env.E2E_V2_FIXTURE_FILE + '\n');
-          console.log('72 independent synthetic account groups ready.');
+          console.log(expected + ' independent synthetic account groups ready.');
           JS
       # Run with fresh single-use fixtures after verifying durable recipe links.
       - name: Authenticated desktop and mobile matrix

@@ -243,6 +243,18 @@ describe('ARCH-08: Application shell', () => {
     expect(onNavigate).toHaveBeenCalledTimes(1);
   });
 
+  test('announces cloud loading as status, then exposes a reload action on failure', () => {
+    const props = { cloudEnabled: true, household: { id: 'fictional' }, cloudReady: false, reloadCloud: vi.fn() };
+    const { rerender } = render(<AppNotices {...props} cloudLoading/>);
+    expect(screen.getByRole('status').textContent).toContain('Cloud-Daten werden geladen');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    rerender(<AppNotices {...props} cloudLoading={false}/>);
+    expect(screen.getByRole('alert')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cloud-Daten erneut laden' }));
+    expect(props.reloadCloud).toHaveBeenCalledOnce();
+  });
+
   test('preserves cloud reload, cache warnings and pending adjustment controls', () => {
     const reloadCloud = vi.fn();
     const retryInventoryAdjustment = vi.fn();

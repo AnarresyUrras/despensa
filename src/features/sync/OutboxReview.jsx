@@ -28,6 +28,7 @@ export function OutboxReview({
   const { t } = useAppLocale(translator);
   const [records, setRecords] = useState([]);
   const [unavailable, setUnavailable] = useState(false);
+  const [readRevision, setReadRevision] = useState(0);
 
   const readLatest = useEffectEvent(() => read());
 
@@ -52,13 +53,14 @@ export function OutboxReview({
     return () => {
       active = false;
     };
-  }, [version]);
+  }, [version, readRevision]);
 
   if (unavailable) {
     return (
-      <p className="notice" role="alert">
-        {t('sync.review.unavailable')}
-      </p>
+      <div className="notice">
+        <p role="alert">{t('sync.review.unavailable')}</p>
+        <button type="button" className="secondary" disabled={disabled} onClick={() => setReadRevision(value => value + 1)}>{t('sync.review.readAgain')}</button>
+      </div>
     );
   }
 
