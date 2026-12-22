@@ -47,7 +47,7 @@ jobs:
       - name: Prepare single-use accounts
         shell: bash
         env:
-          FIXTURE_BUNDLE: ${{ secrets.SQUIROO_V2_FIXTURE_BUNDLE }}
+          FIXTURE_BUNDLE: ${{ secrets[github.ref == 'refs/heads/work/v2-ui-integration' && 'SQUIROO_V2_UI_FIXTURE_BUNDLE' || 'SQUIROO_V2_FIXTURE_BUNDLE'] }}
           E2E_V2_FIXTURE_FILE: ${{ runner.temp }}/squiroo-v2-fixtures.json
         run: |
           node --input-type=module <<'JS'
