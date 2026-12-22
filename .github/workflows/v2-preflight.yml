@@ -23,7 +23,6 @@ jobs:
     env:
       E2E_V2_SUPABASE_URL: https://edrkiqpiubobpxwligfi.supabase.co
       E2E_V2_REQUIRED_MATRIX: '1'
-      E2E_V2_FIXTURE_FILE: ${{ runner.temp }}/squiroo-v2-fixtures.json
     steps:
       - uses: actions/checkout@v7
         with:
@@ -41,6 +40,7 @@ jobs:
         shell: bash
         env:
           FIXTURE_BUNDLE: ${{ secrets.SQUIROO_V2_FIXTURE_BUNDLE }}
+          E2E_V2_FIXTURE_FILE: ${{ runner.temp }}/squiroo-v2-fixtures.json
         run: |
           node --input-type=module <<'JS'
           import fs from 'node:fs';
@@ -73,13 +73,16 @@ jobs:
           fs.writeFileSync(process.env.E2E_V2_FIXTURE_FILE, JSON.stringify({
             projectUrl: bundle.projectUrl, groups
           }), { mode: 0o600, flag: 'wx' });
-          fs.appendFileSync(process.env.GITHUB_ENV, 'E2E_V2_SUPABASE_PUBLISHABLE_KEY=' + bundle.publishableKey + '\n');
+          fs.appendFileSync(process.env.GITHUB_ENV, 'E2E_V2_SUPABASE_PUBLISHABLE_KEY=' + bundle.publishableKey + '\n' +
+            'E2E_V2_FIXTURE_FILE=' + process.env.E2E_V2_FIXTURE_FILE + '\n');
           console.log('72 independent synthetic account groups ready.');
           JS
       - name: Authenticated desktop and mobile matrix
         run: npm run test:e2e:v2
       - name: Remove runner-local credentials
         if: always()
+        env:
+          E2E_V2_FIXTURE_FILE: ${{ runner.temp }}/squiroo-v2-fixtures.json
         run: |
           rm -f -- "$E2E_V2_FIXTURE_FILE"
           rm -rf -- "${E2E_V2_FIXTURE_FILE}.leases"
