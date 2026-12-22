@@ -1278,6 +1278,10 @@ function App({ localeCatalogs } = {}) {
         {/* GEFRIERSCHRANK */}
         {tab === 'freezer' && (
           <FreezerView unifiedPortions={data.storageVersion === 2}
+            onOpenRecipe={navigationDisabled ? undefined : id => {
+              setSelectedRecipeId(id);
+              navigateTo('recipes');
+            }}
             totalPortions={totalPortions} freezerView={freezerView} viewControl={viewSwitch(freezerView, setFreezerView, freezerLogAll.length, true, true)}
             layouts={data.freezerLayouts} updateLayouts={update} setMessage={setMessage}
             onMoveLayoutMeal={moveMeal} onTransferPortions={transferPortions}

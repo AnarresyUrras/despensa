@@ -1213,6 +1213,7 @@ export const de = {
     'item.allSmall': 'alle S (klein)',
     'item.amount': '{amount} {unit}',
     'item.details': 'Details',
+    'actions.openRecipe': 'Rezept öffnen',
     'item.detailsNamed': 'Details: {name}',
     'item.empty': 'Leer',
     'item.emptyCount': '{count} leere Gerichte',

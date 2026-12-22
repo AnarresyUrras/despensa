@@ -1211,6 +1211,7 @@ export const es = {
     'item.allSmall': 'Todas S (pequeñas)',
     'item.amount': '{amount} {unit}',
     'item.details': 'Detalles',
+    'actions.openRecipe': 'Abrir receta',
     'item.detailsNamed': 'Detalles: {name}',
     'item.empty': 'Agotado',
     'item.emptyCount': 'Platos agotados: {count}',

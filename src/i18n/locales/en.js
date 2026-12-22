@@ -603,6 +603,7 @@ export const en = {
     'item.allSmall': 'All S (small)',
     'item.amount': '{amount} {unit}',
     'item.details': 'Details',
+    'actions.openRecipe': 'Open recipe',
     'item.detailsNamed': 'Details: {name}',
     'item.empty': 'Empty',
     'item.emptyCount': 'Dishes with no portions: {count}',
