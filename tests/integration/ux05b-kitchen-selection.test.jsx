@@ -47,7 +47,7 @@ function openKitchen(kitchenLayout = layout) {
 }
 
 const kitchen = () => screen.getByRole('region', { name: 'Meine Küche – Wandansicht' });
-const plan = name => within(kitchen()).getByRole('button', { name: new RegExp(`^${name}:.*Plan`) });
+const plan = name => within(kitchen()).getByRole('button', { name: new RegExp(`^Wand [AB] – ${name}:.*Plan`) });
 const product = name => screen.queryByText(name, { selector: 'b.sc-name' });
 const showAll = () => fireEvent.click(within(kitchen()).getByRole('button', { name: 'Alle Lagerorte anzeigen' }));
 const locationToggle = name => screen.getByRole('button', { name: `Lagerort ${name}`, exact: true });
@@ -86,7 +86,7 @@ describe('UX-05B: kitchen storage selection', () => {
   test('allows selection through the full-size furniture-list alternative and shows empty locations', () => {
     openKitchen();
     fireEvent.click(within(kitchen()).getByText('Möbel dieser Wand (5)'));
-    const alternative = within(kitchen()).getByRole('button', { name: /^Leerer Schrank:.*Liste/ });
+    const alternative = within(kitchen()).getByRole('button', { name: /^Wand A – Leerer Schrank:.*Liste/ });
     fireEvent.click(alternative);
     expect(alternative.getAttribute('aria-pressed')).toBe('true');
     expect(plan('Leerer Schrank').getAttribute('aria-pressed')).toBe('true');
@@ -138,8 +138,8 @@ describe('UX-05B: kitchen search highlighting', () => {
   test('highlights matches on every wall without automatically changing selection', () => {
     const before = structuredClone(groups);
     const { consumeStock, search } = openSearch('pasta');
-    const wallA = within(kitchen()).getByRole('button', { name: /Wand A/ });
-    const wallB = within(kitchen()).getByRole('button', { name: /Wand B/ });
+    const wallA = within(within(kitchen()).getByRole('group', { name: 'Küchenwand auswählen' })).getByRole('button', { name: /Wand A/ });
+    const wallB = within(within(kitchen()).getByRole('group', { name: 'Küchenwand auswählen' })).getByRole('button', { name: /Wand B/ });
     expect(wallA.getAttribute('aria-pressed')).toBe('true');
     expect(wallB.getAttribute('data-search-match')).toBe('true');
     expect(wallB.textContent).toContain('1 Treffer');

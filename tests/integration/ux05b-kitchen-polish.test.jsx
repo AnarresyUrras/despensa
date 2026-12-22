@@ -15,7 +15,7 @@ test('keeps named editor actions and a readable furniture label with a custom da
   expect(screen.getByRole('button', { name: 'Wand entfernen' })).toBeTruthy();
   expect(container.querySelector('.kitchen-editor-body')).toBeTruthy();
   expect(container.querySelector('.kitchen-gesture-furniture text').getAttribute('fill')).toBe('#FFFFFF');
-  fireEvent.click(screen.getByRole('button', { name: 'Dark cabinet bearbeiten' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Fictional wall – Dark cabinet bearbeiten' }));
   expect(screen.getByText('Position und Maße manuell eingeben').closest('details').open).toBe(false);
 });
 

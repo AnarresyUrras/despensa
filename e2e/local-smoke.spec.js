@@ -39,7 +39,7 @@ test('opens an empty kitchen draft and cancels without changing demo inventory',
   const catalog = page.getByRole('region', { name: 'Möbel hinzufügen' });
   await expect(catalog.getByRole('button')).toHaveCount(11);
   await catalog.getByRole('button', { name: 'Unterschrank hinzufügen', exact: true }).click();
-  await expect(button(page, 'Unterschrank bearbeiten')).toBeVisible();
+  await expect(button(page, 'Küchenwand 1 – Unterschrank bearbeiten')).toBeVisible();
   await button(page, 'Abbrechen').click();
   await expect(page.getByText(/Beispielansicht/)).toBeVisible();
   expect(await readDemo(page)).toEqual(before);

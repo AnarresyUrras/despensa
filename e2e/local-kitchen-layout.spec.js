@@ -19,8 +19,8 @@ for (const viewport of [{ width: 1280, height: 720 }, { width: 1893, height: 881
     await openKitchen(page);
 
     const wall = kitchen(page).locator('.kitchen-elevation-stage');
-    const cupboard = kitchen(page).getByRole('button', { name: /^Unterschrank:.*Liste/ });
-    const mapCupboard = kitchen(page).getByRole('button', { name: /^Unterschrank:.*Plan/ });
+    const cupboard = kitchen(page).getByRole('button', { name: /^Küchenwand 1 – Unterschrank:.*Liste/ });
+    const mapCupboard = kitchen(page).getByRole('button', { name: /^Küchenwand 1 – Unterschrank:.*Plan/ });
     await expect(wall).toBeVisible();
     await expect(cupboard).toBeVisible();
     await expect(button(page, 'Barcode scannen')).toBeHidden();
@@ -44,7 +44,7 @@ for (const viewport of [{ width: 1280, height: 720 }, { width: 1893, height: 881
     await expect(mapCupboard).toHaveAttribute('aria-pressed', 'true');
     await expect(cupboard).toHaveAttribute('aria-pressed', 'true');
     await button(page, 'Küchenwand 2').click();
-    await expect(kitchen(page).getByRole('button', { name: /^Hochschrank:.*Liste/ })).toBeVisible();
+    await expect(kitchen(page).getByRole('button', { name: /^Küchenwand 2 – Hochschrank:.*Liste/ })).toBeVisible();
     const secondWall = await wall.boundingBox();
     expect(secondWall.y + secondWall.height).toBeLessThanOrEqual(viewport.height);
     await button(page, 'Bestand').click();
@@ -62,9 +62,9 @@ test('mobile keeps the existing kitchen disclosure and wall selection', async ({
   await expect(wall).toBeVisible();
   await expect(disclosure).not.toHaveAttribute('open', '');
   await disclosure.locator('summary').click();
-  await expect(kitchen(page).getByRole('button', { name: /^Unterschrank:.*Liste/ })).toBeVisible();
+  await expect(kitchen(page).getByRole('button', { name: /^Küchenwand 1 – Unterschrank:.*Liste/ })).toBeVisible();
   const viewport = page.viewportSize();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
   await button(page, 'Küchenwand 2').click();
-  await expect(kitchen(page).getByRole('button', { name: /^Hochschrank:.*Plan/ })).toBeVisible();
+  await expect(kitchen(page).getByRole('button', { name: /^Küchenwand 2 – Hochschrank:.*Plan/ })).toBeVisible();
 });

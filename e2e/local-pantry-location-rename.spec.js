@@ -35,7 +35,7 @@ test('renames a mapped pantry location with a readable native selector and stabl
   const selector = manual.getByRole('combobox', { name: 'Lagerort' });
   const id = (await readDemo(page)).categories.find(location => location.name === oldName).id;
   await selector.selectOption(id);
-  await expect(selector).toHaveAccessibleDescription(wallName + ' › ' + furnitureName + ' · ' + oldName);
+  await expect(selector).toHaveAccessibleDescription(wallName + ' – ' + furnitureName + ' · ' + oldName);
   await expect(selector.locator('optgroup').filter({ has: page.locator('option[value="' + id + '"]') })).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
   await manual.getByLabel('Produkt', { exact: true }).fill('Fictional oats');
@@ -56,6 +56,6 @@ test('renames a mapped pantry location with a readable native selector and stabl
   await openInventory(page);
   await button(page, 'Manuell hinzufügen').click();
   await selector.selectOption(id);
-  await expect(selector).toHaveAccessibleDescription(wallName + ' › ' + furnitureName + ' · ' + longName);
+  await expect(selector).toHaveAccessibleDescription(wallName + ' – ' + furnitureName + ' · ' + longName);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
 });

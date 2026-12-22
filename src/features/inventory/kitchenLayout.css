@@ -477,3 +477,11 @@
     background: var(--color-hover);
   }
 }
+
+.kitchen-assignment-form { padding: var(--space-2); border: 1px solid var(--color-divider); border-radius: var(--radius-control); min-width: 0; overflow-wrap: anywhere; }
+.kitchen-assignment-form fieldset { display: grid; gap: var(--space-2); min-width: 0; padding: 0; margin: 0; border: 0; }
+.kitchen-assignment-form h3, .kitchen-assignment-form p { margin: 0; }
+.kitchen-assignment-form select { width: 100%; max-width: 100%; min-width: 0; }
+.kitchen-assignment-actions { margin-block: var(--space-2); }
+.kitchen-unassigned-list { margin: 0; padding-inline-start: var(--space-4); overflow-wrap: anywhere; }
+.kitchen-editor-display-name { grid-column: 1 / -1; margin: 0; font-weight: 600; overflow-wrap: anywhere; }

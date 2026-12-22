@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { KITCHEN_STORAGE_TYPES } from './kitchenLayoutRules.js';
-import { kitchenLabelColor } from './kitchenPresentation.js';
+import { kitchenFurnitureName, kitchenLabelColor } from './kitchenPresentation.js';
 
 // All artwork stays inside the original furniture rectangle. Only the shared
 // presentation changes; collision geometry and inventory mapping remain intact.
@@ -150,9 +150,10 @@ const plaqueTypes = new Set(['sink', 'window', 'hood', 'oven', 'countertop', 'sh
 const lowerLabel = new Set(['sink', 'window', 'hood', 'oven']);
 const productCount = count => `${count} ${count === 1 ? 'Produkt' : 'Produkte'}`;
 
-export function KitchenFurnitureDrawing({ item, active = false, showLabel = true }) {
+export function KitchenFurnitureDrawing({ item, wallName, active = false, showLabel = true }) {
   const id = useId();
-  const { x = 0, y = 0, width, height, color, type, name } = item;
+  const { x = 0, y = 0, width, height, color, type } = item;
+  const name = wallName ? kitchenFurnitureName(wallName, item.name) : item.name;
   const foreground = kitchenLabelColor(color);
   // Use the warmer green only on very light finishes; preserve the existing
   // high-contrast fallback for arbitrary custom colors.

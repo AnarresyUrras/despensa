@@ -25,7 +25,7 @@ test('adds a named wall and mapped furniture to a draft without mutating its ini
   change('Name', 'Wand B');
   fireEvent.click(button('Wand übernehmen'));
   fireEvent.click(button('Regal hinzufügen'));
-  fireEvent.click(button('Regal bearbeiten'));
+  fireEvent.click(button('Wand B – Regal bearbeiten'));
   change('Name', 'Regal B');
   change('Lagerort zuordnen', category.id);
   fireEvent.click(button('Möbel übernehmen'));
@@ -40,7 +40,7 @@ test('adds a named wall and mapped furniture to a draft without mutating its ini
 test('rejects overlapping furniture and preserves the invalid draft for correction', () => {
   const { onApply } = openEditor();
   fireEvent.click(button('Oberschrank hinzufügen'));
-  fireEvent.click(button('Oberschrank bearbeiten'));
+  fireEvent.click(button('Wand A – Oberschrank bearbeiten'));
   change('Name', 'Second cabinet');
   const precision = screen.getByText('Position und Maße manuell eingeben').closest('details');
   expect(precision.open).toBe(false);
@@ -58,8 +58,8 @@ test('rejects overlapping furniture and preserves the invalid draft for correcti
 
 test('cancels the entire draft after removing furniture without committing any change', () => {
   const { onApply, onCancel } = openEditor();
-  fireEvent.click(button('Schrank A entfernen'));
-  expect(screen.queryByRole('button', { name: 'Schrank A entfernen' })).toBeNull();
+  fireEvent.click(button('Wand A – Schrank A entfernen'));
+  expect(screen.queryByRole('button', { name: 'Wand A – Schrank A entfernen' })).toBeNull();
   fireEvent.click(button('Abbrechen'));
   expect(onCancel).toHaveBeenCalledTimes(1);
   expect(onApply).not.toHaveBeenCalled();
@@ -78,15 +78,15 @@ test('applies a temporary kitchen draft to the pantry without writing stock', ()
     consumeStock={consumeStock} saveStock={saveStock} deleteStock={deleteStock}/>);
   fireEvent.click(button('Meine Küche'));
   fireEvent.click(button('Küchenlayout bearbeiten'));
-  fireEvent.click(button('Schrank A bearbeiten'));
+  fireEvent.click(button('Wand A – Schrank A bearbeiten'));
   change('Name', 'New cabinet name');
   fireEvent.click(button('Möbel übernehmen'));
   fireEvent.click(button('Entwurf übernehmen'));
   const kitchen = screen.getByRole('region', { name: 'Meine Küche – Wandansicht' });
-  expect(within(kitchen).getByRole('button', { name: /^New cabinet name:.*Plan/ })).toBeTruthy();
+  expect(within(kitchen).getByRole('button', { name: /^Wand A – New cabinet name:.*Plan/ })).toBeTruthy();
   fireEvent.click(button('Meine Küche'));
   fireEvent.click(button('Meine Küche'));
-  expect(screen.getByRole('button', { name: /^New cabinet name:.*Plan/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^Wand A – New cabinet name:.*Plan/ })).toBeTruthy();
   expect(stockGroups).toEqual(before);
   expect(consumeStock).not.toHaveBeenCalled();
   expect(saveStock).not.toHaveBeenCalled();
@@ -97,7 +97,7 @@ test('places new furniture in free space without asking for coordinates', () => 
   const { onApply } = openEditor();
   fireEvent.click(button('Oberschrank hinzufügen'));
   expect(screen.queryByRole('heading', { name: 'Möbel konfigurieren' })).toBeNull();
-  fireEvent.click(button('Oberschrank bearbeiten'));
+  fireEvent.click(button('Wand A – Oberschrank bearbeiten'));
   change('Name', 'New cabinet');
   expect(screen.getByText('Position und Maße manuell eingeben').closest('details').open).toBe(false);
   fireEvent.click(button('Möbel übernehmen'));
@@ -108,7 +108,7 @@ test('places new furniture in free space without asking for coordinates', () => 
 test('renames a cabinet whose original storage location was removed', () => {
   const onApply = vi.fn();
   render(<KitchenLayoutEditor initialLayout={layout} categories={[]} onApply={onApply} onCancel={vi.fn()}/>);
-  fireEvent.click(button('Schrank A bearbeiten'));
+  fireEvent.click(button('Wand A – Schrank A bearbeiten'));
   change('Name', 'Renamed cabinet');
   expect(screen.getByLabelText('Lagerort zuordnen').value).toBe(category.id);
   fireEvent.click(button('Möbel übernehmen'));
@@ -120,7 +120,7 @@ test('renames a cabinet whose original storage location was removed', () => {
 test('adds a reference preset without exposing a storage mapping', () => {
   const { onApply } = openEditor();
   fireEvent.click(button('Dunstabzug hinzufügen'));
-  fireEvent.click(button('Dunstabzug bearbeiten'));
+  fireEvent.click(button('Wand A – Dunstabzug bearbeiten'));
   expect(screen.queryByLabelText('Lagerort zuordnen')).toBeNull();
   fireEvent.click(button('Möbel übernehmen'));
   fireEvent.click(button('Entwurf übernehmen'));
@@ -131,13 +131,13 @@ test('keeps an existing custom color unless the user selects an app swatch', () 
   const custom = structuredClone(layout);
   custom.walls[0].furniture[0].color = '#123456';
   const { onApply } = openEditor(custom);
-  fireEvent.click(button('Schrank A bearbeiten'));
+  fireEvent.click(button('Wand A – Schrank A bearbeiten'));
   expect(button('Bisherige Farbe').getAttribute('aria-pressed')).toBe('true');
   change('Name', 'Renamed');
   fireEvent.click(button('Möbel übernehmen'));
   fireEvent.click(button('Entwurf übernehmen'));
   expect(onApply.mock.calls[0][0].walls[0].furniture[0].color).toBe('#123456');
-  fireEvent.click(button('Renamed bearbeiten'));
+  fireEvent.click(button('Wand A – Renamed bearbeiten'));
   fireEvent.click(button('Sand'));
   expect(button('Sand').getAttribute('aria-pressed')).toBe('true');
   fireEvent.click(button('Möbel übernehmen'));
@@ -162,7 +162,7 @@ test('selects an inserted preset and resets selection when changing walls', () =
   const { onApply } = openEditor(withSecondWall);
   fireEvent.click(button('Dunstabzug hinzufügen'));
   const properties = screen.getByRole('region', { name: 'Eigenschaften' });
-  expect(within(properties).getByRole('button', { name: 'Dunstabzug bearbeiten' })
+  expect(within(properties).getByRole('button', { name: 'Wand A – Dunstabzug bearbeiten' })
     .closest('li').getAttribute('aria-current')).toBe('true');
   fireEvent.click(button('Wand B'));
   expect(properties.querySelector('[aria-current="true"]')).toBeNull();

@@ -19,12 +19,12 @@ test('desktop switches between kitchen, movements and inventory without writing 
   expect(kitchenTab.getAttribute('aria-pressed')).toBe('true');
   expect(button('Bestand').getAttribute('aria-pressed')).toBe('false');
   const panel = within(kitchen()).getByRole('region', { name: 'Schränke und Produkte' });
-  const cupboard = within(panel).getByRole('button', { name: /^Unterschrank:.*Liste/ });
+  const cupboard = within(panel).getByRole('button', { name: /^Küchenwand 1 – Unterschrank:.*Liste/ });
   click(cupboard);
   expect(cupboard.getAttribute('aria-pressed')).toBe('true');
-  expect(within(kitchen()).getByRole('button', { name: /^Unterschrank:.*Plan/ }).getAttribute('aria-pressed')).toBe('true');
+  expect(within(kitchen()).getByRole('button', { name: /^Küchenwand 1 – Unterschrank:.*Plan/ }).getAttribute('aria-pressed')).toBe('true');
   click(button('Küchenwand 2'));
-  expect(within(panel).getByRole('button', { name: /^Hochschrank:.*Liste/ })).toBeTruthy();
+  expect(within(panel).getByRole('button', { name: /^Küchenwand 2 – Hochschrank:.*Liste/ })).toBeTruthy();
   click(screen.getByRole('button', { name: /Bewegungen/ }));
   expect(screen.queryByRole('region', { name: 'Meine Küche – Wandansicht' })).toBeNull();
   expect(screen.getByText(/Noch keine Bewegungen/)).toBeTruthy();

@@ -91,7 +91,7 @@ export function KitchenFurnitureDragCanvas({ layout, wall, categories, disabled,
         const gripY = shown.y + shown.height - gripSize - 0.05;
         return <g key={item.id} className="kitchen-gesture-furniture" data-furniture-id={item.id}
           onPointerDown={event => start(event, item, 'move')}>
-          <KitchenFurnitureDrawing item={shown} active={active || selectedId === item.id}/>
+          <KitchenFurnitureDrawing item={shown} wallName={wall.name} active={active || selectedId === item.id}/>
           <g className="kitchen-resize-grip" data-resize-handle={item.id}
             transform={`translate(${gripX} ${gripY}) scale(${gripSize})`}
             onPointerDown={event => { event.stopPropagation(); start(event, item, 'resize'); }}>
