@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ephemeralArguments } from './ephemeral-arguments.mjs';
 const specs = ['e2e/v2/accounts-access.spec.js', 'e2e/v2/shopping-planning.spec.js'];
 test('full preflight is the default; benchmarking cannot filter coverage', () => {
-  assert.deepEqual(ephemeralArguments([], specs), { workers: '1', spec: null, full: true });
+  assert.deepEqual(ephemeralArguments([], specs), { workers: '2', spec: null, full: true });
   for (const workers of ['1', '2', '4']) assert.deepEqual(ephemeralArguments(['--workers', workers], specs), { workers, spec: null, full: true });
 });
 test('focused run accepts only an existing exact local scenario', () => {
