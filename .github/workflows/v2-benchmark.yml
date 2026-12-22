@@ -1,0 +1,36 @@
+name: V2 isolated benchmark
+on:
+  push:
+    branches: [work/test-251-final]
+    paths:
+      - '.github/workflows/v2-benchmark.yml'
+      - 'scripts/v2-ephemeral-ci.mjs'
+      - 'e2e/v2/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  v2-benchmark:
+    if: github.repository == 'AnarresyUrras/despensa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        workers: [1, 2]
+        replica: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: npm
+      - run: npm ci
+      - run: node --test e2e/v2/*.test.mjs
+      - run: npx playwright install --with-deps chromium
+      - name: Real full matrix and verified teardown
+        env:
+          WORKERS: ${{ matrix.workers }}
+        run: node scripts/v2-ephemeral-ci.mjs --workers "$WORKERS"

@@ -1,12 +1,12 @@
-import { test, expect, authenticate, nav, signIn } from './fixture.mjs';
-import { V2_TEST_SUPABASE_URL } from './environment.mjs';
+import { test, expect, authenticate, nav, signIn, signInViaUi } from './fixture.mjs';
+import { v2ApiUrl } from './environment.mjs';
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const html = page => page.locator('html');
 
 test('one browser keeps separate household language preferences after logout and copies invites only on request', async ({ context, page, pairedHousehold: households }) => {
   const { a, b, shared } = households;
-  await signIn(page, a);
+  await signInViaUi(page, a);
   await nav(page, 'Einstellungen');
   const code = page.locator('.settings-code');
   await expect(code).toHaveCount(0);
@@ -25,7 +25,7 @@ test('one browser keeps separate household language preferences after logout and
   await button(page, 'Cerrar sesión').click();
   await expect(page.getByLabel('Passwort', { exact: true })).toBeVisible();
 
-  await signIn(page, b);
+  await signInViaUi(page, b);
   await nav(page, 'Einstellungen');
   await page.getByRole('combobox', { name: 'Sprache', exact: true }).selectOption('de');
   await expect(html(page)).toHaveAttribute('lang', 'de');
@@ -41,7 +41,7 @@ test('one browser keeps separate household language preferences after logout and
   await expect(page.getByText('Sincronizado', { exact: true })).toBeVisible({ timeout: 25000 });
 });
 
-test('rejects an invalid invite without opening a household', async ({ page, freshOwner: freshUsers }) => {
+test('rejects an invalid invite, then handles an expired and revoked session without opening a household', async ({ page, freshOwner: freshUsers }) => {
   await authenticate(page, freshUsers.a);
   await expect(page.getByRole('heading', { name: 'Haushalt einrichten' })).toBeVisible();
   const invite = page.getByLabel('Einladungscode', { exact: true });
@@ -54,12 +54,37 @@ test('rejects an invalid invite without opening a household', async ({ page, fre
   const memberships = await freshUsers.a.client.from('household_members').select('household_id').eq('user_id', freshUsers.a.id);
   expect(memberships.error).toBeNull();
   expect(memberships.data).toEqual([]);
+
+  // Revoke the real synthetic account's refresh tokens at Supabase. Mark
+  // only the browser's real session expiry metadata as elapsed instead of
+  // waiting an hour; the SDK then makes a genuine refresh request. We never
+  // replace the JWT, fake the response or bypass the application's auth UI.
+  const revoked = await freshUsers.a.client.auth.signOut({ scope: 'global' });
+  expect(revoked.error).toBeNull();
+  const authStorageKey = 'sb-' + new URL(v2ApiUrl()).hostname.split('.')[0] + '-auth-token';
+  const expired = await page.evaluate(key => {
+    const stored = JSON.parse(localStorage.getItem(key) ?? 'null');
+    if (!stored?.access_token || !stored?.refresh_token) return false;
+    stored.expires_at = Math.floor(Date.now() / 1000) - 60;
+    localStorage.setItem(key, JSON.stringify(stored));
+    return true;
+  }, authStorageKey);
+  expect(expired).toBe(true);
+  const refresh = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.origin === v2ApiUrl() && url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'refresh_token';
+  }, { timeout: 20000 });
+  await page.reload();
+  expect((await refresh).ok()).toBe(false);
+  await expect(page.getByLabel('Passwort', { exact: true })).toBeVisible({ timeout: 20000 });
+  await authenticate(page, freshUsers.a);
+  await expect(page.getByRole('heading', { name: 'Haushalt einrichten' })).toBeVisible();
 });
 
 test('closing a tab before its first shopping write is dispatched preserves the queued item', async ({ page, context, ownerHousehold: households }) => {
   const { a } = households;
   const name = 'Fixture persisted after closing tab';
-  const mutation = new URL('/rest/v1/rpc/add_normalized_manual_shopping_item', V2_TEST_SUPABASE_URL).href;
+  const mutation = new URL('/rest/v1/rpc/add_normalized_manual_shopping_item', v2ApiUrl()).href;
   await signIn(page, a);
   await nav(page, 'Einkaufsliste');
 

@@ -121,10 +121,14 @@ def parse_logs(log):
         outcome = re.search(r'\b(OK|FAILED)(?: \([\w=, ]+\))?\s*$', log[last_run.end():], re.M)
         if outcome:
             python_result = f'{last_run.group(1)} tests run — {outcome.group(0).strip()}'
-    return {'tests': tests[-1] if tests else None,
+    result = {'tests': tests[-1] if tests else None,
             'files': files[-1] if files else None,
             'lint': lint[-1] if lint else None,
             'python': python_result}
+    v2 = re.findall(r'V2 browser result: (\d+/\d+ passed \(full\))\s*$', log, re.M)
+    if v2:
+        result['v2'] = v2[-1]
+    return result
 
 
 def ci_evidence(repo, sha, event):
@@ -160,8 +164,14 @@ def ci_evidence(repo, sha, event):
         lint = parsed['lint'] + (' (step failed)' if lint == 'Failed' else '')
     elif lint == 'Passed':
         lint = 'Step completed; error count not recorded (lint may be non-blocking)'
-    return {'status': f"{run.get('conclusion') or UNKNOWN} — {link}",
+    result = {'status': f"{run.get('conclusion') or UNKNOWN} — {link}",
             'tests': tests, 'python': python_tests, 'lint': lint, 'build': step('Build'), 'install': step('Run npm ci')}
+    gate = 'Real isolated Supabase, SQL and full authenticated v2 matrix'
+    if gate in steps:
+        result['v2'] = step(gate)
+        if result['v2'] == 'Passed' and parsed.get('v2'):
+            result['v2'] += ' — ' + parsed['v2']
+    return result
 
 
 def managed(start, end, content):
@@ -195,7 +205,8 @@ def ci_section(ci, sha):
                       f'- **CI:** {ci["status"]}', f'- **Dependency installation:** {ci["install"]}',
                       f'- **Full test suite after changes:** {ci["tests"]}',
                       f"- **PR automation tests:** {ci.get('python', UNKNOWN)}",
-                      f'- **Lint:** {ci["lint"]}', f'- **Build:** {ci["build"]}'])
+                      f'- **Lint:** {ci["lint"]}', f'- **Build:** {ci["build"]}'] +
+                     ([f'- **Authenticated v2 matrix (SQL + browser + cleanup):** {ci["v2"]}'] if 'v2' in ci else []))
 
 
 def description(pr, issue, verb, commits, files, ci, baseline):

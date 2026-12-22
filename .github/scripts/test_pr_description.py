@@ -216,6 +216,11 @@ class LogAndTriggerRegressionTests(unittest.TestCase):
             'python': '17 tests run — OK',
         })
 
+    def test_full_v2_summary_excludes_focused_runs(self):
+        log = 'test\tReal isolated Supabase\t2026-12-06T14:08:31Z V2 browser result: 74/74 passed (full)\n'
+        self.assertEqual(prd.parse_logs(log)['v2'], '74/74 passed (full)')
+        self.assertNotIn('v2', prd.parse_logs('V2 browser result: 4/4 passed (focused)\n'))
+
     def test_python_failures_and_missing_summary(self):
         self.assertEqual(prd.parse_logs('Ran 2 tests in 0.01s\n\nFAILED (failures=1)\n')['python'],
                          '2 tests run — FAILED (failures=1)')

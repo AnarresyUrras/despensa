@@ -1,0 +1,31 @@
+name: V2 focused development check
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: Existing v2 scenario, e.g. e2e/v2/shopping-planning.spec.js
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  focused-v2:
+    if: github.repository == 'AnarresyUrras/despensa'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: npm
+      - run: npm ci
+      - run: node --test e2e/v2/*.test.mjs
+      - run: npm run lint && npm test && npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Focused real v2 flow (not a release gate)
+        env:
+          SCENARIO: ${{ inputs.scenario }}
+        run: node scripts/v2-ephemeral-ci.mjs --spec "$SCENARIO"

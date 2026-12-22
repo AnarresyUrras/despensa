@@ -3,13 +3,23 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, master]
+    branches: [main, master, 'work/**', 'feature/**', 'fix/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: PR automation tests
         run: python3 -B -m unittest discover -s .github/scripts -p "test_*.py"
@@ -71,3 +81,11 @@ jobs:
             test-results/
           retention-days: 7
           if-no-files-found: warn
+
+      - name: Validate authenticated v2 fixture guards
+        run: node --test e2e/v2/environment.test.mjs e2e/v2/sql-environment.test.mjs e2e/v2/auth-pacer.test.mjs e2e/v2/fixture-session.test.mjs e2e/v2/ephemeral-status.test.mjs e2e/v2/ephemeral-arguments.test.mjs
+
+      # Keep the existing required "test" check: no success unless the full
+      # authenticated v2 matrix and the cleanup proof also pass.
+      - name: Real isolated Supabase, SQL and full authenticated v2 matrix
+        run: node scripts/v2-ephemeral-ci.mjs

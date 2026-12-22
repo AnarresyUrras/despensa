@@ -1,9 +1,9 @@
 import { test, expect, signIn, nav } from './fixture.mjs';
-import { V2_TEST_SUPABASE_URL } from './environment.mjs';
+import { v2ApiUrl } from './environment.mjs';
 
 const workflow = 'add_normalized_manual_shopping_item';
 const itemName = 'Fictional reconnect oats';
-const endpoint = new URL('/rest/v1/rpc/' + workflow, V2_TEST_SUPABASE_URL).href;
+const endpoint = new URL('/rest/v1/rpc/' + workflow, v2ApiUrl()).href;
 
 test('a committed shopping write with a lost reply is replayed exactly once after reconnect', async ({ page, browser, context, contextOptions, pairedHousehold: households }) => {
   const { a, b, shared } = households;
