@@ -78,6 +78,7 @@ test('Gekocht deducts whole packages, freezes the chosen count and persists both
     .getByRole('button', { name: /Fixture cooked risotto/ })).toBeVisible();
   const before = await rows(households, 'meal', mealId);
   await button(page, 'Bestand').click();
+  await page.getByRole('textbox', { name: 'Gericht suchen…', exact: true }).fill(recipeName);
   const card = page.locator('[data-freezer-meal-id="' + mealId + '"]');
   await expect(card).toBeVisible();
   await expect(card.locator('time')).toHaveAttribute('datetime', before[0].date);
