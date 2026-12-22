@@ -2,6 +2,7 @@
 
 ## Current installation
 
+See [Auth email setup and rollout (#163)](EMAIL-02.md) for the separate account-email SMTP and template configuration.
 **Do not run the baseline or the legacy SQL files against an existing project.** DB-01 records the original schema; later migrations were deployed selectively and separately. See the [current database operating boundary](../docs/DATABASE.md) and [project baseline](../docs/PROJECT_BASELINE.md). Check installed prerequisites and approved deployment history rather than inferring them from filenames or assuming all main migrations have been applied.
 
 The feature procedures below retain their own implementation and deployment context. An old “pending” line is not a live deployment status.

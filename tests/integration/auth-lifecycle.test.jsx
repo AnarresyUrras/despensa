@@ -10,7 +10,9 @@ const client = {
     getSession: vi.fn(),
     onAuthStateChange: vi.fn(),
     signInWithPassword: vi.fn(),
-    signUp: vi.fn()
+    signUp: vi.fn(),
+    resetPasswordForEmail: vi.fn(),
+    updateUser: vi.fn()
   },
   from: vi.fn(),
   removeChannel: vi.fn()
@@ -32,6 +34,8 @@ beforeEach(() => {
   client.auth.onAuthStateChange.mockReturnValue({ data: { subscription: { unsubscribe } } });
   client.auth.signInWithPassword.mockResolvedValue({ error: null });
   client.auth.signUp.mockResolvedValue({ error: null });
+  client.auth.resetPasswordForEmail.mockResolvedValue({ error: null });
+  client.auth.updateUser.mockResolvedValue({ data: { user: { id: 'test-user' } }, error: null });
 });
 
 async function enterCredentials() {
@@ -137,5 +141,55 @@ describe('ARCH-05: Authentication event continuity', () => {
     expect(client.auth.onAuthStateChange).toHaveBeenCalledTimes(1);
     expect(unsubscribe).not.toHaveBeenCalled();
     expect(localStorage.length).toBe(0);
+  });
+});
+
+describe('EMAIL-02: Recovery lifecycle', () => {
+  test('password reset requests use the configured Site URL and provide a generic response', async () => {
+    await act(async () => { render(<App />); });
+    fireEvent.click(screen.getByRole('button', { name: 'Passwort vergessen?' }));
+    expect(screen.queryByLabelText('Passwort')).toBeNull();
+    fireEvent.change(screen.getByLabelText('E-Mail-Adresse'), { target: { value: 'test@example.invalid' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Link anfordern' })); });
+    expect(client.auth.resetPasswordForEmail).toHaveBeenCalledExactlyOnceWith('test@example.invalid');
+    expect(screen.getByText('Wenn zu dieser Adresse ein Konto existiert, erhältst du eine E-Mail zum Zurücksetzen des Passworts.')).toBeTruthy();
+    expectNoPrivateAccess();
+  });
+
+  test('a recovery event gates household access and requires matching passwords', async () => {
+    await act(async () => { render(<App />); });
+    const callback = client.auth.onAuthStateChange.mock.calls[0][0];
+    const session = { user: { id: 'test-user', email: 'test@example.invalid' } };
+    await act(async () => { callback('PASSWORD_RECOVERY', session); });
+    expect(screen.getByRole('heading', { name: 'Neues Passwort festlegen' })).toBeTruthy();
+    expect(client.from).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Neues Passwort', { exact: true }), { target: { value: 'fictional-new-password' } });
+    fireEvent.change(screen.getByLabelText('Neues Passwort bestätigen'), { target: { value: 'different-password' } });
+    const save = screen.getByRole('button', { name: 'Passwort speichern' });
+    expect(save.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Neues Passwort bestätigen'), { target: { value: 'fictional-new-password' } });
+    expect(save.disabled).toBe(false);
+    client.auth.updateUser.mockResolvedValueOnce({ data: { user: null }, error: { message: 'invalid' } });
+    await act(async () => { fireEvent.click(save); });
+    expect(screen.getByRole('heading', { name: 'Neues Passwort festlegen' })).toBeTruthy();
+    expect(client.from).not.toHaveBeenCalled();
+    const query = {
+      select: vi.fn(() => query), eq: vi.fn(() => query), limit: vi.fn(() => query),
+      maybeSingle: vi.fn(async () => ({ data: null, error: null }))
+    };
+    client.from.mockReturnValueOnce(query);
+    await act(async () => { fireEvent.click(save); });
+    expect(client.auth.updateUser).toHaveBeenLastCalledWith({ password: 'fictional-new-password' });
+    expect(await screen.findByRole('heading', { name: 'Haushalt einrichten' })).toBeTruthy();
+  });
+
+  test('sign-out removes an active recovery screen without attempting a password change', async () => {
+    await act(async () => { render(<App />); });
+    const callback = client.auth.onAuthStateChange.mock.calls[0][0];
+    await act(async () => { callback('PASSWORD_RECOVERY', { user: { id: 'test-user' } }); });
+    await act(async () => { callback('SIGNED_OUT', null); });
+    expect(screen.getByRole('heading', { name: 'Anmelden' })).toBeTruthy();
+    expect(client.auth.updateUser).not.toHaveBeenCalled();
+    expectNoPrivateAccess();
   });
 });

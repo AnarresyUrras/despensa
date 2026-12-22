@@ -5,7 +5,7 @@ import { defaultCategories, emptyData, fromRows, KINDS, KEY_BY_KIND, normalize, 
 import { getHouseholdCacheKey } from '../../src/services/localCache.js';
 
 const { client } = vi.hoisted(() => ({ client: { rpc: vi.fn(), from: vi.fn(), channel: vi.fn(), removeChannel: vi.fn() } }));
-vi.mock('../../src/services/supabaseClient.js', () => ({ supabase: client }));
+vi.mock('../../src/services/supabaseClient.js', () => ({ supabase: client, initialAuthCallback: null, markAuthCallbackHandled: vi.fn() }));
 const householdId = 'fictional-household';
 const userId = 'fictional-user';
 const key = getHouseholdCacheKey(userId, householdId);

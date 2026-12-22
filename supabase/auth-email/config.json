@@ -1,0 +1,18 @@
+{
+  "siteUrl": "https://www.squiroo.app",
+  "productionRedirectUrls": ["https://www.squiroo.app/"],
+  "senderName": "Squiroo",
+  "senderEmail": "noreply@squiroo.app",
+  "smtpHost": "smtp.resend.com",
+  "smtpPort": 465,
+  "smtpUsername": "resend",
+  "confirmEmail": true,
+  "secureEmailChange": true,
+  "clickTracking": false,
+  "openTracking": false,
+  "templates": {
+    "confirmation": { "subject": "Bestätige deine E-Mail-Adresse – Squiroo", "file": "confirmation.html" },
+    "recovery": { "subject": "Setze dein Passwort zurück – Squiroo", "file": "recovery.html" },
+    "emailChange": { "subject": "Bestätige deine neue E-Mail-Adresse – Squiroo", "file": "email-change.html" }
+  }
+}

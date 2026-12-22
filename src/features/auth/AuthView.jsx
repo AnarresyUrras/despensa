@@ -2,6 +2,7 @@ import { LocalePicker } from '../../i18n/LocalePicker.jsx';
 import { useAppLocale } from '../../i18n/appLocale.js';
 export function AuthView({ authMode, setAuthMode, email, setEmail, password, setPassword, busy, auth, message, t: translator }) {
   const { t } = useAppLocale(translator);
+  const requestingRecovery = authMode === 'recoveryRequest';
   return (
     <div className="auth-wrap">
       <div className="auth card">
@@ -9,48 +10,55 @@ export function AuthView({ authMode, setAuthMode, email, setEmail, password, set
           <img className="brand-wordmark" src="/brand/squiroo-logo.svg" alt="Squiroo"/>
         </div>
 
-        <h1>{authMode === 'login' ? t('auth.login') : t('auth.createAccount')}</h1>
+        <h1>{requestingRecovery ? t('auth.recoveryRequest') : authMode === 'login' ? t('auth.login') : t('auth.createAccount')}</h1>
 
-        <p>{t('auth.privateAccess')}</p>
+        <p>{t(requestingRecovery ? 'auth.recoveryExplanation' : 'auth.privateAccess')}</p>
 
-        <form onSubmit={e => { e.preventDefault(); auth(); }}>
+        <form onSubmit={e => { e.preventDefault(); if (!busy) auth(); }}>
           <label>
             {t('auth.email')}
             <input
               type="email"
+              autoComplete="email"
               required
               value={email}
               onChange={e => setEmail(e.target.value)}
             />
           </label>
 
-          <label>
+          {!requestingRecovery && <label>
             {t('auth.password')}
             <input
               type="password"
+              autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
               minLength="6"
               required
               value={password}
               onChange={e => setPassword(e.target.value)}
             />
-          </label>
+          </label>}
 
           <button className="primary" disabled={busy}>
             {busy
               ? t('auth.waiting')
-              : authMode === 'login' ? t('auth.login') : t('auth.register')}
+              : requestingRecovery ? t('auth.sendRecovery') : authMode === 'login' ? t('auth.login') : t('auth.register')}
           </button>
         </form>
 
         <button
           className="link"
+          disabled={busy}
           onClick={() => setAuthMode(authMode === 'login' ? 'signup' : 'login')}
         >
-          {authMode === 'login' ? t('auth.createAccount') : t('auth.existingAccount')}
+          {authMode === 'login' ? t('auth.createAccount') : requestingRecovery ? t('auth.login') : t('auth.existingAccount')}
         </button>
+        {authMode === 'login' && <div>
+          <button type="button" className="link" disabled={busy}
+            onClick={() => setAuthMode('recoveryRequest')}>{t('auth.recoveryRequest')}</button>
+        </div>}
 
         <LocalePicker/>
-        {message && <p className="notice">{message}</p>}
+        {message && <p className="notice" role="status">{message}</p>}
       </div>
     </div>
   );
