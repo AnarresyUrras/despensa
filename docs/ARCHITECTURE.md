@@ -8,7 +8,8 @@ when the browser reports an online connection. Storage contract and format
 failures are errors, never a successful sync indication. The read-only cloud
 notice is an alert and retains its explicit reload action. The existing
 outbox review owns retry and discard actions for queued writes. This feedback
-does not create a household notification record.
+uses the active application locale and announces failures as alerts. It does
+not create a household notification record.
 
 For a dated current-state summary, deployed/test boundaries and rollout flags, see the [project baseline](PROJECT_BASELINE.md). The numbered implementation notes and target designs below retain their original historical context.
 
