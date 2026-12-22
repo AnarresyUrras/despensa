@@ -2,7 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
-      "work/v2-local-parity": false
+      "work/v2-local-parity": false,
+      "work/v2-retirement-bootstrap": false
     }
   }
 }

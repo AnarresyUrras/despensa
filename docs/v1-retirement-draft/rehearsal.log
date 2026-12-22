@@ -1,0 +1,6 @@
+Loaded exact branch migration chain: 112
+PASS incompatible precondition aborts transaction; preexisting test fixture unchanged
+PASS existing v2 household, contract, location records preserved by draft
+PASS old RPC explicitly blocks, without an orphan
+PASS updated actual project SQL bootstrap regression: RLS, seed locations, duplicate/invalid/anonymous guards, join and peer writes
+PASS explicit constraint refuses v1 contract
