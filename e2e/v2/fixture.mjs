@@ -7,12 +7,13 @@ import { readV2Environment } from './environment.mjs';
 const options = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
 // The hosted Auth token endpoint has a shared burst allowance. The preflight
 // runs with one Playwright worker; pace the fixture and UI password attempts
-// together instead of retrying rejected requests or raising the project's limit.
+// together at no more than 30 attempts per five minutes instead of retrying
+// rejected requests or raising the project's limit.
 let nextAuthAttempt = 0;
 async function paceAuthAttempt() {
   const now = performance.now();
   const admitted = Math.max(now, nextAuthAttempt);
-  nextAuthAttempt = admitted + 2200;
+  nextAuthAttempt = admitted + 11000;
   if (admitted > now) await new Promise(resolve => setTimeout(resolve, admitted - now));
 }
 

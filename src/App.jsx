@@ -1339,6 +1339,7 @@ function App({ localeCatalogs } = {}) {
             startEdit={id => data.storageVersion === 2
               ? startNormalizedCatalogEdit(offersForDisplay.find(product => product.id === id)) : startEdit('catalog', id)}
             normalizedData={data.storageVersion === 2 ? data : undefined}
+            normalizedOffersReady={data.storageVersion !== 2 || normalizedOfferRead.ready}
             onNormalizedPurchase={data.storageVersion === 2 && cloudReady ? coordinator.registerNormalizedPurchase : undefined}
             deleteCatalog={deleteCatalog}
             verdictFor={verdictFor} offerPrice={offerPrice} setOfferPrice={setOfferPrice}
