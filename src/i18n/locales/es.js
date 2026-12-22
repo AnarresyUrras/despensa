@@ -517,6 +517,8 @@ export const es = {
     'weekly.slot': 'Sesión de cocina {slot}',
     'weekly.editSlot': 'Cambiar sesión de cocina {slot}',
     'weekly.removeSlot': 'Quitar sesión de cocina {slot}',
+    'weekly.pickerTitle': 'Receta para la sesión {slot}',
+    'weekly.closePicker': 'Cerrar selección de receta',
     'weekly.pickSlot': 'Elegir receta para la sesión {slot}',
     'weekly.stock': ' (existencias: {amount})',
     'weekly.shortageCount': 'Ingredientes que faltan ({amount})',

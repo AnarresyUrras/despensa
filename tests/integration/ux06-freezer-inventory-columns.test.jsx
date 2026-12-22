@@ -97,8 +97,7 @@ test('keeps physical groups in reading order without a scroll-only inventory reg
   renderApp({ freezerLayouts: [layout, secondFreezer], freezerMeals: [meal] }, 'Gefrierschrank');
   const first = screen.getByRole('region', { name: layout.name });
   const second = screen.getByRole('region', { name: secondFreezer.name });
-  expect(first.style.getPropertyValue('--freezer-column-count')).toBe('2');
-  expect(second.style.getPropertyValue('--freezer-column-count')).toBe('3');
+  expect(within(first).getByRole('group', { name: `Bestand – ${layout.name}` }).querySelectorAll('.freezer-inventory-column')).toHaveLength(2);
   const columns = within(second).getByRole('group', { name: `Bestand – ${secondFreezer.name}` });
   expect(columns.hasAttribute('tabindex')).toBe(false);
   expect(within(columns).getAllByRole('region').map(region => region.getAttribute('aria-label')))

@@ -6,7 +6,7 @@ const html = page => page.locator('html');
 
 test('one browser keeps separate household language preferences after logout and copies invites only on request', async ({ context, page, pairedHousehold: households }) => {
   const { a, b, shared } = households;
-  await signInViaUi(page, a);
+  await signInViaUi(page, a, { keyboard: true });
   await nav(page, 'Einstellungen');
   const code = page.locator('.settings-code');
   await expect(code).toHaveCount(0);

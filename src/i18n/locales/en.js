@@ -966,6 +966,8 @@ export const en = {
     'weekly.slot': 'Cooking slot {slot}',
     'weekly.editSlot': 'Change cooking slot {slot}',
     'weekly.removeSlot': 'Remove cooking slot {slot}',
+    'weekly.pickerTitle': 'Recipe for cooking slot {slot}',
+    'weekly.closePicker': 'Close recipe selection',
     'weekly.pickSlot': 'Choose a recipe for slot {slot}',
     'weekly.stock': ' (in stock: {amount})',
     'weekly.shortageCount': 'Missing ingredients ({amount})',

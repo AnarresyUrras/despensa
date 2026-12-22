@@ -752,7 +752,7 @@ export function registerHouseholdCloudInitialization() {
       fireEvent.click(screen.getByText('Vorrat', { selector: 'nav span' }));
       // Open the existing manual-entry form without invoking the camera.
       fireEvent.click(screen.getByRole('button', { name: 'Barcode scannen', exact: true }));
-      const scanner = screen.getByText('Barcode scannen', { selector: 'b' }).closest('.card');
+      const scanner = screen.getByRole('dialog', { name: 'Barcode scannen' });
       fireEvent.click(scanner.querySelector('button'));
       fireEvent.change(screen.getByPlaceholderText('z. B. Basmatireis'), { target: { value: 'Pending pantry item' } });
       fireEvent.change(screen.getByLabelText('Geschlossene Packungen'), { target: { value: '5' } });

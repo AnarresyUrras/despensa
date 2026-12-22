@@ -1,6 +1,8 @@
 import { useAppLocale } from '../../i18n/appLocale.js';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Check, Plus, Snowflake, X } from 'lucide-react';
+import { ModalSurface } from '../../components/ui/ModalSurface.jsx';
+import { IconButton } from '../../components/ui/Button.jsx';
 import { badgeStyle } from '../../components/ui/presentation.js';
 import { IngredientsEditor } from '../recipes/IngredientsEditor.jsx';
 import { StructuredRecipeEditor } from '../recipes/StructuredRecipeEditor.jsx';
@@ -8,8 +10,9 @@ import { createRecipeDetailsDraft } from '../recipes/recipeDetails.js';
 import { useRecipePdfImport } from '../recipes/import/useRecipePdfImport.js';
 import { RecipePdfReview } from '../recipes/import/RecipePdfReview.jsx';
 
-export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCreate, onClose, message, saving, storageVersion = 1, structuredRecipeEditing = false, t: translator, formats: formatters }) {
+export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCreate, onClose, getReturnFocus, message, saving, storageVersion = 1, structuredRecipeEditing = false, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
+  const titleId = useId();
   const [mode, setMode] = useState('pick'); // 'pick' | 'new'
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
@@ -75,24 +78,13 @@ export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCr
   };
 
   return (
-    <div
-      style={{
-        position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', zIndex: 1000,
-        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 12
-      }}
-    >
-      <div
-        className="card"
-        style={{
-          background: '#fff', maxWidth: 560, width: '100%',
-          maxHeight: '90vh', overflowY: 'auto', padding: 16
-        }}
-      >
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <b style={{ fontSize: 17 }}>Rezept für „Kochen {slot}“</b>
-          <button type="button" className="icon-btn" disabled={busy || saving} onClick={onClose}>
-            <X size={18}/>
-          </button>
+    <ModalSurface labelledBy={titleId} onClose={onClose} closeDisabled={busy || saving} getReturnFocus={getReturnFocus}
+      style={{ '--modal-width': '560px' }}>
+        <div className="modal-heading">
+          <h2 id={titleId}>{t('recipes.weekly.pickerTitle', { slot: formats.formatNumber(slot, { useGrouping: false }) })}</h2>
+          <IconButton data-modal-initial-focus label={t('recipes.weekly.closePicker')} disabled={busy || saving} onClick={onClose}>
+            <X size={18} aria-hidden="true"/>
+          </IconButton>
         </div>
 
         {message && <p className="notice" role="status">{message}</p>}
@@ -101,6 +93,7 @@ export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCr
           <button
             type="button"
             className={mode === 'pick' ? 'primary' : 'secondary'}
+            aria-pressed={mode === 'pick'}
             disabled={busy || saving} onClick={() => setMode('pick')}
           >
             Vorhandenes Rezept
@@ -108,6 +101,7 @@ export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCr
           <button
             type="button"
             className={mode === 'new' ? 'primary' : 'secondary'}
+            aria-pressed={mode === 'new'}
             disabled={busy || saving} onClick={() => setMode('new')}
           >
             <Plus size={15}/> Neues Rezept
@@ -117,7 +111,8 @@ export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCr
         {mode === 'pick' && (
           <>
             <input
-              placeholder="Rezept suchen…"
+              placeholder={t('recipes.library.search')}
+              aria-label={t('recipes.library.search')}
               value={q}
               onChange={e => setQ(e.target.value)}
               style={{ marginBottom: 8 }}
@@ -221,7 +216,6 @@ export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCr
             </fieldset>
           </form>
         )}
-      </div>
-    </div>
+    </ModalSurface>
   );
 }

@@ -1,14 +1,17 @@
 import { useAppLocale } from '../../i18n/appLocale.js';
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { ModalSurface } from '../../components/ui/ModalSurface.jsx';
+import { IconButton } from '../../components/ui/Button.jsx';
 import { Check, Clock, Snowflake, Trash2, X } from 'lucide-react';
 import { DEFAULT_PORTIONS } from '../../constants/mealPlanning.js';
 import { daysSince } from '../../utils/dates.js';
 import { ageKey } from '../../utils/expiry.js';
 import { AGE_COLOR, badgeStyle } from '../../components/ui/presentation.js';
 
-export function PlanPicker({ day, current, meals, availableOf, fileUrls, expiring, onSave, onRemove, onClose, saving, message, todayDate = day, occupiedDates = [], unifiedPortions = false, t: translator, formats: formatters }) {
+export function PlanPicker({ day, current, meals, availableOf, fileUrls, expiring, onSave, onRemove, onClose, getReturnFocus, saving, message, todayDate = day, occupiedDates = [], unifiedPortions = false, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const number = value => formats.formatNumber(value, { useGrouping: false });
+  const titleId = useId();
   const [q, setQ] = useState('');
   const [original] = useState(() => current ? structuredClone(current) : null);
   const isNew = original === null;
@@ -29,24 +32,13 @@ export function PlanPicker({ day, current, meals, availableOf, fileUrls, expirin
   const p = Math.min(maxP, Math.max(1, Math.round(Number(portions) || 1)));
 
   return (
-    <div
-      style={{
-        position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', zIndex: 1000,
-        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 12
-      }}
-    >
-      <div
-        className="card"
-        style={{
-          background: '#fff', maxWidth: 520, width: '100%',
-          maxHeight: '88vh', overflowY: 'auto', padding: 16
-        }}
-      >
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <b style={{ fontSize: 17 }}>{t('mealPlan.picker.title', { date: formats.formatWeekdayDate(chosenDay || day) })}</b>
-          <button type="button" className="icon-btn" aria-label={t('mealPlan.picker.close')} disabled={saving} onClick={onClose}>
+    <ModalSurface labelledBy={titleId} onClose={onClose} closeDisabled={saving} getReturnFocus={getReturnFocus}
+      style={{ '--modal-width': '520px' }}>
+        <div className="modal-heading">
+          <h2 id={titleId}>{t('mealPlan.picker.title', { date: formats.formatWeekdayDate(chosenDay || day) })}</h2>
+          <IconButton data-modal-initial-focus label={t('mealPlan.picker.close')} disabled={saving} onClick={onClose}>
             <X size={18} aria-hidden="true"/>
-          </button>
+          </IconButton>
         </div>
 
         {isNew && <label style={{ display: 'grid', gap: 4, marginBlock: 8 }}>
@@ -88,6 +80,8 @@ export function PlanPicker({ day, current, meals, availableOf, fileUrls, expirin
             <button
               type="button"
               key={m.id}
+              aria-pressed={on}
+              disabled={saving}
               onClick={() => {
                 setSel(m.id);
                 setPortions(String(Math.min(DEFAULT_PORTIONS, Math.max(1, avail))));
@@ -137,7 +131,7 @@ export function PlanPicker({ day, current, meals, availableOf, fileUrls, expirin
               max={maxP}
               style={{ width: 70 }}
               value={portions}
-              disabled={!selected}
+              disabled={!selected || saving}
               onChange={e => setPortions(e.target.value)}
             />
           </label>
@@ -157,7 +151,6 @@ export function PlanPicker({ day, current, meals, availableOf, fileUrls, expirin
             </button>
           )}
         </div>
-      </div>
-    </div>
+      </ModalSurface>
   );
 }

@@ -123,6 +123,7 @@ function App({ localeCatalogs } = {}) {
   const [selectedRecipeId, setSelectedRecipeId] = useState(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const receiptTriggerRef = useRef(null);
+  const planningTriggerRef = useRef(null);
   const [cookingSelection, setCookingSelection] = useState(null);
   const cookingReturnFocus = useRef(null);
   const [cookingCompletion, setCookingCompletion] = useState(null);
@@ -1324,12 +1325,12 @@ function App({ localeCatalogs } = {}) {
             totalPortions={totalPortions} availableMealCount={preparedFreezerMeals.filter(m => m.portions > 0).length} mealCount={preparedFreezerMeals.length}
             catalogCount={(data.storageVersion === 2 ? data.products : data.catalog).length} shopping={shoppingItems.map(x => ({ ...x, done: isShoppingCompleted(x) }))} expiring={expiring}
             days={days} todayDate={todayStr} planByDate={planByDate} meals={data.freezerMeals}
-            fileUrls={fileUrls} fillPlan={fillPlan} setPickerDay={setPickerDay}
+            fileUrls={fileUrls} fillPlan={fillPlan} setPickerDay={day => { planningTriggerRef.current = document.activeElement; setPickerDay(day); }}
             reservationsOnly={data.storageVersion === 2}
             removePlan={date => removePlan(date, undefined, planByDate[date])} stock={resolvedStock} cookBySlot={cookBySlot} resolveIngredientStock={ing => resolveStock(resolvedStock, ing)}
             needs={needs} editRecipeIngredients={editRecipeIngredients} cookDone={openPlannedCookingCompletion}
             onAssignRecipeStock={recipeStockAssignmentEnabled ? saveRecipeStockAssignment : undefined} freezerLocations={data.freezerLayouts ?? []}
-            setCookPicker={setCookPicker} removeCook={removeCook}
+            setCookPicker={slot => { planningTriggerRef.current = document.activeElement; setCookPicker(slot); }} removeCook={removeCook}
             addMissingRecipeIngredients={addMissingRecipeIngredients}
             onStartCooking={openCookingMode} cookingModeDisabled={dashboardActionsDisabled || !cookingScope}
           />
@@ -1585,6 +1586,7 @@ function App({ localeCatalogs } = {}) {
           expiring={expiring}
           onSave={(mealId, p, date, isNew, original) => savePlan(date, mealId, p, () => setPickerDay(null), isNew, original)}
           onRemove={original => removePlan(pickerDay, () => setPickerDay(null), original)}
+          getReturnFocus={() => planningTriggerRef.current}
           onClose={() => setPickerDay(null)}
         />
       )}
@@ -1603,6 +1605,7 @@ function App({ localeCatalogs } = {}) {
           onPick={id => setCook(cookPicker, id, () => setCookPicker(null))}
           onCreate={createRecipe}
           structuredRecipeEditing={isStructuredRecipeEditingEnabled(Boolean(supabase), import.meta.env.VITE_STRUCTURED_RECIPE_EDITING)}
+          getReturnFocus={() => planningTriggerRef.current}
           onClose={() => setCookPicker(null)}
         />
       )}
