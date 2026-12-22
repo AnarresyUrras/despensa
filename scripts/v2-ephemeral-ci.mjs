@@ -122,7 +122,9 @@ try {
     E2E_V2_LOCAL_PACING_FILE: join(process.env.RUNNER_TEMP, runId + '.auth-pacing'),
     E2E_V2_SUPABASE_URL: target.url, E2E_V2_SUPABASE_PUBLISHABLE_KEY: target.publishable,
     E2E_V2_SUPABASE_SECRET_KEY: target.secret, E2E_V2_SESSION_MODE: 'fixture',
-    E2E_V2_WORKERS: '4', E2E_V2_REQUIRED_MATRIX: '1'
+    // Establish an unambiguous single-worker baseline before attributing
+    // UI timing races to parallel execution. No skipped or retried cases.
+    E2E_V2_WORKERS: '1', E2E_V2_REQUIRED_MATRIX: '1'
   };
   readV2Environment(testEnv);
   // Real fixture credentials are scoped to this throwaway runner. Mask the

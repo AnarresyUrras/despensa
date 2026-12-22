@@ -14,11 +14,20 @@ export function createAuthPacer({ stateFile = null, intervalMs = HOSTED_AUTH_INT
   let queue = Promise.resolve();
 
   const waitRemaining = async last => {
-    const current = clock();
-    if (last > current) throw new Error('Auth pacing clock moved backwards.');
-    const wait = Math.max(0, last + intervalMs - current);
-    if (wait > 0) await pause(wait);
-    if (clock() < last + intervalMs) throw new Error('Auth pacing wait ended early.');
+    const deadline = last + intervalMs;
+    let previous = clock();
+    if (last > previous) throw new Error('Auth pacing clock moved backwards.');
+    // Node timers may wake one millisecond before a wall-clock deadline.
+    // Wait the remaining time rather than admitting early or failing a test
+    // for normal scheduler jitter. Still fail closed if the clock regresses
+    // or a broken timer cannot advance after repeated waits.
+    for (let attempt = 0; previous < deadline; attempt += 1) {
+      if (attempt === 8) throw new Error('Auth pacing timer failed to reach its deadline.');
+      await pause(Math.max(1, deadline - previous));
+      const now = clock();
+      if (now < previous) throw new Error('Auth pacing clock moved backwards.');
+      previous = now;
+    }
   };
 
   const readLast = async () => {

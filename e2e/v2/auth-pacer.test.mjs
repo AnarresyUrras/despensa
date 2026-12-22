@@ -37,3 +37,22 @@ test('stale lock or corrupt state fails closed rather than allowing a burst', as
     await assert.rejects(createAuthPacer({ stateFile: file, intervalMs: 20, maxWaitMs: 65 })(), /Invalid auth pacing state/);
   } finally { await rm(temp, { recursive: true, force: true }); }
 });
+
+test('early timer wakeups wait the outstanding interval rather than admitting or failing', async () => {
+  let now = 100000;
+  const waits = [];
+  const pacer = createAuthPacer({ intervalMs: 600, clock: () => now, pause: async ms => {
+    waits.push(ms);
+    now += waits.length === 1 ? ms - 1 : ms;
+  } });
+  assert.equal(await pacer(), 0);
+  assert.equal(await pacer(), 600);
+  assert.deepEqual(waits, [600, 1]);
+  assert.equal(now, 100600);
+});
+
+test('a permanently non-advancing timer still fails closed', async () => {
+  const pacer = createAuthPacer({ intervalMs: 600, clock: () => 100000, pause: async () => {} });
+  await pacer();
+  await assert.rejects(pacer(), /timer failed to reach its deadline/);
+});
