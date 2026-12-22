@@ -5,6 +5,12 @@ export default class CompleteV2Reporter {
   }
 
   onEnd(result) {
+    // Metrics contain only counts/times, never user identities or sessions.
+    const timings = (type) => this.tests.flatMap(entry => entry.results)
+      .flatMap(run => run.annotations ?? []).filter(annotation => annotation.type === type)
+      .reduce((sum, annotation) => sum + Number(annotation.description || 0), 0);
+    console.log('V2 Auth admissions: ' + timings('v2-auth-attempts') +
+      '; cumulative worker wait (seconds): ' + (timings('v2-auth-wait-ms') / 1000).toFixed(1));
     if (result.status !== 'passed') return;
     const incomplete = this.tests.filter(entry => entry.expectedStatus !== 'passed' ||
       !entry.results.some(run => run.status === 'passed'));

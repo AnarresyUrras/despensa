@@ -1,0 +1,155 @@
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { createClient } from '@supabase/supabase-js';
+import { readV2Environment } from '../e2e/v2/environment.mjs';
+import { parseStatus } from '../e2e/v2/ephemeral-status.mjs';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const template = join(root, 'e2e/v2/ephemeral-config.json');
+const cliVersion = '3.7.0';
+const runId = 'squiroo-v2-ci-' + process.env.GITHUB_RUN_ID + '-' + process.env.GITHUB_RUN_ATTEMPT;
+if (process.env.CI !== 'true' || process.env.GITHUB_ACTIONS !== 'true' ||
+    !/^squiroo-v2-ci-\d+-\d+$/u.test(runId) ||
+    !process.env.RUNNER_TEMP?.startsWith('/') ||
+    process.env.E2E_V2_SUPABASE_URL || process.env.E2E_V2_SUPABASE_SECRET_KEY ||
+    process.env.SUPABASE_ACCESS_TOKEN) {
+  throw new Error('Run only in the dedicated ephemeral GitHub Actions job, with no inherited hosted target or token.');
+}
+const workdir = join(process.env.RUNNER_TEMP, runId);
+if (existsSync(workdir)) throw new Error('Refusing to reuse a local stack directory.');
+mkdirSync(join(workdir, 'supabase'), { recursive: true, mode: 0o700 });
+const config = JSON.parse(readFileSync(template, 'utf8'));
+config.project_id = runId;
+writeFileSync(join(workdir, 'supabase/config.jsonc'), JSON.stringify(config, null, 2), { mode: 0o600 });
+
+const env = Object.fromEntries(Object.entries(process.env)
+  .filter(([name]) => !/^(?:E2E_V2_|VITE_|PG|SUPABASE_)/iu.test(name)));
+const args = ['npx', '--yes', 'supabase@' + cliVersion];
+
+function command(bin, argv, options = {}) {
+  const result = spawnSync(bin, argv, { cwd: workdir, env, encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 8 * 1024 * 1024, timeout: 600000, ...options });
+  if (result.error || result.status !== 0) {
+    // Surface database migration assertions without printing connection values
+    // or raw CLI output. Only an ERROR line from the disposable schema is logged.
+    if (bin === 'psql' && argv.includes('-f')) {
+      const match = result.stderr?.split('\n').find(line => /ERROR:/.test(line));
+      if (match) {
+        const diagnostic = match.slice(match.indexOf('ERROR:')).slice(0, 300);
+        if (!/password|token|secret|sb_(?:secret|publishable)|https?:\/\/|postgres(?:ql)?:\/\//iu.test(diagnostic)) {
+          console.error(diagnostic);
+        }
+      }
+    }
+    throw new Error('Ephemeral CI command failed: ' + bin + ' ' + argv.slice(0, 3).join(' '));
+  }
+  return result.stdout ?? '';
+}
+function cli(...argv) {
+  return command(args[0], [...args.slice(1), ...argv, '--workdir', workdir]);
+}
+
+
+const start = Date.now();
+let started = false;
+try {
+  console.log('Starting isolated Supabase stack (no remote link).');
+  // No API key, token or CLI status output makes it into the workflow log.
+  cli('start', '--exclude', 'studio,imgproxy,postgres-meta,edge-runtime,logflare,vector,supavisor');
+  started = true;
+  const target = parseStatus(cli('status', '-o', 'env'));
+  const pgEnv = { ...env, PGHOST: '127.0.0.1', PGPORT: '54322', PGDATABASE: 'postgres',
+    PGUSER: 'postgres', PGPASSWORD: decodeURIComponent(target.db.password), PGCONNECT_TIMEOUT: '10' };
+  const sql = (statement) => command('psql', ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-c', statement], { env: pgEnv }).trim();
+  if (sql("select (to_regclass('public.households') is null and to_regclass('auth.users') is not null and to_regclass('storage.objects') is not null)::text") !== 'true') {
+    throw new Error('Local service dependencies or empty application schema not verified.');
+  }
+  if (sql('select count(*) from auth.users') !== '0' || sql('select count(*) from storage.objects') !== '0') {
+    throw new Error('Local stack is not empty.');
+  }
+  const migrations = readdirSync(join(root, 'supabase/migrations')).filter(name => /^\d{8}_.+\.sql$/u.test(name)).sort();
+  if (!migrations.length || migrations[0] !== '20261208_baseline.sql') throw new Error('Invalid migration sequence.');
+  // DB-03 has multiple SQL files with the same date prefix. The rehearsed
+  // dependency order is inventory -> meal planning -> cooking/purchases,
+  // then the remaining chronological files. Preserve the actual SQL; don't
+  // use the CLI's duplicate-version migration tracker for this history.
+  const inventory = '20261209_atomic_inventory.sql';
+  const planning = '20261209_atomic_meal_planning.sql';
+  const cooking = '20261209_atomic_cooking_purchases.sql';
+  if (![inventory, planning, cooking].every(name => migrations.includes(name))) {
+    throw new Error('Missing DB-03 migration in fresh-install chain.');
+  }
+  migrations.splice(migrations.indexOf(cooking), 1);
+  migrations.splice(migrations.indexOf(planning) + 1, 0, cooking);
+  const admin = createClient(target.url, target.secret, { auth: { persistSession: false, autoRefreshToken: false } });
+  for (const name of migrations) {
+    try {
+      command('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', join(root, 'supabase/migrations', name)], { env: pgEnv });
+    } catch (error) { throw new Error('Fresh isolated migration failed: ' + name, { cause: error }); }
+    if (name === '20261208_baseline.sql') {
+      // The next migration checks this documented installation prerequisite.
+      // Use the private bucket's actual Storage API, never SQL metadata writes.
+      const result = await admin.storage.createBucket('household-files', {
+        public: false, fileSizeLimit: 5242880,
+        allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
+      });
+      if (result.error) throw new Error('Private fixture bucket could not be created.');
+      // Managed Supabase installations and the original SEC-04 migration
+      // expect no direct client access to the identity sequence or schema
+      // CREATE permission. A newly booted CLI stack grants these by default.
+      // Reproduce those least-privilege prerequisites on this disposable
+      // database only; the original migration and every RLS check stay intact.
+      sql('REVOKE ALL PRIVILEGES ON SEQUENCE public.household_items_seq_seq FROM PUBLIC, anon, authenticated, service_role');
+      sql('REVOKE CREATE ON SCHEMA public FROM PUBLIC, anon, authenticated, service_role');
+      console.log('Baseline, private fixture bucket and least-privilege prerequisites ready.');
+    }
+  }
+  sql("notify pgrst, 'reload schema'");
+  console.log('Applied ' + migrations.length + ' migrations and created private fixture bucket (' + ((Date.now()-start)/1000).toFixed(1) + 's).');
+
+  // SQL regression scripts are destructive only to their own rolled-back
+  // fixtures. Run before parallel browser workers while database is empty.
+  for (const name of ['normalized_due_meal_plan.sql', 'normalized_consumption_daily_job.sql']) {
+    const output = command('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', join(root, 'supabase/tests', name)], { env: pgEnv });
+    if (!output.includes('PASS:')) throw new Error('SQL fixture failed: ' + name);
+    console.log('PASS: ' + name);
+  }
+  if (sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0') throw new Error('SQL regression left fixture rows behind.');
+  const testEnv = {
+    ...env, E2E_V2_TARGET: 'ephemeral-ci', E2E_V2_LOCAL_RUN_ID: runId,
+    E2E_V2_LOCAL_PACING_FILE: join(process.env.RUNNER_TEMP, runId + '.auth-pacing'),
+    E2E_V2_SUPABASE_URL: target.url, E2E_V2_SUPABASE_PUBLISHABLE_KEY: target.publishable,
+    E2E_V2_SUPABASE_SECRET_KEY: target.secret, E2E_V2_SESSION_MODE: 'fixture',
+    // Establish an unambiguous single-worker baseline before attributing
+    // UI timing races to parallel execution. No skipped or retried cases.
+    E2E_V2_WORKERS: '1', E2E_V2_REQUIRED_MATRIX: '1'
+  };
+  readV2Environment(testEnv);
+  // Real fixture credentials are scoped to this throwaway runner. Mask the
+  // generated credentials before spawning Playwright. Only the public key
+  // enters Vite's browser environment via the existing Playwright config.
+  console.log('::add-mask::' + target.secret);
+  console.log('::add-mask::' + target.publishable);
+  const tests = spawnSync('npm', ['run', 'test:e2e:v2'], {
+    cwd: root, env: testEnv, stdio: 'inherit', timeout: 1200000
+  });
+  if (tests.error || tests.status !== 0) throw new Error('Ephemeral full authenticated matrix failed.');
+  if (sql('select count(*) from public.households') !== '0' ||
+      sql('select count(*) from auth.users') !== '0' ||
+      sql('select count(*) from storage.objects') !== '0') throw new Error('Fixture teardown did not remove all synthetic records.');
+  console.log('PASS: all v2 fixtures cleaned from ephemeral stack.');
+  console.log('Ephemeral setup + SQL + browser wall time (s): ' + ((Date.now()-start)/1000).toFixed(1));
+} finally {
+  // No linked project; Supabase stop only removes this generated local stack.
+  // If start failed part-way, still attempt its own stack cleanup.
+  try { cli('stop', '--project-id', runId, '--no-backup'); }
+  catch {
+    // Surface teardown failure without hiding the matrix exit status.
+    process.exitCode = 1;
+    console.error(started ? 'Local stack stop failed.' : 'Local partial stack cleanup could not be confirmed.');
+  }
+  rmSync(workdir, { recursive: true, force: true });
+  for (const suffix of ['', '.lock']) rmSync(join(process.env.RUNNER_TEMP, runId + '.auth-pacing' + suffix), { force: true });
+}

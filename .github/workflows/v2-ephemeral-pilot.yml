@@ -1,0 +1,46 @@
+name: UX-09 isolated authenticated v2 validation
+on:
+  push:
+    branches:
+      - work/v2-feedback-validation
+    paths:
+      - '.github/workflows/v2-ephemeral-pilot.yml'
+      - 'scripts/v2-ephemeral-ci.mjs'
+      - 'e2e/v2/**'
+      - 'playwright.v2.config.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: squiroo-v2-feedback-validation
+  cancel-in-progress: false
+jobs:
+  ephemeral-v2:
+    if: github.repository == 'AnarresyUrras/despensa' && github.ref == 'refs/heads/work/v2-feedback-validation'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: npm
+      - run: npm ci
+      - name: Validate fixture and environment guards
+        run: node --test e2e/v2/environment.test.mjs e2e/v2/sql-environment.test.mjs e2e/v2/auth-pacer.test.mjs e2e/v2/fixture-session.test.mjs e2e/v2/ephemeral-status.test.mjs
+      - name: Verify Linux runner and install Chromium
+        run: |
+          docker version
+          psql --version
+          npx playwright install --with-deps chromium
+      - name: Verify unit tests, lint, build and local browser journeys
+        run: |
+          npm run lint
+          npm run test:lint
+          node scripts/check-module-boundaries.mjs
+          npm test
+          npm run build
+          npm run test:e2e
+      - name: Run real isolated Supabase, SQL and 74 authenticated UI cases
+        run: node scripts/v2-ephemeral-ci.mjs

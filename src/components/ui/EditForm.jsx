@@ -1,5 +1,5 @@
 import { useAppLocale } from '../../i18n/appLocale.js';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Check, Pencil, X } from 'lucide-react';
 import { Button } from './Button.jsx';
 import { FormField } from './FormField.jsx';
@@ -10,15 +10,36 @@ export function EditForm({ fields, initial, onSave, onCancel, extra, busy, rende
   const [f, setF] = useState(() =>
     Object.fromEntries(fields.map(([k]) => [k, initial[k] ?? '']))
   );
-  const set = (k, v) => setF(p => ({ ...p, [k]: v }));
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const inFlight = useRef(false);
+  const pending = busy || submitting;
+  const set = (k, v) => { setUnconfirmed(false); setF(p => ({ ...p, [k]: v })); };
+
+  async function submit(event) {
+    event.preventDefault();
+    if (busy || inFlight.current) return;
+    inFlight.current = true;
+    setUnconfirmed(false);
+    try {
+      const result = onSave(f);
+      if (result && typeof result.then === 'function') {
+        setSubmitting(true);
+        if (await result === false) setUnconfirmed(true);
+      } else if (result === false) setUnconfirmed(true);
+    } catch { setUnconfirmed(true); }
+    finally { inFlight.current = false; setSubmitting(false); }
+  }
 
   return (
     <form
       className="form-card card"
-      onSubmit={e => { e.preventDefault(); if (!busy) onSave(f); }}
+      onSubmit={submit}
+      aria-busy={pending || undefined}
     >
       <h2><Pencil size={18}/> {t('shared.form.edit')}</h2>
 
+      <fieldset disabled={submitting} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <div className="form-grid">
         {fields.map(([k, label, type, opts]) => {
           const custom = renderField?.(k, f, setF);
@@ -53,12 +74,15 @@ export function EditForm({ fields, initial, onSave, onCancel, extra, busy, rende
 
       {extra}
       {renderExtra?.(f)}
+      </fieldset>
+
+      {unconfirmed && <p className="notice" role="alert">{t('shared.form.unconfirmed')}</p>}
 
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-        <Button type="submit" pending={busy}>
-          <Check size={16}/> {t(busy ? 'common.actions.saving' : 'common.actions.save')}
+        <Button type="submit" pending={pending}>
+          <Check size={16}/> {t(pending ? 'common.actions.saving' : 'common.actions.save')}
         </Button>
-        <Button variant="secondary" onClick={onCancel}>
+        <Button variant="secondary" disabled={submitting} onClick={onCancel}>
           <X size={16}/> {t('common.actions.cancel')}
         </Button>
       </div>

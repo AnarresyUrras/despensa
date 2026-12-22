@@ -156,12 +156,13 @@ test('failed membership lookup does not expose create/join until an explicit ret
 });
 
 test('failed join retains the form and does not create guide progress or household rows', async () => {
-  rpc.mockResolvedValueOnce({ data: null, error: { code: 'P0001', message: 'Fictional invitation error' } });
+  rpc.mockResolvedValueOnce({ data: null, error: { code: 'P0001', message: 'Código de invitación no válido' } });
   render(<App/>);
   const join = await screen.findByRole('button', { name: 'Beitreten' });
   fireEvent.change(screen.getByPlaceholderText('Einladungscode'), { target: { value: 'fictional-code' } });
   fireEvent.click(join);
   await waitFor(() => expect(join.disabled).toBe(false));
+  expect(screen.getByRole('alert').textContent).toBe('Ungültiger Einladungscode.');
   expect(screen.getByPlaceholderText('Einladungscode').value).toBe('fictional-code');
   assertNoGuide();
   expect(localStorage.getItem(progressKey)).toBeNull();

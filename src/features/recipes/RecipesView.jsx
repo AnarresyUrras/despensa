@@ -173,7 +173,7 @@ export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCre
           <div className="recipe-library-list-head"><h2>{t('recipes.library.mine')} <span>{formats.formatNumber(visible.length)}</span></h2>
             <Button variant="ghost" onClick={() => setSort(sort === 'asc' ? 'desc' : 'asc')}>{t('recipes.library.sortName')}{sort === 'asc' ? <ArrowDownAZ size={18}/> : <ArrowUpAZ size={18}/>}</Button>
           </div>
-          {!visible.length ? <div className="card recipe-library-empty"><BookOpen size={28}/><p>{t(recipes.length ? 'recipes.library.noResults' : 'recipes.library.empty')}</p></div> :
+          {!visible.length ? <div className="card recipe-library-empty"><BookOpen size={28} aria-hidden="true"/><p role="status">{t(recipes.length ? 'recipes.library.noResults' : 'recipes.library.empty')}</p></div> :
             <div className="recipe-library-rows">{visible.map(meal => <button type="button" className={`recipe-library-row${selected?.id === meal.id ? ' selected' : ''}`}
               key={meal.id} aria-pressed={selected?.id === meal.id} onClick={() => choose(meal)}>
               <RecipeImage meal={meal} fileUrls={fileUrls}/><span className="recipe-library-row-content"><b>{meal.name}</b>
