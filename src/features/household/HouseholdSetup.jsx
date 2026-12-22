@@ -39,7 +39,7 @@ export function HouseholdSetup({ houseName, setHouseName, joinCode, setJoinCode,
         </form>
       </div>
 
-      {message && <p className="notice">{message}</p>}
+      {message && <p className="notice" role="alert">{message}</p>}
     </div>
   );
 }

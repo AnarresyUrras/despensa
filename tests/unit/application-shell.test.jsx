@@ -119,6 +119,15 @@ describe('ARCH-08: Application shell', () => {
     expect(joinHome).toHaveBeenCalledTimes(1);
   });
 
+  test('announces a failed household setup without clearing either draft', () => {
+    render(<HouseholdSetup houseName="Fictional home" joinCode="TEST-CODE"
+      setHouseName={vi.fn()} setJoinCode={vi.fn()} createHome={vi.fn()}
+      joinHome={vi.fn()} busy={false} message="Fictional join failure"/>);
+    expect(screen.getByRole('alert').textContent).toBe('Fictional join failure');
+    expect(screen.getByRole('textbox', { name: 'Name des Haushalts' }).value).toBe('Fictional home');
+    expect(screen.getByRole('textbox', { name: 'Einladungscode' }).value).toBe('TEST-CODE');
+  });
+
   test('preserves local and cloud status presentation and footer actions', () => {
     const logout = vi.fn();
     const resetDemo = vi.fn();
