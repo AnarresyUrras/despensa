@@ -13,6 +13,9 @@
 }
 
 .page-title p,
+footer,
+.auth p:not(.notice),
+.portion small,
 .muted,
 .stat span,
 .stat small,
@@ -428,3 +431,29 @@ textarea {
 @media (max-width: 767px) {
   .app > header .brand-wordmark { width: 136px; }
 }
+
+/* User motion preferences also apply to older feature styles. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.modal-surface {
+  width: min(var(--modal-width, 520px), calc(100% - 24px));
+  max-height: 88dvh;
+  overflow: auto;
+  margin: auto;
+  padding: var(--space-4);
+  border: 1px solid var(--color-divider);
+  background: var(--color-surface);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+.modal-surface::backdrop { background: rgb(0 0 0 / 60%); }
+.modal-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
+.modal-heading h2 { min-width: 0; margin: 0; }
+.modal-heading button { flex: none; }

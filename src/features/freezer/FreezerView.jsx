@@ -336,7 +336,6 @@ function FreezerContents({
                 className="meal-card freezer-compact-meal"
                 data-freezer-meal-id={x.id}
                 key={x.id}
-                style={{ opacity: empty ? 0.75 : 1 }}
               >
                 <div className="freezer-compact-name">
                   {url ? (

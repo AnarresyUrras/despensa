@@ -219,7 +219,7 @@ export function OffersView({ catalogForm, setCatalogForm, locations, addCatalog,
         <section className="card ux07-catalog" aria-label={t('catalog.list.label')}>
           <h2>{t('catalog.list.heading', { count: display.number(catalogCount) })}</h2>
           {searchBox(t('catalog.list.search'), t)}
-          <div className="ux07-filters" aria-label={t('catalog.filter.label')}>
+          <div className="ux07-filters" role="group" aria-label={t('catalog.filter.label')}>
             {filters.map(f => <Button key={f.id} variant={filter === f.id ? 'secondary' : 'outline'} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{t(f.label, { count: display.number(entries.filter(e => f.id === 'all' || e[f.id]).length) })}</Button>)}
           </div>
           {!visible.length && <p role="status" className="muted">{t('catalog.list.empty')}</p>}

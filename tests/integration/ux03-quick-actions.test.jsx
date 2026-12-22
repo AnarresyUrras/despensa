@@ -32,7 +32,7 @@ describe('Dashboard without redundant quick actions', () => {
     const before = state();
     const card = within(screen.getByRole('article', { name: `Kochen ${slot}` }));
     fireEvent.click(card.getByRole('button', { name: `Rezept wählen – Kochen ${slot}` }));
-    expect(screen.getByText(`Rezept für „Kochen ${slot}“`)).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: `Rezept für „Kochen ${slot}“` })).toBeTruthy();
     expect(state()).toEqual(before);
   });
 
@@ -40,7 +40,7 @@ describe('Dashboard without redundant quick actions', () => {
     renderApp({ cooks: [cook(1, 'm1', 'Linsen'), cook(2, 'm2', 'Gulasch')] }, 'Übersicht');
     const before = state();
     expect(screen.getAllByRole('button', { name: 'Kochmodus starten' })).toHaveLength(2);
-    expect(screen.queryByText(/Rezept für „Kochen/)).toBeNull();
+    expect(screen.queryByRole('dialog', { name: /Rezept für „Kochen/ })).toBeNull();
     expect(state()).toEqual(before);
   });
 });
