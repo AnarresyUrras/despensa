@@ -3,8 +3,11 @@
 ## MVP scope
 
 Open **Kassenbon scannen** from Einkaufsliste or Ausgaben. Capture one
-physical receipt, review or retake the JPEG, and accept it to start German
-OCR automatically. Review the retailer, date, product lines, quantities,
+physical receipt. A successful camera capture or gallery import releases
+the camera and replaces the live video with the bounded photo preview and
+confirmation actions. Explicit retake reopens the camera; canceling a
+retake restores the original. Accept the image to start German OCR
+automatically. Review the retailer, date, product lines, quantities,
 units, destinations and amounts. Correct or add missing lines and remove
 incorrect lines before confirming. The reviewed amounts must reconcile
 with the receipt total. Confirmation requires an authenticated cloud session.
@@ -22,10 +25,10 @@ Add enhancements only when real receipt testing demonstrates a need.
 - `src/domain/receipts/` contains parser, matching, review and purchase input
   logic. Amounts are reconciled in integer cents. Exact name matches and
   confirmed retailer-specific aliases reference existing catalog IDs.
-- Tesseract.js 7.0.0 is loaded on demand with the German language model.
-  Recognition takes place in the browser. The current default worker, core
-  and language asset loading can require external network requests. Validate
-  those requests and the production browser configuration before rollout.
+- The small Tesseract.js 7.0.0 engine facade loads with the app shell; the
+  worker, core and German model are initialized only on receipt recognition.
+  Assets are staged locally from the pinned packages (see RECEIPT-03). The
+  photograph is processed in the browser, not uploaded to an OCR service.
 - `register_receipt_purchase` uses the existing inventory operation ledger,
   household membership checks and household locking. Stock changes, catalog
   observations, aliases, movements and the total expense are written in one

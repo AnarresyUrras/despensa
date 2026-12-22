@@ -1232,6 +1232,7 @@ export const en = {
     'capture.cancelRetake': 'Cancel retake',
     'capture.denied': 'Camera access was denied. Allow it in your browser settings.',
     'capture.failed': 'Couldn\'t take the photo. Try again.',
+    'capture.captured': 'Photo captured',
     'capture.heading': 'Scan receipt',
     'capture.hint': 'Hold the receipt straight so it nearly fills the frame and all edges are visible. Avoid shadows and wait for the text to come into focus.',
     'capture.opening': 'Opening camera…',

@@ -50,6 +50,9 @@ describe('receipt gallery workflow', () => {
     expect(button('Aus Galerie auswählen').disabled).toBe(false);
     choose(original);
     await screen.findByAltText('Kassenbon Foto');
+    expect(document.querySelector('video')).toBeNull();
+    expect(stopReceiptCamera).toHaveBeenCalledWith(stream);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Foto aufgenommen' }));
     expect(onComplete).not.toHaveBeenCalled();
     fireEvent.click(button('Foto übernehmen'));
     expect(onComplete).toHaveBeenCalledExactlyOnceWith(original);

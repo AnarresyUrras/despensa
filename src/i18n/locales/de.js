@@ -785,6 +785,7 @@ export const de = {
     'capture.cancelRetake': 'Wiederholung abbrechen',
     'capture.denied': 'Kamerazugriff verweigert. Bitte erlaube den Zugriff in den Browsereinstellungen.',
     'capture.failed': 'Foto konnte nicht aufgenommen werden. Bitte versuche es erneut.',
+    'capture.captured': 'Foto aufgenommen',
     'capture.heading': 'Kassenbon scannen',
     'capture.hint': 'Halte den Kassenbon möglichst formatfüllend und gerade vor die Kamera. Alle Ränder müssen sichtbar sein. Vermeide Schatten und warte, bis die Schrift scharf ist.',
     'capture.opening': 'Kamera wird geöffnet…',

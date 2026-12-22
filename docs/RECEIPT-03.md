@@ -98,3 +98,50 @@ core and language assets must load from the application origin, with no CDN
 requests. Confirm that a real Android browser can initialize and recognize a
 receipt. This change is not a guarantee of offline use or a fix for every
 worker initialization failure.
+
+## Release-transition and capture regression (#256)
+
+The production report from a physical Android device was `OCR_INIT`,
+`worker-import/type`, zero recognition passes; preparation succeeded from
+3072 × 3072 to 2000 × 2000. It did not establish the underlying browser
+exception or error URL (the report intentionally contains no private data).
+
+We reproduced the exact diagnostic in the actual built PWA (Chromium mobile
+device profile with the service worker active): after the old shell loaded,
+the deployment's hashed Tesseract import was made unavailable. Its generated
+chunk imported the hashed main bundle, so a newer build can remove the
+previous chunk even if the Tesseract dependency version is unchanged. The
+request returned 404 and the OCR report matched the reported stage and
+failure type, with zero OCR reads and identical dimensions. This is a
+verified failure mechanism, not proof of the particular physical phone's
+network response.
+
+The engine facade (about 17 KB minified in the previous split chunk) is now
+loaded eagerly with the shell. The worker, WASM core and German language
+model continue loading only on demand from the existing local `/ocr/`
+paths; no OCR or photo processing is performed during initial app load.
+Neither the recognition strategy nor its validation is relaxed. There is no
+new remote request, forced reload, or persisted receipt photograph.
+
+In a newly built PWA, after loading the shell with service worker active,
+removing all of that deployment's hashed JavaScript files still allowed
+recognition of a generated 3072 × 3072 fictional receipt: 2000 × 2000 input,
+one actual read, confidence 94, worker initialization and cleanup succeeded
+(937 ms in this run). The permanent browser regression denies delayed JS
+asset requests after the shell has loaded and checks the real OCR result and
+unchanged demo records. The existing authenticated v2 receipt flow continues
+to test end-to-end review and purchase persistence.
+
+Capture and gallery confirmation now stop the active stream immediately,
+remove the live video and focus a visible captured-photo heading. The bounded
+preview and main actions fit the narrow viewport; quality warnings appear
+after the actions. Retake opens a new stream only on request, and cancellation
+retains the original. Late stream acquisition and encoding/validation results
+are ignored or cleaned up; no write to household data occurs until confirmed
+through the existing review workflow.
+
+The real-device PWA must still be refreshed to load the new release and
+checked on the actual Android phone. Synthetic camera and mobile Chromium
+verification are not a physical camera test. On future engine/core upgrades
+verify compatibility across deployments and the cached shell, and do not
+assume every possible OCR initialization failure is caused by a stale chunk.

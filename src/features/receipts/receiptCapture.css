@@ -1,0 +1,25 @@
+.receipt-capture-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block: var(--space-2);
+}
+.receipt-capture-actions > button {
+  min-height: var(--touch-target);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.receipt-capture-preview {
+  min-width: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.receipt-capture-preview h3 {
+  margin: var(--space-2) 0;
+}
+.receipt-capture-preview .receipt-capture-actions {
+  margin: 0;
+}
+.receipt-capture-preview .primary {
+  flex: 1 1 100%;
+}

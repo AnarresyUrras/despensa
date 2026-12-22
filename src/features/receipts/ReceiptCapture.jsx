@@ -7,6 +7,7 @@ import {
 } from '../../services/receipts/cameraService.js';
 import { inspectReceiptPhoto } from '../../services/receipts/photoQuality.js';
 
+import './receiptCapture.css';
 import { MAX_RECEIPT_PHOTO_BYTES, validateReceiptGalleryPhoto } from '../../services/receipts/receiptGallery.js';
 
 const GALLERY_MESSAGES = {
@@ -32,7 +33,7 @@ const QUALITY_MESSAGES = {
   lowResolution: 'receipts.quality.lowResolution'
 };
 
-function ReceiptPreview({ photo, onRemove, onRetake, disabled, t }) {
+function ReceiptPreview({ photo, onRemove, onRetake, onApply, disabled, t, headingRef }) {
   const imageRef = useRef(null);
   const [warnings, setWarnings] = useState([]);
 
@@ -54,12 +55,18 @@ function ReceiptPreview({ photo, onRemove, onRetake, disabled, t }) {
   }, [photo]);
 
   return (
-    <div className="card">
+    <div className="receipt-capture-preview">
+      <h3 ref={headingRef} tabIndex={-1}>{t('receipts.capture.captured')}</h3>
       <img
         ref={imageRef}
         alt={t('receipts.capture.photoAlt')}
-        style={{ width: '100%', maxHeight: 360, objectFit: 'contain' }}
+        style={{ display: 'block', width: '100%', maxHeight: 'min(36dvh, 280px)', objectFit: 'contain' }}
       />
+      <div className="receipt-capture-actions">
+        <button type="button" className="primary" disabled={disabled} onClick={onApply}>{t('receipts.capture.apply')}</button>
+        <button type="button" className="secondary" disabled={disabled} onClick={onRetake}>{t('receipts.capture.retake')}</button>
+        <button type="button" className="secondary" disabled={disabled} onClick={onRemove}>{t('receipts.capture.remove')}</button>
+      </div>
       {warnings.length > 0 && (
         <div className="notice" role="status">
           <strong>{t('receipts.quality.heading')}</strong>
@@ -67,12 +74,6 @@ function ReceiptPreview({ photo, onRemove, onRetake, disabled, t }) {
           <p>{t('receipts.quality.hint')}</p>
         </div>
       )}
-      <button type="button" className="secondary" disabled={disabled} onClick={onRemove}>
-        {t('receipts.capture.remove')}
-      </button>
-      <button type="button" className="secondary" disabled={disabled} onClick={onRetake}>
-        {t('receipts.capture.retake')}
-      </button>
     </div>
   );
 }
@@ -84,6 +85,9 @@ export function ReceiptCapture({ onComplete, onClose, t: translator }) {
   const nextPhotoRef = useRef(1);
   const finishedRef = useRef(false);
   const closeRef = useRef(null);
+  const dialogRef = useRef(null);
+  const previewHeadingRef = useRef(null);
+  const cancelRetakeRef = useRef(null);
   const galleryRef = useRef(null);
   const importRef = useRef(null);
   const [attempt, setAttempt] = useState(0);
@@ -96,6 +100,7 @@ export function ReceiptCapture({ onComplete, onClose, t: translator }) {
   const busy = capturing || importing;
   const [retaking, setRetaking] = useState(false);
   const [error, setError] = useState('');
+  const cameraOpen = !photo || retaking;
 
   useEffect(() => {
     const previousFocus = document.activeElement;
@@ -107,6 +112,7 @@ export function ReceiptCapture({ onComplete, onClose, t: translator }) {
   }, []);
 
   useEffect(() => {
+    if (!cameraOpen) return undefined;
     const video = videoRef.current;
     const session = { active: true, stream: null, video, capturing: false };
     sessionRef.current = session;
@@ -136,7 +142,20 @@ export function ReceiptCapture({ onComplete, onClose, t: translator }) {
 
     void start();
     return () => releaseSession(session);
-  }, [attempt]);
+  }, [attempt, cameraOpen]);
+
+  useEffect(() => {
+    if (!cameraOpen) {
+      // The confirmation replaces the camera in the same position; don't
+      // leave keyboard focus or the scroll position below the new preview.
+      if (dialogRef.current) dialogRef.current.scrollTop = 0;
+      previewHeadingRef.current?.focus({ preventScroll: true });
+    } else if (retaking) {
+      cancelRetakeRef.current?.focus({ preventScroll: true });
+    } else {
+      closeRef.current?.focus({ preventScroll: true });
+    }
+  }, [cameraOpen, retaking, previewVersion]);
 
   function markReady() {
     const session = sessionRef.current;
@@ -166,6 +185,9 @@ export function ReceiptCapture({ onComplete, onClose, t: translator }) {
         return;
       }
       nextPhotoRef.current += 1;
+      // The encoded File is independent of the camera; release it now rather
+      // than at confirmation. Late/failed encodings never replace the photo.
+      releaseSession(session);
       setPhoto(captured);
       setPreviewVersion(value => value + 1);
       setGalleryError('');
@@ -174,7 +196,7 @@ export function ReceiptCapture({ onComplete, onClose, t: translator }) {
       if (session.active) setError('receipts.capture.failed');
     } finally {
       session.capturing = false;
-      if (session.active) setCapturing(false);
+      if (!finishedRef.current && sessionRef.current === session) setCapturing(false);
     }
   }
 
@@ -191,6 +213,8 @@ export function ReceiptCapture({ onComplete, onClose, t: translator }) {
     try {
       const original = await validateReceiptGalleryPhoto(file);
       if (importRef.current !== request || finishedRef.current) return;
+      releaseSession(sessionRef.current);
+      setError('');
       setPhoto(original);
       setPreviewVersion(value => value + 1);
       setRetaking(false);
@@ -204,6 +228,30 @@ export function ReceiptCapture({ onComplete, onClose, t: translator }) {
         setImporting(false);
       }
     }
+  }
+
+  function retake() {
+    if (busy) return;
+    setError('');
+    setGalleryError('');
+    setStatus('opening');
+    setRetaking(true);
+  }
+
+  function cancelRetake() {
+    if (busy) return;
+    releaseSession(sessionRef.current);
+    setError('');
+    setGalleryError('');
+    setRetaking(false);
+  }
+
+  function removePhoto() {
+    if (busy) return;
+    setStatus('opening');
+    setError('');
+    setGalleryError('');
+    setPhoto(null);
   }
 
   function close() {
@@ -223,6 +271,7 @@ export function ReceiptCapture({ onComplete, onClose, t: translator }) {
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={t('receipts.capture.heading')}
@@ -245,50 +294,57 @@ export function ReceiptCapture({ onComplete, onClose, t: translator }) {
     >
       <div className="card" style={{ maxWidth: 480, margin: '0 auto', padding: 16, background: '#fff' }}>
         <h2>{t('receipts.capture.heading')}</h2>
-        <button ref={closeRef} type="button" className="secondary" onClick={close}>{t('common.actions.cancel')}</button>
-        <input ref={galleryRef} type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png"
-          aria-label={t('receipts.gallery.label')} hidden onChange={event => void importPhoto(event)} />
-        <button type="button" className="secondary" disabled={busy} onClick={() => galleryRef.current?.click()}>
-          {t('receipts.gallery.open')}
-        </button>
+        <div className="receipt-capture-actions">
+          <button ref={closeRef} type="button" className="secondary" onClick={close}>{t('common.actions.cancel')}</button>
+          <input ref={galleryRef} type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+            aria-label={t('receipts.gallery.label')} hidden onChange={event => void importPhoto(event)} />
+          <button type="button" className="secondary" disabled={busy} onClick={() => galleryRef.current?.click()}>
+            {t('receipts.gallery.open')}
+          </button>
+        </div>
         {importing && <p role="status">{t('receipts.gallery.checking')}</p>}
         {galleryError && <p role="alert" className="notice">{t(galleryError)}</p>}
-        <p>{t('receipts.capture.hint')}</p>
-        <div style={{ position: 'relative' }}>
-          <video
-            ref={videoRef}
-            muted
-            playsInline
-            autoPlay
-            onLoadedData={markReady}
-            onCanPlay={markReady}
-            style={{ display: 'block', width: '100%', maxHeight: 420, background: '#000', objectFit: 'contain' }}
-          />
-          {status === 'ready' && (!photo || retaking) && (
-            <div aria-hidden="true" style={{
-              position: 'absolute', inset: '5% 12%', border: '2px dashed white',
-              boxShadow: '0 0 0 1px #333', borderRadius: 8, pointerEvents: 'none'
-            }}/>
-          )}
-        </div>
-        {status === 'opening' && <p role="status">{t('receipts.capture.opening')}</p>}
-        {error && <p role="alert" className="notice">{t(error)}</p>}
-        {status === 'error' && <button type="button" className="secondary" disabled={busy} onClick={retry}>{t('receipts.capture.retry')}</button>}
-        <button type="button" className="primary" disabled={status !== 'ready' || busy || (photo && !retaking)} onClick={takePhoto}>
-          {capturing ? t('receipts.capture.taking') : retaking ? t('receipts.capture.takeReplacement') : t('receipts.capture.take')}
-        </button>
-        {retaking && <button type="button" className="secondary" disabled={busy} onClick={() => setRetaking(false)}>{t('receipts.capture.cancelRetake')}</button>}
-        {photo && (
+        {cameraOpen ? <>
+          <p>{t('receipts.capture.hint')}</p>
+          <div style={{ position: 'relative' }}>
+            <video
+              ref={videoRef}
+              muted
+              playsInline
+              autoPlay
+              onLoadedData={markReady}
+              onCanPlay={markReady}
+              style={{ display: 'block', width: '100%', maxHeight: 'min(44dvh, 420px)', background: '#000', objectFit: 'contain' }}
+            />
+            {status === 'ready' && (
+              <div aria-hidden="true" style={{
+                position: 'absolute', inset: '5% 12%', border: '2px dashed white',
+                boxShadow: '0 0 0 1px #333', borderRadius: 8, pointerEvents: 'none'
+              }}/>
+            )}
+          </div>
+          {status === 'opening' && <p role="status">{t('receipts.capture.opening')}</p>}
+          {error && <p role="alert" className="notice">{t(error)}</p>}
+          <div className="receipt-capture-actions">
+            {status === 'error' && <button type="button" className="secondary" disabled={busy} onClick={retry}>{t('receipts.capture.retry')}</button>}
+            <button type="button" className="primary" disabled={status !== 'ready' || busy} onClick={takePhoto}>
+              {capturing ? t('receipts.capture.taking') : retaking ? t('receipts.capture.takeReplacement') : t('receipts.capture.take')}
+            </button>
+            {retaking && <button ref={cancelRetakeRef} type="button" className="secondary" disabled={busy} onClick={cancelRetake}>{t('receipts.capture.cancelRetake')}</button>}
+          </div>
+          <button type="button" className="primary" disabled>{t('receipts.capture.apply')}</button>
+        </> : (
           <ReceiptPreview
             key={previewVersion}
             photo={photo}
             t={t}
-            disabled={busy || retaking}
-            onRetake={() => setRetaking(true)}
-            onRemove={() => setPhoto(null)}
+            disabled={busy}
+            headingRef={previewHeadingRef}
+            onRetake={retake}
+            onRemove={removePhoto}
+            onApply={complete}
           />
         )}
-        <button type="button" className="primary" disabled={!photo || busy || retaking} onClick={complete}>{t('receipts.capture.apply')}</button>
       </div>
     </div>
   );

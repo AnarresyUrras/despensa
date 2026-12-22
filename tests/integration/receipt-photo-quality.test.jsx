@@ -60,6 +60,7 @@ describe('receipt capture quality hints', () => {
     await act(async () => { click('Foto aufnehmen'); });
     await waitFor(() => expect(inspectReceiptPhoto).toHaveBeenCalledWith(first));
     click('Foto wiederholen');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Ersatzfoto aufnehmen' }).disabled).toBe(false));
     await act(async () => { click('Ersatzfoto aufnehmen'); });
     await waitFor(() => expect(inspectReceiptPhoto).toHaveBeenCalledWith(second));
     await act(async () => { resolveFirst(['dark']); });

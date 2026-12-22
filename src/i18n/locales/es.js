@@ -783,6 +783,7 @@ export const es = {
     'capture.cancelRetake': 'Cancelar la nueva foto',
     'capture.denied': 'No hay permiso para usar la cámara. Permite el acceso en los ajustes del navegador.',
     'capture.failed': 'No se ha podido hacer la foto. Inténtalo de nuevo.',
+    'capture.captured': 'Foto hecha',
     'capture.heading': 'Escanear ticket',
     'capture.hint': 'Coloca el ticket recto, de forma que ocupe casi toda la imagen y se vean todos los bordes. Evita las sombras y espera a que el texto esté enfocado.',
     'capture.opening': 'Abriendo la cámara…',

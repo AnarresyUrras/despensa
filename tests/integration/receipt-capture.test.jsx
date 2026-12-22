@@ -72,8 +72,11 @@ describe('receipt capture', () => {
     await ready();
     fireEvent.click(takeButton());
     await screen.findByAltText('Kassenbon Foto');
-    expect(takeButton().disabled).toBe(true);
-    fireEvent.click(takeButton());
+    expect(screen.queryByRole('button', { name: 'Foto aufnehmen' })).toBeNull();
+    expect(document.querySelector('video')).toBeNull();
+    expect(stopReceiptCamera).toHaveBeenCalledExactlyOnceWith(stream);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Foto aufgenommen' }));
+    expect(openReceiptCamera).toHaveBeenCalledOnce();
     expect(captureReceiptPhoto).toHaveBeenCalledOnce();
     expect(screen.getAllByAltText('Kassenbon Foto')).toHaveLength(1);
     fireEvent.click(completeButton());
@@ -94,6 +97,8 @@ describe('receipt capture', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Foto entfernen' }));
     expect(completeButton().disabled).toBe(true);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:receipt-1.jpg');
+    await ready();
+    expect(openReceiptCamera).toHaveBeenCalledTimes(2);
     fireEvent.click(takeButton());
     await screen.findByAltText('Kassenbon Foto');
     fireEvent.click(completeButton());
@@ -109,6 +114,9 @@ describe('receipt capture', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Foto wiederholen' }));
     expect(completeButton().disabled).toBe(true);
+    expect(screen.queryByAltText('Kassenbon Foto')).toBeNull();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Ersatzfoto aufnehmen' }).disabled).toBe(false));
+    expect(openReceiptCamera).toHaveBeenCalledTimes(2);
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Ersatzfoto aufnehmen' }));
     });
@@ -131,8 +139,29 @@ describe('receipt capture', () => {
     await screen.findByAltText('Kassenbon Foto');
     fireEvent.click(screen.getByRole('button', { name: 'Foto wiederholen' }));
     fireEvent.click(screen.getByRole('button', { name: 'Wiederholung abbrechen' }));
+    expect(document.querySelector('video')).toBeNull();
+    await screen.findByAltText('Kassenbon Foto');
     fireEvent.click(completeButton());
     expect(onComplete.mock.calls[0][0]).toBe(first);
+  });
+
+  it('releases a retake stream even if it resolves after returning to the original photo', async () => {
+    const first = photo('receipt-1.jpg');
+    captureReceiptPhoto.mockResolvedValueOnce(first);
+    const { onComplete } = mount();
+    await ready();
+    fireEvent.click(takeButton());
+    await screen.findByAltText('Kassenbon Foto');
+    const pending = deferred();
+    const late = { getTracks: () => [] };
+    openReceiptCamera.mockReturnValueOnce(pending.promise);
+    fireEvent.click(screen.getByRole('button', { name: 'Foto wiederholen' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Wiederholung abbrechen' }));
+    await act(async () => pending.resolve(late));
+    expect(stopReceiptCamera).toHaveBeenCalledWith(late);
+    expect(document.querySelector('video')).toBeNull();
+    fireEvent.click(completeButton());
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith(first);
   });
 
   it('reports denied permission and supports a retry', async () => {
