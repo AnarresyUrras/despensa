@@ -1,6 +1,7 @@
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { useState } from 'react';
 import { NormalizedPurchaseForm } from './NormalizedPurchaseForm.jsx';
+import { PurchaseCorrectionForm, purchaseCorrectionStock } from './PurchaseCorrectionForm.jsx';
 import { Plus, Wallet, Trash2, Camera, ChevronLeft, ChevronRight, CalendarDays, BarChart3, Coins, ShoppingCart } from 'lucide-react';
 import { PURCHASE_SHOPS } from '../../constants/shops.js';
 import { shiftMonth, today } from '../../utils/dates.js';
@@ -85,7 +86,7 @@ function SpendingByShop({ spendByShop, t, formats, display }) {
   </section>;
 }
 
-function PurchaseHistory({ monthPurchases, spendMonth, deletePurchase, retailers: retailerRecords = [], t, formats, display }) {
+function PurchaseHistory({ monthPurchases, spendMonth, deletePurchase, onVoidExpense, voidedExpenses, isV2 = false, retailers: retailerRecords = [], t, formats, display }) {
   const [retailer, setRetailer] = useState('');
   const retailerNames = new Map(retailerRecords.map(record => [record.id, record.name]));
   monthPurchases = monthPurchases.map(purchase => Number.isSafeInteger(purchase.totalCents) ? {
@@ -112,7 +113,12 @@ function PurchaseHistory({ monthPurchases, spendMonth, deletePurchase, retailers
         <th scope="row"><div className="ux07-purchase-name"><Wallet size={19} aria-hidden="true"/><span>{x.qty > 1 ? t('spending.history.quantityName', { count: display.number(x.qty), name: x.name }) : x.name}{x.saving > 0 && <small style={badgeStyle('info')}>{t('spending.history.saved', { amount: formats.formatEur(x.saving) })}</small>}</span></div></th>
         <td data-label={t('spending.history.market')}><span className="ux07-retailer-tag"><span style={{ background: shopColor(x.shop) }}/>{x.displayShop ?? x.shop}</span></td>
         <td data-label={t('spending.history.amount')}><b>{formats.formatEur(x.price * x.qty)}</b></td>
-        <td>{!x.normalized && <IconButton label={t('spending.history.delete')} onClick={() => deletePurchase(x.id)}><Trash2 size={16}/></IconButton>}</td>
+        <td>{x.normalized && voidedExpenses?.has(x.id)
+          ? <small role="status">{t('spending.correction.voided')}</small>
+          : x.normalized && onVoidExpense && Array.isArray(x.lines)
+            ? <IconButton label={t('spending.correction.title')} onClick={() => onVoidExpense(x.id)}><Trash2 size={16}/></IconButton>
+            : null}
+          {!isV2 && !x.normalized && <IconButton label={t('spending.history.delete')} onClick={() => deletePurchase(x.id)}><Trash2 size={16}/></IconButton>}</td>
       </tr>)}</tbody>
     </table>}
   </section>;
@@ -120,12 +126,13 @@ function PurchaseHistory({ monthPurchases, spendMonth, deletePurchase, retailers
 
 export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal, monthPurchases, purchases,
   last6, maxMonth, legendShops, spendByShop, purchaseForm, setPurchaseForm,
-  addPurchaseFree, deletePurchase, onScanReceipt, receiptDisabled, retailers = [], onNormalizedPurchase, normalizedData,
+  addPurchaseFree, deletePurchase, onScanReceipt, receiptDisabled, retailers = [], onNormalizedPurchase, normalizedData, onVoidExpense, voidedExpenses,
   t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const display = createSpendingPresentation(formats);
   const normalized = normalizedData?.storageVersion === 2 || Boolean(onNormalizedPurchase) || purchases.some(purchase => Number.isSafeInteger(purchase.totalCents));
   const [normalizedFormOpen, setNormalizedFormOpen] = useState(false);
+  const [correction, setCorrection] = useState(null);
   const [formOpen, setFormOpen] = useState(() => Boolean(purchaseForm.amount || purchaseForm.note));
   const { previousTotal, comparison, year, days, weeklyAverage, yearTotal } = spendingOverview({ spendMonth, spendTotal, last6, purchases, currentDate: today() });
   return (
@@ -153,7 +160,7 @@ export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal,
       </div>
       <div className="stats ux07-spending-stats">
         <SpendingMetric formats={formats} label={t('spending.overview.current')} value={spendTotal} icon={ShoppingCart} highlighted>
-          <small>{t('spending.overview.purchases', { count: display.number(monthPurchases.length) })}</small>
+          <small>{t('spending.overview.purchases', { count: display.number(monthPurchases.filter(purchase => !voidedExpenses?.has(purchase.id)).length) })}</small>
           {Number.isFinite(comparison) && <small className="ux07-month-comparison" title={t('spending.overview.comparisonHint')}>{t('spending.overview.comparison', { amount: display.percent(comparison, comparison > 0) })}</small>}
         </SpendingMetric>
         <SpendingMetric formats={formats} label={t('spending.overview.previous')} value={previousTotal} icon={CalendarDays}/>
@@ -165,7 +172,22 @@ export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal,
         <SpendingTrend t={t} formats={formats} display={display} last6={last6} maxMonth={maxMonth} legendShops={legendShops} spendMonth={spendMonth}/>
         <SpendingByShop t={t} formats={formats} display={display} spendByShop={spendByShop}/>
       </div>
-      <PurchaseHistory t={t} formats={formats} display={display} monthPurchases={monthPurchases} spendMonth={spendMonth} deletePurchase={deletePurchase} retailers={retailers}/>
+      {correction && normalizedData?.householdId === correction.householdId && onVoidExpense && !voidedExpenses?.has(correction.purchase.id) &&
+        <PurchaseCorrectionForm key={correction.purchase.id} t={t} formats={formats}
+          purchase={correction.purchase} rows={correction.rows} onCancel={() => setCorrection(null)}
+          onSubmit={async request => {
+            const accepted = await onVoidExpense(request);
+            if (accepted) setCorrection(null);
+            return accepted;
+          }}/>}
+      <PurchaseHistory isV2={normalizedData?.storageVersion === 2} onVoidExpense={onVoidExpense && normalizedData ? id => {
+        const purchase = normalizedData.purchases.find(record => record.id === id);
+        if (purchase && Array.isArray(purchase.lines)) setCorrection({
+          householdId: normalizedData.householdId, purchase,
+          rows: purchaseCorrectionStock(normalizedData, purchase, (key, values) =>
+            t(key === 'locations.cabinet' ? 'spending.correction.cabinet' : 'spending.correction.refrigerator', values))
+        });
+      } : undefined} voidedExpenses={voidedExpenses} t={t} formats={formats} display={display} monthPurchases={monthPurchases} spendMonth={spendMonth} deletePurchase={deletePurchase} retailers={retailers}/>
     </div>
   );
 }

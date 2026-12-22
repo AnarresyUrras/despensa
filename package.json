@@ -23,6 +23,9 @@
     "test:ocr-assets": "node --test scripts/receipt-ocr-assets.test.mjs",
     "test:lint": "node --test scripts/eslint/lint-contract.test.mjs",
     "test:e2e": "playwright test",
+    "test:e2e:v2": "playwright test --config=playwright.v2.config.mjs",
+    "test:sql:v2": "node scripts/test-v2-automation.mjs",
+    "prepr": "node scripts/pre-pr.mjs",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:report": "playwright show-report"

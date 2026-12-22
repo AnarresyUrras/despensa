@@ -17,7 +17,8 @@ export const verdictFor = (p, v, size) => {
 export const lastPrice = (p, shop) =>
   [...(p.priceHistory || [])]
     .reverse()
-    .find(h => (h.shop || '').toLowerCase() === shop.toLowerCase());
+    .find(h => (h.shop || '').toLowerCase() === shop.toLowerCase() &&
+      (!p.normalizedProduct || h.unit === (p.normalizedProduct.packUnit ?? 'pieces')));
 
 export const shopsOf = p => {
   const extra = [...new Set(
@@ -28,7 +29,7 @@ export const shopsOf = p => {
 
 export const offerStock = (stock, p) =>
   stock
-    .filter(s => s.name === p.name)
+    .filter(s => p.normalizedProduct ? s.productId === p.id : s.name === p.name)
     .reduce((a, s) => a + s.closed + s.opened, 0);
 
 export function recordPrice(d, p, shop, v) {

@@ -838,6 +838,17 @@ export const es = {
     'suggestion.tax': 'Total sugerido: {total} (a partir de las líneas de impuestos detectadas). Compáralo con el original: puede que falten líneas.'
   },
   spending: {
+    'correction.cabinet': 'Armario {number}',
+    'correction.refrigerator': 'Nevera',
+    'correction.voided': 'Anulado',
+    'correction.title': 'Anular una compra errónea',
+    'correction.explanation': 'El recibo se conserva en el historial y deja de contar como gasto. Solo se ajustan las existencias que indiques. Los envases abiertos y las entradas de la lista de la compra no cambian.',
+    'correction.closedAfterCount': 'Envases cerrados contados (déjalo en blanco para no cambiar nada)',
+    'correction.stockRow': '{name} · {location} (actualmente {count})',
+    'correction.noStock': 'Este recibo no tiene existencias actuales asociadas.',
+    'correction.notApplied': 'No se ha podido confirmar la corrección. Revisa la sincronización antes de volver a intentarlo.',
+    'correction.financeOnly': 'Anular solo el gasto',
+    'correction.financeAndStock': 'Anular gasto y ajustar existencias',
     'distribution.description': 'Reparto de los gastos registrados en el mes seleccionado',
     'distribution.empty': 'No hay compras este mes.',
     'distribution.heading': 'Por supermercado',
@@ -1042,6 +1053,8 @@ export const es = {
     'shortages.recipe': 'Receta: {name}'
   },
   catalog: {
+    'validation.normalizedUnavailable': 'Los precios aún no están confirmados. Vuelve a intentarlo.',
+    'validation.normalizedOffer': 'Revisa el producto, el tamaño del envase y el precio.',
     'action.remove': '¿Dejar de seguir «{name}»?',
     'comparison.actions': 'Acciones',
     'comparison.bestBadge': '★ {rating}',
@@ -1124,6 +1137,7 @@ export const es = {
     'scan.lookup': 'Buscando el producto del código {code}…',
     'scan.notFound': 'No se ha encontrado el código de barras {code}. Introduce el nombre a mano.',
     'scan.recognized': 'Producto reconocido. Revisa los datos.',
+    'scan.existing': '«{name}» ya está en el catálogo.',
     'validation.location': 'Selecciona una de las ubicaciones existentes.'
   },
   freezer: {
@@ -1135,6 +1149,8 @@ export const es = {
     'actions.confirmDelete': '¿Eliminar «{name}» definitivamente? Si no lo eliminas, se conserva como plantilla con su receta aunque no queden raciones.',
     'actions.cook': 'Iniciar modo cocina',
     'actions.delete': 'Eliminar',
+    'actions.clearBatch': 'Quitar raciones congeladas',
+    'actions.confirmClearBatch': '¿Quitar todas las raciones congeladas de «{name}» ({count})? Se conservan la receta, los adjuntos y el historial.',
     'actions.deleteMeal': 'Eliminar plato',
     'actions.edit': 'Editar',
     'actions.recook': 'He vuelto a cocinarlo',

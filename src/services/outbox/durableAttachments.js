@@ -136,7 +136,7 @@ function referencedPaths(draft) {
 
   if (draft.payload.rpc === 'mutate_normalized_recipe' && payload.changes !== null) return payload.changes;
 
-  if (draft.payload.rpc === 'create_cooked_meal') {
+  if (['create_cooked_meal', 'create_normalized_freezer_batch'].includes(draft.payload.rpc)) {
     return payload.meal;
   }
 

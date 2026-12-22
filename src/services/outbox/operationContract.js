@@ -1,3 +1,5 @@
+import { isNormalizedRestockMutation } from '../../domain/normalizedRestockShopping.js';
+import { isNormalizedCatalogOfferMutation } from '../../features/catalog/normalizedOffers.js';
 import { isNormalizedRecipeMutation } from '../../domain/normalizedRecipeMutation.js';
 import { isDatedMealPlanCompletion, isDatedMealPlanHistoryCleanup, isDatedMealPlanMutation } from '../../domain/normalizedDatedMealPlan.js';
 import { isFreezerPortionAdjustment, isFreezerPortionTransfer } from '../../domain/normalizedFreezerPortion.js';
@@ -41,8 +43,13 @@ const workflowActions = new Set([
   'rename_pantry_location',
   'register_purchase',
   'register_normalized_purchase',
+  'void_normalized_expense',
+  'mutate_normalized_catalog_offer',
   'adjust_normalized_closed_stock',
   'adjust_normalized_freezer_portion',
+  'create_normalized_freezer_batch',
+  'clear_normalized_freezer_batch',
+  'edit_normalized_freezer_ingredient',
   'transfer_normalized_freezer_portions',
   'add_normalized_recipe_shortages',
   'add_normalized_manual_shopping_item',
@@ -63,7 +70,11 @@ const workflowActions = new Set([
   'add_catalog_stock',
   'transfer_meal_portions',
   'save_kitchen_layout',
-  'add_restock_shopping_item'
+  'save_normalized_kitchen_layout',
+  'mutate_normalized_freezer_layout',
+  'add_restock_shopping_item',
+  'add_normalized_restock_shopping_item',
+  'mutate_normalized_restock_shopping_item',
 ]);
 
 const quantities = new Set([
@@ -396,6 +407,69 @@ export function createInventoryOutboxDraft(
     ]);
 
     requireObject(request[payloadKey], 'workflow payload');
+    if (operation.workflow === 'mutate_normalized_catalog_offer' && !isNormalizedCatalogOfferMutation(request[payloadKey])) {
+      throw new TypeError('Invalid normalized catalog mutation');
+    }
+    if (operation.workflow === 'void_normalized_expense') {
+      const payload = request[payloadKey];
+      requireExactKeys(payload, ['id', 'expected', 'stockAdjustments']);
+      requireNonEmptyString(payload.id, 'expense ID');
+      if (payload.expected?.id !== payload.id || !Array.isArray(payload.expected.lines) ||
+          !Array.isArray(payload.stockAdjustments) || payload.stockAdjustments.length > 100) {
+        throw new TypeError('Invalid expense correction');
+      }
+      const seen = new Set();
+      for (const adjustment of payload.stockAdjustments) {
+        requireExactKeys(adjustment, ['expected', 'closed']);
+        const before = adjustment.expected;
+        requireNonEmptyString(before?.id, 'stock ID');
+        if (seen.has(before.id) || !Number.isSafeInteger(before.closed) ||
+            !Number.isSafeInteger(adjustment.closed) || adjustment.closed < 0 ||
+            adjustment.closed === before.closed || !payload.expected.lines.some(line =>
+              line.productId && line.locationId && line.productId === before.productId && line.locationId === before.locationId)) {
+          throw new TypeError('Invalid or unrelated stock recount');
+        }
+        seen.add(before.id);
+      }
+    }
+
+    if (operation.workflow === 'create_normalized_freezer_batch') {
+      const payload = request[payloadKey];
+      requireExactKeys(payload, ['meal']);
+      const meal = payload.meal;
+      if (meal?.id !== operationId || !Array.isArray(meal.ingredients) || !Number.isSafeInteger(meal.portions) ||
+          meal.portions < 1 || (meal.small ?? 0) !== 0) throw new TypeError('Invalid new freezer batch');
+    }
+    if (operation.workflow === 'clear_normalized_freezer_batch' || operation.workflow === 'edit_normalized_freezer_ingredient') {
+      const payload = request[payloadKey];
+      const editing = operation.workflow === 'edit_normalized_freezer_ingredient';
+      requireExactKeys(payload, editing ? ['id', 'expected', 'changes'] : ['id', 'expected']);
+      requireNonEmptyString(payload.id, 'freezer batch ID');
+      if (payload.expected?.id !== payload.id) throw new TypeError('Invalid freezer batch snapshot');
+      if (editing) requireExactKeys(payload.changes, ['name','date','category','freezerItemType']);
+      else if (!Number.isSafeInteger(payload.expected.portions) || payload.expected.portions < 1) throw new TypeError('Invalid freezer quantity');
+    }
+
+    if (operation.workflow === 'save_normalized_kitchen_layout') {
+      const payload = request[payloadKey];
+      requireExactKeys(payload, ['expected', 'next']);
+      if (payload.next?.id !== 'kitchen-layout:household' || !Array.isArray(payload.next.walls) ||
+          (payload.expected !== null && payload.expected?.id !== 'kitchen-layout:household')) {
+        throw new TypeError('Invalid normalized kitchen layout');
+      }
+    }
+    if (operation.workflow === 'mutate_normalized_freezer_layout') {
+      const payload = request[payloadKey];
+      requireExactKeys(payload, ['id', 'expectedLayouts', 'next']);
+      const layoutId = id => typeof id === 'string' && id.startsWith('freezer-layout:') && id.length >= 16;
+      if (!layoutId(payload.id) || !Array.isArray(payload.expectedLayouts) || payload.expectedLayouts.length > 100 ||
+          payload.expectedLayouts.some(layout => !layoutId(layout?.id)) ||
+          new Set(payload.expectedLayouts.map(layout => layout.id)).size !== payload.expectedLayouts.length ||
+          (payload.next === null ? !payload.expectedLayouts.some(layout => layout.id === payload.id) :
+            payload.next?.id !== payload.id || !Array.isArray(payload.next.compartments))) {
+        throw new TypeError('Invalid normalized freezer layout');
+      }
+    }
     if (['rename_normalized_pantry_location', 'rename_pantry_location'].includes(operation.workflow) && !isLocationRenamePayload(request[payloadKey])) {
       throw new TypeError('Invalid pantry location rename payload');
     }
@@ -500,6 +574,10 @@ export function createInventoryOutboxDraft(
 
     if (operation.workflow === 'edit_normalized_manual_shopping_item' && !isManualShoppingEdit(request[payloadKey])) {
       throw new TypeError('Invalid manual shopping edit payload');
+    }
+
+    if (operation.workflow === 'mutate_normalized_restock_shopping_item' && !isNormalizedRestockMutation(request[payloadKey])) {
+      throw new TypeError('Invalid normalized restock shopping mutation');
     }
 
     if (operation.workflow === 'set_normalized_manual_shopping_checked' && !isManualShoppingCheck(request[payloadKey])) {

@@ -33,6 +33,8 @@ Local/demo mode needs no credentials. For hosted development, use a separate tes
 
 Never commit confidential environment variables.
 
+Run the [mandatory browser preflight](TESTING.md#required-browser-preflight-before-opening-a-pr) before opening any PR, including a draft. The v2 browser flows use a separate Supabase project.
+
 Start the development server:
 
 ```bash

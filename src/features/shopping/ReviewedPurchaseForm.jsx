@@ -1,3 +1,7 @@
+import {
+  isNormalizedRestockItem, normalizedRestockCheck, normalizedRestockPurchaseRemaining,
+  normalizedRestockTarget, normalizedRestockUnit, prepareNormalizedRestockMutation
+} from '../../domain/normalizedRestockShopping.js';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { useState } from 'react';
 import { shoppingNumber } from './shoppingPresentation.js';
@@ -19,7 +23,10 @@ export function ReviewedPurchaseForm({ item, stock, locations, purchaseData, dis
   const { t, formats } = useAppLocale(translator, formatters);
   const normalized = purchaseData?.storageVersion === 2;
   const [expectedRow] = useState(() => normalized ? purchaseData.shopping.find(row => row.id === item.id) : null);
-  const [normalizedTarget, setNormalizedTarget] = useState(null);
+  const restock = normalized && isNormalizedRestockItem(expectedRow);
+  const [restockCheck] = useState(() => restock ? normalizedRestockCheck(purchaseData, expectedRow.id) : null);
+  const [normalizedTarget, setNormalizedTarget] = useState(() => restock ? normalizedRestockTarget(purchaseData, expectedRow) : null);
+  const displayUnit = restock ? t('spending.unit.' + normalizedRestockUnit(expectedRow.unit)) : item.unit;
   const [expected] = useState(() => shoppingPurchaseExpectation(item));
   const [operationId] = useState(() => crypto.randomUUID());
   const [choice, setChoice] = useState(item.stockId || '');
@@ -61,7 +68,9 @@ export function ReviewedPurchaseForm({ item, stock, locations, purchaseData, dis
     event.preventDefault();
     setError('');
     try {
-      const payload = normalized ? prepareNormalizedRecipePurchase(purchaseData,
+      const payload = restock ? prepareNormalizedRestockMutation(purchaseData,
+        { mode: 'purchase', shopping: expectedRow, expectedCheck: restockCheck, target: normalizedTarget, packages: Number(packages) })
+        : normalized ? prepareNormalizedRecipePurchase(purchaseData,
         { shopping: expectedRow, target: purchaseTarget(), packages, packageDetails }) :
         prepareReviewedShoppingPurchase(purchaseData, { ...target, shopping: expected, packages });
       if (!choice) return;
@@ -74,14 +83,15 @@ export function ReviewedPurchaseForm({ item, stock, locations, purchaseData, dis
   }
   let remaining = null;
   try {
-    if (choice) remaining = normalized
-      ? normalizedRecipePurchaseRemaining(expectedRow, purchaseTarget(), Number(packages), packageDetails)
+    if (choice) remaining = restock
+      ? (normalizedTarget ? normalizedRestockPurchaseRemaining(expectedRow, Number(packages)) : null)
+      : normalized ? normalizedRecipePurchaseRemaining(expectedRow, purchaseTarget(), Number(packages), packageDetails)
       : reviewedPurchaseRemaining(expected,
         { ...target, packSize: target.packSize === '' || target.packSize == null ? null : Number(target.packSize), packUnit: target.packUnit || null }, Number(packages));
   } catch { /* Do not preview an invalid or incomplete draft. */ }
   return <form className="card form-card" aria-label={t('shopping.review.label')} onSubmit={submit}>
     <h3>{t('shopping.review.heading', { name: expected.name })}</h3>
-    <p>{t('shopping.review.hint', { count: shoppingNumber(formats, expected.qty), unit: expected.unit || '' })}</p>
+    <p>{t('shopping.review.hint', { count: shoppingNumber(formats, expected.qty), unit: displayUnit || '' })}</p>
     <fieldset disabled={disabled}>
       <div className="form-grid">
         {!expected.stockId && <label>{t('shopping.review.stockProduct')}<select required value={choice} onChange={event => choose(event.target.value)}>
@@ -100,12 +110,12 @@ export function ReviewedPurchaseForm({ item, stock, locations, purchaseData, dis
         </>}
         {choosingLocation && <label>{t('shopping.review.location')}<LocationSelect t={t} locations={locations} value={target.locationId} onChange={event => change('locationId', event.target.value)}/></label>}
         {choice && choice !== 'new' && <p>{t('shopping.review.selected', { name: target.name, amount: target.packSize == null ? t('shopping.review.unknownAmount') : shoppingNumber(formats, target.packSize), unit: target.packUnit ?? '' })}{target.expiry ? t('shopping.review.expiry', { date: target.expiry }) : ''}</p>}
-        {choice && <label>{t('shopping.review.boughtUnits', { unit: target.unit })}<input required type="number" step="1" min="1" value={packages} onChange={event => { setPackages(event.target.value); setError(''); }}/></label>}
+        {choice && <label>{t('shopping.review.boughtUnits', { unit: restock ? displayUnit : target.unit })}<input required type="number" step="1" min="1" value={packages} onChange={event => { setPackages(event.target.value); setError(''); }}/></label>}
       </div>
       {normalized && stock.length === 0 && unplacedProducts.length === 0 && <p className="muted">{t('shopping.review.newHint')}</p>}
       {needsPackageDetails && <p className="muted">{t('shopping.review.packHint')}</p>}
       {choice && remaining === null && ['g', 'kg', 'ml', 'l', 'Stk'].includes(expected.unit) && <p className="muted">{normalized ? t('shopping.review.packRequired') : t('shopping.review.legacyPackRequired')}</p>}
-      {remaining !== null && <p role="status">{remaining === 0 ? t('shopping.review.removed') : t('shopping.review.remaining', { count: shoppingNumber(formats, remaining), unit: expected.unit || '' })}</p>}
+      {remaining !== null && <p role="status">{remaining === 0 ? t('shopping.review.removed') : t('shopping.review.remaining', { count: shoppingNumber(formats, remaining), unit: displayUnit || '' })}</p>}
       {error && <p role="alert">{error}</p>}
       <button type="submit" className="primary" disabled={!choice || remaining === null}>{t('shopping.review.submit')}</button>
       <button type="button" className="secondary" onClick={onCancel}>{t('common.actions.cancel')}</button>

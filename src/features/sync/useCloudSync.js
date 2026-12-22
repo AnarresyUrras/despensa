@@ -16,6 +16,8 @@ import { readStorageSnapshot } from '../../domain/storageSnapshot.js';
 import { isNormalizedStorageRow } from '../../domain/normalizedHousehold.js';
 
 export const SHOPPING_REFRESH_INTERVAL_MS = 30_000;
+const GATED_RECONNECT_RETRY_MS = 250;
+const GATED_RECONNECT_WAIT_MS = 10_000;
 
 export function useCloudSync({
   activeUserRef,
@@ -52,7 +54,10 @@ export function useCloudSync({
   const readyRef = useRef(false);
   const offlineSnapshotRef = useRef(null);
   const gatedOfflineScopeRef = useRef(null);
+  const gatedReconnectTimerRef = useRef(null);
+  const gatedReconnectDeadlineRef = useRef(0);
   const [offlineReady, setOfflineReady] = useState(false);
+  const [gatedReconnectVersion, setGatedReconnectVersion] = useState(0);
 
   function isOfflineScope(scope) {
     const saved = offlineSnapshotRef.current;
@@ -115,6 +120,9 @@ export function useCloudSync({
   function removeRealtimeChannel() {
     offlineSnapshotRef.current = null;
     gatedOfflineScopeRef.current = null;
+    clearTimeout(gatedReconnectTimerRef.current);
+    gatedReconnectTimerRef.current = null;
+    gatedReconnectDeadlineRef.current = 0;
     setOfflineReady(false);
     setRealtimeConfirmed(false);
     realtimeRevisionRef.current = null;
@@ -297,7 +305,10 @@ export function useCloudSync({
         if (!await verifyStorageContract()) return;
       } catch (error) {
         if (isCurrentLoad()) {
-          setMessage(error.message);
+          if (navigator.onLine === false) gatedOfflineScopeRef.current = captureScope();
+          setMessage(navigator.onLine === false
+            ? 'Offline-Modus: Änderungen sind erst nach Prüfung des Speicherformats möglich.'
+            : error.message);
           setCloudLoading(false);
         }
         return;
@@ -421,8 +432,8 @@ export function useCloudSync({
           if (reconnected) advanceRevision();
           if (revalidateOnReconnect && storageContractGateEnabled) {
             revalidateOnReconnect = false;
-            if (canReloadOutbox()) void loadCloud(hid, userId);
-            else setMessage('Bitte den Haushalt erneut laden. Lokale Vorgänge bleiben gespeichert.');
+            gatedOfflineScopeRef.current = captureScope();
+            setGatedReconnectVersion(version => version + 1);
           }
         } else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) {
           connected = false;
@@ -547,7 +558,12 @@ export function useCloudSync({
       removeRealtimeChannel();
       readyRef.current = false;
       setCloudReady(false);
-      setMessage('Fehler beim Laden: ' + (error.message || error));
+      if (storageContractGateEnabled && navigator.onLine === false) {
+        gatedOfflineScopeRef.current = captureScope();
+        setMessage('Offline-Modus: Änderungen sind erst nach Prüfung des Speicherformats möglich.');
+      } else {
+        setMessage('Fehler beim Laden: ' + (error.message || error));
+      }
     } finally {
       if (isCurrentLoad()) setCloudLoading(false);
     }
@@ -615,8 +631,13 @@ export function useCloudSync({
   // Returning online alone cannot confirm a fresh server snapshot.
   const gateBrowserOffline = useEffectEvent(() => {
     setRealtimeConfirmed(false);
+    clearTimeout(gatedReconnectTimerRef.current);
+    gatedReconnectTimerRef.current = null;
+    gatedReconnectDeadlineRef.current = 0;
     if (!storageContractGateEnabled) return;
-    if (readyRef.current) {
+    if (readyRef.current || cloudLoading) {
+      // A peer notification can already have closed the gate and started a
+      // read. Remember that in-flight scope as well as an idle ready scope.
       gatedOfflineScopeRef.current = captureScope();
       readyRef.current = false;
       cacheKeyRef.current = null;
@@ -626,13 +647,37 @@ export function useCloudSync({
   });
 
   const gateBrowserOnline = useEffectEvent(() => {
-    if (!storageContractGateEnabled) return;
+    if (!storageContractGateEnabled || navigator.onLine === false) return;
     const saved = gatedOfflineScopeRef.current;
-    gatedOfflineScopeRef.current = null;
-    if (saved && isCurrentSession(saved.userId, saved.epoch) &&
-        saved.hid === hidRef.current && saved.loadEpoch === loadEpochRef.current) {
-      if (canReloadOutbox()) void loadCloud(saved.hid, saved.userId);
-      else setMessage('Bitte den Haushalt erneut laden. Lokale Vorgänge bleiben gespeichert.');
+    if (!saved) return;
+
+    if (!isCurrentSession(saved.userId, saved.epoch) ||
+        saved.hid !== hidRef.current || saved.loadEpoch !== loadEpochRef.current) {
+      gatedOfflineScopeRef.current = null;
+      return;
+    }
+
+    if (canReloadOutbox()) {
+      // This synchronous call consumes the scope and advances the load epoch.
+      // No queued work can run until the new storage verification succeeds.
+      gatedOfflineScopeRef.current = null;
+      void loadCloud(saved.hid, saved.userId, { preserveTab: true });
+      return;
+    }
+
+    if (gatedReconnectDeadlineRef.current === 0) {
+      gatedReconnectDeadlineRef.current = Date.now() + GATED_RECONNECT_WAIT_MS;
+    }
+    const remaining = gatedReconnectDeadlineRef.current - Date.now();
+    if (remaining <= 0) {
+      setMessage('Bitte den Haushalt erneut laden. Lokale Vorgänge bleiben gespeichert.');
+    } else if (gatedReconnectTimerRef.current === null) {
+      // A write that lost its scope may release without issuing an outbox
+      // wake. Retry this guard briefly without reopening writes or fetching.
+      gatedReconnectTimerRef.current = setTimeout(() => {
+        gatedReconnectTimerRef.current = null;
+        gateBrowserOnline();
+      }, Math.min(remaining, GATED_RECONNECT_RETRY_MS));
     }
   });
 
@@ -643,10 +688,16 @@ export function useCloudSync({
     window.addEventListener('offline', offline);
     window.addEventListener('online', online);
     return () => {
+      clearTimeout(gatedReconnectTimerRef.current);
+      gatedReconnectTimerRef.current = null;
       window.removeEventListener('offline', offline);
       window.removeEventListener('online', online);
     };
   }, []);
+
+  useEffect(() => {
+    if (supabase) gateBrowserOnline();
+  }, [gatedReconnectVersion, reconnectVersion]);
 
   const reconnectOffline = useEffectEvent(() => {
     const scope = captureScope();

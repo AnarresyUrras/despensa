@@ -21,6 +21,7 @@ export function createBarcodeActions({
   setShowStockForm,
   setStockForm,
   setCatalogForm,
+  onCatalogBarcodeMatch,
   scanned,
   scanQty,
   adjustInventory,
@@ -93,11 +94,26 @@ export function createBarcodeActions({
       return;
     }
 
+    const revealCatalogMatch = snapshot => {
+      if (!supabase || snapshot.storageVersion !== 2) return false;
+      const product = findBarcodeProduct(snapshot, ean);
+      if (!product) return false;
+      onCatalogBarcodeMatch?.(product);
+      setMessage(t('catalog.scan.existing', { name: product.name }));
+      return true;
+    };
+    if (revealCatalogMatch(data)) return;
     const info = await lookupEan(ean);
     if (!isCurrentScope(scope)) return;
+    const current = dataRef.current;
+    // Another member might have added the same product during the lookup.
+    if (revealCatalogMatch(current)) return;
+    const locations = supabase && current.storageVersion === 2
+      ? pantryBarcodeLocations(current.locations)
+      : current.categories;
     setCatalogForm(f => ({
       ...f,
-      defaultLocationId: effectiveLocationId(f.defaultLocationId, dataRef.current.categories),
+      defaultLocationId: effectiveLocationId(f.defaultLocationId, locations),
       name: info?.name || f.name,
       size: info?.size ? String(info.size) : '',
       unit: info?.unit || 'g',

@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ShoppingView } from '../../src/features/shopping/ShoppingView.jsx';
 import { createShoppingActions } from '../../src/features/shopping/shoppingActions.js';
 import { projectShoppingState, selectShoppingItems } from '../../src/features/shopping/shoppingRequirements.js';
+import { fromNormalizedRows, selectResolvedStock } from '../../src/domain/normalizedHousehold.js';
 import { i18n } from '../../src/i18n/index.js';
 
 const { t } = i18n.forLocale('es');
@@ -11,17 +12,28 @@ const suggestion = 'auto:rice';
 const decision = { id: 'dismiss:' + suggestion, dismissalFor: suggestion, name, qty: 1, auto: true, done: false,
   dismissedUntil: Date.now() + 86400000, decisionToken: 'fictional-token' };
 const manual = { id: 'manual', name: 'Té de prueba', qty: 1, done: false };
-const stock = [{ id: 'rice', name, min: 2, closed: 1, opened: 0, unit: 'Stk' }];
+const household = '00000000-0000-4000-8000-000000000001';
+const location = 'loc-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const product = 'product-bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const row = (kind, id, fields) => ({ household_id: household, kind, id, data: { id, ...fields } });
+const stock = [{ id: 'rice', productId: product, locationId: location, min: 2, closed: 1, opened: 0, openedRemaining: null }];
+const snapshot = shopping => fromNormalizedRows([
+  row('location', location, { type: 'custom', customName: 'Fictional pantry' }),
+  row('product', product, { name, ean: '', categoryId: null, defaultLocationId: location,
+    stockUnit: 'pieces', packSize: 1, packUnit: 'pieces' }),
+  row('stock', stock[0].id, stock[0]),
+  ...shopping.map(item => row('shopping', item.id, item))
+], household);
 
 afterEach(cleanup);
 
 it('hides and restores a suggestion through the v2 workflow, not legacy updates', () => {
   const update = vi.fn();
   const runInventoryWorkflow = vi.fn();
-  const dataRef = { current: { storageVersion: 2, shopping: [manual], stock, cooks: [], freezerMeals: [] } };
+  const dataRef = { current: snapshot([manual]) };
   const actions = createShoppingActions({ supabase: {}, dataRef, update, runInventoryWorkflow, setMessage: vi.fn(), t });
   const view = () => {
-    const projection = projectShoppingState(dataRef.current);
+    const projection = projectShoppingState({ ...dataRef.current, stock: selectResolvedStock(dataRef.current) });
     const items = selectShoppingItems(projection);
     return <ShoppingView t={t} items={items} shoppingName="" doneCount={0} isEditing={() => false}
       purchaseData={dataRef.current} dismissedItems={projection.shopping.filter(item => item.dismissalFor)}
@@ -55,9 +67,9 @@ it('hides and restores a suggestion through the v2 workflow, not legacy updates'
 it('refuses to hide a checked or resolved suggestion', () => {
   const update = vi.fn();
   const runInventoryWorkflow = vi.fn();
-  const dataRef = { current: { storageVersion: 2, shopping: [
-    { id: 'check:' + suggestion, checkedFor: suggestion, qty: 1, unit: 'Stk', auto: true, done: false }
-  ], stock, cooks: [], freezerMeals: [] } };
+  const dataRef = { current: snapshot([
+    { id: 'check:' + suggestion, checkedFor: suggestion, qty: 1, unit: 'Stück', auto: true, done: false }
+  ]) };
   const actions = createShoppingActions({ supabase: {}, dataRef, update, runInventoryWorkflow, setMessage: vi.fn(), t });
   expect(actions.deleteItem(suggestion)).toBe(false);
   dataRef.current = { ...dataRef.current, stock: [{ ...stock[0], closed: 3 }], shopping: [] };

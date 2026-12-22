@@ -840,6 +840,17 @@ export const de = {
     'suggestion.tax': 'Vorgeschlagene Kassenbonsumme: {total} (aus erkannten Steuerzeilen). Bitte mit dem Original vergleichen; Steuerzeilen können fehlen.'
   },
   spending: {
+    'correction.cabinet': 'Schrank {number}',
+    'correction.refrigerator': 'Kühlschrank',
+    'correction.voided': 'Storniert',
+    'correction.title': 'Fehlerhaften Einkauf stornieren',
+    'correction.explanation': 'Der Beleg bleibt im Verlauf und zählt nicht mehr zu den Ausgaben. Nur eingetragene Bestände werden auf die gezählte Menge gesetzt. Geöffnete Packungen und Einträge auf der Einkaufsliste bleiben unverändert.',
+    'correction.closedAfterCount': 'Gezählte geschlossene Packungen (leer lassen, um nichts zu ändern)',
+    'correction.stockRow': '{name} · {location} (bisher {count})',
+    'correction.noStock': 'Für diesen Beleg gibt es keinen zugehörigen aktuellen Bestand.',
+    'correction.notApplied': 'Die Korrektur konnte nicht bestätigt werden. Prüfe zuerst die Synchronisierung.',
+    'correction.financeOnly': 'Nur Ausgabe stornieren',
+    'correction.financeAndStock': 'Ausgabe stornieren und Bestand korrigieren',
     'distribution.description': 'Anteile der erfassten Ausgaben im ausgewählten Monat',
     'distribution.empty': 'Keine Einkäufe in diesem Monat.',
     'distribution.heading': 'Nach Supermarkt',
@@ -1044,6 +1055,8 @@ export const de = {
     'shortages.recipe': 'Rezept: {name}'
   },
   catalog: {
+    'validation.normalizedUnavailable': 'Angebotsdaten sind noch nicht bestätigt. Bitte erneut versuchen.',
+    'validation.normalizedOffer': 'Prüfe Produkt, Packungsgröße und Preis.',
     'action.remove': '„{name}“ aus der Beobachtung entfernen?',
     'comparison.actions': 'Aktionen',
     'comparison.bestBadge': '★ {rating}',
@@ -1126,6 +1139,7 @@ export const de = {
     'scan.lookup': 'Suche Produkt zu {code}…',
     'scan.notFound': 'Barcode {code} nicht gefunden. Bitte den Namen manuell eintragen.',
     'scan.recognized': 'Produkt erkannt – bitte Angaben prüfen.',
+    'scan.existing': '„{name}“ steht bereits im Katalog.',
     'validation.location': 'Bitte einen eindeutigen, vorhandenen Lagerort auswählen.'
   },
   freezer: {
@@ -1137,6 +1151,8 @@ export const de = {
     'actions.confirmDelete': '„{name}“ endgültig löschen? Leere Gerichte bleiben sonst als Vorlage erhalten (inkl. Rezept).',
     'actions.cook': 'Kochmodus starten',
     'actions.delete': 'Löschen',
+    'actions.clearBatch': 'Tiefkühlportionen entfernen',
+    'actions.confirmClearBatch': 'Alle {count} Tiefkühlportionen von „{name}“ entfernen? Rezept, Anhänge und Verlauf bleiben erhalten.',
     'actions.deleteMeal': 'Gericht löschen',
     'actions.edit': 'Bearbeiten',
     'actions.recook': 'Neu gekocht',

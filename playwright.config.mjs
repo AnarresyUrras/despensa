@@ -5,6 +5,7 @@ const baseURL = 'http://127.0.0.1:4179';
 export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.spec.js',
+  testIgnore: '**/v2/**',
   forbidOnly: true,
   workers: 2,
   retries: 0,

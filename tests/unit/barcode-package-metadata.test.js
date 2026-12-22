@@ -34,6 +34,7 @@ function setup({
     setShowStockForm: vi.fn(),
     setStockForm: vi.fn(),
     setCatalogForm: vi.fn(),
+    onCatalogBarcodeMatch: vi.fn(),
     scanned,
     scanQty: '2',
     adjustInventory: vi.fn(),
@@ -466,5 +467,47 @@ describe('v2 barcode stock registration', () => {
     expect(state.runInventoryWorkflow).not.toHaveBeenCalled();
     expect(state.update).not.toHaveBeenCalled();
     expect(state.setScanned).not.toHaveBeenCalled();
+  });
+});
+
+describe('normalized catalog barcode handling', () => {
+  const pantry = 'loc-b5c7a598-6fe5-88ec-8f08-b3f004c578be';
+  const freezer = 'loc-427dc435-24ee-8a6c-af78-79ebf3fa0653';
+  const known = { id: 'existing-product', name: 'Vorhandenes Produkt', ean: EAN };
+  function catalog(products = []) {
+    const result = setup({ supabase: {}, scanTarget: 'catalog' });
+    Object.assign(result.data, { storageVersion: 2, products,
+      locations: [{ id: freezer, customName: 'Gefrierschrank' }, { id: pantry, customName: null }] });
+    delete result.data.categories;
+    return result;
+  }
+
+  test('uses the normalized pantry options and does not accidentally select a freezer', async () => {
+    const { actions, dependencies } = catalog();
+    await actions.handleScan(EAN);
+    const applyDraft = dependencies.setCatalogForm.mock.calls[0][0];
+    expect(applyDraft({ defaultLocationId: '', usual: '2' })).toMatchObject({
+      name: 'Basmati-Reis', defaultLocationId: pantry, ean: EAN, size: '1000', unit: 'g', usual: '2'
+    });
+    expect(dependencies.runInventoryWorkflow).not.toHaveBeenCalled();
+  });
+
+  test('reveals an existing product without overwriting the draft or sending its barcode to the lookup service', async () => {
+    const { actions, dependencies } = catalog([known]);
+    await actions.handleScan(EAN);
+    expect(lookupEan).not.toHaveBeenCalled();
+    expect(dependencies.onCatalogBarcodeMatch).toHaveBeenCalledWith(known);
+    expect(dependencies.setCatalogForm).not.toHaveBeenCalled();
+  });
+
+  test('rechecks the catalog if another member creates that barcode while the lookup is in flight', async () => {
+    const { actions, dependencies, data } = catalog();
+    lookupEan.mockImplementationOnce(async () => {
+      data.products = [known];
+      return null;
+    });
+    await actions.handleScan(EAN);
+    expect(dependencies.onCatalogBarcodeMatch).toHaveBeenCalledWith(known);
+    expect(dependencies.setCatalogForm).not.toHaveBeenCalled();
   });
 });

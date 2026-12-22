@@ -8,10 +8,10 @@ const source = 'Soup\nIngredients for 4 servings\n500 g tomatoes\nInstructions\n
 const result = { text: source, status: 'text', pages: [] };
 const button = name => screen.getByRole('button', { name, exact: true });
 const nameInput = () => screen.getByLabelText('Name des Rezepts', { exact: true });
-function setup() {
+function setup({ stock = [], storageVersion = 1 } = {}) {
   const onCreate = vi.fn(async () => 'new-recipe');
   const onPick = vi.fn();
-  const rendered = render(<CookPicker slot={1} meals={[]} stock={[]} fileUrls={{}} onCreate={onCreate}
+  const rendered = render(<CookPicker slot={1} meals={[]} stock={stock} storageVersion={storageVersion} fileUrls={{}} onCreate={onCreate}
     onPick={onPick} onClose={vi.fn()} structuredRecipeEditing/>);
   fireEvent.click(button('Neues Rezept'));
   return { ...rendered, onCreate, onPick };
@@ -46,6 +46,20 @@ describe('RECIPE-02: PDF upload in the new recipe form', () => {
     expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Soup', pdf, photo, recipeText: source,
       ingredients: [], recipeDetails: { recipeServings: '4', recipeIngredients: [{ name: 'tomatoes', qty: '500', unit: 'g' }], recipeSteps: ['Wash and chop.', 'Cook.'] } }));
   });
+  test('uses the normalized product identity when assigning an imported ingredient from the cooking picker', async () => {
+    vi.mocked(extractRecipePdfText).mockResolvedValue(result);
+    const stockId = 'stock-fixture', productId = 'product-00000000-0000-4000-8000-000000000001';
+    const { onCreate } = setup({ storageVersion: 2, stock: [{ id: stockId, productId, name: 'tomatoes', location: 'Schrank 1', packSize: 500, packUnit: 'g' }] });
+    upload();
+    fireEvent.click(await screen.findByRole('button', { name: 'Erkannte Rezeptdaten übernehmen' }));
+    fireEvent.change(screen.getByLabelText('Vorratsprodukt 1', { exact: true }), { target: { value: stockId } });
+    fireEvent.click(button('Rezept speichern und wählen'));
+    await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());
+    const ingredient = onCreate.mock.calls[0][0].recipeDetails.recipeIngredients[0];
+    expect(ingredient).toMatchObject({ name: 'tomatoes', stockId, productId });
+    expect(ingredient.catalogProductId).toBeFalsy();
+  });
+
   test('does not replace a manually entered name or draft until the user accepts', async () => {
     vi.mocked(extractRecipePdfText).mockResolvedValue(result);
     setup();

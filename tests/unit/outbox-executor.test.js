@@ -1147,3 +1147,29 @@ test('v2 dated reservations accept only the selected plan and confirmed quantity
   await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid dated meal plan receipt');
   await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
 });
+
+test('v2 restock purchase outbox insists on the exact remainder and only the linked records', async () => {
+  const { context, rpc } = setup();
+  const action = 'mutate_normalized_restock_shopping_item';
+  const id = 'restock:' + OPERATION;
+  const shopping = { id, name: 'Beans', qty: 2, unit: 'cans', done: false, stockId: 'stock-a', productId: 'product-a' };
+  const p_payload = { mode: 'purchase', shopping, expectedCheck: null,
+    target: { stockId: 'stock-a', productId: 'product-a', locationId: 'loc-a', stockUnit: 'cans' }, packages: 1 };
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION, p_payload };
+  const record = processing(createInventoryOutboxDraft(scope, { confirmed: false, workflow: action, request }, NOW));
+  const result = { action, replayed: false, mode: 'purchase', shoppingId: id, addedPackages: 1, remainingQuantity: 1,
+    records: [{ id: 'check:' + id, kind: 'shopping' }, { id, kind: 'shopping' },
+      { id: 'stock-a', kind: 'stock' }, { id: 'workflow:' + OPERATION + ':1', kind: 'log' }] };
+  rpc.mockResolvedValueOnce({ data: result, error: null })
+    .mockResolvedValueOnce({ data: { ...result, replayed: true }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, remainingQuantity: 0 }, error: null })
+    .mockResolvedValueOnce({ data: { ...result, records: result.records.slice(1) }, error: null });
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual(result);
+  expect(rpc).toHaveBeenNthCalledWith(1, action, request);
+  await expect(submitOutboxOperation(context, record)).resolves.toEqual({ ...result, replayed: true });
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Invalid normalized restock purchase receipt');
+  await expect(submitOutboxOperation(context, record)).rejects.toThrow('Receipt records do not match request');
+  expect(() => createInventoryOutboxDraft(scope, { confirmed: false, workflow: action,
+    request: { ...request, p_payload: { ...p_payload, target: { ...p_payload.target, stockId: 'other' } } } }, NOW))
+    .toThrow('Invalid normalized restock shopping mutation');
+});

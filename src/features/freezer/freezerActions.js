@@ -194,6 +194,10 @@ export function createFreezerActions({
   };
 
   const deleteMeal = x => {
+    if (supabase && dataRef.current.storageVersion === 2) {
+      if (x.portions <= 0 || !confirm(t('freezer.actions.confirmClearBatch', { name: x.name, count: x.portions }))) return false;
+      return runInventoryWorkflow('clear_normalized_freezer_batch', { id: x.id, expected: x });
+    }
     if (!confirm(t('freezer.actions.confirmDelete', { name: x.name }))) return;
     // Stored attachments are retained for verified cleanup.
     if (supabase) return runInventoryWorkflow('delete_inventory_item', inventoryEditPayload('meal', x));
