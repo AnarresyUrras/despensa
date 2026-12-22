@@ -51,6 +51,7 @@ export function useCloudSync({
   const loadEpochRef = useRef(0);
   const channelRef = useRef(null);
   const cancelLoadSubscriptionRef = useRef(null);
+  const cancelNormalizedRefreshRef = useRef(null);
   const readyRef = useRef(false);
   const offlineSnapshotRef = useRef(null);
   const gatedOfflineScopeRef = useRef(null);
@@ -128,6 +129,8 @@ export function useCloudSync({
     realtimeRevisionRef.current = null;
     cancelLoadSubscriptionRef.current?.();
     cancelLoadSubscriptionRef.current = null;
+    cancelNormalizedRefreshRef.current?.();
+    cancelNormalizedRefreshRef.current = null;
     const channel = channelRef.current;
     channelRef.current = null;
     if (channel) supabase?.removeChannel(channel);
@@ -389,6 +392,71 @@ export function useCloudSync({
         ? revision
         : null;
     }
+    // Normalized rows are a transaction-wide snapshot. A Realtime notification
+    // invalidates that snapshot, not the current household UI or write scope.
+    // Coalesce bursts and keep the subscription intact; only a verified stable
+    // read may replace the confirmed rows. The outbox owns reconciliation while
+    // a mutation is active.
+    let refreshRequested = false;
+    let refreshRunning = false;
+    let refreshTimer = null;
+    const canRefresh = () => isCurrentLoad() && connected && readyRef.current &&
+      navigator.onLine !== false && canReloadOutbox();
+    function queueNormalizedRefresh() {
+      if (!canRefresh()) return;
+      refreshRequested = true;
+      if (refreshRunning || refreshTimer !== null) return;
+      refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        void refreshNormalized();
+      }, 0);
+    }
+    async function refreshNormalized() {
+      if (!refreshRequested || !canRefresh()) {
+        refreshRequested = false;
+        return;
+      }
+      refreshRequested = false;
+      refreshRunning = true;
+      const before = dataRef.current;
+      const startRevision = revision;
+      const stillCurrent = () => canRefresh() && revision === startRevision &&
+        dataRef.current === before && before?.storageVersion === 2 &&
+        before.householdId === hid;
+      try {
+        if (!stillCurrent()) return;
+        const contract = await fetchHouseholdStorageContract(supabase, hid, [2]);
+        if (!stillCurrent()) return;
+        if (contract.status !== 'ready') {
+          // A changed or unavailable contract must still close the write gate.
+          void loadCloud(hid, userId, { preserveTab: true });
+          return;
+        }
+        const rows = await loadHouseholdPages(supabase, hid, {
+          storageVersion: 2, isCurrent: stillCurrent
+        });
+        if (!rows || !stillCurrent()) return;
+        const next = readStorageSnapshot(rows, hid, 2);
+        const confirmed = await fetchHouseholdStorageContract(supabase, hid, [2]);
+        if (!stillCurrent()) return;
+        if (confirmed.status !== 'ready' || commit(next, { replaceRows: rows }) !== true) {
+          void loadCloud(hid, userId, { preserveTab: true });
+        }
+      } catch {
+        // Preserve the existing fail-closed behavior on an invalid read.
+        // Never let a superseded request reset a newer household or write.
+        if (stillCurrent()) void loadCloud(hid, userId, { preserveTab: true });
+      } finally {
+        refreshRunning = false;
+        if (refreshRequested) queueNormalizedRefresh();
+      }
+    }
+    cancelNormalizedRefreshRef.current = () => {
+      refreshRequested = false;
+      clearTimeout(refreshTimer);
+      refreshTimer = null;
+    };
+
     try {
       const channel = supabase
         .channel('items-' + hid)
@@ -399,10 +467,7 @@ export function useCloudSync({
           advanceRevision();
 
           if (readyRef.current && useNormalizedStorage) {
-            // An active durable operation performs its own full reconciliation.
-            // Keep its scope and revision available until that operation completes.
-            // A peer update should not send the user back to the dashboard.
-            if (canReloadOutbox()) void loadCloud(hid, userId, { preserveTab: true });
+            queueNormalizedRefresh();
           } else if (readyRef.current) {
             applyRemote(p.new);
           }
@@ -414,10 +479,7 @@ export function useCloudSync({
           advanceRevision();
 
           if (readyRef.current && useNormalizedStorage) {
-            // An active durable operation performs its own full reconciliation.
-            // Keep its scope and revision available until that operation completes.
-            // A peer update should not send the user back to the dashboard.
-            if (canReloadOutbox()) void loadCloud(hid, userId, { preserveTab: true });
+            queueNormalizedRefresh();
           } else if (readyRef.current) {
             applyRemoteDelete(p.old);
           }
