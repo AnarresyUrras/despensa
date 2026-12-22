@@ -3,7 +3,8 @@ import { defaultTranslator } from '../../i18n/index.js';
 // Presentation-only classification of authoritative application flags.
 const failureOutcomes = new Set([
   'authorization_required', 'auth_required', 'conflict', 'failed',
-  'coordination_unavailable', 'storage_error', 'runtime_error', 'inactive'
+  'coordination_unavailable', 'storage_error', 'runtime_error', 'inactive',
+  'storage_contract_changed', 'storage_format_mismatch'
 ]);
 
 export function resolveSyncStatus({
@@ -26,7 +27,7 @@ export function resolveSyncStatus({
   const pending = saving || adjustmentPending;
   if (cacheWarning) return { kind: 'error', label: t('sync.status.storageError') };
   if (!cloudEnabled) return { kind: 'local', label: t('sync.status.local') };
-  if (offlineReady || !online) {
+  if (offlineReady || !online || outboxOutcome === 'offline') {
     return { kind: 'offline', label: t(pending ? 'sync.status.offlinePending' : 'sync.status.offline') };
   }
   if (saving) return { kind: 'pending', label: t('sync.status.saving') };

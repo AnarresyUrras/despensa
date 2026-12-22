@@ -267,6 +267,7 @@ describe('ARCH-08: Application shell', () => {
     expect(screen.getByText(
       'Cloud-Daten noch nicht bestätigt. Nur-Lese-Ansicht.'
     )).toBeTruthy();
+    expect(screen.getByText('Cloud-Daten noch nicht bestätigt. Nur-Lese-Ansicht.').closest('[role="alert"]')).toBeTruthy();
 
     fireEvent.click(
       screen.getByRole('button', {

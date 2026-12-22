@@ -175,7 +175,7 @@ export function AppNotices({ message, pickerDay, cookPicker, cacheWarning, cloud
         </p>
       )}
       {cloudEnabled && household && !cloudReady && !offlineReady && (
-        <div className="notice">
+        <div className="notice" role="alert">
           <p>{t('shell.notice.readOnly')}</p>
           {!cloudLoading && !busy && <Button variant="secondary" onClick={reloadCloud}>{t('shell.notice.reloadCloud')}</Button>}
         </div>

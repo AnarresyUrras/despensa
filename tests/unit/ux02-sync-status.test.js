@@ -20,6 +20,10 @@ describe('UX-02 synchronization status', () => {
     [{ cacheWarning: true }, 'error', 'Speicherfehler'],
     [{ outboxOutcome: 'conflict', adjustmentPending: true }, 'error', 'Synchronisierung fehlgeschlagen'],
     [{ outboxOutcome: 'storage_error' }, 'error', 'Synchronisierung fehlgeschlagen'],
+    [{ outboxOutcome: 'storage_contract_changed' }, 'error', 'Synchronisierung fehlgeschlagen'],
+    [{ outboxOutcome: 'storage_format_mismatch' }, 'error', 'Synchronisierung fehlgeschlagen'],
+    [{ outboxOutcome: 'offline', adjustmentPending: true }, 'offline', 'Offline · Änderungen ausstehend'],
+    [{ outboxOutcome: 'retry_wait', adjustmentPending: true }, 'pending', 'Änderungen ausstehend'],
     [{ outboxOutcome: 'worker_busy', adjustmentPending: true }, 'pending', 'Änderungen ausstehend'],
     [{ cloudEnabled: false, online: false }, 'local', 'Lokaler Modus'],
     [{ cloudEnabled: false, cacheWarning: true }, 'error', 'Speicherfehler']
