@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, signIn, nav } from './fixture.mjs';
-import { V2_TEST_SUPABASE_URL } from './environment.mjs';
+import { v2ApiUrl } from './environment.mjs';
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const label = (scope, name) => scope.getByLabel(name, { exact: true });
@@ -190,7 +190,7 @@ test('price history removal preserves stock, referenced catalog products are pro
   await expect.poll(async () => (await items(households, 'product')).some(row => row.id === unusedId)).toBe(false);
   await expect.poll(() => readOffer(unusedId)).toBeNull();
   await page.getByRole('button', { name: new RegExp(name) }).click();
-  const endpoint = new URL('/rest/v1/rpc/mutate_normalized_catalog_offer', V2_TEST_SUPABASE_URL).href;
+  const endpoint = new URL('/rest/v1/rpc/mutate_normalized_catalog_offer', v2ApiUrl()).href;
   const rejected = page.waitForResponse(r => r.url() === endpoint && r.request().method() === 'POST' &&
     r.request().postDataJSON().p_payload.product === null);
   page.once('dialog', dialog => dialog.accept());

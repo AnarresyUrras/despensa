@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { readV2Environment } from './environment.mjs';
-import { test, expect, signIn, nav } from './fixture.mjs';
+import { test, expect, signIn, nav, paceAuthAttempt } from './fixture.mjs';
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64');
@@ -67,6 +67,7 @@ test('replaces then detaches private recipe files; a freshly authenticated outsi
 
   const { url, key } = readV2Environment(process.env, { fixtures: false });
   const outsider = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+  await paceAuthAttempt();
   const login = await outsider.auth.signInWithPassword({ email: households.c.email, password: households.c.password });
   expect(login.error).toBeNull();
   expect(login.data.user.id).toBe(households.c.id);

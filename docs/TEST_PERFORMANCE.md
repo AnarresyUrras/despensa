@@ -203,3 +203,21 @@ npm run build
 Verify all required checks on the actual PR head, record any agreed deviation
 from the performance target, and verify CI on the merged revision. No production
 database or deployment changes are required by the test-only implementation.
+
+
+## Authenticated v2 CI (TEST-02 / #251)
+
+The old hosted matrix used one worker with 11 seconds between password attempts. Comparable 74-case hosted runs recorded around 36.7–37.0 minutes for the browser matrix and around 40 minutes wall for the full job (including two runs with 73/74; final 74/74 success at [51143593552](https://github.com/AnarresyUrras/despensa/actions/runs/51143593552), 36.8 minutes for the matrix and 40m 05s for the workflow). Failures were not skipped: a Realtime UI reset defect was corrected and the complete hosted regression repeated successfully.
+
+A real ephemeral Supabase environment on a Linux GitHub Actions runner avoids the managed project's Auth throttling and fixture-pool maintenance. Each test uses fresh accounts and households and a real fixture session within the same scenario; only redundant UI sign-ins are removed from non-authentication flows. Explicit login, logout, invitation, account switching and reauthentication are retained. The expiry regression revokes real synthetic refresh tokens and advances only local session expiry metadata so the real SDK refresh request is rejected by Supabase. No fabricated JWT, mocked RPC, fake RLS or shared account session. The runner-local pacing lock enforces 600ms admissions only on the disposable stack, never changes managed/prod limits, and auth timing metrics contain only counts and cumulative waits. Each runner has its own loopback services; each worker gets unique identities and records. SQL regressions run before browser workers and DB/Storage zero-row checks plus stack stop are mandatory.
+
+Evidence before permanent integration:
+- [51140900117](https://github.com/AnarresyUrras/despensa/actions/runs/51140900117): 74/74 at 2.2 minutes (one worker, 112 migrations, two SQL, clean teardown; whole isolated pilot ~4m).
+- [51172349684](https://github.com/AnarresyUrras/despensa/actions/runs/51172349684): 74/74 at 2.2 minutes (one worker, 112 migrations and SQL, cleanup; full 3,090 JS/lint/build/local browser + real matrix workflow 5m 50s).
+
+These earlier measurements concern different source revisions and job definitions; do not report them as a controlled three-run median. The [controlled benchmark 51177482884](https://github.com/AnarresyUrras/despensa/actions/runs/51177482884) tested commit `35dffcfb5c5dee3079160d56b0561880dae53ddb` three times per configuration on independent isolated runners. All six repetitions passed all 74 real browser cases (37 desktop and 37 mobile), both SQL tests, 112 migrations and verified fixture cleanup.
+
+- One worker: browser median 2.3 min (range 2.1–2.4); isolated setup + SQL + browser median 200.5 s (177.4–225.9). 18 Auth admissions per repetition; median cumulative wait 3.7 s (3.5–4.5).
+- Two workers: browser median 1.6 min (range 1.5–1.6); isolated setup + SQL + browser median 152.7 s (146.4–157.7). 24 Auth admissions per repetition; median cumulative wait 13.3 s (11.2–13.4).
+
+Two workers reduced the median isolated stage by 47.8 s (23.8%) with all three runs green, even including the genuine expired/revoked-session scenario. The normal one-worker [complete CI](https://github.com/AnarresyUrras/despensa/actions/runs/51177482118) also passed. Use two workers for the full isolated gate; keep focused checks and managed Auth-throttled runs at one worker. Preserve the required `test` check name. The benchmark/targeted jobs never substitute for the full gate. See TESTING.md for exact tiered checks and Windows alternatives.
