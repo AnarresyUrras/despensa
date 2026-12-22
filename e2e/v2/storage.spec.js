@@ -137,33 +137,101 @@ test('recipes: creates and opens private photo/PDF, edits, and deletes the empty
   await persisted(() => items(households, 'meal', 'Fixture edited recipe')).toEqual([]);
 });
 
-test('kitchen plan: saves a renamed wall and new furniture, then restores it after reload', async ({ page, ownerHousehold: households }) => {
-  const id = randomUUID();
-  const { error } = await households.a.client.rpc('manage_normalized_pantry_location', {
-    p_household_id: households.shared.id,
-    p_operation_id: id,
-    p_payload: { mode: 'create', name: 'Fixture cabinet location' }
+test('kitchen plan: prefixed labels and direct assign, change, unlink, cancel, peer sync and reload', async ({ page, browser, households }) => {
+  const { a, b, c, shared } = households;
+  async function rpc(action, payload, id = randomUUID()) {
+    const { error } = await a.client.rpc(action, {
+      p_household_id: shared.id, p_operation_id: id, p_payload: payload
+    });
+    expect(error).toBeNull();
+    return id;
+  }
+  const first = 'loc-' + await rpc('manage_normalized_pantry_location', { mode: 'create', name: 'Fixture cabinet location' });
+  const second = 'loc-' + await rpc('manage_normalized_pantry_location', { mode: 'create', name: 'Fixture alternate location' });
+  await rpc('create_normalized_manual_stock', {
+    name: 'Fixture cupboard rice', ean: '', locationId: first, freezerLayoutId: null, freezerBoxId: null,
+    stockUnit: 'packages', packSize: 400, packUnit: 'g', closed: 3, opened: 0,
+    openedRemaining: null, remainingEstimated: false, min: 0, expiry: ''
   });
-  expect(error).toBeNull();
-  await signIn(page, households.a);
-  await nav(page, 'Vorrat');
-  await button(page, 'Meine Küche').click();
+  const originalStock = await items(households, 'stock');
+  const originalLocations = await items(households, 'location');
+  const readLayout = async () => (await items(households, 'kitchen_layout'))[0];
+  const openKitchen = async p => { await nav(p, 'Vorrat'); await button(p, 'Meine Küche').click(); };
+  const cabinet = (p, wall, view = 'Plan') => p.getByRole('button', { name: new RegExp('^' + wall + ' – Unterschrank:.*' + view) });
+  await signIn(page, a);
+  await openKitchen(page);
   await button(page, 'Küchenlayout bearbeiten').click();
   await button(page, 'Wand bearbeiten').click();
   await page.getByLabel('Name', { exact: true }).fill('Fixture kitchen wall');
   await button(page, 'Wand übernehmen').click();
   await button(page, 'Unterschrank hinzufügen').click();
-  await button(page, 'Unterschrank bearbeiten').click();
-  await page.getByRole('combobox', { name: 'Lagerort zuordnen', exact: true }).selectOption({ label: 'Fixture cabinet location' });
+  await button(page, 'Fixture kitchen wall – Unterschrank bearbeiten').click();
+  await page.getByRole('combobox', { name: 'Lagerort zuordnen', exact: true }).selectOption(first);
   await button(page, 'Möbel übernehmen').click();
+  await button(page, 'Wand hinzufügen').click();
+  await page.getByLabel('Name', { exact: true }).fill('Fixture second wall');
+  await button(page, 'Wand übernehmen').click();
+  await button(page, 'Unterschrank hinzufügen').click();
+  await expect(button(page, 'Fixture second wall – Unterschrank bearbeiten')).toBeVisible();
   await button(page, 'Küchenlayout speichern').click();
   await expect(button(page, 'Fixture kitchen wall')).toBeVisible();
-  await persisted(() => items(households, 'kitchen_layout')).toEqual([expect.objectContaining({
-    walls: [expect.objectContaining({ name: 'Fixture kitchen wall', furniture: [expect.objectContaining({ type: 'lower-cabinet', locationId: 'loc-' + id })] })]
-  })]);
-  await page.reload();
-  await nav(page, 'Vorrat');
-  await button(page, 'Meine Küche').click();
-  await expect(button(page, 'Fixture kitchen wall')).toBeVisible();
-  await expect(page.getByText('Unterschrank', { exact: true }).first()).toBeVisible();
+  await persisted(async () => (await readLayout())?.walls).toEqual([
+    expect.objectContaining({ name: 'Fixture kitchen wall', furniture: [expect.objectContaining({ name: 'Unterschrank', locationId: first })] }),
+    expect.objectContaining({ name: 'Fixture second wall', furniture: [expect.objectContaining({ name: 'Unterschrank', locationId: null })] })
+  ]);
+  const initialLayout = await readLayout();
+  await button(page, 'Fixture second wall').click();
+  await cabinet(page, 'Fixture second wall').click();
+  await button(page, 'Lagerort zuordnen').click();
+  const select = page.getByRole('combobox', { name: 'Lagerort zuordnen', exact: true });
+  await expect(select.locator('option[value="' + second + '"]')).toHaveText(/Fixture alternate location/);
+  await expect(select.locator('option[value="' + first + '"]')).toHaveText(/Fixture cabinet location.*Fixture kitchen wall – Unterschrank/);
+  await select.selectOption(second);
+  await button(page, 'Abbrechen').click();
+  expect(await readLayout()).toEqual(initialLayout);
+
+  const peerContext = await browser.newContext({ baseURL: new URL(page.url()).origin, locale: 'de-DE' });
+  try {
+    const peer = await peerContext.newPage();
+    await signIn(peer, b);
+    await openKitchen(peer);
+    await button(peer, 'Fixture second wall').click();
+    await expect(cabinet(peer, 'Fixture second wall')).toHaveAccessibleName(/Nicht zugeordnet/);
+    const disclosure = page.locator('details.kitchen-furniture-alternative');
+    if (await disclosure.isVisible() && !await disclosure.evaluate(el => el.open)) await disclosure.locator('summary').click();
+    await cabinet(page, 'Fixture second wall', 'Liste').click();
+    await button(page, 'Lagerort zuordnen').click();
+    await select.selectOption(second);
+    await button(page, 'Zuordnen').click();
+    await expect(cabinet(page, 'Fixture second wall')).toHaveAccessibleName(/Fixture alternate location/);
+    await expect(cabinet(peer, 'Fixture second wall')).toHaveAccessibleName(/Fixture alternate location/, { timeout: 10000 });
+    await expect(button(page, 'Fixture second wall')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Zuordnung ändern').click();
+    await select.selectOption(first);
+    await expect(page.getByText(/bleibt auch den anderen Möbeln/)).toBeVisible();
+    await button(page, 'Zuordnen').click();
+    await expect(cabinet(peer, 'Fixture second wall')).toHaveAccessibleName(/Fixture cabinet location/, { timeout: 10000 });
+    await expect(cabinet(page, 'Fixture second wall')).toHaveAccessibleName(/Fixture cabinet location/);
+    await button(page, 'Zuordnung aufheben').click();
+    const unlink = page.getByRole('form', { name: 'Zuordnung: Fixture second wall – Unterschrank' });
+    await button(unlink, 'Zuordnung aufheben').click();
+    await expect(cabinet(peer, 'Fixture second wall')).toHaveAccessibleName(/Nicht zugeordnet/, { timeout: 10000 });
+    await persisted(readLayout).toEqual(initialLayout);
+    await button(page, 'Lagerort zuordnen').click();
+    await select.selectOption(second);
+    await button(page, 'Zuordnen').click();
+    const expected = structuredClone(initialLayout);
+    expected.walls[1].furniture[0].locationId = second;
+    await persisted(readLayout).toEqual(expected);
+    await page.reload();
+    await openKitchen(page);
+    await button(page, 'Fixture second wall').click();
+    await expect(cabinet(page, 'Fixture second wall')).toHaveAccessibleName(/Fixture alternate location/);
+    await expect(page.getByText('Fixture second wall – Unterschrank', { exact: true }).first()).toBeVisible();
+    expect(await items(households, 'stock')).toEqual(originalStock);
+    expect(await items(households, 'location')).toEqual(originalLocations);
+    const outsider = await c.client.from('household_items').select('id').eq('household_id', shared.id).eq('kind', 'kitchen_layout');
+    expect(outsider.error).toBeNull();
+    expect(outsider.data).toEqual([]);
+  } finally { await peerContext.close(); }
 });

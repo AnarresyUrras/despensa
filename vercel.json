@@ -6,7 +6,8 @@
       "work/v2-ui-integration": false,
       "feature/106-application-feedback": false,
       "work/v2-feedback-validation": false,
-      "work/test-251-final": false
+      "work/test-251-final": false,
+      "work/159-kitchen-location": false
     }
   }
 }

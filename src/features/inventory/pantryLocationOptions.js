@@ -1,3 +1,4 @@
+import { kitchenFurnitureName } from './kitchenPresentation.js';
 import { LOC_FREEZER } from '../../constants/locations.js';
 import { STOCK_FREEZER_OPTION, stockPlacementOptions } from '../../domain/stockFreezerPlacement.js';
 
@@ -9,7 +10,7 @@ export function pantryLocationOptions(locations, freezerLayouts, kitchenLayout, 
     for (const item of wall.furniture) {
       if (!item.locationId) continue;
       const entries = references.get(item.locationId) ?? [];
-      entries.push(t('inventory.location.furnitureReference', { wall: wall.name, furniture: item.name }));
+      entries.push(kitchenFurnitureName(wall.name, item.name));
       references.set(item.locationId, entries);
     }
   }

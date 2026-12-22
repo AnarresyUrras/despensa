@@ -93,7 +93,7 @@ test('selects a furniture row on the canvas without opening a blocking form', ()
   const { svg, furniture, onApply } = openEditor();
   pointer(furniture(), 'pointerdown', 110, 60);
   pointer(svg, 'pointerup', 110, 60);
-  const row = button('Schrank A bearbeiten').closest('li');
+  const row = button('Wand A – Schrank A bearbeiten').closest('li');
   expect(row.getAttribute('aria-current')).toBe('true');
   expect(screen.queryByRole('heading', { name: 'Möbel konfigurieren' })).toBeNull();
   pointer(furniture(), 'pointerdown', 110, 60);

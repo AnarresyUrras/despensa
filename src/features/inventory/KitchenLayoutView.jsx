@@ -2,8 +2,10 @@ import { inventoryQuantity, useInventoryLocale } from './inventoryLocale.js';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { KitchenLayoutEditor } from './KitchenLayoutEditor.jsx';
-import { KITCHEN_STORAGE_TYPES, projectKitchenInventory } from './kitchenLayoutRules.js';
+import { KITCHEN_STORAGE_TYPES, projectKitchenInventory, updateKitchenFurniture } from './kitchenLayoutRules.js';
 import { KitchenFurnitureDrawing } from './KitchenFurnitureDrawing.jsx';
+import { kitchenFurnitureName } from './kitchenPresentation.js';
+import { KitchenLocationAssignment } from './KitchenLocationAssignment.jsx';
 import { createKitchenPreview } from './kitchenLayoutPreview.js';
 import './kitchenLayout.css';
 
@@ -20,6 +22,13 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
     : t('inventory.kitchen.unassigned');
   const searchLabel = count => t('inventory.kitchen.matches', { count: quantity(count) });
   const [editing, setEditing] = useState(null);
+  const [assignment, setAssignment] = useState(null);
+  const [assignmentSaving, setAssignmentSaving] = useState(false);
+  const [assignmentError, setAssignmentError] = useState('');
+  const activeAssignmentRef = useRef(null);
+  const selectionTriggerRef = useRef(null);
+  const restoreFocusRef = useRef(false);
+  const submittingRef = useRef(null);
   const activeEditorRef = useRef(null);
   const stagePanelRef = useRef(null);
   const workspaceRef = useRef(null);
@@ -31,6 +40,9 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
     setWasActive(active);
     if (!active) {
       setEditing(null);
+      setAssignment(null);
+      setAssignmentSaving(false);
+      setAssignmentError('');
       setSelectedWallId(null);
       setSelectedFurnitureId(null);
     }
@@ -44,7 +56,18 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
     (item.location?.id ?? null) === selectedLocationId);
   const selectedGroup = groups.find(group => group.cat.id === selectedLocationId);
 
-  function selectFurniture(item) {
+  function closeAssignment(restoreFocus = false) {
+    activeAssignmentRef.current = null;
+    setAssignment(null);
+    setAssignmentSaving(false);
+    setAssignmentError('');
+    if (restoreFocus) restoreFocusRef.current = true;
+  }
+
+  function selectFurniture(item, event) {
+    if (assignmentSaving) return;
+    closeAssignment();
+    selectionTriggerRef.current = event.currentTarget;
     setSelectedFurnitureId(item.id);
     // An unmapped selection releases the location filter; other filters stay intact.
     // This is a presentation action, not an inventory transfer.
@@ -55,7 +78,53 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
     return item.location ? selectedLocationId === item.location.id : selectedFurniture?.id === item.id;
   }
 
+  function openAssignment(unlink = false) {
+    if (isPreview || !onApplyLayout || assignmentSaving || !selectedFurniture || !isStorage(selectedFurniture)) return;
+    const session = {
+      expected: structuredClone(layout), wallId: wall.id, furnitureId: selectedFurniture.id,
+      originalId: selectedFurniture.locationId, name: kitchenFurnitureName(wall.name, selectedFurniture.name), unlink
+    };
+    activeAssignmentRef.current = session;
+    setAssignment(session);
+    setAssignmentError('');
+  }
+
+  async function saveAssignment(locationId) {
+    const session = assignment;
+    if (!session || activeAssignmentRef.current !== session || submittingRef.current === session) return;
+    setAssignmentError('');
+    if (JSON.stringify(layout) !== JSON.stringify(session.expected)) {
+      setAssignmentError(t('inventory.kitchen.assignmentChanged'));
+      return;
+    }
+    const categories = groups.filter(group => !group.virtual).map(group => group.cat);
+    const failed = () => {
+      if (activeAssignmentRef.current === session) setAssignmentError(t('inventory.kitchen.assignmentFailed'));
+    };
+    try {
+      const next = updateKitchenFurniture(session.expected, session.wallId, session.furnitureId, { locationId }, categories);
+      submittingRef.current = session;
+      setAssignmentSaving(true);
+      const onSaved = () => {
+        if (activeAssignmentRef.current !== session) return;
+        closeAssignment(true);
+        setSelectedWallId(session.wallId);
+        setSelectedFurnitureId(session.furnitureId);
+        onSelectLocation?.(locationId);
+      };
+      const result = await onApplyLayout(next, session.expected, onSaved);
+      if (result === true || result === undefined) onSaved();
+      else if (result === false) failed();
+    } catch { failed(); }
+    finally {
+      if (submittingRef.current === session) submittingRef.current = null;
+      if (activeAssignmentRef.current === session) setAssignmentSaving(false);
+    }
+  }
+
   function openEditor() {
+    if (assignmentSaving) return;
+    closeAssignment();
     const session = { initial: isPreview ? null : structuredClone(layout) };
     activeEditorRef.current = session;
     setEditing(session);
@@ -67,8 +136,18 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
   }
 
   useLayoutEffect(() => {
-    if (!active) activeEditorRef.current = null;
+    if (!active) {
+      activeEditorRef.current = null;
+      activeAssignmentRef.current = null;
+    }
   }, [active]);
+
+  useLayoutEffect(() => {
+    if (!assignment && restoreFocusRef.current) {
+      restoreFocusRef.current = false;
+      selectionTriggerRef.current?.focus();
+    }
+  }, [assignment]);
 
   const desktopPlan = active && desktop && !editing;
   useLayoutEffect(() => {
@@ -111,7 +190,7 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
       return result;
     }}/>;
 
-  const editButton = (onApplyLayout && <button type="button" className="secondary kitchen-edit-trigger" aria-label={t('inventory.kitchen.editLayout')} title={t('inventory.kitchen.editLayout')} onClick={openEditor}>
+  const editButton = (onApplyLayout && <button type="button" className="secondary kitchen-edit-trigger" aria-label={t('inventory.kitchen.editLayout')} title={t('inventory.kitchen.editLayout')} disabled={assignmentSaving} onClick={openEditor}>
           <Pencil size={18} aria-hidden="true"/> <span className="kitchen-wide-label">{t('inventory.kitchen.editLayout')}</span>
         </button>);
   const status = <>
@@ -130,7 +209,8 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
             {walls.map(candidate => (
               <button key={candidate.id} type="button" className="secondary" aria-pressed={candidate.id === wall.id}
                 data-search-match={searching && candidate.matchCount > 0}
-                onClick={() => {
+                disabled={assignmentSaving} onClick={() => {
+                  closeAssignment();
                   setSelectedWallId(candidate.id);
                   setSelectedFurnitureId(null);
                   if (desktopPlan && candidate.id !== wall.id) onSelectLocation?.(null);
@@ -144,16 +224,16 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
           <div className="kitchen-elevation-stage" style={{ '--kitchen-wall-ratio': wall.width / wall.height }}>
             <svg className="kitchen-elevation" viewBox={`0 0 ${wall.width} ${wall.height}`} aria-hidden="true" focusable="false">
               <rect width={wall.width} height={wall.height} fill="var(--color-canvas)"/>
-              {wall.furniture.map(item => <KitchenFurnitureDrawing key={item.id} item={item}/>)}
+              {wall.furniture.map(item => <KitchenFurnitureDrawing key={item.id} item={item} wallName={wall.name}/>)}
             </svg>
             {wall.furniture.filter(isStorage).map(item => (
               <button key={item.id} type="button" className="kitchen-furniture-hitbox"
-                aria-label={t('inventory.kitchen.planItem', { name: item.name, location: locationLabel(item), matches: matchLabel(item), x: quantity(item.x), y: quantity(item.y) })}
+                aria-label={t('inventory.kitchen.planItem', { name: kitchenFurnitureName(wall.name, item.name), location: locationLabel(item), matches: matchLabel(item), x: quantity(item.x), y: quantity(item.y) })}
                 data-search-match={searching && item.matchCount > 0}
                 aria-pressed={isSelected(item)}
                 style={{ left: `${item.x / wall.width * 100}%`, top: `${item.y / wall.height * 100}%`,
                   width: `${item.width / wall.width * 100}%`, height: `${item.height / wall.height * 100}%` }}
-                onClick={() => selectFurniture(item)}/>
+                disabled={assignmentSaving} onClick={event => selectFurniture(item, event)}/>
             ))}
           </div>
   );
@@ -163,29 +243,48 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
               <ul>{listedFurniture.map(item => (
                 <li key={item.id}>{isStorage(item) ? (
                   <button type="button" className="secondary kitchen-furniture-choice" aria-pressed={isSelected(item)}
-                    aria-label={t('inventory.kitchen.listItem', { name: item.name, location: locationLabel(item), matches: matchLabel(item), x: quantity(item.x), y: quantity(item.y) })}
+                    aria-label={t('inventory.kitchen.listItem', { name: kitchenFurnitureName(wall.name, item.name), location: locationLabel(item), matches: matchLabel(item), x: quantity(item.x), y: quantity(item.y) })}
                     data-search-match={searching && item.matchCount > 0}
-                    onClick={() => selectFurniture(item)}>
-                    <b>{item.name}</b><small>{locationLabel(item)}{matchLabel(item)}</small>
+                    disabled={assignmentSaving} onClick={event => selectFurniture(item, event)}>
+                    <b>{kitchenFurnitureName(wall.name, item.name)}</b><small>{locationLabel(item)}{matchLabel(item)}</small>
                   </button>
-                ) : item.name}</li>
+                ) : kitchenFurnitureName(wall.name, item.name)}</li>
               ))}</ul>
             ) : <p className="muted">{t('inventory.kitchen.noFurniture')}</p>}
   </>;
-  const notes = <>
+  const selectionActions = <>
           {selectedFurniture && !selectedFurniture.location && (
-            <p className="kitchen-selection-note"><b>{selectedFurniture.name}</b> – {t('inventory.kitchen.unassignedNote')}</p>
+            <p className="kitchen-selection-note"><b>{kitchenFurnitureName(wall.name, selectedFurniture.name)}</b> – {t('inventory.kitchen.unassignedNote')}</p>
           )}
+      {assignment ? <KitchenLocationAssignment session={assignment} layout={layout} groups={groups}
+          saving={assignmentSaving} error={assignmentError} onConfirm={saveAssignment} onCancel={() => closeAssignment(true)}/>
+          : selectedFurniture && isStorage(selectedFurniture) && !isPreview && onApplyLayout &&
+          <div className="kitchen-assignment-actions kitchen-editor-actions">
+            <button type="button" className="secondary" onClick={() => openAssignment()}>
+              {t(selectedFurniture.locationId ? 'inventory.kitchen.changeAssignment' : 'inventory.kitchen.assignLocation')}
+            </button>
+            {selectedFurniture.locationId && <button type="button" className="secondary" onClick={() => openAssignment(true)}>
+              {t('inventory.kitchen.unlinkLocation')}
+            </button>}
+          </div>
+      }
       {selectedGroup && (
         <div className="kitchen-location-selection">
           <p><b>{selectedGroup.cat.name}</b> · {t('inventory.kitchen.selectedProductCount', { products: productCount(selectedGroup.items.length) })}</p>
-          <button type="button" className="secondary" onClick={() => {
+          <button type="button" className="secondary" disabled={assignmentSaving} onClick={() => {
+            closeAssignment();
             setSelectedFurnitureId(null);
             onSelectLocation?.(null);
           }}>{t('inventory.kitchen.showAll')}</button>
         </div>
       )}
-      {unassigned.length > 0 && <p className="muted kitchen-inventory-note">{t('inventory.kitchen.unassignedLocations', { count: unassigned.length, formattedCount: quantity(unassigned.length) })}</p>}
+  </>;
+  const notes = <>
+      {unassigned.length > 0 && <div className="muted kitchen-inventory-note">
+        <p>{t('inventory.kitchen.unassignedLocations', { count: unassigned.length, formattedCount: quantity(unassigned.length) })}</p>
+        <ul className="kitchen-unassigned-list">{unassigned.filter(group => !group.virtual).map(group =>
+          <li key={group.cat.id}>{t('inventory.kitchen.locationSummary', { name: group.cat.name, products: productCount(group.items.length) })}</li>)}</ul>
+      </div>}
       <p className="muted kitchen-inventory-note">{selectedGroup ? t(desktopPlan ? 'inventory.kitchen.selectedDesktopHint' : 'inventory.kitchen.selectedMobileHint') : t(desktopPlan ? 'inventory.kitchen.allDesktopHint' : 'inventory.kitchen.allMobileHint')}</p>
   </>;
 
@@ -207,12 +306,13 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
             {furnitureList}
           </details>}
         </>}
-        {!desktopPlan && notes}
+        {!desktopPlan && <>{selectionActions}{notes}</>}
       </div>}
       <div ref={sidePanelRef} className="kitchen-side-panel" role={desktopPlan ? 'region' : undefined}
         aria-label={desktopPlan ? t('inventory.kitchen.cabinetsAndProducts') : undefined} tabIndex={desktopPlan ? 0 : undefined}>
         {desktopPlan && <div className="kitchen-desktop-furniture kitchen-furniture-alternative">
           <h2>{t('inventory.kitchen.cabinets')}</h2>
+          {selectionActions}
           {furnitureList}
           {notes}
         </div>}

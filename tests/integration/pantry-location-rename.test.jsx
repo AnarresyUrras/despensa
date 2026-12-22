@@ -35,8 +35,8 @@ test('manual stock selection distinguishes walls, groups unmapped locations, and
   const form = openManual();
   const selector = form.getByLabelText('Lagerort');
   const options = within(selector);
-  expect(options.getByRole('option', { name: 'Puzzle wand › Unterschrank 2; Fensterwand › Unterschrank 2 · Schrank 1' }).value).toBe(locations[0].id);
-  expect(options.getByRole('option', { name: 'Fensterwand › Unterschrank 2 · Schrank 2' }).value).toBe(locations[1].id);
+  expect(options.getByRole('option', { name: 'Puzzle wand – Unterschrank 2; Fensterwand – Unterschrank 2 · Schrank 1' }).value).toBe(locations[0].id);
+  expect(options.getByRole('option', { name: 'Fensterwand – Unterschrank 2 · Schrank 2' }).value).toBe(locations[1].id);
   expect(within(options.getByRole('group', { name: 'Ohne Zuordnung' })).getByRole('option', { name: 'Keller' }).value).toBe(locations[2].id);
   expect(within(options.getByRole('group', { name: 'Tiefkühlung' })).getByRole('option', { name: 'Gefrierschrank' }).value).toBe(locations[3].id);
   fireEvent.change(selector, { target: { value: locations[1].id } });
@@ -60,7 +60,7 @@ test.each([
   expect(within(select).getByRole('option', { name: placeholder }).value).toBe('');
   expect(within(select).getByRole('group', { name: unmapped })).toBeTruthy();
   expect(within(select).getByRole('option', {
-    name: 'Puzzle wand › Unterschrank 2; Fensterwand › Unterschrank 2 · ' + defaultName
+    name: 'Puzzle wand – Unterschrank 2; Fensterwand – Unterschrank 2 · ' + defaultName
   }).value).toBe(locations[0].id);
   fireEvent.click(button(actions));
   fireEvent.click(button(rename));
@@ -115,10 +115,10 @@ test('rename is explicit, rejects blank and duplicate names, preserves draft on 
   goTab('Vorrat');
   expect(screen.getByRole('heading', { name: 'Backzutaten oben' })).toBeTruthy();
   const manual = openManual();
-  expect(within(manual.getByLabelText('Lagerort')).getByRole('option', { name: 'Puzzle wand › Unterschrank 2; Fensterwand › Unterschrank 2 · Backzutaten oben' }).value).toBe(locations[0].id);
+  expect(within(manual.getByLabelText('Lagerort')).getByRole('option', { name: 'Puzzle wand – Unterschrank 2; Fensterwand – Unterschrank 2 · Backzutaten oben' }).value).toBe(locations[0].id);
   fireEvent.click(manual.getByRole('button', { name: 'Schließen' }));
   fireEvent.click(button('Meine Küche'));
-  expect(screen.getByRole('button', { name: /Unterschrank 2:.*Backzutaten oben.*Plan/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^Puzzle wand – Unterschrank 2:.*Backzutaten oben.*Plan/ })).toBeTruthy();
 });
 
 const normalizedId = 'loc-10000000-0000-4000-8000-000000000001';
@@ -160,7 +160,7 @@ test('v2 sends only the stable ID and observed name; confirmed sync updates the 
   const form = openRename('Schrank 1');
   fireEvent.change(form.getByLabelText('Neuer Name'), { target: { value: 'Vorrat oben' } });
   fireEvent.click(form.getByRole('button', { name: 'Speichern' }));
-  await waitFor(() => expect(manual.getByLabelText('Lagerort').selectedOptions[0].textContent).toBe('Puzzle wand › Unterschrank 2 · Vorrat oben'));
+  await waitFor(() => expect(manual.getByLabelText('Lagerort').selectedOptions[0].textContent).toBe('Puzzle wand – Unterschrank 2 · Vorrat oben'));
   expect(manual.getByLabelText('Lagerort').value).toBe(normalizedId);
   expect(rpc).toHaveBeenLastCalledWith('rename_normalized_pantry_location', { locationId: normalizedId, expectedName: 'Schrank 1', name: 'Vorrat oben' });
   fireEvent.change(manual.getByLabelText('Produkt'), { target: { value: 'Fictional tea' } });

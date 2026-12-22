@@ -36,7 +36,7 @@ normalized purchase flow remain subsequent work.
 ## Pantry locations (#208)
 
 The manual stock selector derives its grouped display labels from the saved
-kitchen layout: wall and furniture names identify mapped locations, including
+kitchen layout: the current wall prefixes the furniture name (wall – furniture) to identify mapped locations, including
 all references when multiple pieces of furniture share one location ID.
 Unmapped locations and the existing freezer shortcut remain available.
 No layout mapping is created or edited by the selector.

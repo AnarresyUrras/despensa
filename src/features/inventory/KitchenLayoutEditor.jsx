@@ -4,6 +4,7 @@ import { Plus, Pencil, Trash2, Check, X } from 'lucide-react';
 import { KitchenFurnitureDragCanvas } from './KitchenFurnitureDragCanvas.jsx';
 import { KitchenColorPalette, KitchenFurnitureCatalog } from './KitchenFurnitureCatalog.jsx';
 import { kitchenPresetPlacement } from './kitchenFurniturePresets.js';
+import { kitchenFurnitureName } from './kitchenPresentation.js';
 import { furnitureLabel } from './kitchenLocale.js';
 import {
   addKitchenFurniture, addKitchenWall, assertKitchenLayout, createKitchenLayout,
@@ -139,6 +140,7 @@ export function KitchenLayoutEditor({ initialLayout, categories, onApply, onCanc
           {!form && <p className="muted kitchen-properties-hint">{wall?.furniture.length ? t('inventory.kitchen.chooseFurnitureHint') : t('inventory.kitchen.addFurnitureHint')}</p>}
           {form && <form className="kitchen-editor-form" onSubmit={submit}>
             <h3>{form.kind === 'wall' ? t('inventory.kitchen.configureWall') : t('inventory.kitchen.configureFurniture')}</h3>
+            {form.kind === 'furniture' && <p className="kitchen-editor-display-name">{kitchenFurnitureName(wall.name, form.values.name)}</p>}
             <label>{t('inventory.kitchen.name')}<input required value={form.values.name} onChange={event => change('name', event.target.value)}/></label>
             {form.kind === 'furniture' && <>
               <label>{t('inventory.kitchen.furnitureType')}<select value={form.values.type} onChange={event => change('type', event.target.value)}>
@@ -175,9 +177,9 @@ export function KitchenLayoutEditor({ initialLayout, categories, onApply, onCanc
           {wall && (
             <ul className="kitchen-editor-furniture">
               {wall.furniture.map(item => <li key={item.id} data-selected={item.id === selectedId} aria-current={item.id === selectedId ? 'true' : undefined}>
-                <span><b>{item.name}</b><small>{furnitureLabel(t, item.type)} · {inventoryQuantity(formats, item.width)} × {inventoryQuantity(formats, item.height)}</small></span>
-                <button type="button" className="icon-btn" disabled={!!form} aria-label={t('inventory.kitchen.editNamed', { name: item.name })} onClick={() => openForm('furniture', item)}><Pencil size={16}/></button>
-                <button type="button" className="icon-btn kitchen-editor-danger" disabled={!!form} aria-label={t('inventory.kitchen.removeNamed', { name: item.name })}
+                <span><b>{kitchenFurnitureName(wall.name, item.name)}</b><small>{furnitureLabel(t, item.type)} · {inventoryQuantity(formats, item.width)} × {inventoryQuantity(formats, item.height)}</small></span>
+                <button type="button" className="icon-btn" disabled={!!form} aria-label={t('inventory.kitchen.editNamed', { name: kitchenFurnitureName(wall.name, item.name) })} onClick={() => openForm('furniture', item)}><Pencil size={16}/></button>
+                <button type="button" className="icon-btn kitchen-editor-danger" disabled={!!form} aria-label={t('inventory.kitchen.removeNamed', { name: kitchenFurnitureName(wall.name, item.name) })}
                   onClick={() => modify(() => removeKitchenFurniture(draft, wall.id, item.id))}><Trash2 size={16}/></button>
               </li>)}
             </ul>
