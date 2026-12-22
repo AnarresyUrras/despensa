@@ -36,6 +36,13 @@ jobs:
         run: node --test e2e/v2/environment.test.mjs e2e/v2/sql-environment.test.mjs
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
+      - name: Run lint, unit and integration checks on combined source
+        run: |
+          npm run lint
+          npm test
+          npm run build
+      - name: Local browser regression
+        run: npm run test:e2e
       - name: Prepare single-use accounts
         shell: bash
         env:

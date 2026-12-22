@@ -10,6 +10,8 @@ import { AppStyles } from './components/layout/AppStyles.jsx';
 import { AppLocale, useLocalePreference } from './i18n/appLocale.js';
 import { SearchBox, InventoryViewSwitch } from './components/ui/ViewControls.jsx';
 import { AuthView } from './features/auth/AuthView.jsx';
+import { PasswordRecoveryView } from './features/auth/PasswordRecoveryView.jsx';
+import { AccountEmailSettings } from './features/auth/AccountEmailSettings.jsx';
 import { HouseholdSetup } from './features/household/HouseholdSetup.jsx';
 import { HouseholdSettings } from './features/household/HouseholdSettings.jsx';
 import {
@@ -310,6 +312,7 @@ function App({ localeCatalogs } = {}) {
 
   const {
     session, setSession, authMode, setAuthMode, email, setEmail, password, setPassword,
+    checkingRecovery, isRecovering, completeRecovery, requestEmailChange,
     activeUserRef, sessionEpochRef, sessionVersion, setSessionVersion, isCurrentSession, auth
   } = useAuthSession({
     setBusy, setMessage, onSessionReset: resetSessionState, onSessionCleanup: cleanupAuthSession,
@@ -1097,6 +1100,12 @@ function App({ localeCatalogs } = {}) {
     setEditing(null);
   }
 
+  if (supabase && (checkingRecovery || isRecovering)) {
+    return <AppLocale.Provider value={locale}><PasswordRecoveryView
+      checking={checkingRecovery} busy={busy} onComplete={completeRecovery} onCancel={logout} message={message}
+    /></AppLocale.Provider>;
+  }
+
   if (supabase && !session) {
     return (
       <AppLocale.Provider value={locale}><AuthView
@@ -1211,11 +1220,16 @@ function App({ localeCatalogs } = {}) {
         )}
 
         {tab === 'settings' && (
-          <HouseholdSettings
-            key={`${session?.user?.id ?? 'local'}:${household?.id ?? 'none'}`}
-            cloudEnabled={!!supabase} signedIn={!!session}
-            household={household} disabled={navigationDisabled} client={supabase}
-          />
+          <>
+            <HouseholdSettings
+              key={`${session?.user?.id ?? 'local'}:${household?.id ?? 'none'}`}
+              cloudEnabled={!!supabase} signedIn={!!session}
+              household={household} disabled={navigationDisabled} client={supabase}
+            />
+            {supabase && session?.user?.email && <AccountEmailSettings
+              key={session.user.id} currentEmail={session.user.email} disabled={navigationDisabled || busy}
+              onRequestChange={requestEmailChange}/>}
+          </>
         )}
 
         {tab === 'recipes' && (
