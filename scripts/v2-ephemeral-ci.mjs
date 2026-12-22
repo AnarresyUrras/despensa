@@ -31,7 +31,20 @@ const args = ['npx', '--yes', 'supabase@' + cliVersion];
 function command(bin, argv, options = {}) {
   const result = spawnSync(bin, argv, { cwd: workdir, env, encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 8 * 1024 * 1024, timeout: 600000, ...options });
-  if (result.error || result.status !== 0) throw new Error('Ephemeral CI command failed: ' + bin + ' ' + argv.slice(0, 3).join(' '));
+  if (result.error || result.status !== 0) {
+    // Surface database migration assertions without printing connection values
+    // or raw CLI output. Only an ERROR line from the disposable schema is logged.
+    if (bin === 'psql' && argv.includes('-f')) {
+      const match = result.stderr?.split('\n').find(line => /ERROR:/.test(line));
+      if (match) {
+        const diagnostic = match.slice(match.indexOf('ERROR:')).slice(0, 300);
+        if (!/password|token|secret|sb_(?:secret|publishable)|https?:\/\/|postgres(?:ql)?:\/\//iu.test(diagnostic)) {
+          console.error(diagnostic);
+        }
+      }
+    }
+    throw new Error('Ephemeral CI command failed: ' + bin + ' ' + argv.slice(0, 3).join(' '));
+  }
   return result.stdout ?? '';
 }
 function cli(...argv) {
@@ -58,18 +71,23 @@ try {
   }
   const migrations = readdirSync(join(root, 'supabase/migrations')).filter(name => /^\d{8}_.+\.sql$/u.test(name)).sort();
   if (!migrations.length || migrations[0] !== '20261208_baseline.sql') throw new Error('Invalid migration sequence.');
+  const admin = createClient(target.url, target.secret, { auth: { persistSession: false, autoRefreshToken: false } });
   for (const name of migrations) {
     try {
       command('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', join(root, 'supabase/migrations', name)], { env: pgEnv });
     } catch (error) { throw new Error('Fresh isolated migration failed: ' + name, { cause: error }); }
+    if (name === '20261208_baseline.sql') {
+      // The next migration checks this documented installation prerequisite.
+      // Use the private bucket's actual Storage API, never SQL metadata writes.
+      const result = await admin.storage.createBucket('household-files', {
+        public: false, fileSizeLimit: 5242880,
+        allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
+      });
+      if (result.error) throw new Error('Private fixture bucket could not be created.');
+      console.log('Baseline and private fixture bucket ready.');
+    }
   }
-  const admin = createClient(target.url, target.secret, { auth: { persistSession: false, autoRefreshToken: false } });
   sql("notify pgrst, 'reload schema'");
-  const result = await admin.storage.createBucket('household-files', {
-    public: false, fileSizeLimit: 5242880,
-    allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
-  });
-  if (result.error) throw new Error('Private fixture bucket could not be created.');
   console.log('Applied ' + migrations.length + ' migrations and created private fixture bucket (' + ((Date.now()-start)/1000).toFixed(1) + 's).');
 
   // SQL regression scripts are destructive only to their own rolled-back
