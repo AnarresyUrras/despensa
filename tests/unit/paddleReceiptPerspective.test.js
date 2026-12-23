@@ -24,3 +24,17 @@ describe('local receipt perspective evidence',()=>{
   expect(text).toBeNull();
  });
 });
+
+it('accepts a reconciled whole reading retaining the three partial amounts and enriching missing deposit quantity',()=>{
+ const previous={text:'NORMA\nMW-Pfand 1 Flasche 0,32 € B\nNürnberger Obl aten- 2,89 € A\nDominosteine Zartbitter 2,99 € A\nSumme 13,83 €'};
+ const candidate={text:'NORMA\n1 BUDWEISER Premi um Lager\n4×0,99 € 3,96 €B\nMW-Pfand 1 Flasche 0,32 € B\n4 × 0,08\nNürnberger Obl aten- 2,89 € A\nMix Max Kleinkuchen 2,49 €A\nDominosteine Zartbitter 2,99 € A\nBaguette-Brötchen\n2× 0,59 € 1.18€A\nEinkaufswert 13,83 €\nSumme 13,83 €'};
+ expect(preferPaddleCandidate(previous,candidate)).toBe(true);
+ expect(preferPaddleCandidate({text:previous.text.replace('0,32 € B','0,32 € B\n2 × 0,16')},candidate)).toBe(false);
+ expect(preferPaddleCandidate(previous,{text:candidate.text.replace('Summe 13,83','Summe 13,836')})).toBe(false);
+ // A separate recognition pass has a differing leading product marker and an
+ // unreadable printed Summe. Do not silently drop/change that name; the user
+ // can compare the independently reconciled candidate and explicitly choose it.
+ const second={text:'NORMA\nC BUDWEISER Premi um Lager\n4 ×0,99 € 3,96 € B\nMw-Pfand 1 Flasche\n4 × 0,08 0,32 € B\nNürnberger Obl aten- 2,89 € A\nMix Max Kleinkuchen 2,49 €A\nDominosteine Zartbitter 2.99 € A\nBaguette-Brötchen\n2× 0,59 € 1.18€A\n1 Einkaufswert 13,83 €\nSumme 13,836\nArtikel 9\nGegeben\nMasterCard 13.83 €'};
+ expect(parseReceiptOcr(second).items).toHaveLength(6);
+ expect(preferPaddleCandidate(second,candidate)).toBe(false);
+});

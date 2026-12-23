@@ -82,7 +82,11 @@ export function ReceiptPreparation({
   const [formDraft, setFormDraft] = useState(initialSnapshot.formDraft ?? null);
   const [legacyReviewDraft, setLegacyReviewDraft] = useState(initialSnapshot.legacyReviewDraft ?? null);
   const [paddleCandidate, setPaddleCandidate] = useState(initialSnapshot.paddleCandidate ?? null);
-  const [paddleCandidateReview, setPaddleCandidateReview] = useState(initialSnapshot.paddleCandidateReview ?? null);
+  const [paddleCandidateReview, setPaddleCandidateReview] = useState(() => {
+    const saved=initialSnapshot.paddleCandidateReview;
+    if (!saved) return {};
+    return 'normalizedDraft' in saved ? { [initialSnapshot.paddleCandidate?.stage ?? 'legacy']:saved } : saved;
+  });
   const [paddlePrevious, setPaddlePrevious] = useState(initialSnapshot.paddlePrevious ?? null);
   const [paddleAvailability, setPaddleAvailability] = useState(null);
   const [paddleRunning, setPaddleRunning] = useState(false);
@@ -122,7 +126,7 @@ export function ReceiptPreparation({
     if (locked || paddleRef.current || !showPaddle || !paddleAvailability) return;
     const controller = new AbortController();
     paddleRef.current = controller;
-    setPaddleRunning(true);setPaddleMessage('');setPaddleCandidate(null);setPaddleCandidateReview(null);
+    setPaddleRunning(true);setPaddleMessage('');setPaddleCandidate(null);setPaddleCandidateReview({});
     try {
       const candidate = await readPaddleReceipt(photo,{signal:controller.signal});
       if(!controller.signal.aborted && paddleRef.current===controller)setPaddleCandidate(candidate);
@@ -133,19 +137,28 @@ export function ReceiptPreparation({
       if(paddleRef.current===controller){paddleRef.current=null;setPaddleRunning(false);}
     }
   }
+  function previewPaddleAlternative(alternative) {
+    if(locked || !paddleCandidate || !showPaddle) return;
+    // Switching the preview alone never changes the editable receipt draft.
+    const { alternatives, diagnostics: report, ...previous } = paddleCandidate;
+    setPaddleCandidate({...alternative, alternatives:[previous,...(alternatives??[]).filter(entry=>entry.stage!==alternative.stage)],
+      diagnostics:report?{...report,selected:alternative.stage,selection:'manual-preview'}:null});
+    setPaddleMessage('');
+  }
   function selectPaddle() {
     if(locked || !showPaddle || !paddleCandidate || !paddleParsed) return;
     try {
       const next = normalizedDraft ? { ...createNormalizedReceiptDraft(paddleParsed), id:normalizedDraft.id } : null;
       setPaddlePrevious({ result,error,diagnostics,normalizedDraft,formDraft,legacyReviewDraft,retailerOverride });
       setResult(paddleCandidate);setError(false);setDiagnostics(null);
-      setNormalizedDraft(paddleCandidateReview?.normalizedDraft ?? next);setFormDraft(paddleCandidateReview?.formDraft ?? null);setLegacyReviewDraft(paddleCandidateReview?.legacyReviewDraft ?? null);
-      if(paddleCandidateReview)setRetailerOverride(paddleCandidateReview.retailerOverride);setSaveError('');
+      const previousReview=paddleCandidateReview[paddleCandidate.stage ?? 'legacy'];
+      setNormalizedDraft(previousReview?.normalizedDraft ?? next);setFormDraft(previousReview?.formDraft ?? null);setLegacyReviewDraft(previousReview?.legacyReviewDraft ?? null);
+      if(previousReview)setRetailerOverride(previousReview.retailerOverride);setSaveError('');
     } catch (failure) { setPaddleMessage(receiptValidationMessage(failure,t)); }
   }
   function restorePaddleOriginal() {
     if(locked || operationId!==null || !paddlePrevious) return;
-    setPaddleCandidateReview({normalizedDraft,formDraft,legacyReviewDraft,retailerOverride});
+    setPaddleCandidateReview(previous=>({...previous,[result?.stage ?? 'legacy']:{normalizedDraft,formDraft,legacyReviewDraft,retailerOverride}}));
     setResult(paddlePrevious.result);setError(paddlePrevious.error);setDiagnostics(paddlePrevious.diagnostics);
     setNormalizedDraft(paddlePrevious.normalizedDraft);setFormDraft(paddlePrevious.formDraft);
     setLegacyReviewDraft(paddlePrevious.legacyReviewDraft);setRetailerOverride(paddlePrevious.retailerOverride);
@@ -341,7 +354,7 @@ export function ReceiptPreparation({
 
   function retry() {
     paddleRef.current?.abort();
-    setPaddleCandidate(null);setPaddleCandidateReview(null);setPaddlePrevious(null);setPaddleMessage('');
+    setPaddleCandidate(null);setPaddleCandidateReview({});setPaddlePrevious(null);setPaddleMessage('');
     setComparison(null);
     setComparisonMessage('');
     setDiagnostics(null);
@@ -420,10 +433,24 @@ export function ReceiptPreparation({
             <p>{paddleParsed.retailer??t('receipts.review.notDetected')} · {paddleParsed.date?formats.formatDate(paddleParsed.date):t('receipts.review.notDetected')}</p>
             <p>{t(paddleParsed.reconciled?'receipts.paddle.reconciled':'receipts.prepare.checkAmounts')}</p>
             <ul>{paddleParsed.items.map((item,index)=><li key={index}>{item.description} · {formats.formatEur(item.amountCents/100)}</li>)}</ul>
+            {paddleCandidate.alternatives?.some(entry=>entry.text!==paddleCandidate.text) && <details>
+              <summary>{t('receipts.paddle.compareReadings')}</summary>
+              <p>{t('receipts.paddle.compareWarning')}</p>
+              {paddleCandidate.alternatives.filter(entry=>entry.text!==paddleCandidate.text).map(entry=>{
+                const candidateReceipt=parseReceiptOcr(entry, normalized ? { retailerOverride: retailerOverride || null } : undefined);
+                return <section key={entry.stage} className="card">
+                  <h4>{entry.stage}</h4>
+                  <p>{t('receipts.diagnostics.receiptSummary',{count:formats.formatNumber(candidateReceipt.items.length),amount:Number.isSafeInteger(candidateReceipt.totalCents)?formats.formatEur(candidateReceipt.totalCents/100):t('receipts.review.notDetected')})}</p>
+                  <p>{t(candidateReceipt.reconciled?'receipts.paddle.reconciled':'receipts.prepare.checkAmounts')}</p>
+                  <ul>{candidateReceipt.items.map((item,index)=><li key={index}>{item.description} · {formats.formatEur(item.amountCents/100)}</li>)}</ul>
+                  <button type="button" className="secondary" disabled={locked||!candidateReceipt.items.length} onClick={()=>previewPaddleAlternative(entry)}>{t('receipts.paddle.previewReading',{stage:entry.stage})}</button>
+                </section>;
+              })}
+            </details>}
             <PaddleDiagnostics candidate={paddleCandidate} t={t}/>
             <p>{t('receipts.paddle.keepHint')}</p>
             <button type="button" className="primary" disabled={locked||!paddleParsed.items.length} onClick={selectPaddle}>{t('receipts.paddle.use')}</button>
-            <button type="button" className="secondary" disabled={locked} onClick={()=>{setPaddleCandidate(null);setPaddleCandidateReview(null);}}>{t('receipts.paddle.keep')}</button>
+            <button type="button" className="secondary" disabled={locked} onClick={()=>{setPaddleCandidate(null);setPaddleCandidateReview({});}}>{t('receipts.paddle.keep')}</button>
           </section>}
         </>}
         {!confirmed && result?.engine==='paddle-tiny' && <div className="notice">

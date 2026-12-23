@@ -79,7 +79,7 @@ export const normaParser = {
   matches(header) {
     return header.some(line => /^N[O0]RMA(?:\s+[I1|])?$/i.test(line) || domain.test(line) || splitDomain.test(line));
   },
-  subtotalLabel: /^EINKAUFSWERT(?=\s|:|$)/i,
+  subtotalLabel: /^(?:[1I|]\s+)?EINKAUFSWERT(?=\s|:|$)/i,
   normalizeTotalLine(line) {
     return line.replace(/^[,.]UMME(?=\s|:|$)/i, 'SUMME');
   },
@@ -89,13 +89,13 @@ export const normaParser = {
   normalizeAmounts(line) {
     // Correct only an OCR currency glyph after an intact two-decimal amount.
     // Never truncate, round or repair malformed digits.
-    return line.replace(/(?<![\d.])(-?\d+)\.(\d{2})(?=\s*(?:€|EUR|[A-Z]$|$)|\s+[-\d])/gi, '$1,$2').replace(/(,\d{2})\s+(?:©|&E)(?=\s+[A-Z]$|\s+[-\d]|$)/gi, '$1 €');
+    return line.replace(/(?<![\d.])(-?\d+)\.(\d{2})(?=\s*(?:€|EUR|[A-Z]$|$)|\s+[-\d])/gi, '$1,$2').replace(/(,\d{2})\s+(?:©|&E)(?=\s+[A-Z]$|\s+[-\d]|$)/gi, '$1 €').replace(/([,.]\d{2}\s*(?:€|EUR))(?=[AB]$)/gi, '$1 ');
   },
   multilineAmounts: true,
   isDescription(line) {
     // Never use a malformed monetary line, a URL or the store logo as the
     // description of a subsequent quantity line.
-    return /^\p{L}/u.test(line) && !/[€©%]|\d[,.]\d|\bEUR\b/i.test(line) &&
+    return /^(?:\d+\s+)?\p{L}/u.test(line) && !/[€©%]|\d[,.]\d|\bEUR\b/i.test(line) &&
       !/^(?:NORMA|WWW\.|UST\b)/i.test(line);
   }
 };

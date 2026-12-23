@@ -21,7 +21,8 @@
       "work/recipe-shopping-links": false,
       "work/measured-recipe-cooking": false,
       "work/paddle-reader": false,
-      "work/paddle-resolution": false
+      "work/paddle-resolution": false,
+      "work/paddle-parser": false
     }
   }
 }
