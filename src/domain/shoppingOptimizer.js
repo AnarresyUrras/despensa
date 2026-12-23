@@ -23,10 +23,45 @@ function day(value) {
   return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === value ? parsed : null;
 }
 
+// Canonical numeric fields can contain decimal amounts. Do arithmetic on
+// their shortest decimal representations before converting back to a safe
+// number, so 3 × 0.07 g does not become an extra fourth package.
+function decimal(value) {
+  const [mantissa, exponent = '0'] = String(value).toLowerCase().split('e');
+  const [whole, fraction = ''] = mantissa.split('.');
+  let coefficient = BigInt(whole + fraction);
+  let scale = fraction.length - Number(exponent);
+  if (scale < 0) { coefficient *= 10n ** BigInt(-scale); scale = 0; }
+  return { coefficient, scale };
+}
+
+function decimalNumber(coefficient, scale) {
+  return Number(String(coefficient) + 'e-' + scale);
+}
+
+function decimalProduct(a, b) {
+  const left = decimal(a), right = decimal(b);
+  return decimalNumber(left.coefficient * right.coefficient, left.scale + right.scale);
+}
+
+function wholePackages(required, size) {
+  const a = decimal(required), b = decimal(size);
+  const numerator = a.coefficient * 10n ** BigInt(b.scale);
+  const denominator = b.coefficient * 10n ** BigInt(a.scale);
+  return Number((numerator + denominator - 1n) / denominator);
+}
+
+function decimalExcess(amount, required) {
+  const a = decimal(amount), b = decimal(required);
+  const scale = Math.max(a.scale,b.scale);
+  return Math.max(0, decimalNumber(a.coefficient * 10n ** BigInt(scale-a.scale) -
+    b.coefficient * 10n ** BigInt(scale-b.scale), scale));
+}
+
 export function physicalAmount(qty, unit) {
   const conversion = units.get(nameKey(unit));
   if (!positive(qty) || !conversion) return null;
-  const amount = qty * conversion[1];
+  const amount = decimalProduct(qty, conversion[1]);
   return positive(amount) && (conversion[0] !== 'pieces' || Number.isSafeInteger(amount))
     ? { qty: amount, unit: conversion[0] } : null;
 }
@@ -54,9 +89,10 @@ export function collectShoppingObservations(data, pricing, voided, today) {
       unitCents: raw.amountCents / raw.packageCount / measure.qty * (measure.unit === 'pieces' ? 1 : 1000) };
     const key = JSON.stringify([raw.productId, retailer.key, measure.unit, measure.qty]);
     const old = latest.get(key);
+    const currentPrice = old ? BigInt(entry.amountCents) * BigInt(old.packageCount) : 0n;
+    const pastPrice = old ? BigInt(old.amountCents) * BigInt(entry.packageCount) : 0n;
     if (!old || entry.date > old.date || (entry.date === old.date &&
-      (entry.amountCents / entry.packageCount > old.amountCents / old.packageCount ||
-        (entry.amountCents / entry.packageCount === old.amountCents / old.packageCount &&
+      (currentPrice > pastPrice || (currentPrice === pastPrice &&
           sortText(entry.referenceId, old.referenceId) < 0)))) latest.set(key, entry);
   }
   for (const [productId, offer] of pricing ?? []) {
@@ -93,10 +129,9 @@ export function shoppingRequirementsForOptimizer(data, items) {
     const measured = physicalAmount(item.qty, item.unit);
     // Stock-linked rows use stock units (even pieces may be packages of pieces).
     // Only explicit physical, unlinked recipe rows consume measured units.
-    const packCount = Boolean(item.stockId) || !item.unit || packageUnits.has(nameKey(item.unit)) ||
-      (measured === null && nameKey(item.unit) === nameKey(product.stockUnit));
+    const packCount = Boolean(item.stockId) || !item.unit || packageUnits.has(nameKey(item.unit));
     if (packCount && canonical && positive(Number(item.qty))) {
-      const quantity = physicalAmount(Number(item.qty) * canonical.qty, canonical.unit);
+      const quantity = physicalAmount(decimalProduct(Number(item.qty), canonical.qty), canonical.unit);
       if (quantity) return { ...base, required: quantity.qty, unit: quantity.unit, assumedPackages: true };
     }
     if (!packCount && measured && canonical && measured.unit === canonical.unit) {
@@ -151,15 +186,16 @@ export function stockConstraints(data, requirement, forecastRules, today, { spac
 
 function evaluateOption(requirement, observation, constraints, offer) {
   if (requirement.reason || requirement.unit !== observation.unit || requirement.product.id !== observation.productId) return null;
-  const packages = Math.ceil(requirement.required / observation.size);
-  const amount = packages * observation.size;
-  if (!Number.isSafeInteger(packages) || packages <= 0 || !positive(amount)) return null;
+  const packages = wholePackages(requirement.required, observation.size);
+  if (!Number.isSafeInteger(packages) || packages <= 0) return null;
+  const amount = decimalProduct(packages, observation.size);
+  if (!positive(amount) || amount < requirement.required) return null;
   // Preserve actual purchasable package rounding; prior multi-pack receipt
   // prices are estimates, rounded up to whole cents for the basket.
   const denominator = BigInt(observation.packageCount);
   const total = Number((BigInt(observation.amountCents) * BigInt(packages) + denominator - 1n) / denominator);
   if (!cents(total)) return null;
-  const excess = Math.max(0, amount - requirement.required);
+  const excess = decimalExcess(amount, requirement.required);
   const bulk = constraints.invalidExpiry || constraints.invalidCapacity ||
     (constraints.capacity !== null && amount > constraints.capacity) ||
     (excess > 0 && constraints.forecast !== null && excess > constraints.forecast) ? 'blocked' :

@@ -37,8 +37,19 @@ describe('shopping optimizer', () => {
     data.products[0]=product('p-rice','Rice',6,'pieces');
     const prices=new Map([['p-rice',{observations:[observation('a','A',300,6,'pieces')]}]]);
     expect(run(data,{pricing:prices}).single.lines[0]).toMatchObject({required:3,packages:1,excess:3,assumedPackages:false});
+    data.shopping[0].qty=1.5;
+    expect(run(data,{pricing:prices}).options[0].reason).toBe('unknownQuantity');
+    data.shopping[0].qty=3;
     data.shopping[0].unit=null;
     expect(run(data,{pricing:prices}).single.lines[0]).toMatchObject({required:18,packages:3,excess:0,assumedPackages:true});
+  });
+
+  it('uses nominal decimal amounts at boundaries rather than adding a spurious fourth package', () => {
+    const data=baseData([row('rice','Rice',3)]);
+    data.products[0]=product('p-rice','Rice',0.07,'g');
+    const prices=new Map([['p-rice',{observations:[observation('a','A',100,0.07)]}]]);
+    expect(run(data,{pricing:prices}).single.lines[0]).toMatchObject({required:0.21,packages:3,amount:0.21,excess:0,total:300});
+    expect(physicalAmount(1.001,'kg')).toEqual({qty:1001,unit:'g'});
   });
 
   it('rounds purchasable package counts, totals, excess and target-price estimate', () => {
