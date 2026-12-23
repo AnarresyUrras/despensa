@@ -1488,6 +1488,7 @@ export const de = {
   },
   locale: { label: 'Sprache' },
   auth: {
+    aboutSquiroo: 'Mehr über Squiroo',
     login: 'Anmelden',
     createAccount: 'Konto erstellen',
     privateAccess: 'Privater Zugang für euren Haushalt.',

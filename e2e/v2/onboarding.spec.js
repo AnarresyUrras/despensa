@@ -5,6 +5,12 @@ test('a new household can invite a second account and share a v2 list without a 
   const { a, b, name, trackHome } = freshUsers;
   const peer = await browser.newContext({ ...contextOptions, baseURL: test.info().project.use.baseURL });
   try {
+    await page.goto('/');
+    await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', 'noindex,follow');
+    await page.getByRole('link', { name: 'Mehr über Squiroo' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Wissen, was da ist. Besser planen.');
+    await page.getByRole('link', { name: 'App öffnen' }).first().click();
+    await expect(page.getByLabel('E-Mail-Adresse', { exact: true })).toBeVisible();
     await authenticate(page, a);
     await expect(page.getByRole('heading', { name: 'Haushalt einrichten' })).toBeVisible();
     await page.getByLabel('Name des Haushalts', { exact: true }).fill(name);
@@ -78,5 +84,18 @@ test('a new household can invite a second account and share a v2 list without a 
       { timeout: 10_000 }).toBe(1)
     ]);
     expect(peerNavigations).toEqual([]);
+
+    // A real signed-in household session can visit the public product page
+    // without leaking its private list or invitation and can return unchanged.
+    const committed = await readItems();
+    await other.goto('/welcome/es.html');
+    await expect(other.getByRole('heading', { level: 1 })).toHaveText('Saber qué tienes. Planificar mejor.');
+    await expect(other.getByText(sharedItemName, { exact: true })).toHaveCount(0);
+    expect(await other.locator('html').innerText()).not.toContain(home.join_code);
+    await other.getByRole('link', { name: 'Abrir la app' }).first().click();
+    await expect(other.getByText('Synchronisiert', { exact: true })).toBeVisible({ timeout: 25000 });
+    await nav(other, 'Einkaufsliste');
+    await expect(other.getByText(sharedItemName, { exact: true })).toBeVisible();
+    expect(await readItems()).toEqual(committed);
   } finally { await peer.close(); }
 });

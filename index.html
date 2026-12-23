@@ -9,10 +9,18 @@
   <link rel="manifest" href="/manifest.webmanifest"/>
   <link rel="apple-touch-icon" href="/apple-touch-icon.png"/>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg"/>
+  <meta name="robots" content="noindex,follow"/>
   <title>Squiroo</title>
 </head>
 <body>
   <div id="root"></div>
+  <noscript>
+    <p>
+      <a href="/welcome/de.html" lang="de">Mehr über Squiroo</a> ·
+      <a href="/welcome/es.html" lang="es">Más sobre Squiroo</a> ·
+      <a href="/welcome/en.html" lang="en">About Squiroo</a>
+    </p>
+  </noscript>
   <script type="module" src="/src/main.jsx"></script>
   <script>
     if ('serviceWorker' in navigator) {

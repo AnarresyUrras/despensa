@@ -143,6 +143,7 @@ export const en = {
   },
   locale: { label: 'Language' },
   auth: {
+    aboutSquiroo: 'About Squiroo',
     login: 'Sign in',
     createAccount: 'Create account',
     privateAccess: 'Private access for your household.',
