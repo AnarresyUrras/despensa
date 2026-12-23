@@ -1503,6 +1503,8 @@ function App({ localeCatalogs } = {}) {
             addPurchaseFree={addPurchaseFree}
             deletePurchase={deletePurchase}
             voidedExpenses={expenseVoids.ids}
+            budgetClient={cloudReady ? supabase : null} budgetScope={session?.user?.id && household?.id ? session.user.id + ":" + household.id : null}
+            expensesConfirmed={expenseVoids.confirmed}
             onVoidExpense={data.storageVersion === 2 && expenseVoids.confirmed && cloudReady ? request =>
               runInventoryWorkflow('void_normalized_expense', request, () => expenseVoids.retry()) : undefined}
           />
