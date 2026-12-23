@@ -6,6 +6,7 @@ import { cleanIngs, consumeIngredients } from './ingredientRules.js';
 import { canDeleteRecipe } from './recipeLibrary.js';
 import { ingredientReference } from './recipeEquivalences.js';
 import { recipeDetailsForSave } from './recipeDetails.js';
+import { linkedShoppingForRecipeEdit } from '../shopping/linkedRecipeShopping.js';
 import { FREEZER_MEAL, freezerItemTypeForEdit, isFreezerIngredient, isPendingFreezerMeal } from '../../domain/freezerItemType.js';
 import { inventoryEditPayload } from '../../services/inventoryWorkflows.js';
 import { findFreezerCompartment } from '../freezer/freezerLayoutRules.js';
@@ -347,7 +348,8 @@ export function createRecipeActions({
       };
       if (supabase) {
         const normalized = dataRef.current.storageVersion === 2;
-        const payload = normalized ? { id: original.id, expected: original, changes } : inventoryEditPayload('meal', original, changes);
+        const linkedShopping = normalized ? linkedShoppingForRecipeEdit(dataRef.current, original, changes) : null;
+        const payload = normalized ? { id: original.id, expected: original, changes, ...(linkedShopping ? { linkedShopping } : {}) } : inventoryEditPayload('meal', original, changes);
         if (!Object.keys(payload.changes).length) { saved(); return true; }
         finishFileAction(action);
         let confirmed = false;
@@ -379,7 +381,8 @@ export function createRecipeActions({
     if (supabase) {
       // The legacy delete RPC cannot verify concurrent plan dependencies.
       if (data.storageVersion !== 2) { setMessage(t('recipes.library.unsupported')); return false; }
-      return runInventoryWorkflow('mutate_normalized_recipe', { id: original.id, expected: original, changes: null }, saved);
+      const linkedShopping = linkedShoppingForRecipeEdit(data, original, null);
+      return runInventoryWorkflow('mutate_normalized_recipe', { id: original.id, expected: original, changes: null, ...(linkedShopping ? { linkedShopping } : {}) }, saved);
     }
     return update(next => { next.freezerMeals = next.freezerMeals.filter(meal => meal.id !== original.id); }, saved);
   };

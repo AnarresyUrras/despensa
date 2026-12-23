@@ -14,7 +14,7 @@ export function isManualShoppingEdit(value) {
 }
 
 const recipeShortageFields = new Set(['id', 'name', 'qty', 'unit', 'done', 'auto', 'note',
-  'stockId', 'productId', 'catalogProductId']);
+  'stockId', 'productId', 'catalogProductId', 'recipeLink']);
 
 function isRecipeShortageWithState(item, done) {
   if (!item || typeof item !== 'object' || Array.isArray(item) ||
@@ -25,6 +25,7 @@ function isRecipeShortageWithState(item, done) {
       item.done !== done || (item.auto !== undefined && item.auto !== false) ||
       item.stockId != null || item.productId != null || item.catalogProductId != null) return false;
   const name = item.name.trim().toLowerCase().normalize('NFC').replace(/\s+/gu, ' ');
+  if (item.recipeLink) return item.id === 'physical-manual:linked:' + JSON.stringify([item.recipeLink.recipeId,item.recipeLink.sourceId,item.recipeLink.ingredientId]);
   return item.id === 'physical-manual:' + JSON.stringify([name, item.unit]);
 }
 

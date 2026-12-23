@@ -302,7 +302,7 @@ function FreezerContents({
                         onChange={assignment => setValues(previous => ({ ...previous, ...assignment }))}/>
                     : field === 'box' ? null : undefined}
                   initial={{ ...x, portionsM: x.portions - (x.small || 0), portionsS: x.small || 0,
-                    recipeDetails: createRecipeDetailsDraft(x) }}
+                    recipeDetails: createRecipeDetailsDraft(x, Boolean(x.shoppingIntents?.length)) }}
                   busy={mealBusy}
                   onCancel={cancelEdit}
                   onSave={f => saveMeal(x.id, f)}

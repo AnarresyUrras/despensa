@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, signIn, nav } from './fixture.mjs';
 
+const recipeContent = recipes => recipes.map(({ shoppingIntents: _shoppingIntents, ...meal }) => ({
+  ...meal, ...(meal.recipeIngredients ? {recipeIngredients:meal.recipeIngredients.map(({shoppingIngredientId: _id,...ingredient})=>ingredient)} : {})
+}));
 const button = (root, name) => root.getByRole('button', { name, exact: true });
 const rpc = async (client, hid, action, payload, operation = randomUUID()) => {
   const { data, error } = await client.rpc(action, { p_household_id: hid, p_operation_id: operation, p_payload: payload });
@@ -101,7 +104,7 @@ test('recommendations react to real peer stock changes, confirm one physical sho
     expect(await rows(c.client, hid, 'shopping')).toEqual([]);
     expect(await rows(c.client, hid, 'meal')).toEqual([]);
     expect(await rows(a.client, hid, 'stock')).toEqual(stockBefore);
-    expect(await rows(a.client, hid, 'meal')).toEqual(recipeBefore);
+    expect(recipeContent(await rows(a.client,hid,'meal'))).toEqual(recipeContent(recipeBefore));
     expect(await rows(a.client, hid, 'purchase')).toEqual(purchaseBefore);
 
     // Reopening retains one shared shopping row; the normal planning action
@@ -114,9 +117,133 @@ test('recommendations react to real peer stock changes, confirm one physical sho
     await expect.poll(() => rows(a.client, hid, 'cook')).toEqual([expect.objectContaining({ mealId, slot: 1 })]);
     expect(await rows(a.client, hid, 'stock')).toEqual(stockBefore);
     expect(await rows(a.client, hid, 'shopping')).toHaveLength(1);
-    expect(await rows(a.client, hid, 'meal')).toEqual(recipeBefore);
+    expect(recipeContent(await rows(a.client,hid,'meal'))).toEqual(recipeContent(recipeBefore));
     if (testInfo.project.name.includes('mobile')) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     }
   } finally { await peerContext.close(); }
+});
+
+test('linked shopping tracks zero-shortage target, new unmet ingredients, rename and decrease without altering other purchases', async ({page,browser,households}) => {
+  const {a,b,c,shared}=households, hid=shared.id;
+  const name='Fixture target beans', rice='Fixture target rice', recipeName='Fixture linked target recipe';
+  const locationOp=randomUUID();
+  await rpc(a.client,hid,'manage_normalized_pantry_location',{mode:'create',name:'Fixture target shelf'},locationOp);
+  const stock=await rpc(a.client,hid,'create_normalized_manual_stock',{
+    name,ean:'',locationId:'loc-'+locationOp,freezerLayoutId:null,freezerBoxId:null,stockUnit:'packages',
+    packSize:500,packUnit:'g',closed:1,opened:0,openedRemaining:null,remainingEstimated:false,min:0,expiry:''
+  });
+  const mealId=randomUUID();
+  await rpc(a.client,hid,'mutate_normalized_recipe',{id:mealId,expected:null,changes:{name:recipeName,
+    ingredients:[],recipeServings:2,recipeSteps:['Cook.'],recipeIngredients:[{name,qty:400,unit:'g',productId:stock.productId}]}},mealId);
+  await signIn(page,a);
+  await nav(page,'Einkaufsliste');
+  await page.getByRole('textbox',{name:'Produkt hinzufügen',exact:true}).fill('Fixture manual tea');
+  await button(page,'Hinzufügen').click();
+  await expect(button(page,'Fixture manual tea abhaken')).toBeEnabled();
+  const manualBefore=await rows(a.client,hid,'shopping');
+  const beforeStock=await rows(a.client,hid,'stock'),beforePurchases=await rows(a.client,hid,'purchase');
+  const context=await browser.newContext({baseURL:new URL(page.url()).origin,locale:'de-DE'});
+  try {
+    const peer=await context.newPage();
+    await signIn(peer,b);
+    await nav(peer,'Einkaufsliste');
+    await nav(page,'Rezepte');
+    await button(page,'Was kann ich kochen?').click();
+    await page.getByLabel('Gewünschte Portionen').fill('2');
+    await page.getByRole('button',{name:new RegExp(recipeName)}).click();
+    const rec=page.getByRole('region',{name:'Vorratsempfehlung'});
+    await expect(rec.getByText('Alle Mengen verfügbar')).toBeVisible();
+    page.once('dialog',dialog=>dialog.accept());
+    await button(rec,'Fehlmengen übernehmen').click();
+    await expect.poll(async()=> (await rows(a.client,hid,'meal'))[0]?.shoppingIntents).toEqual([{id:'recommendation',targetServings:2}]);
+    expect(await rows(a.client,hid,'shopping')).toEqual(manualBefore);
+
+    // Back to recommendation filters on mobile; desktop list is also visible.
+    const back=button(page,'Alle Rezepte');
+    if(await back.isVisible()) await back.click();
+    await page.getByLabel('Gewünschte Portionen').fill('8');
+    await page.getByRole('button',{name:new RegExp(recipeName)}).click();
+    await expect(rec.getByText('Fehlt: 1.100 g')).toBeVisible();
+    page.once('dialog',dialog=>dialog.accept());
+    await button(rec,'Einkaufsliste aktualisieren').click();
+    await expect.poll(async()=> (await rows(a.client,hid,'shopping')).filter(row=>row.recipeLink)).toEqual([expect.objectContaining({name,qty:1100,recipeLink:expect.objectContaining({recipeId:mealId,targetServings:8})})]);
+    await expect(peer.getByText('1100 g '+name,{exact:true})).toBeVisible({timeout:15000});
+    const oldId=(await rows(a.client,hid,'shopping')).find(row=>row.recipeLink).id;
+
+    // Editing the actual recipe persists identity and recalculates the saved
+    // target. Adding a second ingredient creates a new linked requirement.
+    await button(page,'Rezept bearbeiten').click();
+    await page.getByLabel('Rezeptzutat 1',{exact:true}).fill(name+' renamed');
+    await button(page,'Rezeptzutat hinzufügen').click();
+    await page.getByLabel('Rezeptzutat 2',{exact:true}).fill(rice);
+    await page.getByLabel('Menge der Rezeptzutat 2',{exact:true}).fill('200');
+    await page.getByLabel('Einheit der Rezeptzutat 2',{exact:true}).fill('g');
+    await button(page,'Speichern').click();
+    await expect.poll(async()=> (await rows(a.client,hid,'shopping')).filter(row=>row.recipeLink).map(({name,qty})=>({name,qty})).sort((x,y)=>x.name.localeCompare(y.name))).toEqual([
+      {name:name+' renamed',qty:1600},{name:rice,qty:800}
+    ].sort((x,y)=>x.name.localeCompare(y.name)));
+    expect((await rows(a.client,hid,'shopping')).find(row=>row.name===name+' renamed').id).toBe(oldId);
+    await expect(peer.getByText('1600 g '+name+' renamed',{exact:true})).toBeVisible({timeout:15000});
+    await expect(peer.getByText('1100 g '+name,{exact:true})).toHaveCount(0);
+    // Rename intentionally clears the stock assignment in the editor. Restore
+    // the original product name so the normal name resolver can use its stock.
+    await button(page,'Rezept bearbeiten').click();
+    await page.getByLabel('Rezeptzutat 1',{exact:true}).fill(name);
+    await button(page,'Speichern').click();
+    await expect.poll(async()=> (await rows(a.client,hid,'shopping')).find(row=>row.id===oldId)?.qty).toBe(1100);
+    if(await back.isVisible()) await back.click();
+    await page.getByLabel('Gewünschte Portionen').fill('2');
+    await page.getByRole('button',{name:new RegExp(recipeName)}).click();
+    page.once('dialog',dialog=>dialog.accept());
+    await button(rec,'Einkaufsliste aktualisieren').click();
+    await expect.poll(async()=> (await rows(a.client,hid,'shopping')).filter(row=>row.recipeLink)).toEqual([expect.objectContaining({name:rice,qty:200})]);
+    await expect(peer.getByText('1100 g '+name,{exact:true})).toHaveCount(0);
+    await expect(peer.getByText('200 g '+rice,{exact:true})).toBeVisible();
+    expect((await rows(a.client,hid,'shopping')).filter(row=>!row.recipeLink)).toEqual(manualBefore);
+    expect(await rows(a.client,hid,'stock')).toEqual(beforeStock);
+    expect(await rows(a.client,hid,'purchase')).toEqual(beforePurchases);
+    expect(await rows(c.client,hid,'shopping')).toEqual([]);
+  } finally {await context.close();}
+});
+
+test('a fully stocked planned cooking slot tracks all ingredients and saved recipe portions recalculate its shopping target', async ({page,ownerHousehold:households}) => {
+  const {a,shared}=households,hid=shared.id, name='Fixture planned beans',recipeName='Fixture covered cooking slot';
+  const locationOp=randomUUID();
+  await rpc(a.client,hid,'manage_normalized_pantry_location',{mode:'create',name:'Fixture planned target shelf'},locationOp);
+  const stock=await rpc(a.client,hid,'create_normalized_manual_stock',{
+    name,ean:'',locationId:'loc-'+locationOp,freezerLayoutId:null,freezerBoxId:null,stockUnit:'packages',
+    packSize:500,packUnit:'g',closed:1,opened:0,openedRemaining:null,remainingEstimated:false,min:0,expiry:''
+  });
+  const mealId=randomUUID();
+  await rpc(a.client,hid,'mutate_normalized_recipe',{id:mealId,expected:null,changes:{name:recipeName,
+    ingredients:[],recipeServings:2,recipeSteps:['Cook.'],recipeIngredients:[{name,qty:400,unit:'g',productId:stock.productId}]}},mealId);
+  await rpc(a.client,hid,'set_normalized_cooking_slot',{slot:1,mealId,expected:null});
+  const beforeStock=await rows(a.client,hid,'stock');
+  await signIn(page,a);
+  const slot=page.getByRole('article',{name:'Kochen 1',exact:true});
+  await button(slot,'Zutaten und Vorrat').click();
+  page.once('dialog',dialog=>dialog.accept());
+  await button(slot,'Kochsession mit Einkaufsliste verknüpfen').click();
+  await expect(button(slot,'Kochsession mit Einkaufsliste verknüpft')).toBeDisabled();
+  expect(await rows(a.client,hid,'shopping')).toEqual([]);
+
+  async function setPortions(value) {
+    await nav(page,'Rezepte');
+    await page.getByRole('button',{name:new RegExp(recipeName)}).click();
+    await button(page,'Rezept bearbeiten').click();
+    await page.getByLabel('Rezept ergibt (Portionen)',{exact:true}).fill(String(value));
+    await button(page,'Speichern').click();
+    await expect.poll(async()=> (await rows(a.client,hid,'meal'))[0]?.recipeServings).toBe(value);
+  }
+  await setPortions(8);
+  await expect.poll(()=>rows(a.client,hid,'shopping')).toEqual([expect.objectContaining({name,qty:1100,
+    recipeLink:expect.objectContaining({recipeId:mealId,targetServings:8})})]);
+  await page.reload();
+  await nav(page,'Einkaufsliste');
+  await expect(page.getByText('1100 g '+name,{exact:true})).toBeVisible();
+  await setPortions(2);
+  await expect.poll(()=>rows(a.client,hid,'shopping')).toEqual([]);
+  expect(await rows(a.client,hid,'stock')).toEqual(beforeStock);
+  expect(await rows(a.client,hid,'purchase')).toEqual([]);
 });

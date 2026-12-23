@@ -13,7 +13,7 @@ const filters = [
   ['available', 'recipes.availability.available']
 ];
 
-export function CookingIngredientReview({ id, open, rows, meal, stock, freezerLocations, shortages, onAdd, onAssign, t: translator, formats: formatters }) {
+export function CookingIngredientReview({ id, open, rows, meal, stock, freezerLocations, shortages, onAdd, onAssign, tracking, onTrack, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const number = value => formats.formatNumber(value, { maximumSignificantDigits: 17, useGrouping: false });
   const [filter, setFilter] = useState(null);
@@ -36,6 +36,11 @@ export function CookingIngredientReview({ id, open, rows, meal, stock, freezerLo
           </Button>
         ))}
       </div>
+      {onTrack && <div className="cooking-ingredient-shopping">
+        <Button variant="secondary" disabled={tracking} onClick={() => { if (window.confirm(t('recipes.availability.trackConfirm'))) onTrack(); }}>
+          {t(tracking ? 'recipes.availability.tracked' : 'recipes.availability.track')}
+        </Button>
+      </div>}
       {active === 'short' && eligible.size > 0 && (
         <div className="cooking-ingredient-shopping">
           <Button disabled={!selected.length} onClick={() => onAdd(selected)}>

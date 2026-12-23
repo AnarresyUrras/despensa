@@ -1,11 +1,13 @@
+import { isLinkedRecipeShopping } from './linkedRecipeShoppingContract.js';
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const id = value => typeof value === 'string' && value.trim().length > 0;
 const fields = new Set(['name', 'category', 'recipeUrl', 'recipeText', 'photoPath', 'pdfPath',
   'ingredients', 'recipeServings', 'recipeSteps', 'recipeIngredients']);
 
 export function isNormalizedRecipeMutation(payload) {
-  if (!object(payload) || Object.keys(payload).sort().join(',') !== 'changes,expected,id' || !id(payload.id)) return false;
+  if (!object(payload) || !['changes,expected,id','changes,expected,id,linkedShopping'].includes(Object.keys(payload).sort().join(',')) || !id(payload.id)) return false;
   const { expected, changes } = payload;
+  if (payload.linkedShopping !== undefined && !isLinkedRecipeShopping(payload.linkedShopping,true)) return false;
   if (expected !== null && (!object(expected) || expected.id !== payload.id || expected.freezerItemType === 'ingredient')) return false;
   if (changes === null) return expected !== null && expected.portions === 0;
   if (!object(changes) || !Object.keys(changes).length || Object.keys(changes).some(key => !fields.has(key))) return false;

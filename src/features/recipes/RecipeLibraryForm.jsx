@@ -12,7 +12,7 @@ export function RecipeLibraryForm({ meal, meals, stock, connected, normalized, s
   const { t } = useAppLocale();
   const [form, setForm] = useState(() => ({
     name: meal?.name ?? '', category: meal?.category ?? '', recipeUrl: meal?.recipeUrl ?? '',
-    recipeText: meal?.recipeText ?? '', recipeDetails: createRecipeDetailsDraft(meal),
+    recipeText: meal?.recipeText ?? '', recipeDetails: createRecipeDetailsDraft(meal, Boolean(meal?.shoppingIntents?.length)),
     ingredients: (meal?.ingredients ?? []).map(item => ({ ...item })),
     photo: null, pdf: null, removePhoto: false, removePdf: false
   }));
@@ -36,7 +36,7 @@ export function RecipeLibraryForm({ meal, meals, stock, connected, normalized, s
   function acceptPdf() {
     const imported = pdfImport.accept();
     if (imported) change({ name: form.name.trim() || imported.titleCandidate,
-      recipeText: imported.sourceText, recipeDetails: imported.draft });
+      recipeText: imported.sourceText, recipeDetails: meal?.shoppingIntents?.length ? { ...imported.draft, recipeIngredients: imported.draft.recipeIngredients.map(item => ({ ...item, shoppingIngredientId: crypto.randomUUID() })) } : imported.draft });
   }
 
   return <section className="card recipe-library-form">
