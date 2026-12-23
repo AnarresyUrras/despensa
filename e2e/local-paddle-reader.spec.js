@@ -1,6 +1,6 @@
 import { test,expect } from './local-fixtures.js';
 import { requirePaddleAssets } from '../scripts/prepare-paddle-ocr-assets.mjs';
-import { syntheticPhoto } from './fixtures/paddle-receipt.mjs';
+import { syntheticPhoto, hardSyntheticPhoto } from './fixtures/paddle-receipt.mjs';
 const button=(root,name)=>root.getByRole('button',{name,exact:true});
 const readDemo=page=>page.evaluate(()=>JSON.parse(localStorage.getItem('vorratsmanager:v2:demo')));
 for(const entry of ['Ausgaben','Einkaufsliste'])test(`optional local Paddle OCR from ${entry} preserves the original and never writes a purchase`,async({page,request})=>{
@@ -22,4 +22,28 @@ for(const entry of ['Ausgaben','Einkaufsliste'])test(`optional local Paddle OCR 
  await expect(preview).toContainText('3,96');await expect(preview).toContainText('1,18');await expect(preview).toContainText('0,32');expect(modelRequests.length).toBeGreaterThan(0);expect(await readDemo(page)).toEqual(before);
  await button(preview,'Diese Lesung zur Prüfung verwenden').click();await button(review,'Vorherige Lesung und Änderungen wiederherstellen').click();await expect(alternate).toBeVisible();await expect(description).toHaveValue('Fiktive Korrektur vor Alternativerkennung');expect(await readDemo(page)).toEqual(before);
  await button(review,'Foto verwerfen').click();await expect(review).toHaveCount(0);expect(await readDemo(page)).toEqual(before);
+});
+
+
+test('hard small-print receipt can recover six rows and show local-only diagnostics',async({page,request})=>{
+ test.setTimeout(180000);
+ const manifest=await request.get('/paddle-ocr/manifest.json'),available=manifest.ok()&&(await manifest.json()).available;
+ if(requirePaddleAssets(process.env))expect(available).toBe(true);
+ test.skip(!available,'Experimental assets unavailable in this build');
+ await page.goto('/');await expect(page.getByText('Lokaler Modus',{exact:true})).toBeVisible();await expect.poll(async()=>await readDemo(page)!==null).toBe(true);
+ const before=await readDemo(page),nav=page.getByRole('navigation',{name:'Hauptnavigation'});
+ if(!await button(nav,'Ausgaben').isVisible())await button(nav,'Mehr').click();
+ await button(nav,'Ausgaben').click();await button(page,'Kassenbon scannen').click();
+ const capture=page.getByRole('dialog',{name:'Kassenbon scannen',exact:true});await capture.getByLabel('Kassenbon aus Galerie auswählen').setInputFiles(await hardSyntheticPhoto(page));await button(capture,'Foto übernehmen').click();
+ const review=page.getByRole('dialog',{name:'Kassenbon vorbereitet',exact:true}),alternate=button(review,'Anderen Leser ausprobieren');
+ await expect(alternate).toBeEnabled({timeout:90000});await alternate.click();
+ const preview=review.getByRole('region',{name:'Vorschau des alternativen Lesers (PaddleOCR)'});
+ await expect(preview).toBeVisible({timeout:90000});await expect(preview.getByRole('listitem')).toHaveCount(6);await expect(preview).toContainText('13,83');
+ await preview.getByText('Diagnose des alternativen Lesers',{exact:true}).click();
+ const report=JSON.parse(await preview.locator('pre').innerText());expect(report.engine).toBe('paddle-tiny');expect(report.stages.some(stage=>stage.reconciled&&stage.lineCount===6)).toBe(true);
+ expect(JSON.stringify(report)).not.toContain('BUDWEISER');
+ await preview.getByText('Erkannter Text (zum Kopieren)',{exact:true}).click();
+ await expect(preview.getByRole('textbox',{name:'Erkannter Text (zum Kopieren)'})).toHaveValue(/BUDWEISER/i);
+ await expect(preview).toContainText('personenbezogene Daten');expect(await readDemo(page)).toEqual(before);
+ await button(preview,'Bisherige Lesung behalten').click();await button(review,'Foto verwerfen').click();await expect(review).toHaveCount(0);expect(await readDemo(page)).toEqual(before);
 });

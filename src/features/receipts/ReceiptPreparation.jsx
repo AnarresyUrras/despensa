@@ -22,6 +22,23 @@ function canSharePhoto(photo) {
   }
 }
 
+function PaddleDiagnostics({ candidate, t }) {
+  if (!candidate?.diagnostics) return null;
+  return <details className="receipt-ocr-advanced">
+    <summary>{t('receipts.paddle.diagnostics')}</summary>
+    <pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{JSON.stringify(candidate.diagnostics,null,2)}</pre>
+    <details>
+      <summary>{t('receipts.paddle.rawText')}</summary>
+      <p>{t('receipts.paddle.rawWarning')}</p>
+      <textarea aria-label={t('receipts.paddle.rawText')} readOnly rows={8} style={{width:'100%'}} value={candidate.text}/>
+      {candidate.alternatives?.map(alternative=><details key={alternative.stage}>
+        <summary>{alternative.stage}</summary>
+        <textarea aria-label={alternative.stage} readOnly rows={8} style={{width:'100%'}} value={alternative.text}/>
+      </details>)}
+    </details>
+  </details>;
+}
+
 function OriginalReceipt({ photo, t }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
@@ -403,6 +420,7 @@ export function ReceiptPreparation({
             <p>{paddleParsed.retailer??t('receipts.review.notDetected')} · {paddleParsed.date?formats.formatDate(paddleParsed.date):t('receipts.review.notDetected')}</p>
             <p>{t(paddleParsed.reconciled?'receipts.paddle.reconciled':'receipts.prepare.checkAmounts')}</p>
             <ul>{paddleParsed.items.map((item,index)=><li key={index}>{item.description} · {formats.formatEur(item.amountCents/100)}</li>)}</ul>
+            <PaddleDiagnostics candidate={paddleCandidate} t={t}/>
             <p>{t('receipts.paddle.keepHint')}</p>
             <button type="button" className="primary" disabled={locked||!paddleParsed.items.length} onClick={selectPaddle}>{t('receipts.paddle.use')}</button>
             <button type="button" className="secondary" disabled={locked} onClick={()=>{setPaddleCandidate(null);setPaddleCandidateReview(null);}}>{t('receipts.paddle.keep')}</button>
@@ -410,6 +428,7 @@ export function ReceiptPreparation({
         </>}
         {!confirmed && result?.engine==='paddle-tiny' && <div className="notice">
           <p>{t('receipts.paddle.selected')}</p>
+          <PaddleDiagnostics candidate={result} t={t}/>
           {paddlePrevious && <button type="button" className="secondary" disabled={locked||operationId!==null}
             onClick={restorePaddleOriginal}>{t('receipts.paddle.restore')}</button>}
         </div>}

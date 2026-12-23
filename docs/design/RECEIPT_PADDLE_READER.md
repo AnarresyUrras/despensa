@@ -13,3 +13,25 @@ No model, runtime or SDK JS is requested on app startup. Only the small same-ori
 ## Validation and known limits
 
 A slightly tilted square **synthetic** receipt in mobile Chromium displayed six expected rows, including deposit, the correct NORMA retailer and €13.83 total; the date was absent and remained absent. Explicit selection and restoration worked, and the outbound guard saw no unexpected network contact. This is not a benchmark of the user's real camera photo. Browser-only Wasm inference may still fail on lower-memory devices. Keep Tesseract/manual editing available and do not claim improved accuracy until a physical handset comparison is completed.
+
+## Adaptive detail and local perspective recovery
+
+If the first pass does not reconcile, its detected boxes may yield an alternate
+text based on the individual left-row top-edge direction and a unique distant
+price box. Ambiguous or competing matches are not repaired. A printed product
+price can be associated with an immediately following quantity line only when
+the printed quantity × unit price equals that observed price. No missing price
+is inferred. If the standard reading and this candidate are incomplete, one
+second pass uses a fresh image copy bounded to 2048 pixels and detector limit
+1280. Candidates are compared as whole receipts; a reconciled explicit printed
+total, existing header evidence, previously recognized names/amounts and known
+quantities must be preserved. Otherwise the earlier draft remains selected.
+The alternative preview's local diagnostic disclosure shows stage measurements,
+box and parsed line counts, and optionally the recognized text (including
+non-selected candidates). Raw text may contain private/payment data; it is not
+sent automatically. Both passes remain under the same cancellation/timeout cap.
+
+Synthetic variable-perspective geometry re-associated six printed amounts from
+three parsed rows, and a private small-print/blur benchmark improved four parsed
+rows at the original 1536/736 limits to six at 2048/1280. This does not establish
+accuracy on a real handset or any actual receipt photo.
