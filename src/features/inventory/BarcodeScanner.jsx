@@ -1,10 +1,13 @@
 import { useInventoryLocale } from './inventoryLocale.js';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { ModalSurface } from '../../components/ui/ModalSurface.jsx';
+import { IconButton } from '../../components/ui/Button.jsx';
 
 export function BarcodeScanner({ onDetect, onClose }) {
   const { t } = useInventoryLocale();
   const videoRef = useRef(null);
+  const titleId = useId();
   const [err, setErr] = useState('');
   const [manual, setManual] = useState('');
 
@@ -44,22 +47,12 @@ export function BarcodeScanner({ onDetect, onClose }) {
   }, []);
 
   return (
-    <div
-      style={{
-        position: 'fixed', inset: 0, background: 'rgba(0,0,0,.75)',
-        zIndex: 1000, display: 'flex', alignItems: 'center',
-        justifyContent: 'center', padding: 16
-      }}
-    >
-      <div
-        className="card"
-        style={{ background: '#fff', maxWidth: 420, width: '100%', padding: 16 }}
-      >
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-          <b>{t('inventory.scan.title')}</b>
-          <button type="button" className="icon-btn" aria-label={t('inventory.entry.close')} onClick={onClose}>
-            <X size={18}/>
-          </button>
+    <ModalSurface labelledBy={titleId} onClose={onClose} style={{ '--modal-width': '420px' }}>
+        <div className="modal-heading">
+          <h2 id={titleId}>{t('inventory.scan.title')}</h2>
+          <IconButton data-modal-initial-focus label={t('inventory.entry.close')} onClick={onClose}>
+            <X size={18} aria-hidden="true"/>
+          </IconButton>
         </div>
 
         {err
@@ -92,7 +85,6 @@ export function BarcodeScanner({ onDetect, onClose }) {
           />
           <button className="secondary">{t('inventory.scan.accept')}</button>
         </form>
-      </div>
-    </div>
+    </ModalSurface>
   );
 }

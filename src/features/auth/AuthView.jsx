@@ -4,7 +4,7 @@ export function AuthView({ authMode, setAuthMode, email, setEmail, password, set
   const { t } = useAppLocale(translator);
   const requestingRecovery = authMode === 'recoveryRequest';
   return (
-    <div className="auth-wrap">
+    <main className="auth-wrap">
       <div className="auth card">
         <div className="brand">
           <img className="brand-wordmark" src="/brand/squiroo-logo.svg" alt="Squiroo"/>
@@ -61,6 +61,6 @@ export function AuthView({ authMode, setAuthMode, email, setEmail, password, set
         <LocalePicker/>
         {message && <p className="notice" role="status">{message}</p>}
       </div>
-    </div>
+    </main>
   );
 }

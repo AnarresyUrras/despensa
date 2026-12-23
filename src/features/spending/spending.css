@@ -6,6 +6,7 @@
 .ux07-spending .ux07-spending-stats { grid-template-columns: repeat(4, minmax(0,1fr)); margin: var(--space-3) 0; gap: var(--space-3); }
 .ux07-spending-stats .ux07-metric { display: flex; gap: var(--space-2); align-items: flex-start; min-width: 0; overflow-wrap: anywhere; padding: var(--space-3); }
 .ux07-metric[data-highlighted='true'] { background: var(--color-expenses-surface); }
+.ux07-metric[data-highlighted='true'] > div > :is(span, small) { color: var(--color-expenses); }
 .ux07-metric .ux07-metric-icon { flex: none; display: grid; place-items: center; height: 40px; width: 40px; color: var(--color-expenses); border-radius: var(--radius-control); background: var(--color-expenses-surface); }
 .ux07-metric[data-highlighted='true'] .ux07-metric-icon { background: var(--color-surface); }
 .ux07-metric > div { min-width: 0; }

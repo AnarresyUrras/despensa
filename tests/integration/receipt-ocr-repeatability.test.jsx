@@ -13,7 +13,8 @@ const complete = (result = first) => async (_photo, options) => {
   return result;
 };
 const mount = () => render(<ReceiptPreparation photo={photo} onClose={vi.fn()} onRetake={vi.fn()} />);
-const start = () => fireEvent.click(screen.getByRole('button', { name: 'Wiederholbarkeit testen' }));
+const openAdvanced = () => { const summary = screen.getByText('Erweiterte OCR-Werkzeuge'); if (!summary.parentElement.open) fireEvent.click(summary); };
+const start = () => { openAdvanced(); fireEvent.click(screen.getByRole('button', { name: 'Wiederholbarkeit testen' })); };
 
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
@@ -73,7 +74,8 @@ describe('receipt OCR strategy comparison', () => {
     await screen.findByText('Review: 149');
     start();
     await screen.findByText('3/3 erfolgreiche Läufe');
-    fireEvent.click(screen.getByRole('button', { name: 'Erweiterten OCR-Benchmark starten' }));
+    openAdvanced();
+  fireEvent.click(screen.getByRole('button', { name: 'Erweiterten OCR-Benchmark starten' }));
     await screen.findByText('Erweiterter Benchmark');
     expect(recognizeReceipt.mock.calls.map(([, options]) => options.strategy)).toEqual(['fast', 'fast', 'fast', 'advanced', 'advanced', 'advanced']);
     expect(recognizeReceipt.mock.calls.every(([file]) => file === photo)).toBe(true);
@@ -89,6 +91,7 @@ it('continues the advanced benchmark after its first recognition fails', async (
     .mockImplementationOnce(complete(second)).mockImplementationOnce(complete(second));
   mount();
   await screen.findByText('Review: 149');
+  openAdvanced();
   fireEvent.click(screen.getByRole('button', { name: 'Erweiterten OCR-Benchmark starten' }));
   await screen.findByText('2/3 erfolgreiche Läufe');
   expect(recognizeReceipt.mock.calls.map(([, options]) => options.strategy)).toEqual(['fast', 'advanced', 'advanced', 'advanced']);
@@ -102,6 +105,7 @@ it('uses one image preparation session for the initial scan and both benchmark s
   await screen.findByText('Review: 149');
   start();
   await screen.findByText('3/3 erfolgreiche Läufe');
+  openAdvanced();
   fireEvent.click(screen.getByRole('button', { name: 'Erweiterten OCR-Benchmark starten' }));
   await screen.findByText('Erweiterter Benchmark');
   const prepare = recognizeReceipt.mock.calls[0][1].prepare;

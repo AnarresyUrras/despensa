@@ -2,6 +2,19 @@ import { test, expect } from './local-fixtures.js';
 
 const button = (root, name) => root.getByRole('button', { name, exact: true });
 const readDemo = page => page.evaluate(() => JSON.parse(localStorage.getItem('vorratsmanager:v2:demo')));
+const savedDraft = page => page.evaluate(() => new Promise((resolve, reject) => {
+  const request = indexedDB.open('squiroo-receipt-drafts-v1', 1);
+  request.onerror = () => reject(request.error);
+  request.onsuccess = () => {
+    const db = request.result;
+    if (!db.objectStoreNames.contains('drafts')) { db.close(); return resolve(null); }
+    const tx = db.transaction('drafts', 'readonly');
+    const get = tx.objectStore('drafts').get('local-demo');
+    get.onsuccess = () => { const r = get.result; resolve(r ? { phase: r.draft.phase, snapshot: r.draft.snapshot } : null); };
+    tx.oncomplete = () => db.close();
+  };
+}));
+
 
 async function openCapture(page) {
   await page.goto('/');
@@ -64,6 +77,10 @@ test('camera capture replaces the video, stops its tracks, and canceling a retak
   await expect.poll(() => page.evaluate(() => globalThis.receiptFixtureStreams[0].getTracks().every(t => t.readyState === 'ended'))).toBe(true);
   await expect(button(capture, 'Foto übernehmen')).toBeInViewport();
   await expect(button(capture, 'Foto wiederholen')).toBeInViewport();
+  await expect.poll(async () => (await savedDraft(page))?.phase).toBe('capture');
+  await page.reload();
+  await expect(capture.getByAltText('Kassenbon Foto')).toBeVisible();
+  expect(await page.evaluate(() => globalThis.receiptFixtureStreams.length)).toBe(0);
   await button(capture, 'Foto wiederholen').click();
   await expect(button(capture, 'Ersatzfoto aufnehmen')).toBeEnabled();
   await expect(capture.locator('video')).toBeVisible();
@@ -74,6 +91,7 @@ test('camera capture replaces the video, stops its tracks, and canceling a retak
   expect(await page.evaluate(() => globalThis.receiptFixtureStreams.every(s => s.getTracks().every(t => t.readyState === 'ended')))).toBe(true);
   await button(capture, 'Abbrechen').click();
   await expect(capture).toHaveCount(0);
+  await expect.poll(() => savedDraft(page)).toBeNull();
   expect(await readDemo(page)).toEqual(before);
 });
 
@@ -101,6 +119,10 @@ test('real OCR works after a deployment invalidates the previously loaded app sh
   await expect(button(capture, 'Foto übernehmen')).toBeInViewport();
   await button(capture, 'Foto übernehmen').click();
   const review = page.getByRole('dialog', { name: 'Kassenbon vorbereitet', exact: true });
+  const advanced = review.getByText('Erweiterte OCR-Werkzeuge', { exact: true });
+  await expect(advanced).toBeVisible({ timeout: 90000 });
+  await expect(review.getByRole('region', { name: 'OCR-Diagnose' })).toBeHidden();
+  await advanced.click();
   const diagnostics = review.getByRole('region', { name: 'OCR-Diagnose' });
   await expect(diagnostics).toBeVisible({ timeout: 90000 });
   await diagnostics.getByText('JSON anzeigen', { exact: true }).click();
@@ -112,5 +134,50 @@ test('real OCR works after a deployment invalidates the previously loaded app sh
   await expect(review.getByLabel('Kassenbonsumme (€)', { exact: true })).toHaveValue('3,49');
   expect(report.stages.find(stage => stage.stage === 'worker-import')?.status).toBe('ok');
   expect(missingAppAssets).toEqual([]);
+  const edited = 'Fiktive Haferflocken korrigiert';
+  await review.getByLabel('Bezeichnung', { exact: true }).first().fill(edited);
+  await expect.poll(async () => (await savedDraft(page))?.snapshot?.legacyReviewDraft?.review?.items?.[0]?.description).toBe(edited);
+  await page.unroute('**/assets/**');
+  const lateWorkerRequests = [];
+  page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/ocr/')) lateWorkerRequests.push(request.url()); });
+  await page.reload();
+  await expect(review.getByLabel('Bezeichnung', { exact: true }).first()).toHaveValue(edited);
+  await expect(review.getByLabel('Kassenbonsumme (€)', { exact: true })).toHaveValue('3,49');
+  expect(lateWorkerRequests).toEqual([]);
+  await button(review, 'Foto verwerfen').click();
+  await expect(review).toHaveCount(0);
+  await expect.poll(() => savedDraft(page)).toBeNull();
   expect(await readDemo(page)).toEqual(before);
+});
+
+test('Spanish and English previews show the primary controls at narrow mobile widths', async ({ page }) => {
+  await page.goto('/');
+  const variants = [
+    { locale: 'es', more: 'Más', spending: 'Gastos', scan: 'Escanear ticket',
+      gallery: 'Elegir un ticket de la galería', captured: 'Foto hecha', apply: 'Usar foto', retake: 'Repetir foto', cancel: 'Cancelar' },
+    { locale: 'en', more: 'More', spending: 'Spending', scan: 'Scan receipt',
+      gallery: 'Choose a receipt from the gallery', captured: 'Photo captured', apply: 'Use photo', retake: 'Retake photo', cancel: 'Cancel' }
+  ];
+  for (const v of variants) {
+    await page.evaluate(locale => localStorage.setItem('squiroo:locale:v1:guest', locale), v.locale);
+    await page.setViewportSize({ width: 390, height: 824 });
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('lang', v.locale);
+    const nav = page.getByRole('navigation');
+    await button(nav, v.more).click();
+    await button(nav, v.spending).click();
+    await button(page, v.scan).click();
+    const capture = page.getByRole('dialog', { name: v.scan, exact: true });
+    await capture.getByLabel(v.gallery, { exact: true }).setInputFiles(await fixturePhoto(page));
+    await expect(capture.getByRole('heading', { name: v.captured, exact: true })).toBeVisible();
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 824 });
+      await expect(button(capture, v.apply)).toBeInViewport();
+      await expect(button(capture, v.retake)).toBeInViewport();
+      expect(await capture.evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(width + 1);
+    }
+    await button(capture, v.cancel).click();
+    await expect(capture).toHaveCount(0);
+    await expect.poll(() => savedDraft(page)).toBeNull();
+  }
 });

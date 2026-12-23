@@ -121,7 +121,8 @@ loaded eagerly with the shell. The worker, WASM core and German language
 model continue loading only on demand from the existing local `/ocr/`
 paths; no OCR or photo processing is performed during initial app load.
 Neither the recognition strategy nor its validation is relaxed. There is no
-new remote request, forced reload, or persisted receipt photograph.
+new remote request or forced reload. Temporary local receipt recovery is
+described below.
 
 In a newly built PWA, after loading the shell with service worker active,
 removing all of that deployment's hashed JavaScript files still allowed
@@ -145,3 +146,35 @@ checked on the actual Android phone. Synthetic camera and mobile Chromium
 verification are not a physical camera test. On future engine/core upgrades
 verify compatibility across deployments and the cached shell, and do not
 assume every possible OCR initialization failure is caused by a stale chunk.
+
+### Review UX and local session recovery
+
+The technical diagnostics, repeatability/advanced benchmark and comparison
+tools are collapsed by default in a labelled Advanced OCR tools disclosure.
+The recognized lines and total, any missing retailer/date/total, and primary
+review action are shown before those tools. The user can reveal the original
+photo while reviewing, and the normalized purchase form groups line inputs,
+shows the expected total near the top and the calculated difference before
+confirmation. A recognized-but-incomplete receipt remains editable; low OCR
+confidence or repeatability is not evidence that the suggested amounts are
+correct.
+
+A single unfinished receipt per account and household is stored on the
+current device in a separate IndexedDB database with 24-hour inactivity
+expiry (cleaned on subsequent receipt-storage access). Demo has its own key.
+It includes the original file, phase, OCR result/diagnostics/comparison
+reports, manual review inputs and the same normalized purchase/operation ID.
+The scanner checks the local draft after initial account/household readiness,
+restoring the captured image or review rather than opening a new camera or
+rerunning successful OCR. An interrupted unfinished OCR can run again on the
+same original. Explicit discard and confirmed sign-out remove the local
+draft. User-selected retake clears the old preparation when starting over.
+No receipt image or diagnostic is uploaded; outbox data still contains only
+the existing purchase operation. Confirmed rows and durable pending state
+remain authoritative, and a restored draft never submits automatically.
+
+Real-browser reload tests cover the captured preview, completed OCR and edits
+with fictional data; the authenticated v2 receipt regression also checks the
+same purchase ID and reviewed input after reopening. Physical Android
+backgrounding/app eviction must still be verified, and browser storage
+eviction/quota/private-mode failures cannot be prevented by a web app.

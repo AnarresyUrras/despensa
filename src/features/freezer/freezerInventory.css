@@ -156,8 +156,8 @@
   padding: 2px 8px;
   font-size: var(--text-supporting);
 }
-/* Desktop shows compact horizontal level bands; mobile preserves side-by-side
-   physical positions, with local scrolling only when the configured count needs it. */
+/* Desktop uses horizontal level bands. Mobile keeps physical order and wraps
+   levels rather than requiring horizontal scrolling. */
 .freezer-inventory-columns { display: grid; gap: var(--space-2); min-width: 0; }
 .freezer-inventory-column {
   min-width: 0;
@@ -212,10 +212,8 @@
 }
 @media (max-width: 767px) {
   .freezer-inventory-columns {
-    grid-template-columns: repeat(var(--freezer-column-count, 1), minmax(92px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 102px), 1fr));
     align-items: stretch;
-    overflow-x: auto;
-    padding-bottom: 2px;
   }
   .freezer-inventory-column { padding: var(--space-1); }
   .freezer-inventory-column[data-empty="true"] { padding: var(--space-1); }
@@ -327,7 +325,7 @@
 @media (max-width: 767px) {
   .freezer-inventory-column .freezer-compact-meal {
     grid-template-columns: minmax(0, 1fr) var(--touch-target);
-    grid-template-areas: "name name" "portions disclosure" "badge badge" "expanded expanded";
+    grid-template-areas: "name name" "portions portions" "disclosure disclosure" "badge badge" "expanded expanded";
     padding: var(--space-1);
   }
   .freezer-inventory-column .freezer-compact-name {
@@ -343,6 +341,10 @@
   .freezer-inventory-column .freezer-portion-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .freezer-inventory-column .freezer-portion-short { display: inline; }
   .freezer-inventory-column .freezer-compact-summary { display: contents; }
+  .freezer-inventory-column .freezer-compact-disclosure,
+  .freezer-inventory-loose .freezer-compact-disclosure { justify-self: end; }
+  .freezer-inventory-column .freezer-compact-portions,
+  .freezer-inventory-loose .freezer-compact-portions { overflow-wrap: normal; }
   .freezer-inventory-loose-grid { gap: var(--space-1); }
   .freezer-inventory-loose .freezer-compact-meal {
     grid-template-columns: 28px minmax(0, 1fr) var(--touch-target);
@@ -350,10 +352,10 @@
   }
   .freezer-inventory-loose .freezer-compact-photo { width: 28px; height: 28px; }
 }
-@container freezer-inventory-section (max-width: 280px) {
+@container freezer-inventory-section (max-width: 360px) {
   .freezer-inventory-loose[data-kind="unassigned"] .freezer-compact-meal {
     grid-template-columns: minmax(0, 1fr) var(--touch-target);
-    grid-template-areas: "name name" "portions disclosure" "badge badge" "expanded expanded";
+    grid-template-areas: "name name" "portions portions" "disclosure disclosure" "badge badge" "expanded expanded";
   }
   .freezer-inventory-loose[data-kind="unassigned"] .freezer-compact-name { grid-area: name; display: flex; gap: var(--space-1); flex-wrap: wrap; }
   .freezer-inventory-loose[data-kind="unassigned"] .freezer-compact-name .plan-name { flex: 1 1 56px; }

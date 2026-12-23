@@ -78,7 +78,7 @@ function ReceiptPreview({ photo, onRemove, onRetake, onApply, disabled, t, headi
   );
 }
 
-export function ReceiptCapture({ onComplete, onClose, t: translator }) {
+export function ReceiptCapture({ onComplete, onClose, initialPhoto = null, onPhotoChange, draftWarning = false, draftSaved = false, t: translator }) {
   const { t } = useAppLocale(translator);
   const videoRef = useRef(null);
   const sessionRef = useRef(null);
@@ -92,7 +92,7 @@ export function ReceiptCapture({ onComplete, onClose, t: translator }) {
   const importRef = useRef(null);
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState('opening');
-  const [photo, setPhoto] = useState(null);
+  const [photo, setPhoto] = useState(initialPhoto);
   const [capturing, setCapturing] = useState(false);
   const [importing, setImporting] = useState(false);
   const [galleryError, setGalleryError] = useState('');
@@ -189,6 +189,7 @@ export function ReceiptCapture({ onComplete, onClose, t: translator }) {
       // than at confirmation. Late/failed encodings never replace the photo.
       releaseSession(session);
       setPhoto(captured);
+      onPhotoChange?.(captured);
       setPreviewVersion(value => value + 1);
       setGalleryError('');
       setRetaking(false);
@@ -216,6 +217,7 @@ export function ReceiptCapture({ onComplete, onClose, t: translator }) {
       releaseSession(sessionRef.current);
       setError('');
       setPhoto(original);
+      onPhotoChange?.(original);
       setPreviewVersion(value => value + 1);
       setRetaking(false);
     } catch (cause) {
@@ -252,6 +254,7 @@ export function ReceiptCapture({ onComplete, onClose, t: translator }) {
     setError('');
     setGalleryError('');
     setPhoto(null);
+    onPhotoChange?.(null);
   }
 
   function close() {
@@ -304,6 +307,8 @@ export function ReceiptCapture({ onComplete, onClose, t: translator }) {
         </div>
         {importing && <p role="status">{t('receipts.gallery.checking')}</p>}
         {galleryError && <p role="alert" className="notice">{t(galleryError)}</p>}
+        {draftWarning && <p role="status" className="notice">{t('receipts.draft.storageUnavailable')}</p>}
+        {draftSaved && !draftWarning && <p className="muted receipt-draft-saved">{t('receipts.draft.savedLocal')}</p>}
         {cameraOpen ? <>
           <p>{t('receipts.capture.hint')}</p>
           <div style={{ position: 'relative' }}>

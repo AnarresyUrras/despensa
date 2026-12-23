@@ -72,6 +72,30 @@ test('reads a receipt photo with real OCR and books the reviewed v2 purchase and
   await label(line, 'Anzahl').fill('1');
   await label(line, 'Inhalt je Verpackung').fill('500');
   await select(line, 'Einheit').selectOption('g');
+  // The actual authenticated purchase draft survives a PWA/page eviction.
+  const stored = () => page.evaluate(scope => new Promise((resolve, reject) => {
+    const open = indexedDB.open('squiroo-receipt-drafts-v1', 1);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      if (!db.objectStoreNames.contains('drafts')) { db.close(); return resolve(null); }
+      const tx = db.transaction('drafts', 'readonly');
+      const read = tx.objectStore('drafts').get(scope);
+      read.onsuccess = () => resolve(read.result?.draft?.snapshot?.formDraft ?? null);
+      tx.oncomplete = () => db.close();
+    };
+  }), JSON.stringify([households.a.id, households.shared.id]));
+  await expect.poll(async () => (await stored())?.lines?.at(-1)?.packSize?.toString()).toBe('500');
+  const purchaseId = (await stored()).id;
+  await page.reload();
+  await expect(form).toBeVisible({ timeout: 25000 });
+  await expect(label(form, 'Datum')).toHaveValue(date);
+  await expect(label(line, 'Beschreibung')).toHaveValue(new RegExp(product, 'iu'));
+  await expect(label(line, 'Inhalt je Verpackung')).toHaveValue('500');
+  expect((await stored()).id).toBe(purchaseId);
+  expect(await records(households, 'purchase')).toEqual(purchasesBefore);
+  expect(await records(households, 'stock')).toEqual(stockBefore);
+
   await button(form, 'Einkauf speichern').click();
   await expect(review.getByText('Einkauf erfolgreich erfasst!', { exact: true })).toBeVisible({ timeout: 25000 });
 
@@ -80,8 +104,18 @@ test('reads a receipt photo with real OCR and books the reviewed v2 purchase and
     row.lines?.some(item => item.description.includes(product) && item.locationId === pantry.id)).length).toBe(1);
   const receipts = await records(households, 'purchase');
   const receipt = receipts.find(row => row.date === date && row.lines?.some(item => item.description.includes(product)));
+  expect(receipt.id).toBe(purchaseId);
   const purchasedLine = receipt.lines.find(item => item.description.includes(product));
   expect(purchasedLine).toMatchObject({ amountCents, packageCount: 1, packSize: 500, packUnit: 'g' });
   await persisted(async () => (await records(households, 'stock')).filter(row =>
     row.productId === purchasedLine.productId && row.locationId === pantry.id && row.closed === 1)).toHaveLength(1);
+  // A crash after server confirmation must not resurrect a writable receipt.
+  await page.reload();
+  await expect(review.getByText('Einkauf erfolgreich erfasst!', { exact: true })).toBeVisible({ timeout: 25000 });
+  await expect(button(review, 'Einkauf speichern')).toHaveCount(0);
+  expect((await records(households, 'purchase')).filter(row => row.id === purchaseId)).toHaveLength(1);
+  await button(review, 'Foto verwerfen').click();
+  await expect(review).toHaveCount(0);
+  await expect.poll(stored).toBeNull();
+
 });

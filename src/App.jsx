@@ -83,6 +83,7 @@ import { selectNormalizedLocationOptions } from './domain/normalizedHousehold.js
 import { CookPicker } from './features/meal-planning/CookPicker.jsx';
 import { PlanPicker } from './features/meal-planning/PlanPicker.jsx';
 import { BarcodeScanner } from './features/inventory/BarcodeScanner.jsx';
+import { clearReceiptDraft, readReceiptDraft, receiptDraftScope } from './services/receipts/receiptDraftStore.js';
 import { ReceiptScanSession } from './features/receipts/ReceiptScanSession.jsx';
 import { createBarcodeActions } from './features/inventory/barcodeActions.js';
 import { pantryBarcodeLocations } from './features/inventory/normalizedBarcodeStock.js';
@@ -123,6 +124,8 @@ function App({ localeCatalogs } = {}) {
   const [selectedRecipeId, setSelectedRecipeId] = useState(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const receiptTriggerRef = useRef(null);
+  const receiptResumeCheckedRef = useRef(null);
+  const planningTriggerRef = useRef(null);
   const [cookingSelection, setCookingSelection] = useState(null);
   const cookingReturnFocus = useRef(null);
   const [cookingCompletion, setCookingCompletion] = useState(null);
@@ -455,6 +458,9 @@ function App({ localeCatalogs } = {}) {
         stockForm.name.trim() || mealForm.name.trim() || catalogForm.name.trim() ||
         shoppingName.trim() || purchaseForm.amount.trim() || purchaseForm.note.trim() || editing || cookPicker || pickerDay
     ),
+    onSignedOut: async () => {
+      try { await clearReceiptDraft(receiptDraftScope(session?.user?.id, household?.id)); } catch { /* Session still ends; local draft is scoped and expires. */ }
+    },
     resetSessionState, setSession, setBusy, setMessage
   });
 
@@ -997,6 +1003,19 @@ function App({ localeCatalogs } = {}) {
   const canOpenReceipt = !receiptOpen && !cookingCompletion && !cookingDestination && !editingDisabled && !adjustmentPending &&
     (!supabase || household) && !scanTarget && !pickerDay && !cookPicker;
 
+  const receiptScope = !supabase ? 'local-demo' : receiptDraftScope(session?.user?.id, household?.id);
+  useEffect(() => {
+    if (!receiptScope || !canOpenReceipt || receiptResumeCheckedRef.current === receiptScope || !globalThis.indexedDB) return undefined;
+    let active = true;
+    void readReceiptDraft(receiptScope).then(draft => {
+      if (active) {
+        receiptResumeCheckedRef.current = receiptScope;
+        if (draft?.photo) setReceiptOpen(true);
+      }
+    }).catch(() => { if (active) receiptResumeCheckedRef.current = receiptScope; });
+    return () => { active = false; };
+  }, [receiptScope, canOpenReceipt]);
+
   function openReceipt(event) {
     if (canOpenReceipt) {
       receiptTriggerRef.current = event.currentTarget;
@@ -1324,12 +1343,12 @@ function App({ localeCatalogs } = {}) {
             totalPortions={totalPortions} availableMealCount={preparedFreezerMeals.filter(m => m.portions > 0).length} mealCount={preparedFreezerMeals.length}
             catalogCount={(data.storageVersion === 2 ? data.products : data.catalog).length} shopping={shoppingItems.map(x => ({ ...x, done: isShoppingCompleted(x) }))} expiring={expiring}
             days={days} todayDate={todayStr} planByDate={planByDate} meals={data.freezerMeals}
-            fileUrls={fileUrls} fillPlan={fillPlan} setPickerDay={setPickerDay}
+            fileUrls={fileUrls} fillPlan={fillPlan} setPickerDay={day => { planningTriggerRef.current = document.activeElement; setPickerDay(day); }}
             reservationsOnly={data.storageVersion === 2}
             removePlan={date => removePlan(date, undefined, planByDate[date])} stock={resolvedStock} cookBySlot={cookBySlot} resolveIngredientStock={ing => resolveStock(resolvedStock, ing)}
             needs={needs} editRecipeIngredients={editRecipeIngredients} cookDone={openPlannedCookingCompletion}
             onAssignRecipeStock={recipeStockAssignmentEnabled ? saveRecipeStockAssignment : undefined} freezerLocations={data.freezerLayouts ?? []}
-            setCookPicker={setCookPicker} removeCook={removeCook}
+            setCookPicker={slot => { planningTriggerRef.current = document.activeElement; setCookPicker(slot); }} removeCook={removeCook}
             addMissingRecipeIngredients={addMissingRecipeIngredients}
             onStartCooking={openCookingMode} cookingModeDisabled={dashboardActionsDisabled || !cookingScope}
           />
@@ -1540,6 +1559,7 @@ function App({ localeCatalogs } = {}) {
       {receiptOpen && (!supabase || household) && (
         <ReceiptScanSession
           key={supabase ? session.user.id + ':' + household.id : 'local'}
+          draftScope={globalThis.indexedDB ? receiptScope : null}
           catalog={data.storageVersion === 2 ? data.products : data.catalog} locations={locations} purchases={data.purchases} purchaseData={data}
           onNormalizedPurchase={data.storageVersion === 2 ? coordinator.registerNormalizedPurchase : undefined}
           onConfirm={supabase && data.storageVersion !== 2 ? (payload, operationId, onSaved) =>
@@ -1585,6 +1605,7 @@ function App({ localeCatalogs } = {}) {
           expiring={expiring}
           onSave={(mealId, p, date, isNew, original) => savePlan(date, mealId, p, () => setPickerDay(null), isNew, original)}
           onRemove={original => removePlan(pickerDay, () => setPickerDay(null), original)}
+          getReturnFocus={() => planningTriggerRef.current}
           onClose={() => setPickerDay(null)}
         />
       )}
@@ -1603,6 +1624,7 @@ function App({ localeCatalogs } = {}) {
           onPick={id => setCook(cookPicker, id, () => setCookPicker(null))}
           onCreate={createRecipe}
           structuredRecipeEditing={isStructuredRecipeEditingEnabled(Boolean(supabase), import.meta.env.VITE_STRUCTURED_RECIPE_EDITING)}
+          getReturnFocus={() => planningTriggerRef.current}
           onClose={() => setCookPicker(null)}
         />
       )}

@@ -4,7 +4,7 @@ import { renderExpandedInventoryApp as renderApp, state, click, type, field, ans
 
 const openStock = extra => renderApp(extra, 'Vorrat');
 const h3 = text => screen.getByText(text, { selector: 'h3' });
-const scannerModal = () => screen.getByText('Barcode scannen', { selector: 'b' }).closest('.card');
+const scannerModal = () => screen.getByRole('dialog', { name: 'Barcode scannen' });
 
 /** Open-Food-Facts-Antwort simulieren */
 const mockOff = product =>

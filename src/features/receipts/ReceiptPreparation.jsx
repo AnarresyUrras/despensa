@@ -9,6 +9,7 @@ import { NormalizedPurchaseForm } from '../spending/NormalizedPurchaseForm.jsx';
 import { createNormalizedReceiptDraft } from '../../domain/receipts/normalizedReceiptDraft.js';
 import { ReceiptReview } from './ReceiptReview.jsx';
 import { ReceiptOcrDiagnostics, ReceiptOcrBenchmarkReport } from './ReceiptOcrReport.jsx';
+import './receiptCapture.css';
 
 function canSharePhoto(photo) {
   try {
@@ -19,29 +20,48 @@ function canSharePhoto(photo) {
   }
 }
 
+function OriginalReceipt({ photo, t }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const url = URL.createObjectURL(photo);
+    ref.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [open, photo]);
+  return <details className="receipt-original" onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>{t('receipts.prepare.viewOriginal')}</summary>
+    {open && <img ref={ref} alt={t('receipts.capture.photoAlt')}/>}
+  </details>;
+}
+
 export function ReceiptPreparation({
-  photo, onRetake, onClose, catalog = [], locations = [], purchases = [], purchaseData,
+  photo, initialSnapshot = {}, onSnapshot, draftWarning = false, draftSaved = false, onRetake, onClose, catalog = [], locations = [], purchases = [], purchaseData,
   onConfirm, canConfirm = true, pending = false, busy = false, message = '', onRetry, syncControls, onNormalizedPurchase,
   t: translator, formats: formatters
 }) {
   const { t, formats } = useAppLocale(translator, formatters);
-  const closeRef = useRef(null);
+  const dialogRef = useRef(null);
+  const headingRef = useRef(null);
   const prepare = useMemo(() => createReceiptOcrPreparation(photo), [photo]);
   const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState(null);
-  const [error, setError] = useState(false);
-  const [diagnostics, setDiagnostics] = useState(null);
+  const restoredOcr = useRef(Boolean(initialSnapshot.result || initialSnapshot.error));
+  const [result, setResult] = useState(initialSnapshot.result ?? null);
+  const [error, setError] = useState(initialSnapshot.error ?? false);
+  const [diagnostics, setDiagnostics] = useState(initialSnapshot.diagnostics ?? null);
   const benchmarkRef = useRef(null);
   const [benchmarkRunning, setBenchmarkRunning] = useState(false);
   const [benchmarkProgress, setBenchmarkProgress] = useState(0);
-  const [benchmarkReports, setBenchmarkReports] = useState({});
+  const [benchmarkReports, setBenchmarkReports] = useState(initialSnapshot.benchmarkReports ?? {});
   const [benchmarkStrategy, setBenchmarkStrategy] = useState('fast');
   const [benchmarkMessage, setBenchmarkMessage] = useState('');
   const [comparisonRunning, setComparisonRunning] = useState(false);
   const [comparisonMessage, setComparisonMessage] = useState('');
-  const [comparison, setComparison] = useState(null);
-  const [normalizedDraft, setNormalizedDraft] = useState(null);
-  const [operationId, setOperationId] = useState(null);
+  const [comparison, setComparison] = useState(() => initialSnapshot.comparisonAlternatives ? { photo, alternatives: initialSnapshot.comparisonAlternatives } : null);
+  const [normalizedDraft, setNormalizedDraft] = useState(initialSnapshot.normalizedDraft ?? null);
+  const [formDraft, setFormDraft] = useState(initialSnapshot.formDraft ?? null);
+  const [legacyReviewDraft, setLegacyReviewDraft] = useState(initialSnapshot.legacyReviewDraft ?? null);
+  const [operationId, setOperationId] = useState(initialSnapshot.operationId ?? null);
   const [submitting, setSubmitting] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState('');
@@ -55,6 +75,7 @@ export function ReceiptPreparation({
   ));
   const locked = submitting || pending || busy || benchmarkRunning || comparisonRunning;
   const receipt = result && !confirmed ? parseReceiptOcr(result) : null;
+  const missing = receipt ? [!receipt.retailer && t('spending.field.shop'), !receipt.date && t('spending.field.date'), !Number.isSafeInteger(receipt.totalCents) && t('spending.field.expectedTotal')].filter(Boolean) : [];
 
   async function submit(payload) {
     if (!onConfirm || !canConfirm || locked || confirmed || submissionRef.current || benchmarkRef.current) return;
@@ -130,10 +151,17 @@ export function ReceiptPreparation({
   }
 
   useEffect(() => {
-    closeRef.current?.focus();
+    headingRef.current?.focus({ preventScroll: true });
   }, []);
 
   useEffect(() => {
+    if (!normalizedDraft || confirmed) return;
+    const heading = dialogRef.current?.querySelector('.receipt-review-form h2');
+    if (heading) { heading.tabIndex = -1; heading.focus(); }
+  }, [normalizedDraft, confirmed]);
+
+  useEffect(() => {
+    if (attempt === 0 && restoredOcr.current) return undefined;
     const controller = new AbortController();
     recognizeReceipt(photo, {
       signal: controller.signal, strategy: 'fast', prepare,
@@ -148,6 +176,12 @@ export function ReceiptPreparation({
     });
     return () => controller.abort();
   }, [photo, attempt, prepare]);
+
+  useEffect(() => {
+    onSnapshot?.({ result, error, diagnostics, benchmarkReports,
+      comparisonAlternatives: comparison?.alternatives ?? null,
+      normalizedDraft, formDraft, legacyReviewDraft, operationId });
+  }, [onSnapshot, result, error, diagnostics, benchmarkReports, comparison, normalizedDraft, formDraft, legacyReviewDraft, operationId]);
 
   useEffect(() => () => {
     const controller = benchmarkRef.current;
@@ -240,6 +274,7 @@ export function ReceiptPreparation({
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={t('receipts.prepare.heading')}
@@ -247,7 +282,7 @@ export function ReceiptPreparation({
         if (event.key === 'Escape') close();
         if (event.key === 'Tab') {
           const buttons = [...event.currentTarget.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary')]
-            .filter(element => element.tagName === 'SUMMARY' || !element.closest('details:not([open])'));
+            .filter(element => !element.closest('details:not([open])') || (element.tagName === 'SUMMARY' && element.parentElement === element.closest('details:not([open])')));
           const first = buttons[0];
           const last = buttons.at(-1);
           if (event.shiftKey && document.activeElement === first) {
@@ -262,7 +297,7 @@ export function ReceiptPreparation({
       style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,.75)', overflowY: 'auto', padding: 16 }}
     >
       <div className="card" style={{ maxWidth: 480, margin: '0 auto', padding: 16, background: '#fff' }}>
-        <h2>{t('receipts.prepare.heading')}</h2>
+        <h2 ref={headingRef} tabIndex={-1}>{t('receipts.prepare.heading')}</h2>
         <p>{t('receipts.prepare.onePhoto')}</p>
         {!result && !error && <p role="status">{t('receipts.prepare.recognizing')}</p>}
         {error && (
@@ -271,6 +306,60 @@ export function ReceiptPreparation({
             <button type="button" className="secondary" onClick={retry}>{t('receipts.prepare.retry')}</button>
           </>
         )}
+        {draftWarning && <p role="status" className="notice">{t('receipts.draft.storageUnavailable')}</p>}
+        {draftSaved && !draftWarning && <p className="muted receipt-draft-saved">{t('receipts.draft.savedLocal')}</p>}
+        {result && !confirmed && receipt && <p role="status">{t('receipts.diagnostics.receiptSummary', {
+          count: formats.formatNumber(receipt.items.length),
+          total: Number.isSafeInteger(receipt.totalCents) ? formats.formatEur(receipt.totalCents / 100) : t('receipts.review.notDetected')
+        })}</p>}
+        {missing.length > 0 && <p className="notice" role="status">{t('receipts.prepare.missingFields', { fields: missing.join(', ') })}</p>}
+        {result && !confirmed && <OriginalReceipt photo={photo} t={t}/>}
+        {confirmed ? (
+          <>
+            <p role="status">{t('receipts.prepare.saved')}</p>
+            {canSharePhoto(photo) && <button type="button" className="primary" disabled={sharing} onClick={() => void sharePhoto()}>{t('receipts.prepare.share')}</button>}
+            <button type="button" className="secondary" disabled={sharing} onClick={downloadPhoto}>{t('receipts.prepare.download')}</button>
+            {shareError && <p role="alert">{shareError}</p>}
+          </>
+        ) : (
+          <>
+            {result && normalized && !normalizedDraft && <button type="button" className="primary receipt-review-primary" disabled={locked || !onNormalizedPurchase} onClick={() => {
+              try {
+                setNormalizedDraft(createNormalizedReceiptDraft(receipt));
+                setFormDraft(null);
+                setSaveError('');
+              } catch (failure) {
+                setSaveError(receiptValidationMessage(failure, t));
+              }
+            }}>{t('receipts.prepare.review')}</button>}
+            {normalized && normalizedDraft && <NormalizedPurchaseForm t={t} formats={formats}
+              data={purchaseData} initialDraft={normalizedDraft} resumeDraft={formDraft} onDraftChange={setFormDraft}
+              onCancel={() => { if (!pending) { setNormalizedDraft(null); setFormDraft(null); } }}
+              onSubmit={async request => {
+                if (!canConfirm || locked || !onNormalizedPurchase) throw new Error(t('receipts.prepare.noSync'));
+                const accepted = await onNormalizedPurchase(request);
+                if (accepted !== true) throw new Error(t('receipts.prepare.saveUnconfirmed'));
+                setSaved(true);
+              }}/>}
+            {result && !normalized && <ReceiptReview t={t} formats={formats}
+              receipt={receipt} ocrResult={result} resumeDraft={legacyReviewDraft} onDraftChange={setLegacyReviewDraft} ocrAlternatives={comparison?.photo === photo ? comparison.alternatives : []} canReparse={operationId === null} catalog={catalog} locations={locations} purchaseData={purchaseData}
+              onConfirm={onConfirm ? submit : undefined} canConfirm={canConfirm} locked={locked}
+            />}
+            {operationId === null ? <p>{t('receipts.prepare.noneSaved')}</p> :
+              <p role="status">{locked ? t('receipts.prepare.saving') : t('receipts.prepare.unconfirmed')}</p>}
+            {result && !(normalized ? onNormalizedPurchase : onConfirm) && <p>{t('receipts.prepare.cloudRequired')}</p>}
+            {saveError && <p role="alert">{saveError}</p>}
+            {message && operationId !== null && <p className="notice">{message}</p>}
+            {pending && syncControls?.(() => {
+              setOperationId(null);
+              setSaveError('');
+            })}
+            {pending && onRetry && <button type="button" className="secondary" disabled={busy || submitting} onClick={() => void onRetry()}>{t('receipts.prepare.sync')}</button>}
+            <button type="button" className="secondary" disabled={locked || operationId !== null || Boolean(normalizedDraft)} onClick={onRetake}>{t('receipts.prepare.retake')}</button>
+          </>
+        )}
+        {!confirmed && (diagnostics || result) && <details className="receipt-ocr-advanced">
+          <summary>{t('receipts.prepare.advancedTools')}</summary>
         {diagnostics && !confirmed && (
           <ReceiptOcrDiagnostics t={t} formats={formats} report={diagnostics} receipt={receipt} result={result}/>
         )}
@@ -311,50 +400,8 @@ export function ReceiptPreparation({
             {comparisonMessage && <p role="status">{comparisonMessage}</p>}
           </section>
         )}
-        {confirmed ? (
-          <>
-            <p role="status">{t('receipts.prepare.saved')}</p>
-            {canSharePhoto(photo) && <button type="button" className="primary" disabled={sharing} onClick={() => void sharePhoto()}>{t('receipts.prepare.share')}</button>}
-            <button type="button" className="secondary" disabled={sharing} onClick={downloadPhoto}>{t('receipts.prepare.download')}</button>
-            {shareError && <p role="alert">{shareError}</p>}
-          </>
-        ) : (
-          <>
-            {result && normalized && !normalizedDraft && <button type="button" disabled={locked || !onNormalizedPurchase} onClick={() => {
-              try {
-                setNormalizedDraft(createNormalizedReceiptDraft(receipt));
-                setSaveError('');
-              } catch (failure) {
-                setSaveError(receiptValidationMessage(failure, t));
-              }
-            }}>{t('receipts.prepare.review')}</button>}
-            {normalized && normalizedDraft && <NormalizedPurchaseForm t={t} formats={formats}
-              data={purchaseData} initialDraft={normalizedDraft}
-              onCancel={() => { if (!pending) setNormalizedDraft(null); }}
-              onSubmit={async request => {
-                if (!canConfirm || locked || !onNormalizedPurchase) throw new Error(t('receipts.prepare.noSync'));
-                const accepted = await onNormalizedPurchase(request);
-                if (accepted !== true) throw new Error(t('receipts.prepare.saveUnconfirmed'));
-                setSaved(true);
-              }}/>}
-            {result && !normalized && <ReceiptReview t={t} formats={formats}
-              receipt={receipt} ocrResult={result} ocrAlternatives={comparison?.photo === photo ? comparison.alternatives : []} canReparse={operationId === null} catalog={catalog} locations={locations} purchaseData={purchaseData}
-              onConfirm={onConfirm ? submit : undefined} canConfirm={canConfirm} locked={locked}
-            />}
-            {operationId === null ? <p>{t('receipts.prepare.noneSaved')}</p> :
-              <p role="status">{locked ? t('receipts.prepare.saving') : t('receipts.prepare.unconfirmed')}</p>}
-            {result && !(normalized ? onNormalizedPurchase : onConfirm) && <p>{t('receipts.prepare.cloudRequired')}</p>}
-            {saveError && <p role="alert">{saveError}</p>}
-            {message && operationId !== null && <p className="notice">{message}</p>}
-            {pending && syncControls?.(() => {
-              setOperationId(null);
-              setSaveError('');
-            })}
-            {pending && onRetry && <button type="button" className="secondary" disabled={busy || submitting} onClick={() => void onRetry()}>{t('receipts.prepare.sync')}</button>}
-            <button type="button" className="secondary" disabled={locked || operationId !== null || Boolean(normalizedDraft)} onClick={onRetake}>{t('receipts.prepare.retake')}</button>
-          </>
-        )}
-        <button ref={closeRef} type="button" className="secondary" disabled={submitting || busy || sharing} onClick={close}>{t('receipts.prepare.discard')}</button>
+        </details>}
+        <button type="button" className="secondary" disabled={submitting || busy || sharing} onClick={close}>{t('receipts.prepare.discard')}</button>
       </div>
     </div>
   );

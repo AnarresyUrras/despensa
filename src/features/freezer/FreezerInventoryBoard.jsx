@@ -1,19 +1,8 @@
 import { freezerQuantity, useFreezerLocale } from './freezerLocale.js';
-import { Fragment, useSyncExternalStore } from 'react';
+import { Fragment } from 'react';
 import { ChevronDown, CookingPot, Package, Snowflake } from 'lucide-react';
 import { filterFreezerInventory, projectFreezerInventory } from './freezerInventoryProjection.js';
 import { freezerStockAmount, freezerStockCountLabel, freezerStockPackageCount } from './freezerStockPresentation.js';
-
-const mobileQuery = '(max-width: 767px)';
-function isMobileInventory() {
-  return globalThis.matchMedia?.(mobileQuery).matches ?? false;
-}
-function subscribeMobileInventory(notify) {
-  const query = globalThis.matchMedia?.(mobileQuery);
-  query?.addEventListener?.('change', notify);
-  return () => query?.removeEventListener?.('change', notify);
-}
-const desktopSnapshot = () => false;
 
 const columnHasItems = column => column.entries.length > 0 || column.stock.length > 0;
 
@@ -53,13 +42,13 @@ function InventoryColumn({ column, name, isEditing, renderMeal, revealMatches })
   </section>;
 }
 
-function FreezerSection({ freezer, mobile, isEditing, renderMeal, revealKey, revealMatches }) {
+function FreezerSection({ freezer, isEditing, renderMeal, revealKey, revealMatches }) {
   const local = useFreezerLocale();
   const { t, formats } = local;
   const axisKey = freezer.axis === 'row' ? 'freezer.layout.rowNumber' : freezer.axis === 'column' ? 'freezer.layout.columnNumber' : 'freezer.layout.levelNumber';
   const occupiedCount = freezer.columns.filter(columnHasItems).length;
   return <section className="card freezer-inventory-section" data-empty={occupiedCount === 0}
-    style={{ '--freezer-column-count': freezer.columns.length }} aria-label={freezer.name}>
+    aria-label={freezer.name}>
     <details key={revealKey} open={revealMatches || freezer.stockCount > 0}>
       <summary className="freezer-inventory-heading">
         <Snowflake size={20} aria-hidden="true"/>
@@ -71,7 +60,7 @@ function FreezerSection({ freezer, mobile, isEditing, renderMeal, revealKey, rev
         <ChevronDown size={18} className="freezer-section-chevron" aria-hidden="true"/>
       </summary>
       <div className="freezer-inventory-columns" data-single-occupied={occupiedCount === 1}
-        role="group" aria-label={t('freezer.layout.stockNamed', { name: freezer.name })} tabIndex={mobile ? 0 : undefined}>
+        role="group" aria-label={t('freezer.layout.stockNamed', { name: freezer.name })}>
         {freezer.columns.map((column, index) => <InventoryColumn key={column.id} column={column}
           name={t(axisKey, { index: freezerQuantity(formats, index + 1) })}
           isEditing={isEditing} renderMeal={renderMeal} revealMatches={revealMatches}/>)}
@@ -109,7 +98,6 @@ function LooseSection({ column, revealMatches, isEditing, renderMeal, revealKey 
 // Keep the editor outside the projection and always pass the original record.
 export function FreezerInventoryBoard({ layouts, meals, stock = [], isEditing, renderMeal, location = 'all', revealMatches = false, filterKey = 'all' }) {
   const { t } = useFreezerLocale();
-  const mobile = useSyncExternalStore(subscribeMobileInventory, isMobileInventory, desktopSnapshot);
   const { freezers, loose } = filterFreezerInventory(projectFreezerInventory(layouts, meals, stock), location);
   // Reopen groups when the actual filter changes, even when every meal still
   // matches. Quantity updates do not reset manually folded groups.
@@ -120,7 +108,7 @@ export function FreezerInventoryBoard({ layouts, meals, stock = [], isEditing, r
       {renderMeal({ meal }, 'editing')}
     </Fragment>)}
     {freezers.length > 0 && <div className="freezer-inventory-primary">
-      {freezers.map(freezer => <FreezerSection key={freezer.id} freezer={freezer} mobile={mobile} revealKey={revealKey}
+      {freezers.map(freezer => <FreezerSection key={freezer.id} freezer={freezer} revealKey={revealKey}
         isEditing={isEditing} renderMeal={renderMeal} revealMatches={revealMatches}/>)}
     </div>}
     {loose.length > 0 && <div className="freezer-inventory-secondary">

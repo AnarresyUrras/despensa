@@ -39,10 +39,15 @@ Add enhancements only when real receipt testing demonstrates a need.
   Retries of the same operation must preserve its ID and request.
 - The persistent outbox (when enabled) stores the reviewed JSON operation,
   not the photograph. Local acceptance is not server confirmation.
-- Original photographs stay in the temporary UI session; no receipt photo
-  upload or permanent photo storage is implemented. Reloading or closing the
-  session can lose the photograph, even when a queued purchase survives.
-  Native sharing sends the file to the destination selected by the user.
+- Original photographs remain local. The temporary receipt draft stores the
+  original File, recognized draft, review inputs and diagnostic reports in
+  device-only IndexedDB, scoped to the current user and household (or a
+  separate fictional demo). The app can restore an interrupted receipt on
+  reopening; the draft expires after 24 hours of inactivity and is removed
+  on discard or confirmed sign-out. No photo is uploaded or synced as part
+  of purchase confirmation. Local storage failure leaves the live draft
+  usable but warns that it may not survive a reload. Native sharing sends
+  the file to the destination selected by the user.
 
 ## Limitations
 

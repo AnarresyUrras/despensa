@@ -1,0 +1,75 @@
+// Temporary device-only receipt session. It is not part of household sync or
+// the purchase outbox. Stable account/household scope, never a shared key.
+const DB = 'squiroo-receipt-drafts-v1';
+const STORE = 'drafts';
+const TTL = 24 * 60 * 60 * 1000;
+const queues = new Map();
+
+export function receiptDraftScope(userId, householdId) {
+  return typeof userId === 'string' && userId && typeof householdId === 'string' && householdId
+    ? JSON.stringify([userId, householdId]) : null;
+}
+
+function queue(scope, operation) {
+  const prior = queues.get(scope) ?? Promise.resolve();
+  const next = prior.catch(() => {}).then(operation);
+  queues.set(scope, next);
+  void next.finally(() => { if (queues.get(scope) === next) queues.delete(scope); }).catch(() => {});
+  return next;
+}
+
+async function transaction(factory, action) {
+  if (!factory) throw new Error('Temporary receipt storage unavailable');
+  const db = await new Promise((resolve, reject) => {
+    const req = factory.open(DB, 1);
+    req.onupgradeneeded = () => {
+      const store = req.result.createObjectStore(STORE, { keyPath: 'scope' });
+      store.createIndex('updatedAt', 'updatedAt');
+    };
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => resolve(req.result);
+  });
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      const store = tx.objectStore(STORE);
+      let result;
+      tx.oncomplete = () => resolve(result);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('Receipt storage interrupted'));
+      // Cleanup uses only the timestamp and key, not another household's photo.
+      const expired = store.index('updatedAt').openKeyCursor(IDBKeyRange.upperBound(Date.now() - TTL));
+      expired.onsuccess = () => {
+        const cursor = expired.result;
+        if (cursor) { store.delete(cursor.primaryKey); cursor.continue(); }
+        else action(store, value => { result = value; });
+      };
+    });
+  } finally { db.close(); }
+}
+
+export function readReceiptDraft(scope, factory = globalThis.indexedDB) {
+  if (!scope) return Promise.resolve(null);
+  return queue(scope, () => transaction(factory, (store, setResult) => {
+    const req = store.get(scope);
+    req.onsuccess = () => {
+      const value = req.result;
+      if (!value || value.updatedAt <= Date.now() - TTL || !value.photo?.size) return setResult(null);
+      const photo = new File([value.photo], value.name, { type: value.photo.type, lastModified: value.lastModified });
+      setResult({ ...value.draft, photo });
+    };
+  }));
+}
+
+export function writeReceiptDraft(scope, draft, factory = globalThis.indexedDB) {
+  if (!scope || !draft?.photo) return Promise.resolve();
+  const { photo, ...state } = draft;
+  return queue(scope, () => transaction(factory, store => {
+    store.put({ scope, updatedAt: Date.now(), photo, name: photo.name, lastModified: photo.lastModified, draft: state });
+  }));
+}
+
+export function clearReceiptDraft(scope, factory = globalThis.indexedDB) {
+  if (!scope) return Promise.resolve();
+  return queue(scope, () => transaction(factory, store => { store.delete(scope); }));
+}

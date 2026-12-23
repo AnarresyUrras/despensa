@@ -6,7 +6,7 @@ export function PasswordRecoveryView({ checking, busy, onComplete, onCancel, mes
   const { t } = useAppLocale();
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
-  return <div className="auth-wrap">
+  return <main className="auth-wrap">
     <div className="auth card">
       <div className="brand">
         <img className="brand-wordmark" src="/brand/squiroo-logo.svg" alt="Squiroo"/>
@@ -35,5 +35,5 @@ export function PasswordRecoveryView({ checking, busy, onComplete, onCancel, mes
       <LocalePicker/>
       {message && <p className="notice" role="status">{message}</p>}
     </div>
-  </div>;
+  </main>;
 }

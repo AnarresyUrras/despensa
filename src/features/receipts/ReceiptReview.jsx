@@ -1,6 +1,6 @@
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { receiptValidationMessage } from './receiptValidationMessage.js';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { LocationSelect } from '../../components/ui/LocationSelect.jsx';
 import { legacyLocationId } from '../../domain/legacyLocationSelection.js';
 import { createReceiptReview, hasUnconfirmedQuantityConflicts, reviewAmount, reviewTotals } from '../../domain/receipts/receiptReview.js';
@@ -10,7 +10,7 @@ import { createReviewedReceiptDraft, prepareReviewedReceiptPurchase } from '../.
 import { ReviewedReceiptLine } from './ReviewedReceiptLine.jsx';
 import { prepareReceiptPurchase } from '../../domain/receipts/receiptPurchase.js';
 
-export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternatives = [], catalog, locations, purchaseData, onConfirm, canConfirm = true, locked = false, canReparse = true, t: translator, formats: formatters }) {
+export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternatives = [], resumeDraft, onDraftChange, catalog, locations, purchaseData, onConfirm, canConfirm = true, locked = false, canReparse = true, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const alternativeLabel = alternative => alternative.mode === 'fast' ? t('receipts.draft.fast') :
     alternative.mode === 'regions' ? t('receipts.draft.regions') : t('receipts.draft.psm', { mode: alternative.mode });
@@ -19,13 +19,13 @@ export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternati
     const amount = formats.formatEur(cents / 100);
     return formats.locale.split('-')[0] === 'de' ? amount.replace('\u00a0', ' ') : amount;
   };
-  const [receipt, setReceipt] = useState(initialReceipt);
-  const [retailerOverride, setRetailerOverride] = useState('');
-  const [selectedAlternative, setSelectedAlternative] = useState(null);
+  const [receipt, setReceipt] = useState(resumeDraft?.receipt ?? initialReceipt);
+  const [retailerOverride, setRetailerOverride] = useState(resumeDraft?.retailerOverride ?? '');
+  const [selectedAlternative, setSelectedAlternative] = useState(resumeDraft?.selectedAlternative ?? null);
   const activeOcrResult = selectedAlternative?.result ?? ocrResult;
   const createDraft = source => purchaseData ? createReviewedReceiptDraft(source, purchaseData) : createReceiptReview(source, catalog, locations);
-  const [review, setReview] = useState(() => createDraft(receipt));
-  const [nextId, setNextId] = useState(receipt.items.length);
+  const [review, setReview] = useState(() => resumeDraft?.review ?? createDraft(receipt));
+  const [nextId, setNextId] = useState(resumeDraft?.nextId ?? receipt.items.length);
   const totals = reviewTotals(review);
   const pendingQuantityConflicts = hasUnconfirmedQuantityConflicts(review);
   const taxSuggestion = receipt.taxTotalSuggestionCents;
@@ -41,6 +41,10 @@ export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternati
     paymentSuggestion !== reviewAmount(review.total);
   const paymentTotal = showPaymentSuggestion ? (paymentSuggestion / 100).toFixed(2).replace('.', ',') : '';
   const [validationError, setValidationError] = useState('');
+
+  useEffect(() => {
+    onDraftChange?.({ receipt, retailerOverride, selectedAlternative, review, nextId });
+  }, [onDraftChange, receipt, retailerOverride, selectedAlternative, review, nextId]);
 
   function replaceDraft(result) {
     if (!result || locked || !canReparse) return false;

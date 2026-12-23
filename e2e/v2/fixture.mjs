@@ -165,15 +165,32 @@ test.afterEach(async ({}, info) => { // eslint-disable-line no-empty-pattern
   info.annotations.push({ type: 'v2-auth-wait-ms', description: String(Math.round(authWaitMs)) });
 });
 
-export async function authenticate(page, account) {
+export async function authenticate(page, account, { keyboard = false } = {}) {
   await page.goto('/');
   const email = page.getByLabel('E-Mail-Adresse', { exact: true });
   const password = page.getByLabel('Passwort', { exact: true });
   try {
+    if (keyboard) {
+      const signup = page.getByRole('button', { name: 'Konto erstellen', exact: true });
+      await signup.focus();
+      await signup.press('Space');
+      await expect(page.getByRole('button', { name: 'Registrieren', exact: true })).toBeVisible();
+      await expect(password).toHaveAttribute('autocomplete', 'new-password');
+      await password.focus();
+      await password.pressSequentially('Fiktives Passwort');
+      await expect(password).toHaveValue('Fiktives Passwort');
+      await password.clear();
+      const existing = page.getByRole('button', { name: 'Ich habe bereits ein Konto', exact: true });
+      await existing.focus();
+      await existing.press('Enter');
+      await expect(password).toHaveAttribute('autocomplete', 'current-password');
+    }
     await email.fill(account.email);
     await password.fill(account.password);
     await paceAuthAttempt();
-    await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
+    const submit = page.getByRole('button', { name: 'Anmelden', exact: true });
+    if (keyboard) { await submit.focus(); await submit.press('Space'); }
+    else await submit.click();
     await password.waitFor({ state: 'hidden', timeout: 18000 });
   } catch {
     // Playwright collects a DOM snapshot on failure even when traces are disabled.
@@ -187,8 +204,8 @@ async function expectHouseholdReady(page) {
   await expect(page.getByText('Synchronisiert', { exact: true })).toBeVisible({ timeout: 25000 });
 }
 
-export async function signInViaUi(page, account) {
-  await authenticate(page, account);
+export async function signInViaUi(page, account, options) {
+  await authenticate(page, account, options);
   await expectHouseholdReady(page);
 }
 

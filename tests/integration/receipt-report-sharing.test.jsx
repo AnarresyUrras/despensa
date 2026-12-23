@@ -20,7 +20,8 @@ function mount() {
   });
   return render(<ReceiptPreparation photo={photo} onClose={vi.fn()} onRetake={vi.fn()}/>);
 }
-const diagnosis = () => within(screen.getByRole('region', { name: 'OCR-Diagnose' }));
+const openAdvanced = () => { const summary = screen.getByText('Erweiterte OCR-Werkzeuge'); if (!summary.parentElement.open) fireEvent.click(summary); };
+const diagnosis = () => { openAdvanced(); return within(screen.getByRole('region', { name: 'OCR-Diagnose' })); };
 
 afterEach(() => {
   cleanup();
@@ -33,6 +34,7 @@ describe('receipt report sharing', () => {
   it('shows compact diagnostic metrics with the technical JSON closed by default', async () => {
     mount();
     await screen.findByText('Review draft');
+    expect(screen.getByText('Erweiterte OCR-Werkzeuge').parentElement.open).toBe(false);
     expect(diagnosis().getByText(/4800 ms/)).toBeTruthy();
     expect(diagnosis().getByText(/36 %/)).toBeTruthy();
     expect(diagnosis().getByText(/Positionen: 1/)).toBeTruthy();
@@ -70,6 +72,7 @@ describe('receipt report sharing', () => {
     clipboard(write);
     mount();
     await screen.findByText('Review draft');
+    openAdvanced();
     fireEvent.click(screen.getByRole('button', { name: 'Wiederholbarkeit testen' }));
     await screen.findByText('Schneller Benchmark');
     fireEvent.click(screen.getByRole('button', { name: 'Erweiterten OCR-Benchmark starten' }));
