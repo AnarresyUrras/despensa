@@ -1403,6 +1403,7 @@ export const de = {
     'edit.conflict': 'Dieser Eintrag wurde inzwischen geändert. Schließe das Formular und öffne es erneut.',
     'row.checkManualOnly': 'Hier lassen sich nur manuelle Einträge ohne Rezept- oder Bestandsverknüpfung abhaken.',
     'row.checkStock': 'Bitte Eintrag und Bestandseinheit prüfen.',
+    'row.inCart': 'Im Einkaufswagen',
     'row.checked': 'Abgehakt',
     'row.decrement': '{name} Menge verringern',
     'row.decrementShort': 'Weniger',

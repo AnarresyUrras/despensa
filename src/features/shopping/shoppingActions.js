@@ -6,7 +6,7 @@ import {
 import { canHideShoppingSuggestion, isShoppingVisibilityPayload } from '../../domain/normalizedShoppingVisibility.js';
 import { selectResolvedStock } from '../../domain/normalizedHousehold.js';
 import { clearableShoppingBatch, isNormalizedShoppingCleanup } from '../../domain/normalizedShoppingCleanup.js';
-import { isManualShoppingEdit, isManualShoppingRemoval, isValidManualShoppingQty } from '../../domain/normalizedManualShoppingEdit.js';
+import { isManualShoppingEdit, isManualShoppingRemoval, isRemovableRecipeShortage, isValidManualShoppingQty } from '../../domain/normalizedManualShoppingEdit.js';
 import { isManualShoppingCheckable, isManualShoppingCheck } from '../../domain/normalizedManualShoppingCheck.js';
 import { isManualShoppingAdd } from '../../domain/normalizedManualShopping.js';
 import { defaultFormatters, defaultTranslator } from '../../i18n/index.js';
@@ -151,7 +151,7 @@ export function createShoppingActions({
           return false;
         }
       }
-      const payload = { id, expected, checked: expected?.done === false };
+      const payload = { id, expected, checked: isRemovableRecipeShortage(expected) ? expected.cartChecked !== true : expected?.done === false };
       if (!isManualShoppingCheck(payload)) {
         setMessage(t('shopping.row.checkManualOnly'));
         return false;

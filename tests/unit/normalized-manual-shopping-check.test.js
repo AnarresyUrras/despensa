@@ -50,6 +50,17 @@ describe('checking a manual v2 shopping row', () => {
     expect(s.setMessage).toHaveBeenCalled();
   });
 
+  it('checks a physical recipe row without changing its pending status',()=>{
+    const item={id:'physical-manual:["rice","g"]',name:'Rice',unit:'g',qty:250,done:false};
+    const s=setup(item);
+    s.actions.toggleShopping(item.id);
+    expect(s.runInventoryWorkflow).toHaveBeenCalledWith('set_normalized_manual_shopping_checked',{id:item.id,expected:item,checked:true});
+    const checked={...item,cartChecked:true};
+    const t=setup(checked);t.actions.toggleShopping(item.id);
+    expect(t.runInventoryWorkflow).toHaveBeenCalledWith('set_normalized_manual_shopping_checked',{id:item.id,expected:checked,checked:false});
+    expect(item.done).toBe(false);
+  });
+
   it('preserves the prior v1 route', () => {
     const s = setup({ ...row, id: 'legacy' }, false);
     s.actions.toggleShopping('legacy');

@@ -106,7 +106,7 @@ export function selectShoppingItems(d) {
     .map(item => ({
       ...item,
       unit: getShoppingUnit(d, item),
-      checked: isValidCheck(checks.get(item.id), item, d)
+      checked: (item.id.startsWith('physical-manual:') && !item.done && item.cartChecked === true) || isValidCheck(checks.get(item.id), item, d)
     }));
 }
 

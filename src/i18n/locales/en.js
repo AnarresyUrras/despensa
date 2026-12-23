@@ -1748,6 +1748,7 @@ export const en = {
     'edit.conflict': 'This item changed while you were editing. Close and reopen the form.',
     'row.checkManualOnly': 'Only manually added items without a recipe or stock link can be checked here.',
     'row.checkStock': 'Check the item and stock unit.',
+    'row.inCart': 'In cart',
     'row.checked': 'Ticked off',
     'row.decrement': 'Decrease the quantity of {name}',
     'row.decrementShort': 'Less',
