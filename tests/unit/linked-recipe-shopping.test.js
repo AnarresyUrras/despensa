@@ -109,3 +109,16 @@ test('a fully covered cooking slot can be explicitly tracked and later create mi
   const edit=linkedShoppingForRecipeEdit(data,oldRecipe,changes);
   expect(edit.shopping).toEqual([expect.objectContaining({next:expect.objectContaining({qty:1100,recipeLink:expect.objectContaining({sourceId:'cook:fixture',targetServings:8})})})]);
 });
+
+test('cart check stays for unchanged requirement and resets for changed portions or identity',()=>{
+  let data=apply(initial(),recommendationIntentPlan(initial(),'a',8));
+  data.shopping=data.shopping.map(row=>row.recipeLink?{...row,cartChecked:true}:row);
+  expect(recommendationIntentPlan(data,'a',8).shopping).toEqual([]);
+  const changed=recommendationIntentPlan(data,'a',4);
+  expect(changed.shopping.length).toBeGreaterThan(0);
+  expect(changed.shopping.every(row=>row.next===null||row.next.cartChecked===undefined)).toBe(true);
+  const original=data.freezerMeals[0];
+  const next=original.recipeIngredients.map((row,index)=>index===1?{...row,name:'Basmati'}:row);
+  const edits=linkedShoppingForRecipeEdit(data,original,{recipeIngredients:next});
+  expect(edits.shopping.find(row=>row.next?.name==='Basmati').next.cartChecked).toBeUndefined();
+});

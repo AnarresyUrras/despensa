@@ -60,8 +60,24 @@ BEGIN
     RAISE EXCEPTION 'Stale snapshot accepted';
   EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
   SELECT data INTO meal FROM public.household_items WHERE household_id=hid AND kind='meal' AND public.household_items.id=rid;
+  op:=gen_random_uuid();
+  payload:=jsonb_build_object('id',id,'expected',line,'checked',true);
+  result:=public.set_normalized_manual_shopping_checked(hid,op,payload);
+  IF public.set_normalized_manual_shopping_checked(hid,op,payload)->'replayed' IS DISTINCT FROM 'true'::jsonb THEN
+    RAISE EXCEPTION 'Recipe cart check replay failed';
+  END IF;
+  SELECT data INTO previous FROM public.household_items WHERE household_id=hid AND kind='shopping' AND public.household_items.id=line->>'id';
+  IF previous IS DISTINCT FROM line||'{"cartChecked":true}'::jsonb OR previous->'done' IS DISTINCT FROM 'false'::jsonb
+    OR (SELECT data FROM public.household_items WHERE household_id=hid AND kind='stock') IS DISTINCT FROM stock_before THEN
+    RAISE EXCEPTION 'Recipe cart check changed quantity, stock or completion';
+  END IF;
+  BEGIN
+    PERFORM public.set_normalized_manual_shopping_checked(hid,gen_random_uuid(),payload);
+    RAISE EXCEPTION 'Stale check accepted';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
+  line:=previous;
   rename_changes:=jsonb_build_object('recipeIngredients',jsonb_set(ingredients,'{0,name}','"Fixture renamed beans"'::jsonb));
-  previous:=line; line:=jsonb_set(line,'{name}','"Fixture renamed beans"'::jsonb);
+  previous:=line; line:=jsonb_set(line-'cartChecked','{name}','"Fixture renamed beans"'::jsonb);
   payload:=jsonb_build_object('id',rid,'expected',meal,'changes',rename_changes,'linkedShopping',
     jsonb_build_object('scope',public._test_linked_scope(hid),'intents',intents,'shopping',jsonb_build_array(jsonb_build_object('id',id,'expected',previous,'next',line))));
   PERFORM public.mutate_normalized_recipe(hid,gen_random_uuid(),payload);

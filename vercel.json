@@ -2,6 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
+      "work/recipe-shopping-cart": false,
       "work/v2-local-parity": false,
       "work/v2-ui-integration": false,
       "feature/106-application-feedback": false,

@@ -1,3 +1,4 @@
+import { isRemovableRecipeShortage } from './normalizedRecipeShortage.js';
 const allowed = new Set(['id', 'name', 'qty', 'done', 'unit', 'auto', 'note', 'stockId', 'productId', 'catalogProductId']);
 const protectedId = /^(?:auto|rez|check|dismiss|bought|restock|physical-manual):/u;
 const object = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -14,6 +15,6 @@ export function isManualShoppingCheckable(row) {
 export function isManualShoppingCheck(value) {
   return object(value) && Object.keys(value).length === 3 &&
     ['id', 'expected', 'checked'].every(key => Object.hasOwn(value, key)) &&
-    isManualShoppingCheckable(value.expected) && value.id === value.expected.id &&
-    typeof value.checked === 'boolean' && value.checked !== value.expected.done;
+    (isManualShoppingCheckable(value.expected) || isRemovableRecipeShortage(value.expected)) && value.id === value.expected.id &&
+    typeof value.checked === 'boolean' && value.checked !== (isRemovableRecipeShortage(value.expected) ? value.expected.cartChecked === true : value.expected.done);
 }

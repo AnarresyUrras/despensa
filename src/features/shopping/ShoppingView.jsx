@@ -37,7 +37,7 @@ export function ShoppingView({
   const canReviewPurchase = normalized
     ? item => canConfirmNormalizedRecipePurchase(item) || isNormalizedRestockItem(item) : canReviewShoppingPurchase;
   const v2Checkable = purchaseData?.storageVersion === 2
-    ? new Set((purchaseData.shopping ?? []).filter(isManualShoppingCheckable).map(item => item.id)) : null;
+    ? new Set((purchaseData.shopping ?? []).filter(item => isManualShoppingCheckable(item) || isRemovableRecipeShortage(item)).map(item => item.id)) : null;
   const v2RecipeShortages = new Set(purchaseData?.storageVersion === 2
     ? (purchaseData.shopping ?? []).filter(isRemovableRecipeShortage).map(item => item.id) : []);
   const [reviewItem, setReviewItem] = useState(null);
@@ -87,7 +87,7 @@ export function ShoppingView({
     const isRecipeShortage = v2RecipeShortages.has(x.id);
     const expected = purchaseData?.shopping?.find(item => item.id === x.id);
     const recommendation = visibleShoppingRecommendation(x, expected, recommendationRead.plans?.get(x.id));
-    const canAdjustQuantity = !restock && !x.auto && !completed && !checkRestricted;
+    const canAdjustQuantity = !restock && !x.auto && !completed && !checkRestricted && !isRecipeShortage;
     const unitLabel = restock ? t('spending.unit.' + normalizedRestockUnit(x.unit)) : x.unit;
     if (isEditing(x.id)) {
       return (
@@ -130,7 +130,7 @@ export function ShoppingView({
             <b>{measured ? [shoppingNumber(formats, x.qty), unit, x.name].join(' ')
               : !canAdjustQuantity && x.qty > 1 ? t('shopping.row.quantityName', { count: shoppingNumber(formats, x.qty), name: x.name }) : x.name}</b>
             <small className="shopping-row-meta">
-              <span>{x.done && x.stockId ? t('shopping.row.bought') : completed ? t('shopping.row.checked') : t('shopping.row.open')}</span>
+              <span>{x.done && x.stockId ? t('shopping.row.bought') : completed ? t(isRecipeShortage ? 'shopping.row.inCart' : 'shopping.row.checked') : t('shopping.row.open')}</span>
               {unitLabel && !measured && <span className="shopping-unit">{unitLabel}</span>}
               <span className={'shopping-origin' + (x.auto ? ' shopping-origin--automatic' : '')}>
                 {x.auto && <Sparkles size={14} aria-hidden="true"/>}

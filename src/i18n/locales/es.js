@@ -1401,6 +1401,7 @@ export const es = {
     'edit.conflict': 'El artículo cambió mientras lo editabas. Cierra el formulario y vuelve a abrirlo.',
     'row.checkManualOnly': 'Aquí solo se pueden marcar artículos añadidos a mano, sin vínculo a una receta ni al stock.',
     'row.checkStock': 'Revisa el producto y la unidad de inventario.',
+    'row.inCart': 'En el carrito',
     'row.checked': 'Marcado',
     'row.decrement': 'Reducir la cantidad de {name}',
     'row.decrementShort': 'Menos',

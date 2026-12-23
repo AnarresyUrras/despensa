@@ -75,7 +75,7 @@ it('saves from the Spanish edit form and removes only the confirmed manual item'
     expect(screen.getByText(name)).toBeTruthy();
     act(() => confirm());
     expect(screen.queryByText(name)).toBeNull();
-    expect(btn(t('shopping.row.check', { name: recipe.name })).disabled).toBe(true);
+    expect(btn(t('shopping.row.check', { name: recipe.name })).disabled).toBe(false);
   } finally {
     vi.unstubAllGlobals();
   }
