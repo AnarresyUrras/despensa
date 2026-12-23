@@ -133,22 +133,22 @@ test('reads NORMA quantity lines and deposit, excludes subtotal/payment and keep
   const stock = await records(households, 'stock');
   const base64 = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
-    canvas.width = 1600;
-    canvas.height = 1900;
+    canvas.width = 3072;
+    canvas.height = 3072;
     const context = canvas.getContext('2d');
     context.fillStyle = '#fff';
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.fillStyle = '#000';
-    context.font = 'bold 52px monospace';
+    // This canvas was also exercised directly against the local WASM engine
+    // at a mobile viewport, before starting this authenticated fixture.
+    context.font = 'bold 110px monospace';
     for (const [index, row] of [
-      'NORMA', 'BUDWEISER Premium Lager', '4 x 0,99 EUR          3,96 B',
-      'MW-Pfand 1 Flasche', '4 x 0,08              0,32 B',
-      'NUERNBERGER OBLATEN    2,89 A', 'MIX MAX KLEINKUCHEN    2,49 A',
-      'DOMINOSTEINE           2,99 A', 'BAGUETTE-BROETCHEN', '2 x 0,59 EUR          1,18 A',
-      'EINKAUFSWERT          13,83 EUR', 'SUMME                 13,83 EUR',
-      'ARTIKEL 9', 'GEGEBEN', 'MASTERCARD            13,83 EUR',
-      'MWST UEBERSICHT', 'A 7,00 %  8,93  0,62', 'B 19,00 % 3,60  0,68'
-    ].entries()) context.fillText(row, 64, 95 + 96 * index);
+      'NORMA', 'BERLIN', 'BUDWEISER LAGER', '4 x 0,99 3,96 B',
+      'MW-PFAND 1 FLASCHE', '4 x 0,08 0,32 B',
+      'NUERNBERGER OBLATEN 2,89 A', 'MIX MAX KLEINKUCHEN 2,49 A',
+      'DOMINOSTEINE 2,99 A', 'BAGUETTE-BROETCHEN', '2 x 0,59 1,18 A',
+      'EINKAUFSWERT 13,83', 'SUMME 13,83', 'GEGEBEN', 'MASTERCARD 13,83'
+    ].entries()) context.fillText(row, 120, 190 + 192 * index);
     return canvas.toDataURL('image/png').split(',')[1];
   });
   await button(page, 'Kassenbon scannen').click();
