@@ -28,3 +28,15 @@ test('filters reminders, provides safe expiry guidance, and uses accessible pers
   fireEvent.click(screen.getByRole('button', { name: 'Einstellungen speichern' }));
   expect(setPreferences).toHaveBeenCalledWith(expect.objectContaining({ expiryDays: 3 }));
 });
+
+test('dashboard exposes a separate accessible notification shortcut without modifying expiry empty-state controls', async () => {
+  const { renderApp, state } = await import('../helpers.jsx');
+  renderApp({}, 'Übersicht');
+  const before = state();
+  const dashboard = document.querySelector('.dashboard-page');
+  const alerts = screen.getByRole('region', { name: 'Läuft bald ab' });
+  expect(within(alerts).queryByRole('button')).toBeNull();
+  fireEvent.click(within(dashboard).getByRole('button', { name: 'Benachrichtigungen' }));
+  expect(screen.getByRole('heading', { name: 'Benachrichtigungen', level: 1 })).toBeTruthy();
+  expect(state()).toEqual(before);
+});

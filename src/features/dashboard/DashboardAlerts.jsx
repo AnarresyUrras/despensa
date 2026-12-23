@@ -18,7 +18,6 @@ export function DashboardAlerts({ expiring, lowCount, navigationDisabled, onNavi
           </Button>
         )}
       </div>
-      <Button variant="outline" disabled={navigationDisabled} onClick={() => onNavigate('notifications')}>{t('notificationCenter.title')}</Button>
       {expiring.length > 0 ? (
         <ul className="dashboard-expiry-list">
           {expiring.map(item => {

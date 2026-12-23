@@ -1,11 +1,12 @@
 import { useAppLocale } from '../../i18n/appLocale.js';
-import { Archive, ArrowUpRight, AlertTriangle, ShoppingCart, Snowflake, Tags } from 'lucide-react';
+import { Archive, ArrowUpRight, AlertTriangle, ShoppingCart, Snowflake, Tags, Bell } from 'lucide-react';
 import { MealPlanView } from '../meal-planning/MealPlanView.jsx';
 import { CookingView } from '../meal-planning/CookingView.jsx';
 import { TodayMeal } from './TodayMeal.jsx';
 import { DashboardAlerts } from './DashboardAlerts.jsx';
 import { ShoppingPreview } from './ShoppingPreview.jsx';
 import { dashboardAmount } from './dashboardFormatting.js';
+import { Button } from '../../components/ui/Button.jsx';
 import './dashboard.css';
 
 function SummaryCard({ section, icon: Icon, label, value, children, disabled, onClick }) {
@@ -52,6 +53,9 @@ export function DashboardView({
           <p className="eyebrow">{t('dashboard.header.eyebrow')}</p>
           <h1>{t('dashboard.header.title')}</h1>
           <p>{t('dashboard.header.description')}</p>
+          <Button variant="outline" className="dashboard-notification-shortcut" disabled={navigationDisabled} onClick={() => onNavigate('notifications')}>
+            <Bell size={16} aria-hidden="true"/> {t('notificationCenter.title')}
+          </Button>
         </div>
       </div>
 
