@@ -9,16 +9,16 @@ const meal = { id: 'meal', recipeServings: 12, recipeIngredients: [{ name: 'Reis
 const stock = () => ({ id: 'rice', name: 'Reis', closed: 5, opened: 1, packSize: 500, packUnit: 'g', openedRemaining: 150 });
 
 describe('COOK-01 actual cooked yield', () => {
-  test.each([[6, 1], [12, 2], [24, 4], [3, 0]])('scales %i servings to %i complete packages', (servings, packages) => {
+  test.each([[6, 1], [12, 2], [24, 4], [3, 1]])('scales %i servings and takes %i closed packages as needed', (servings, packages) => {
     const item = stock();
     const original = structuredClone(meal);
     const log = vi.fn();
     const result = consumeIngredients({ stock: [item], freezerMeals: [meal] }, meal, 'Cooked', log, servings);
     expect(item.closed).toBe(5 - packages);
-    expect(item.openedRemaining).toBe(150);
+    expect(item.openedRemaining).toBe(servings === 3 ? 400 : 150);
     expect(item.opened).toBe(1);
-    expect(result.review).toEqual(packages ? [] : ['Reis']);
-    expect(log).toHaveBeenCalledTimes(packages ? 1 : 0);
+    expect(result.review).toEqual([]);
+    expect(log).toHaveBeenCalledTimes(1);
     expect(meal).toEqual(original);
   });
 

@@ -149,3 +149,7 @@ saved ingredient/yield edit recalculates the entire changed source, clearing
 its omissions. This is distinct from purchasing, which credits physical stock.
 A covered cooking slot can be explicitly linked from its expanded ingredient
 review even when there are no missing lines.
+
+### Measured cooking completion
+
+Structured cooking uses the actual confirmed cooked servings and current stock. A uniquely resolved placement with exact quantities consumes measured opened stock first; it opens the minimum closed packages needed and keeps a measured remainder. For 250 g from a 500 g package, one closed package becomes one opened package with 250 g left; another 250 g clears it. For multiple open packages, the stored remainder is an aggregate, so only consuming the entire exact aggregate is unambiguous. Unknown or estimated remainders cannot be turned into measurements: exact whole closed packs remain deductible independently, while unresolved partial requirements are reported without modifying stock. Ambiguous identities, incompatible units, insufficient quantities and explicitly non-ingredient products require review. The movement keeps package-equivalent quantities (0.5 for half a pack) with the actual physical quantity recorded in the note. All stock, cooking slot, freezer and linked-shopping effects remain in the original atomic operation/receipt with replay protection.
