@@ -68,7 +68,7 @@ export function StructuredRecipeEditor({ value, onChange, stock = [], meals = []
           </Button>
         </div>
       ))}
-      <Button variant="outline" onClick={() => change({ recipeIngredients: [...ingredients, { name: '', qty: '', unit: '' }] })}>
+      <Button variant="outline" onClick={() => change({ recipeIngredients: [...ingredients, { name: '', qty: '', unit: '', ...(storageVersion === 2 ? { shoppingIngredientId: crypto.randomUUID() } : {}) }] })}>
         {t('recipes.editor.addIngredient')}
       </Button>
       <h4>{t('recipes.editor.steps')}</h4>

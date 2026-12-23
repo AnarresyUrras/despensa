@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button } from '../../components/ui/Button.jsx';
 import { useAppLocale } from '../../i18n/appLocale.js';
+import { recommendationIntentPlan } from '../shopping/linkedRecipeShopping.js';
 import { recommendationShoppingEntries } from '../shopping/recommendationShopping.js';
 import './recipeRecommendations.css';
 
@@ -47,21 +48,26 @@ export function RecommendationSummary({ recommendation, live = false }) {
   </span>;
 }
 
-export function RecommendationDetail({ recommendation, data, onAdd, disabled }) {
+export function RecommendationDetail({ recommendation, data, onAdd, disabled, selectedServings = null }) {
   const { t, formats } = useAppLocale();
   const [busy, setBusy] = useState(false);
   const number = value => formats.formatNumber(value, { maximumSignificantDigits: 12 });
   const units = unit => unit === 'Stk' ? t('recipes.recommendations.pieces') : unit;
   const quantity = (amount, unit) => amount === null ? t('recipes.recommendations.unknown') : number(amount) + ' ' + units(unit);
-  const entries = recommendationShoppingEntries(data, recommendation);
   const { meal, target, rows, reasonCounts, cost, prepMinutes, score } = recommendation;
+  const normalized = data.storageVersion === 2;
+  const linked = normalized ? recommendationIntentPlan(data, meal.id, selectedServings) : null;
+  const savedIntent = meal.shoppingIntents?.find(source => source.id === 'recommendation');
+  const entries = normalized ? linked?.shopping || [] : recommendationShoppingEntries(data, recommendation);
+  const targetChanged = normalized && (!savedIntent || savedIntent.targetServings !== selectedServings);
+  const displayEntries = normalized ? entries.map(change => change.next || { ...change.expected, qty: 0 }) : entries;
   const add = async () => {
-    if (busy || disabled || !entries.length) return;
+    if (busy || disabled || !entries.length && !targetChanged) return;
     if (!window.confirm(t('recipes.recommendations.confirm', {
-      entries: entries.map(entry => entry.name + ': ' + quantity(entry.qty, entry.unit)).join(', ')
+      entries: (normalized ? t('recipes.recommendations.savedTarget', { target: selectedServings ?? meal.recipeServings ?? t('recipes.recommendations.unknown') }) + ': ' : '') + (displayEntries.map(entry => entry.name + ': ' + quantity(entry.qty, entry.unit)).join(', ') || t('recipes.recommendations.noShortageTarget'))
     }))) return;
     setBusy(true);
-    try { await onAdd({ mealId: meal.id, servings: target, entries }); }
+    try { await onAdd({ mealId: meal.id, servings: normalized ? selectedServings : target, entries }); }
     finally { setBusy(false); }
   };
   return <section className="recipe-library-section recipe-recommendation-detail" aria-label={t('recipes.recommendations.heading')}>
@@ -90,11 +96,20 @@ export function RecommendationDetail({ recommendation, data, onAdd, disabled }) 
       {row.reasons.includes('opened') && <small>{t('recipes.recommendations.openedReason')}</small>}
       {row.hasExcluded && <small>{t('recipes.recommendations.excluded')}</small>}
     </li>)}</ul> : <p>{t('recipes.recommendations.incomplete')}</p>}
-    {onAdd && entries.length > 0 && <div>
+    {savedIntent && <>
+      <p className="muted">{t('recipes.recommendations.savedTarget', { target: savedIntent.targetServings ?? meal.recipeServings ?? t('recipes.recommendations.unknown') })}</p>
+      <Button variant="outline" disabled={busy || disabled} onClick={async () => {
+        if (!window.confirm(t('recipes.recommendations.stopShoppingConfirm'))) return;
+        const stop = recommendationIntentPlan(data, meal.id, selectedServings, true);
+        setBusy(true);
+        try { await onAdd({ mealId: meal.id, servings: selectedServings, entries: stop.shopping, stop: true }); } finally { setBusy(false); }
+      }}>{t('recipes.recommendations.stopShopping')}</Button>
+    </>}
+    {onAdd && (entries.length > 0 || targetChanged) && <div>
       <h4>{t('recipes.recommendations.shoppingHeading')}</h4>
-      <ul>{entries.map(entry => <li key={entry.id}>{entry.name}: {quantity(entry.qty, entry.unit)}</li>)}</ul>
+      <ul>{displayEntries.map(entry => <li key={entry.id}>{entry.name}: {quantity(entry.qty, entry.unit)}</li>)}</ul>
       <p className="muted">{t('recipes.recommendations.shoppingNote')}</p>
-      <Button disabled={busy || disabled} onClick={add}>{t('recipes.recommendations.add')}</Button>
+      <Button disabled={busy || disabled} onClick={add}>{t(savedIntent ? 'recipes.recommendations.updateShopping' : 'recipes.recommendations.add')}</Button>
     </div>}
     {recommendation.short > 0 && !entries.length && <p className="muted">{t('recipes.recommendations.noNewShopping')}</p>}
   </section>;

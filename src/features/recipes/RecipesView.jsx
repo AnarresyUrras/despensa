@@ -205,7 +205,7 @@ export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCre
             onDelete={remove} mutable={mutable} deletionSupported={canDelete} deletable={canDelete && canDeleteRecipe(data, selected)}
             disabled={disabled} cookingDisabled={cookingDisabled} detailRef={detailRef}
             recommendationPanel={selectedRecommendation && <RecommendationDetail key={selected.id} recommendation={selectedRecommendation}
-              data={data} onAdd={onAddRecommendedShortages} disabled={disabled || !mutable}/>}
+              data={data} selectedServings={servings} onAdd={onAddRecommendedShortages} disabled={disabled || !mutable}/>}
             planningPanel={planning?.mealId === selected.id && <section className="card recipe-library-planning" aria-label={t('recipes.library.chooseSlot')} tabIndex={-1} ref={planRef}>
             <h3>{t(planning.cook ? 'recipes.library.planFirst' : 'recipes.library.chooseSlot')}</h3>
             {Array.from({ length: COOK_SLOTS }, (_, index) => index + 1).map(slot => {

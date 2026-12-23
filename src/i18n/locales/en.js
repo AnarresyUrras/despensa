@@ -1022,6 +1022,14 @@ export const en = {
     'validation.stillHasMeals': 'Move the frozen dishes to another freezer first.'
   },
   recipes: {
+    'availability.track': "Link cooking session to shopping list",
+    'availability.tracked': "Cooking session linked to shopping list",
+    'availability.trackConfirm': "Link this session? Shortages will be recalculated on recipe changes even when stock is sufficient now.",
+    'recommendations.stopShopping': "Stop linking shopping",
+    'recommendations.stopShoppingConfirm': "Stop tracking this recipe for shopping? Only its pending linked amounts will be removed.",
+    'recommendations.updateShopping': "Update shopping list",
+    'recommendations.savedTarget': "Shopping target servings: {target}",
+    'recommendations.noShortageTarget': "No shortages; save the target.",
     'recommendations.unknownYield': "Original recipe servings are unknown. With no target, saved quantities are evaluated; add the original servings before scaling them.",
     'recommendations.urgentReason': "Uses stock expiring in 0–3 days.",
     'recommendations.soonReason': "Uses stock expiring in 4–14 days.",
@@ -1060,7 +1068,7 @@ export const en = {
     'recommendations.excluded': "Matching stock was excluded because of expiry or product usage.",
     'recommendations.incomplete': "No ingredients with quantities saved yet. Complete the recipe for a reliable recommendation.",
     'recommendations.shoppingHeading': "Complete shopping list",
-    'recommendations.shoppingNote': "These target quantities account for recipes already planned and compatible pending manual shopping rows. No stock is consumed.",
+    'recommendations.shoppingNote': "These target quantities account for other linked recipes, planned cooking sessions and compatible pending manual shopping rows. No stock is consumed.",
     'recommendations.add': "Add missing quantities",
     'recommendations.noNewShopping': "No additional confirmed shopping amounts. Review existing shopping rows and uncertain amounts.",
     'recommendations.confirm': "Complete the shopping list with these target quantities? {entries}",
@@ -1569,6 +1577,8 @@ export const en = {
     'suggestion.tax': 'Suggested receipt total: {total} (from detected tax lines). Compare it with the original; tax lines may be missing.'
   },
   shopping: {
+    'row.linkedCooking': "Planned cooking · {count} servings",
+    'row.linkedRecommendation': "Additional cooking · {count} servings",
     "optimizer.allSingleStores": "Compare all individual stores",
     "optimizer.excludedOptions": "Excluded packages and old prices",
     "optimizer.selectionLimit": "Select at most 100 proposals per confirmation.",

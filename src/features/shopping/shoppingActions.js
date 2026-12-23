@@ -14,7 +14,8 @@ import { shoppingNumber } from './shoppingPresentation.js';
 import { normalizedRecipePurchaseRemaining, prepareNormalizedRecipePurchase } from '../../domain/normalizedRecipePurchase.js';
 import { applyReviewedShoppingPurchase, prepareReviewedShoppingPurchase, reviewedPurchaseRemaining } from '../../domain/reviewedShoppingPurchase.js';
 import { assertFormUnchanged } from '../../services/outbox/outboxReview.js';
-import { addPlannedShortages, planNormalizedRecipeShortages } from './recipeShortageShopping.js';
+import { plannedIntentsPlan, recommendationIntentPlan } from './linkedRecipeShopping.js';
+import { addPlannedShortages } from './recipeShortageShopping.js';
 import { applyRecommendationShopping, prepareRecommendationShopping } from './recommendationShopping.js';
 import { num } from '../../utils/numbers.js';
 import {
@@ -407,20 +408,28 @@ export function createShoppingActions({
     return update(d => restoreShoppingRequirement(d, decisionId));
   };
 
-  const addMissingRecipeIngredients = selectedKeys => {
+  const addMissingRecipeIngredients = (selectedKeys, trackSlots = []) => {
     const onSuccess = () => setMessage(t('shopping.action.shortagesAdded'));
     const data = dataRef.current;
     if (data.storageVersion === 2) {
-      const entries = planNormalizedRecipeShortages(data, selectedKeys);
-      if (!entries.length) return Promise.resolve(false);
-      return runInventoryWorkflow('add_normalized_recipe_shortages', { entries }, onSuccess);
+      const linked = plannedIntentsPlan(data, selectedKeys, trackSlots);
+      if (!linked) return Promise.resolve(false);
+      return runInventoryWorkflow('add_normalized_recipe_shortages', { linked }, onSuccess);
     }
     return update(d => addPlannedShortages(d, selectedKeys), onSuccess);
   };
 
-  const addRecommendedShortages = ({ mealId, servings, entries }) => {
+  const addRecommendedShortages = ({ mealId, servings, entries, stop = false }) => {
     const data = dataRef.current;
     const request = { mealId, servings, day: today() };
+    if (data.storageVersion === 2) {
+      const linked = recommendationIntentPlan(data, mealId, servings, stop);
+      if (!linked || JSON.stringify(linked.shopping) !== JSON.stringify(entries)) {
+        setMessage(t('recipes.recommendations.changed'));
+        return false;
+      }
+      return runInventoryWorkflow('add_normalized_recipe_shortages', { linked }, () => setMessage(t('shopping.action.shortagesAdded')));
+    }
     const current = prepareRecommendationShopping(data, request);
     // Compare the exact reviewed rows (including expected snapshots) when the
     // user confirms. Changes since review require another explicit decision.
@@ -429,9 +438,6 @@ export function createShoppingActions({
       return false;
     }
     const onSuccess = () => setMessage(t('shopping.action.shortagesAdded'));
-    if (data.storageVersion === 2) {
-      return runInventoryWorkflow('add_normalized_recipe_shortages', { entries: current }, onSuccess);
-    }
     return update(d => applyRecommendationShopping(d, current), onSuccess);
   };
 

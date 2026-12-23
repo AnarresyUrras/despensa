@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, signIn, nav } from './fixture.mjs';
 
+const recipeContent = recipes => recipes.map(({ shoppingIntents: _shoppingIntents, ...meal }) => ({
+  ...meal, ...(meal.recipeIngredients ? {recipeIngredients:meal.recipeIngredients.map(({shoppingIngredientId: _id,...ingredient})=>ingredient)} : {})
+}));
 const button = (root, name) => root.getByRole('button', { name, exact: true });
 const persisted = read => expect.poll(read, { timeout: 15000 });
 const firstSlot = page => page.getByRole('article', { name: 'Kochen 1', exact: true });
@@ -109,7 +112,7 @@ test('ingredient shortage added from the recipe can be removed without touching 
   await button(page, ingredient + ' entfernen').click();
   await persisted(suggestions).toEqual([]);
   expect(await rows(households, 'stock', stockId)).toEqual(stockBefore);
-  expect(await rows(households, 'meal', mealId)).toEqual(recipeBefore);
+  expect(recipeContent(await rows(households,'meal',mealId))).toEqual(recipeContent(recipeBefore));
   await page.reload();
   await nav(page, 'Einkaufsliste');
   await expect(button(page, ingredient + ' Aktionen')).toHaveCount(0);

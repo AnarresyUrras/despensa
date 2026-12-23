@@ -4,16 +4,17 @@ const string = value => typeof value === 'string' ? value : '';
 
 // Recipe yield is independent of stored freezer portions. Culinary quantities
 // are independent of the inventory ingredient list and never drive deductions.
-export function createRecipeDetailsDraft(meal = {}) {
+export function createRecipeDetailsDraft(meal = {}, linked = false) {
   return {
     recipeServings: Number.isSafeInteger(meal.recipeServings) && meal.recipeServings > 0
       ? String(meal.recipeServings) : '',
     recipeSteps: Array.isArray(meal.recipeSteps) ? meal.recipeSteps.map(string) : [],
-    recipeIngredients: Array.isArray(meal.recipeIngredients) ? meal.recipeIngredients.map(item => ({
+    recipeIngredients: Array.isArray(meal.recipeIngredients) ? meal.recipeIngredients.map((item,index) => ({
       name: string(item?.name),
       qty: typeof item?.qty === 'number' || typeof item?.qty === 'string' ? String(item.qty) : '',
       unit: string(item?.unit),
-      ...ingredientReference(item)
+      ...ingredientReference(item),
+      ...(item.shoppingIngredientId || linked ? { shoppingIngredientId: item.shoppingIngredientId || "legacy:" + index } : {})
     })) : []
   };
 }
@@ -42,7 +43,7 @@ export function serializeRecipeDetails(draft) {
     const name = string(ingredient.name).trim();
     if (!name) throw new Error('Bitte einen Namen für jede Rezeptzutat angeben.');
     return { name, qty: culinaryQuantity(ingredient.qty), unit: string(ingredient.unit).trim(),
-      ...ingredientReference(ingredient) };
+      ...ingredientReference(ingredient), ...(ingredient.shoppingIngredientId ? { shoppingIngredientId: ingredient.shoppingIngredientId } : {}) };
   });
   return { recipeServings: servings, recipeSteps, recipeIngredients };
 }

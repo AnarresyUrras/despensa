@@ -297,11 +297,11 @@ function expectedReceiptRecords(record, operation, receipt) {
   }
 
   if (operation.workflow === 'mutate_normalized_recipe') {
-    const { id, changes } = operation.request.p_payload;
+    const { id, changes, linkedShopping } = operation.request.p_payload;
     if (typeof receipt.replayed !== 'boolean' || receipt.recipeId !== id || receipt.deleted !== (changes === null)) {
       throw new Error('Invalid normalized recipe mutation receipt');
     }
-    requireExactRecords(actual, new Map([[id, 'meal']]));
+    requireExactRecords(actual, new Map([[id, 'meal'],...(linkedShopping?.shopping || []).map(entry=>[entry.id,'shopping'])]));
     return actual;
   }
 
@@ -356,14 +356,27 @@ function expectedReceiptRecords(record, operation, receipt) {
     return actual;
   }
 
+  function isClosedLinkedShopping(id,kind,mealId,sourceId) {
+    if (kind!=='shopping' || !id.startsWith('physical-manual:linked:')) return false;
+    try {
+      const key = JSON.parse(id.slice('physical-manual:linked:'.length));
+      return Array.isArray(key) && key.length===3 && key[0]===mealId && key[1]===sourceId && typeof key[2]==='string';
+    } catch { return false; }
+  }
+
   if (operation.workflow === 'set_normalized_cooking_slot') {
-    const { p_payload: { slot, mealId }, p_operation_id: op } = operation.request;
+    const { p_payload: { slot, mealId, expected: previous }, p_operation_id: op } = operation.request;
     const slotId = 'cook:' + slot;
     if (typeof receipt.replayed !== 'boolean' || receipt.slotId !== slotId ||
         receipt.mealId !== mealId || receipt.instanceId !== (mealId === null ? null : op)) {
       throw new Error('Invalid normalized cooking slot receipt');
     }
-    requireExactRecords(actual, new Map([[slotId, 'cook']]));
+    const records = new Map([[slotId,'cook']]);
+    if (previous) {
+      if (actual.get(previous.mealId)==='meal') records.set(previous.mealId,'meal');
+      for (const [id,kind] of actual) if (isClosedLinkedShopping(id,kind,previous.mealId,'cook:'+(previous.instanceId ?? previous.id))) records.set(id,kind);
+    }
+    requireExactRecords(actual,records);
     return actual;
   }
 
@@ -416,11 +429,11 @@ function expectedReceiptRecords(record, operation, receipt) {
   }
 
   if (operation.workflow === 'delete_normalized_manual_shopping_item') {
-    const { id } = operation.request.p_payload;
+    const { id, expected } = operation.request.p_payload;
     if (typeof receipt.replayed !== 'boolean' || receipt.shoppingId !== id || receipt.deleted !== true) {
       throw new Error('Invalid manual shopping removal receipt');
     }
-    requireExactRecords(actual, new Map([[id, 'shopping']]));
+    requireExactRecords(actual, new Map([[id, 'shopping'],...(expected.recipeLink ? [[expected.recipeLink.recipeId,'meal']] : [])]));
     return actual;
   }
 
@@ -485,7 +498,8 @@ function expectedReceiptRecords(record, operation, receipt) {
 
   if (operation.workflow === 'add_normalized_recipe_shortages') {
     if (typeof receipt.replayed !== 'boolean') throw new Error('Invalid normalized shortage receipt');
-    requireExactRecords(actual, new Map(operation.request.p_payload.entries.map(entry => [entry.id, 'shopping'])));
+    const payload = operation.request.p_payload;
+    requireExactRecords(actual,new Map(payload.linked ? [...payload.linked.recipes.map(entry=>[entry.id,'meal']),...payload.linked.shopping.map(entry=>[entry.id,'shopping'])] : payload.entries.map(entry=>[entry.id,'shopping'])));
     return actual;
   }
   if (operation.workflow === 'confirm_normalized_recipe_purchase') {
@@ -529,7 +543,8 @@ function expectedReceiptRecords(record, operation, receipt) {
         ['cookedServings', 'freezerLayoutId', 'freezerBoxId'].some(key => receipt[key] !== payload[key]) ||
         [...actual].some(([id, kind]) => !(
           (id === mealId && kind === 'meal') || (complete && id === payload.cook.id && kind === 'cook') ||
-          kind === 'stock' || (kind === 'log' && id.startsWith('workflow:' + op + ':'))
+          kind === 'stock' || (kind === 'log' && id.startsWith('workflow:' + op + ':')) ||
+          isClosedLinkedShopping(id,kind,mealId,complete ? 'cook:'+(payload.cook.instanceId ?? payload.cook.id) : 'recommendation')
         ))) {
       throw new Error('Invalid normalized cooking receipt');
     }

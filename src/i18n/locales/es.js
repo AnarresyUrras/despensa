@@ -571,6 +571,14 @@ export const es = {
     'validation.remainingRange': 'La cantidad restante debe estar entre el 0 y el 100 %.'
   },
   recipes: {
+    'availability.track': "Vincular sesión a la lista de compra",
+    'availability.tracked': "Sesión vinculada a la lista de compra",
+    'availability.trackConfirm': "¿Vincular esta sesión? Se recalcularán los ingredientes cuando cambie la receta, incluso si ahora hay existencias.",
+    'recommendations.stopShopping': "Dejar de vincular a la compra",
+    'recommendations.stopShoppingConfirm': "¿Dejar de seguir esta receta para la compra? Se quitarán solo sus cantidades vinculadas pendientes.",
+    'recommendations.updateShopping': "Actualizar lista de la compra",
+    'recommendations.savedTarget': "Raciones guardadas para la compra: {target}",
+    'recommendations.noShortageTarget': "No faltan ingredientes; guardar objetivo.",
     'recommendations.unknownYield': "No conocemos las raciones originales. Sin raciones objetivo se valoran las cantidades guardadas; para escalarlas, completa las raciones de la receta.",
     'recommendations.urgentReason': "Aprovecha existencias que caducan en 0–3 días.",
     'recommendations.soonReason': "Aprovecha existencias que caducan en 4–14 días.",
@@ -609,7 +617,7 @@ export const es = {
     'recommendations.excluded': "Se excluyeron existencias coincidentes por caducidad o uso del producto.",
     'recommendations.incomplete': "No hay ingredientes con cantidades guardados. Completa la receta para obtener una recomendación fiable.",
     'recommendations.shoppingHeading': "Completar lista de compra",
-    'recommendations.shoppingNote': "Estas cantidades objetivo tienen en cuenta las recetas ya planificadas y otras líneas manuales pendientes compatibles. No se descuentan existencias.",
+    'recommendations.shoppingNote': "Estas cantidades objetivo tienen en cuenta las demás recetas vinculadas, las sesiones planificadas y las líneas manuales pendientes compatibles. No se descuentan existencias.",
     'recommendations.add': "Añadir cantidades que faltan",
     'recommendations.noNewShopping': "No hay cantidades adicionales seguras para comprar. Revisa las líneas de compra existentes y las cantidades inciertas.",
     'recommendations.confirm': "¿Completar la lista de compra con estas cantidades objetivo? {entries}",
@@ -1222,6 +1230,8 @@ export const es = {
     'validation.totalMismatch': 'La suma de las líneas no coincide con el total del ticket.'
   },
   shopping: {
+    'row.linkedCooking': "Sesión planificada · {count} raciones",
+    'row.linkedRecommendation': "Receta adicional · {count} raciones",
     "optimizer.allSingleStores": "Comparar todas las tiendas por separado",
     "optimizer.excludedOptions": "Envases descartados y precios antiguos",
     "optimizer.selectionLimit": "Selecciona un máximo de 100 propuestas por confirmación.",

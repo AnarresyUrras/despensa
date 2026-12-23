@@ -1,3 +1,4 @@
+import { isLinkedRecipeShopping } from '../../domain/linkedRecipeShoppingContract.js';
 import { isShoppingRecommendationMutation } from '../../domain/shoppingOptimizer.js';
 import { isNormalizedRestockMutation } from '../../domain/normalizedRestockShopping.js';
 import { isNormalizedCatalogOfferMutation } from '../../features/catalog/normalizedOffers.js';
@@ -596,6 +597,10 @@ export function createInventoryOutboxDraft(
 
     if (operation.workflow === 'add_normalized_recipe_shortages') {
       const payload = request[payloadKey];
+      if (Object.hasOwn(payload,'linked')) {
+        requireExactKeys(payload,['linked']);
+        if (!isLinkedRecipeShopping(payload.linked)) throw new TypeError('Invalid linked recipe shopping payload');
+      } else {
       requireExactKeys(payload, ['entries']);
       if (!Array.isArray(payload.entries) || !payload.entries.length || payload.entries.length > 500) {
         throw new TypeError('Invalid recipe shortage entries');
@@ -613,6 +618,7 @@ export function createInventoryOutboxDraft(
         }
         if (entry.expected !== null) requireObject(entry.expected, 'expected shopping row');
         ids.add(entry.id);
+      }
       }
     }
 

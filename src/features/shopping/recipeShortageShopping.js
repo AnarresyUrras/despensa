@@ -51,9 +51,12 @@ export function planNormalizedRecipeShortages(data, selectedKeys) {
 
 // Manual additions remain user-owned; the informational preview shows only the uncovered part.
 export function unlistedRecipeShortages(data) {
-  const listed = new Map((data.shopping || []).filter(item => !item.auto && !item.stockId &&
-    item.id === 'physical-manual:' + shortageKey(item) && Number.isFinite(Number(item.qty)) && Number(item.qty) > 0)
-    .map(item => [shortageKey(item), Number(item.qty)]));
+  const listed = new Map();
+  for (const item of data.shopping || []) {
+    if (item.done || item.auto || item.stockId || !item.id.startsWith('physical-manual:') || !Number.isFinite(Number(item.qty)) || Number(item.qty) <= 0) continue;
+    const key = shortageKey(item);
+    listed.set(key,(listed.get(key)||0)+Number(item.qty));
+  }
   return plannedRecipeShortages(data).map(item => ({ ...item,
     qty: Math.max(0, item.qty - (listed.get(shortageKey(item)) || 0))
   })).filter(item => item.qty > 0);

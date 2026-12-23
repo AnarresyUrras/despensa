@@ -573,6 +573,14 @@ export const de = {
     'validation.remainingRange': 'Die Restmenge muss zwischen 0 und 100 % liegen.',
   },
   recipes: {
+    'availability.track': "Kochsession mit Einkaufsliste verknüpfen",
+    'availability.tracked': "Kochsession mit Einkaufsliste verknüpft",
+    'availability.trackConfirm': "Kochsession verknüpfen? Fehlende Zutaten werden bei Änderungen neu berechnet, auch wenn der Vorrat jetzt reicht.",
+    'recommendations.stopShopping': "Einkaufsverknüpfung aufheben",
+    'recommendations.stopShoppingConfirm': "Verknüpfung löschen? Nur die offenen verknüpften Mengen dieses Rezepts werden entfernt.",
+    'recommendations.updateShopping': "Einkaufsliste aktualisieren",
+    'recommendations.savedTarget': "Portionsziel auf der Einkaufsliste: {target}",
+    'recommendations.noShortageTarget': "Keine Fehlmengen; Ziel speichern.",
     'recommendations.unknownYield': "Die Rezeptportionen sind unbekannt. Ohne Zielportionen gelten die gespeicherten Mengen; eine Skalierung ist erst nach Ergänzung der Portionen möglich.",
     'recommendations.urgentReason': "Verbraucht Vorrat, der in 0–3 Tagen abläuft.",
     'recommendations.soonReason': "Verbraucht Vorrat, der in 4–14 Tagen abläuft.",
@@ -611,7 +619,7 @@ export const de = {
     'recommendations.excluded': "Passender Vorrat wurde wegen Ablauf oder Produktverwendung ausgeschlossen.",
     'recommendations.incomplete': "Noch keine Zutaten mit Mengenangaben gespeichert. Ergänze das Rezept für eine zuverlässige Empfehlung.",
     'recommendations.shoppingHeading': "Einkaufsliste ergänzen",
-    'recommendations.shoppingNote': "Diese Zielmengen berücksichtigen bereits geplante Rezepte und passende offene manuelle Einkaufszeilen. Es wird kein Vorrat verbraucht.",
+    'recommendations.shoppingNote': "Diese Zielmengen berücksichtigen weitere verknüpfte Rezepte, geplante Kochsessions und passende offene manuelle Einkaufszeilen. Es wird kein Vorrat verbraucht.",
     'recommendations.add': "Fehlmengen übernehmen",
     'recommendations.noNewShopping': "Keine zusätzlichen sicheren Einkaufsmengen. Prüfe bestehende Einkaufszeilen und unklare Mengen.",
     'recommendations.confirm': "Einkaufsliste mit folgenden Zielmengen ergänzen? {entries}",
@@ -1224,6 +1232,8 @@ export const de = {
     'validation.totalMismatch': 'Die Positionen stimmen nicht mit dem Kassenbon-Gesamtbetrag überein.'
   },
   shopping: {
+    'row.linkedCooking': "Kochsession · {count} Portionen",
+    'row.linkedRecommendation': "Weitere Kochsession · {count} Portionen",
     "optimizer.allSingleStores": "Alle Einzelgeschäfte vergleichen",
     "optimizer.excludedOptions": "Ausgeschlossene Packungen und veraltete Preise",
     "optimizer.selectionLimit": "Höchstens 100 Vorschläge pro Bestätigung auswählen.",

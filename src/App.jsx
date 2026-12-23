@@ -1,3 +1,4 @@
+import { linkedShoppingForRecipeEdit } from './features/shopping/linkedRecipeShopping.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { effectiveLocationId } from './domain/legacyLocationSelection.js';
 import { withKitchenLocationNames, withKitchenStockLocationNames } from './domain/kitchenLocationPresentation.js';
@@ -972,9 +973,11 @@ function App({ localeCatalogs } = {}) {
       if (ingredients === meal.recipeIngredients) return true;
       if (supabase) {
         if (actionDataRef.current.storageVersion === 2) {
-          if (request.allocations) {
+          if (request.allocations || meal.shoppingIntents?.length) {
+            const changes = { recipeIngredients: ingredients };
+            const linkedShopping = linkedShoppingForRecipeEdit(actionDataRef.current,meal,changes);
             return runInventoryWorkflow('mutate_normalized_recipe', {
-              id: meal.id, expected: meal, changes: { recipeIngredients: ingredients }
+              id: meal.id, expected: meal, changes, ...(linkedShopping ? {linkedShopping} : {})
             });
           }
           return runInventoryWorkflow('assign_normalized_recipe_stock', request);
@@ -1383,6 +1386,7 @@ function App({ localeCatalogs } = {}) {
             onAssignRecipeStock={recipeStockAssignmentEnabled ? saveRecipeStockAssignment : undefined} freezerLocations={data.freezerLayouts ?? []}
             setCookPicker={slot => { planningTriggerRef.current = document.activeElement; setCookPicker(slot); }} removeCook={removeCook}
             addMissingRecipeIngredients={addMissingRecipeIngredients}
+            trackRecipeShopping={data.storageVersion === 2 ? slot => addMissingRecipeIngredients([], [slot]) : undefined}
             onStartCooking={openCookingMode} cookingModeDisabled={dashboardActionsDisabled || !cookingScope}
           />
         )}

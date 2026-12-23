@@ -57,5 +57,5 @@ export function allocateIngredient(ingredient, allocations, stock, storageVersio
     return { ...base, qty, ...link };
   });
   if (remaining > 0) rows.push({ ...base, qty: remaining });
-  return rows;
+  return ingredient.shoppingIngredientId ? rows.map((row,index)=>index ? {...row,shoppingIngredientId:crypto.randomUUID()} : row) : rows;
 }

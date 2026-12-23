@@ -102,3 +102,50 @@ slot; actual cooking yield is confirmed through the existing cooking flow.
 
 No new database schema or migration, external service, production-data change,
 or deployment is required to validate this feature.
+
+## Linked recipe shopping targets
+
+In normalized v2 households, copying missing ingredients now activates a stable
+shopping intent for the relevant recipe/cooking source, including when every
+ingredient is already covered. The recommendations panel explicitly saves a
+target yield (blank follows the saved recipe yield) and offers **Update shopping
+list** / **Stop linking shopping**. Merely changing the preview input does not
+write anything. Pending contributions show their originating recipe and target.
+Cooking-slot sources and explicit additional recommendation sessions are distinct.
+
+Saving a changed ingredient name, quantity, or base yield recalculates linked
+requirements with all active sources against the current physical stock. A fixed
+explicit target remains fixed if the base recipe is rescaled; a source following
+the saved recipe yield tracks its new quantities. Newly unmet ingredients appear,
+covered amounts shrink or disappear. The same stable ingredient ID survives
+renaming and scaling. New/removed ingredient rows are handled separately; PDF
+replacement deliberately creates new identities instead of guessing associations.
+Uncertain quantities do not create an automatic shopping amount.
+
+Source-less historic physical shopping snapshots cannot reliably be associated
+with a particular recipe. They remain intact and act only as compatible pending
+manual shopping coverage, never as inferred recipe links. To replace one, remove
+the old snapshot explicitly and activate the intended recipe. Existing completed
+purchases are never edited; acquired quantities are credited through current
+stock. Explicitly closing a recommendation/cooking source removes its pending
+linked quantities, and completion/replacement of the corresponding cooking
+session closes that source atomically. No automatic inventory-churn trigger
+continuously reactivates shopping.
+
+An additive guarded RPC extension checks the exact recipe, product, inventory,
+cooking and shopping snapshot under the household lock before applying intent
+and linked row changes in the same transaction. Stale data fails closed;
+operation replays return identical receipts; existing source-less rows and
+other households are not mutated. Linked rows retain the protected measured
+shopping/purchase workflow rather than bypassing it through ordinary check-off.
+No production migration is applied by development or tests.
+
+All active linked sources share a single inventory allocation, so increasing
+one target can reveal a newly unmet ingredient for another previously covered
+source; reducing the target can remove that shortage. Removing a linked
+shopping row explicitly records its ingredient ID as omitted on that source;
+unrelated source changes do not resurrect it. A meaningful target change or
+saved ingredient/yield edit recalculates the entire changed source, clearing
+its omissions. This is distinct from purchasing, which credits physical stock.
+A covered cooking slot can be explicitly linked from its expanded ingredient
+review even when there are no missing lines.

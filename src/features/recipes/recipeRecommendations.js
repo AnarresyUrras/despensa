@@ -198,6 +198,20 @@ function preparationMinutes(meal) {
   return meal.recipeText ? parseRecipeText(meal.recipeText).times.prepMinutes : null;
 }
 
+// Calculate a series of independent cooking intentions against one shared
+// stock pool. Reservation-only sources consume availability without emitting
+// shopping rows, so one product cannot cover two recipes.
+export function allocateRecipeShoppingSources(sources, stock, recipes, day = today()) {
+  const availability = pools(stock, day);
+  const equivalences = collectRecipeEquivalences(recipes);
+  return sources.map(({ meal, targetServings, reservationOnly }) => {
+    if (!meal.recipeIngredients?.length) { reserveLegacy(meal, availability, equivalences); return []; }
+    const useSavedAmounts = targetServings == null && !servingsCount(meal.recipeServings);
+    return allocate(useSavedAmounts ? { ...meal, recipeServings: 1 } : meal,
+      useSavedAmounts ? 1 : targetServings ?? meal.recipeServings, availability, equivalences, reservationOnly);
+  });
+}
+
 export function recommendRecipes({ recipes = [], stock = [], cooks = [], offers = [], targetServings = null, day = today() }) {
   const saved = recipes.filter(meal => !isFreezerIngredient(meal));
   const equivalences = collectRecipeEquivalences(saved);

@@ -15,7 +15,7 @@ const weeklyNumber = (formats, value) => Number.isFinite(value)
 
 export function CookingView({
   cookBySlot, meals, stock = [], fileUrls, resolveIngredientStock, needs,
-  editRecipeIngredients, cookDone, setCookPicker, removeCook, headingRef, addMissingRecipeIngredients, onStartCooking, cookingModeDisabled, onAssignRecipeStock, freezerLocations
+  editRecipeIngredients, cookDone, setCookPicker, removeCook, headingRef, addMissingRecipeIngredients, trackRecipeShopping, onStartCooking, cookingModeDisabled, onAssignRecipeStock, freezerLocations
 }) {
   const { t, formats } = useAppLocale();
   const number = value => weeklyNumber(formats, value);
@@ -156,7 +156,9 @@ export function CookingView({
                     <CookingIngredientReview key={recipeKey} id={ingredientListId} open={ingredientsOpen}
                       rows={rows} meal={meal} stock={stock} freezerLocations={freezerLocations} onAssign={onAssignRecipeStock}
                       shortages={!combinedShopping && addMissingRecipeIngredients ? shortages : undefined}
-                      onAdd={addMissingRecipeIngredients}/>
+                      onAdd={addMissingRecipeIngredients}
+                      tracking={trackRecipeShopping ? Boolean(meal.shoppingIntents?.some(intent=>intent.id==='cook:'+(c.instanceId ?? c.id))) : undefined}
+                      onTrack={trackRecipeShopping ? ()=>trackRecipeShopping(slot) : undefined}/>
                   ) : meal.ingredients?.length > 0 ? (
                     <div id={ingredientListId} className="dashboard-cook-ingredients" hidden={!ingredientsOpen}>
                       <ul className="cook-ings" aria-label={t('recipes.weekly.ingredients')}>
