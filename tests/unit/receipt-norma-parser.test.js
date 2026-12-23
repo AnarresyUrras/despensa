@@ -104,3 +104,23 @@ it('preserves explicit adjustments after Einkaufswert for manual reconciliation'
   expect(result.totalCents).toBeNull();
   expect(result.reconciled).toBe(false);
 });
+
+describe('NORMA printed quantity and currency evidence',()=>{
+ it('reconciles separated quantity and attached tax tags without inventing fields',()=>{
+  const parsed=parseReceipt(receipt('NORMA','1 BUDWEISER Premi um Lager','4×0,99 € 3,96 €B','MW-Pfand 1 Flasche 0,32 € B','4 × 0,08','Nürnberger Obl aten- 2,89 € A','Mix Max Kleinkuchen 2,49 €A','Dominosteine Zartbitter 2,99 € A','Baguette-Brötchen','2× 0,59 € 1.18€A','Einkaufswert 13,83 €','Summe 13,83 €','Artikel','9','Gegeben','MasterCard','13.83 €'));
+  expect(parsed).toMatchObject({retailer:'NORMA',date:null,totalCents:1383,subtotalCents:1383,reconciled:true});
+  expect(parsed.items.map(i=>[i.description,i.amountCents,i.quantity])).toEqual([['1 BUDWEISER Premi um Lager',396,4],['MW-Pfand 1 Flasche',32,4],['Nürnberger Obl aten-',289,null],['Mix Max Kleinkuchen',249,null],['Dominosteine Zartbitter',299,null],['Baguette-Brötchen',118,2]]);
+  expect(parsed.items[1]).toMatchObject({kind:'deposit',unitPriceCents:8});
+ });
+ it('keeps six printed merchandise lines but refuses damaged final total, never books a subtotal',()=>{
+  const parsed=parseReceipt(receipt('NORMA','C BUDWEISER Premi um Lager','4 ×0,99 € 3,96 € B','Mw-Pfand 1 Flasche','4 × 0,08 0,32 € B','Nürnberger Obl aten- 2,89 € A','Mix Max Kleinkuchen 2,49 €A','Dominosteine Zartbitter 2.99 € A','Baguette-Brötchen','2× 0,59 € 1.18€A','1 Einkaufswert 13,83 €','Summe 13,836','Artikel 9','Gegeben','MasterCard 13.83 €'));
+  expect(parsed.items.map(i=>i.amountCents)).toEqual([396,32,289,249,299,118]);
+  expect(parsed).toMatchObject({subtotalCents:1383,totalCents:null,reconciled:false});expect(parsed.unparsedLines).toContain('Summe 13,836');
+ });
+ it('preserves real numeric brand names and refuses incorrect deposit multiplication',()=>{
+  const brands=parseReceipt(receipt('NORMA','7 Days','2×1,00 € 2,00 €A','3 Glocken','2 × 1,00 € 2,00 € B','Summe 4,00 €'));
+  expect(brands.items.map(i=>i.description)).toEqual(['7 Days','3 Glocken']);expect(brands.reconciled).toBe(true);
+  const incorrect=parseReceipt(receipt('NORMA','Pfand 0,32 € B','4 × 0,09','Summe 0,32 €'));
+  expect(incorrect.items).toHaveLength(1);expect(incorrect.items[0].quantity).toBeNull();expect(incorrect.reconciled).toBe(false);
+ });
+});

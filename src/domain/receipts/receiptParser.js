@@ -183,7 +183,7 @@ export function parseReceipt(text, { retailerOverride = null } = {}) {
     if (detail) {
       const quantity = Number(detail[1].replace(',', '.'));
       const unitPriceCents = cents(detail[3]);
-      if (previousItem?.kind === 'product' && previousItem.quantity === null &&
+      if ((previousItem?.kind === 'product' || previousItem?.kind === 'deposit') && previousItem.quantity === null &&
           Number.isFinite(quantity) && quantity > 0 && unitPriceCents !== null && unitPriceCents >= 0 &&
           Math.round(quantity * unitPriceCents) === previousItem.amountCents) {
         previousItem.quantity = quantity;
