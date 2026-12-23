@@ -180,10 +180,21 @@ test('linked shopping tracks zero-shortage target, new unmet ingredients, rename
     await expect.poll(async()=> (await rows(a.client,hid,'meal'))[0]?.shoppingIntents).toEqual([{id:'recommendation',targetServings:2}]);
     expect(await rows(a.client,hid,'shopping')).toEqual(manualBefore);
 
-    // Back to recommendation filters on mobile; desktop list is also visible.
+    // Mobile detail hides the recommendation list until the back button is
+    // clicked. Wait for the acknowledged UI, not just the committed DB row.
     const back=button(page,'Alle Rezepte');
-    if(await back.isVisible()) await back.click();
-    await page.getByLabel('Gewünschte Portionen').fill('8');
+    const desiredPortions=page.getByLabel('Gewünschte Portionen');
+    const showRecommendationFilters=async()=>{
+      if(page.viewportSize().width<768){
+        await expect(back).toBeVisible();
+        await back.click();
+      }
+      await expect(desiredPortions).toBeVisible();
+    };
+    await expect(rec.getByText('Portionsziel auf der Einkaufsliste: 2',{exact:true})).toBeVisible();
+    await expect(button(rec,'Einkaufsverknüpfung aufheben')).toBeEnabled();
+    await showRecommendationFilters();
+    await desiredPortions.fill('8');
     await page.getByRole('button',{name:new RegExp(recipeName)}).click();
     await expect(rec.getByText('Fehlt: 1.100 g')).toBeVisible();
     page.once('dialog',dialog=>dialog.accept());
@@ -214,14 +225,20 @@ test('linked shopping tracks zero-shortage target, new unmet ingredients, rename
     await expect(button(peer,name+' renamed abhaken')).toBeEnabled();
     await expect(peer.getByText('1600 g '+name+' renamed',{exact:true})).toBeVisible({timeout:15000});
     await expect(peer.getByText('1100 g '+name,{exact:true})).toHaveCount(0);
+    await expect(page.getByLabel('Rezeptzutat 1',{exact:true})).toBeHidden();
+    await expect(button(page,'Rezept bearbeiten')).toBeEnabled();
     // Rename intentionally clears the stock assignment in the editor. Restore
     // the original product name so the normal name resolver can use its stock.
     await button(page,'Rezept bearbeiten').click();
     await page.getByLabel('Rezeptzutat 1',{exact:true}).fill(name);
     await button(page,'Speichern').click();
     await expect.poll(async()=> (await rows(a.client,hid,'shopping')).find(row=>row.id===oldId)?.qty).toBe(1100);
-    if(await back.isVisible()) await back.click();
-    await page.getByLabel('Gewünschte Portionen').fill('2');
+    // Saving is asynchronous: the database can be committed while the
+    // editor is still mounted and the mobile back button has not appeared.
+    await expect(page.getByLabel('Rezeptzutat 1',{exact:true})).toBeHidden();
+    await expect(button(page,'Rezept bearbeiten')).toBeEnabled();
+    await showRecommendationFilters();
+    await desiredPortions.fill('2');
     await page.getByRole('button',{name:new RegExp(recipeName)}).click();
     page.once('dialog',dialog=>dialog.accept());
     await button(rec,'Einkaufsliste aktualisieren').click();
