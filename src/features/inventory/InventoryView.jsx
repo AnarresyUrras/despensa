@@ -218,7 +218,7 @@ function InventoryContents({
                     onScan={() => { setScanLocationId(cat.id); onScan(); }}
                     onDelete={() => deleteCategory(cat)}
                     onRename={renameLocation && canRenamePantryLocation(cat)
-                      ? () => setRenameDraft({ id: cat.id, name: cat.name, displayName: name }) : undefined}
+                      ? () => setRenameDraft({ id: cat.id, name: cat.name, displayName: locationDisplayName(cat, t), qualifiedName: name }) : undefined}
                     renameDisabled={Boolean(renameDraft)}/>
                 )}
               </div>

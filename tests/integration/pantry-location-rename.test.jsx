@@ -47,9 +47,9 @@ test('manual stock selection distinguishes walls, groups unmapped locations, and
 
 test.each([
   ['es', 'Despensa', 'Añadir a mano', 'Añadir producto a mano', 'Ubicación', 'Elige una opción',
-    'Sin asignar', 'Armario 1', 'Acciones de la ubicación Armario 1', 'Renombrar ubicación Armario 1', 'Renombrar ubicación', 'Nombre nuevo', 'Guardar', 'Escribe un nombre.'],
+    'Sin asignar', 'Armario 1', 'Acciones de la ubicación Puzzle wand / Fensterwand – Armario 1', 'Renombrar ubicación Puzzle wand / Fensterwand – Armario 1', 'Renombrar ubicación', 'Nombre nuevo', 'Guardar', 'Escribe un nombre.'],
   ['en', 'Pantry', 'Add manually', 'Add a product manually', 'Location', 'Choose an option',
-    'Not mapped', 'Cabinet 1', 'Actions for location Cabinet 1', 'Rename location Cabinet 1', 'Rename location', 'New name', 'Save', 'Enter a name.']
+    'Not mapped', 'Cabinet 1', 'Actions for location Puzzle wand / Fensterwand – Cabinet 1', 'Rename location Puzzle wand / Fensterwand – Cabinet 1', 'Rename location', 'New name', 'Save', 'Enter a name.']
 ])('location grouping and rename use the active %s locale with localized built-in names and unchanged saved furniture', async (
   locale, tab, open, manualTitle, field, placeholder, unmapped, defaultName, actions, rename, renameTitle, renameField, save, blank
 ) => {
@@ -68,6 +68,7 @@ test.each([
   expect(form.getByLabelText(renameField).value).toBe(defaultName);
   fireEvent.click(form.getByRole('button', { name: save }));
   expect(state().categories[0].name).toBe('Schrank 1');
+  expect(screen.getByRole('heading', { name: 'Puzzle wand / Fensterwand – ' + defaultName, exact: true })).toBeTruthy();
   fireEvent.click(button(actions));
   fireEvent.click(button(rename));
   const reopened = within(screen.getByRole('form', { name: renameTitle }));
@@ -80,7 +81,7 @@ test('rename is explicit, rejects blank and duplicate names, preserves draft on 
   const view = renderApp({ categories: locations, kitchenLayouts: [layout] }, 'Vorrat');
   const before = state();
   expect(screen.queryByRole('button', { name: 'Lagerort Gefrierschrank umbenennen' })).toBeNull();
-  let form = openRename('Schrank 1');
+  let form = openRename('Puzzle wand / Fensterwand – Schrank 1');
   expect(form.getByLabelText('Neuer Name').value).toBe('Schrank 1');
   fireEvent.change(form.getByLabelText('Neuer Name'), { target: { value: '   ' } });
   fireEvent.click(form.getByRole('button', { name: 'Speichern' }));
@@ -90,7 +91,7 @@ test('rename is explicit, rejects blank and duplicate names, preserves draft on 
   expect(form.getByRole('alert').textContent).toBe('Diesen Lagerort gibt es schon.');
   fireEvent.click(form.getByRole('button', { name: 'Abbrechen' }));
   expect(state()).toEqual(before);
-  form = openRename('Schrank 1');
+  form = openRename('Puzzle wand / Fensterwand – Schrank 1');
   const name = '  Backzutaten oben  ';
   fireEvent.change(form.getByLabelText('Neuer Name'), { target: { value: name } });
   const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Storage unavailable'); });
@@ -99,7 +100,7 @@ test('rename is explicit, rejects blank and duplicate names, preserves draft on 
     await waitFor(() => expect(form.getByRole('alert').textContent).toContain('Entwurf bleibt erhalten'));
     expect(form.getByLabelText('Neuer Name').value).toBe(name);
     expect(state()).toEqual(before);
-    expect(screen.getByRole('heading', { name: 'Schrank 1' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Puzzle wand / Fensterwand – Schrank 1' })).toBeTruthy();
   } finally { spy.mockRestore(); }
   fireEvent.click(form.getByRole('button', { name: 'Speichern' }));
   await waitFor(() => expect(screen.queryByRole('form', { name: 'Lagerort umbenennen' })).toBeNull());
@@ -113,7 +114,7 @@ test('rename is explicit, rejects blank and duplicate names, preserves draft on 
   view.unmount();
   render(<App/>);
   goTab('Vorrat');
-  expect(screen.getByRole('heading', { name: 'Backzutaten oben' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Puzzle wand / Fensterwand – Backzutaten oben' })).toBeTruthy();
   const manual = openManual();
   expect(within(manual.getByLabelText('Lagerort')).getByRole('option', { name: 'Puzzle wand – Unterschrank 2; Fensterwand – Unterschrank 2 · Backzutaten oben' }).value).toBe(locations[0].id);
   fireEvent.click(manual.getByRole('button', { name: 'Schließen' }));
@@ -157,7 +158,7 @@ test('v2 sends only the stable ID and observed name; confirmed sync updates the 
   render(<NormalizedHarness rpc={rpc}/>);
   const manual = openManual();
   expect(manual.getByLabelText('Lagerort').value).toBe(normalizedId);
-  const form = openRename('Schrank 1');
+  const form = openRename('Puzzle wand – Schrank 1');
   fireEvent.change(form.getByLabelText('Neuer Name'), { target: { value: 'Vorrat oben' } });
   fireEvent.click(form.getByRole('button', { name: 'Speichern' }));
   await waitFor(() => expect(manual.getByLabelText('Lagerort').selectedOptions[0].textContent).toBe('Puzzle wand – Unterschrank 2 · Vorrat oben'));
