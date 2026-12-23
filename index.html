@@ -4,6 +4,20 @@
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <meta name="theme-color" content="#103E2C"/>
+  <style>html[data-theme="dark"]{background:#141c18;color-scheme:dark}html[data-theme="light"]{background:#f8f9f5;color-scheme:light}</style>
+  <script>
+    (function () {
+      var preference = 'light';
+      try {
+        var saved = localStorage.getItem('squiroo:theme:v1');
+        if (saved === 'dark' || saved === 'light' || saved === 'system') preference = saved;
+      } catch (_) {}
+      var dark = preference === 'dark' || (preference === 'system' &&
+        window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      document.querySelector('meta[name="theme-color"]').content = dark ? '#141c18' : '#103E2C';
+    })();
+  </script>
   <meta name="apple-mobile-web-app-capable" content="yes"/>
   <meta name="apple-mobile-web-app-title" content="Squiroo"/>
   <link rel="manifest" href="/manifest.webmanifest"/>

@@ -141,6 +141,7 @@ export const en = {
     'shopping.remaining': { one: '{formattedCount} more product', other: '{formattedCount} more products' },
     'shopping.openList': 'Open shopping list'
   },
+  theme: { label: 'Appearance', light: 'Light', dark: 'Dark', system: 'System' },
   locale: { label: 'Language' },
   auth: {
     login: 'Sign in',

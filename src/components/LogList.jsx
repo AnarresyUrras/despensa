@@ -9,8 +9,8 @@ export function LogList({ entries, empty, t: translator, formats: formatters }) 
     <div className="item-row card" key={x.id}>
       <div className="item-main">
         {x.type === 'in'
-          ? <ArrowDownToLine style={{ color: '#2e7d32' }}/>
-          : <ArrowUpFromLine style={{ color: '#c62828' }}/>}
+          ? <ArrowDownToLine style={{ color: 'var(--color-success)' }}/>
+          : <ArrowUpFromLine style={{ color: 'var(--color-danger)' }}/>}
 
         <div>
           <b>{x.name}</b>
@@ -27,7 +27,7 @@ export function LogList({ entries, empty, t: translator, formats: formatters }) 
       </div>
 
       <div className="portion">
-        <b style={{ color: x.type === 'in' ? '#2e7d32' : '#c62828' }}>
+        <b style={{ color: x.type === 'in' ? 'var(--color-success)' : 'var(--color-danger)' }}>
           {x.type === 'in' ? '+' : '−'}{x.qty}
         </b>
         <small>{x.unit || t('shared.log.portions')}</small>

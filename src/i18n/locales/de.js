@@ -1486,6 +1486,7 @@ export const de = {
     'shopping.remaining': { one: '{formattedCount} weiteres Produkt', other: '{formattedCount} weitere Produkte' },
     'shopping.openList': 'Einkaufsliste öffnen'
   },
+  theme: { label: 'Darstellung', light: 'Hell', dark: 'Dunkel', system: 'Systemeinstellung' },
   locale: { label: 'Sprache' },
   auth: {
     login: 'Anmelden',

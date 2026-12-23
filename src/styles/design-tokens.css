@@ -1,7 +1,8 @@
-/* Semantic light-theme tokens. See docs/design/DESIGN_SYSTEM.md. */
+/* Semantic light and dark theme tokens. See docs/design/DESIGN_SYSTEM.md. */
 :root {
   --color-primary: #244e3d;
   --color-on-primary: #ffffff;
+  --color-on-danger: #ffffff;
   --color-selected: #dcebdd;
   --color-canvas: #f8f9f5;
   --color-surface: #ffffff;
@@ -33,6 +34,14 @@
   --color-expenses-surface: #e3e9f3;
   --color-cooking: #875940;
   --color-cooking-surface: #f0e3db;
+  --color-fish: #295e70;
+  --color-fish-surface: #e0ebee;
+  --color-shop-rewe: #d32f2f;
+  --color-shop-kaufland: #7b1e3a;
+  --color-shop-lidl: #1565c0;
+  --color-shop-aldi: #287798;
+  --color-shop-norma: #9c7500;
+  --color-shop-other: #737373;
 
   --font-body: 'DM Sans', system-ui, sans-serif;
   --font-heading: Manrope, system-ui, sans-serif;
@@ -60,6 +69,54 @@
   --sidebar-collapsed: 72px;
   --shadow-card: 0 2px 8px rgb(32 61 46 / 6%);
   --motion-fast: 150ms;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-primary: #a7dab9;
+  --color-on-primary: #14251b;
+  --color-on-danger: #341a16;
+  --color-selected: #344d3e;
+  --color-canvas: #141c18;
+  --color-surface: #202a24;
+  --color-text: #edf5ed;
+  --color-muted: #b6c8ba;
+  --color-divider: #435448;
+  --color-control-border: #8a9e8e;
+  --color-hover: #2b3d31;
+  --color-focus: #b4e6c6;
+
+  --color-success: #a9deb8;
+  --color-success-surface: #293d2d;
+  --color-warning: #ffd18b;
+  --color-warning-surface: #47391f;
+  --color-danger: #ffaaa1;
+  --color-danger-surface: #4a2a27;
+  --color-info: #b2d8ea;
+  --color-info-surface: #293e49;
+
+  --color-pantry: #b0dbac;
+  --color-pantry-surface: #293e2b;
+  --color-freezer: #b2d8ea;
+  --color-freezer-surface: #293e49;
+  --color-shopping: #ebcc9d;
+  --color-shopping-surface: #483a29;
+  --color-offers: #e0c3f1;
+  --color-offers-surface: #43344d;
+  --color-expenses: #b8cef5;
+  --color-expenses-surface: #304158;
+  --color-cooking: #efc3ab;
+  --color-cooking-surface: #49362d;
+  --color-fish: #b2d8ea;
+  --color-fish-surface: #293e49;
+  --color-shop-rewe: #f17e75;
+  --color-shop-kaufland: #d287b2;
+  --color-shop-lidl: #84aff5;
+  --color-shop-aldi: #79cbd5;
+  --color-shop-norma: #e9c65e;
+  --color-shop-other: #b4bdb6;
+  --shadow-card: 0 2px 8px rgb(0 0 0 / 22%);
 }
 
 @media (prefers-reduced-motion: reduce) {
