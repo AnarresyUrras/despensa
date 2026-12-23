@@ -2,7 +2,7 @@ import { useAppLocale } from '../../i18n/appLocale.js';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   Archive, Snowflake, BookOpen, Tags, ShoppingCart, LayoutDashboard,
-  LogOut, Wallet, Menu, PanelLeftClose, PanelLeftOpen, Settings
+  LogOut, Wallet, Menu, PanelLeftClose, PanelLeftOpen, Settings, Bell
 } from 'lucide-react';
 import { Button, IconButton } from '../ui/Button.jsx';
 import { SyncStatus } from '../ui/SyncStatus.jsx';
@@ -18,7 +18,8 @@ const primaryDestinations = [
 const secondaryDestinations = [
   ['offers', 'shell.nav.offers', Tags],
   ['spending', 'shell.nav.spending', Wallet],
-  ['settings', 'shell.nav.settings', Settings]
+  ['settings', 'shell.nav.settings', Settings],
+  ['notifications', 'notificationCenter.title', Bell]
 ];
 
 export function AppHeader({ signedIn, busy, logout, t: translator, ...syncState }) {

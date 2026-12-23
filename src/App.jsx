@@ -75,6 +75,8 @@ import { CookingModeView } from './features/cooking-mode/CookingModeView.jsx';
 import { CookingFreezerDialog } from './features/freezer/CookingFreezerDialog.jsx';
 import { cookingYieldKey, hasCookingYield } from './features/recipes/cookingYield.js';
 import { DashboardView } from './features/dashboard/DashboardView.jsx';
+import { NotificationCenter } from './features/notifications/NotificationCenter.jsx';
+import { useNotificationCenter } from './features/notifications/useNotificationCenter.js';
 import { SpendingView } from './features/spending/SpendingView.jsx';
 import { useNormalizedExpenseVoids } from './features/spending/useNormalizedExpenseVoids.js';
 import { useNormalizedOffers } from './features/catalog/useNormalizedOffers.js';
@@ -121,6 +123,7 @@ function App({ localeCatalogs } = {}) {
     target.focus();
   }, [guideFocus]);
   const [selectedRecipeId, setSelectedRecipeId] = useState(null);
+  const [notificationTarget, setNotificationTarget] = useState(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const receiptTriggerRef = useRef(null);
   const planningTriggerRef = useRef(null);
@@ -896,6 +899,11 @@ function App({ localeCatalogs } = {}) {
   const offersForDisplay = data.storageVersion === 2
     ? projectNormalizedOffers(catalogView, normalizedOfferRead.pricing) : catalogView;
 
+  const center = useNotificationCenter({
+    client: supabase, householdId: household?.id, userId: session?.user?.id, ready: cloudReady,
+    enabled: tab === 'notifications', stock: resolvedStock, inventoryVersion: data.stock, meals: data.freezerMeals,
+    offers: data.storageVersion === 2 ? (normalizedOfferRead.ready ? projectNormalizedOffers(data.products, normalizedOfferRead.pricing) : []) : data.catalog
+  });
   const shoppingNow = useShoppingClock(data.shopping);
 
   const shoppingProjection =
@@ -1139,10 +1147,29 @@ function App({ localeCatalogs } = {}) {
     onboarding.clearVisit();
     setDemoCookingScope(null);
     setTab(id);
+    setNotificationTarget(null);
     setSearch('');
     setMessage('');
     setEditing(null);
     return true;
+  }
+
+  function openNotification(item) {
+    if (!navigateTo(item.destination)) return;
+    setNotificationTarget(item);
+    if (item.destination === 'stock') {
+      setStockView('stock');
+      setSearch(item.name);
+      focusGuide('[data-notification-stock=' + JSON.stringify(encodeURIComponent(item.entityId)) + ']');
+    } else if (item.destination === 'freezer') {
+      setFreezerView('stock');
+      setMealStatus('all');
+      setMealCat('');
+      setSearch(item.name);
+      focusGuide('[data-freezer-meal-id=' + JSON.stringify(item.entityId) + ']');
+    } else if (item.destination === 'offers') {
+      focusGuide('[data-notification-offer=' + JSON.stringify(encodeURIComponent(item.entityId)) + ']');
+    }
   }
 
   function focusGuide(selector = '[data-onboarding-heading]') {
@@ -1336,6 +1363,15 @@ function App({ localeCatalogs } = {}) {
           />
         )}
 
+        {tab === 'notifications' && <NotificationCenter key={JSON.stringify([session?.user?.id, household?.id])}
+          center={center} onNavigate={openNotification} actionsDisabled={navigationDisabled || editingDisabled}
+          isRestockListed={product => hasRestockShoppingItem(shoppingItems, product)}
+          onAddRestock={supabase && cloudReady ? (product, rule) => runInventoryWorkflow(
+            data.storageVersion === 2 ? 'add_normalized_restock_shopping_item' : 'add_restock_shopping_item',
+            { stockId: product.id, revision: rule.revision },
+            () => setMessage(translateShell('inventory.consumption.addedToShopping'))
+          ) : undefined}/>}
+
         {tab === 'settings' && (
           <>
             <HouseholdSettings
@@ -1471,6 +1507,7 @@ function App({ localeCatalogs } = {}) {
         {/* ANGEBOTE */}
         {tab === 'offers' && (
           <OffersView
+            initialSelectedId={notificationTarget?.destination === 'offers' ? notificationTarget.entityId : undefined}
             catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={locations}
             addCatalog={addCatalog} onScan={() => setScanTarget('catalog')}
             catalogCount={(data.storageVersion === 2 ? data.products : data.catalog).length} searchBox={searchBox} catalogView={offersForDisplay}
