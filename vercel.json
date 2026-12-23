@@ -20,7 +20,8 @@
       "fix/kitchen-location-wall-prefix": false,
       "work/recipe-shopping-links": false,
       "work/measured-recipe-cooking": false,
-      "work/paddle-reader": false
+      "work/paddle-reader": false,
+      "work/paddle-resolution": false
     }
   }
 }
