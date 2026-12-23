@@ -13,7 +13,7 @@ DO $test$
 DECLARE
   owner_id uuid:=gen_random_uuid(); outsider_id uuid:=gen_random_uuid(); hid uuid;
   rid text:=gen_random_uuid()::text; location_id text; stock_result jsonb; stock_before jsonb;
-  meal jsonb; ingredients jsonb; intents jsonb; id text; line jsonb; payload jsonb; scope jsonb;
+  meal jsonb; ingredients jsonb; intents jsonb; id text; line jsonb; payload jsonb; scope jsonb; checked_scope jsonb;
   rename_changes jsonb; op uuid; result jsonb; previous jsonb;
 BEGIN
   IF EXISTS(SELECT 1 FROM public.households) THEN RAISE EXCEPTION 'Use an isolated empty test database'; END IF;
@@ -60,6 +60,7 @@ BEGIN
     RAISE EXCEPTION 'Stale snapshot accepted';
   EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
   SELECT data INTO meal FROM public.household_items WHERE household_id=hid AND kind='meal' AND public.household_items.id=rid;
+  scope:=public._test_linked_scope(hid); -- owner snapshot before concurrent cart check
   op:=gen_random_uuid();
   payload:=jsonb_build_object('id',id,'expected',line,'checked',true);
   result:=public.set_normalized_manual_shopping_checked(hid,op,payload);
@@ -75,12 +76,38 @@ BEGIN
     PERFORM public.set_normalized_manual_shopping_checked(hid,gen_random_uuid(),payload);
     RAISE EXCEPTION 'Stale check accepted';
   EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
-  line:=previous;
+  -- A no-op recalculation from the stale unchecked scope preserves the actual check.
+  PERFORM public.add_normalized_recipe_shortages(hid,gen_random_uuid(),jsonb_build_object('linked',jsonb_build_object('recipes',jsonb_build_array(jsonb_build_object('id',rid,'expected',meal,'intents',intents,'ingredients',ingredients)),'scope',scope,'shopping','[]'::jsonb)));
+  IF (SELECT data->'cartChecked' FROM public.household_items WHERE household_id=hid AND public.household_items.id=line->>'id') IS DISTINCT FROM 'true'::jsonb THEN RAISE EXCEPTION 'Unchanged requirement lost concurrent check'; END IF;
+  checked_scope:=public._test_linked_scope(hid);
+  PERFORM public.set_normalized_manual_shopping_checked(hid,gen_random_uuid(),jsonb_build_object('id',id,'expected',previous,'checked',false));
+  -- Reverse race: unchanged recalculation from a stale checked snapshot must
+  -- not resurrect a peer's uncheck.
+  PERFORM public.add_normalized_recipe_shortages(hid,gen_random_uuid(),jsonb_build_object('linked',jsonb_build_object('recipes',jsonb_build_array(jsonb_build_object('id',rid,'expected',meal,'intents',intents,'ingredients',ingredients)),'scope',checked_scope,'shopping','[]'::jsonb)));
+  IF (SELECT data FROM public.household_items WHERE household_id=hid AND public.household_items.id=line->>'id') IS DISTINCT FROM line THEN RAISE EXCEPTION 'Stale checked snapshot resurrected a cart check'; END IF;
+  PERFORM public.set_normalized_manual_shopping_checked(hid,gen_random_uuid(),jsonb_build_object('id',id,'expected',line,'checked',true));
   rename_changes:=jsonb_build_object('recipeIngredients',jsonb_set(ingredients,'{0,name}','"Fixture renamed beans"'::jsonb));
   previous:=line; line:=jsonb_set(line-'cartChecked','{name}','"Fixture renamed beans"'::jsonb);
   payload:=jsonb_build_object('id',rid,'expected',meal,'changes',rename_changes,'linkedShopping',
-    jsonb_build_object('scope',public._test_linked_scope(hid),'intents',intents,'shopping',jsonb_build_array(jsonb_build_object('id',id,'expected',previous,'next',line))));
+    jsonb_build_object('scope',scope,'intents',intents,'shopping',jsonb_build_array(jsonb_build_object('id',id,'expected',previous,'next',line))));
+  -- Omitted rows, physical quantity or other snapshot differences still conflict.
+  BEGIN
+    PERFORM public.mutate_normalized_recipe(hid,gen_random_uuid(),jsonb_set(payload,'{linkedShopping,scope,shopping}','[]'::jsonb));
+    RAISE EXCEPTION 'Missing row snapshot accepted';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
+  BEGIN
+    PERFORM public.mutate_normalized_recipe(hid,gen_random_uuid(),jsonb_set(payload,'{linkedShopping,scope,shopping,0,qty}','999'::jsonb));
+    RAISE EXCEPTION 'Stale physical scope accepted';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
+  -- A changed physical quantity must still conflict; only the check bit can differ.
+  BEGIN
+    PERFORM public.mutate_normalized_recipe(hid,gen_random_uuid(),jsonb_set(payload,'{linkedShopping,shopping,0,expected,qty}','999'::jsonb));
+    RAISE EXCEPTION 'Stale physical row accepted';
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
   PERFORM public.mutate_normalized_recipe(hid,gen_random_uuid(),payload);
+  IF (SELECT data FROM public.household_items WHERE household_id=hid AND public.household_items.id=line->>'id') IS DISTINCT FROM line THEN
+    RAISE EXCEPTION 'Concurrent check prevented rename or leaked into changed requirement';
+  END IF;
   SELECT data INTO meal FROM public.household_items WHERE household_id=hid AND kind='meal' AND public.household_items.id=rid;
   intents:='[{"id":"recommendation","targetServings":2}]'::jsonb;
   payload:=jsonb_build_object('linked',jsonb_build_object('recipes',jsonb_build_array(

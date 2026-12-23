@@ -104,6 +104,8 @@ test('real OCR works after a deployment invalidates the previously loaded app sh
   // hashed JavaScript file from that deployment is available. The old lazy
   // Tesseract import produced OCR_INIT/worker-import/type in this condition.
   // Stable same-origin OCR worker/core/language assets are still served.
+  // Isolate the stable Tesseract fallback path when Paddle is unavailable.
+  await page.route('**/paddle-ocr/manifest.json', route => route.fulfill({ json: { available:false, version:'0.4.2' } }));
   const missingAppAssets = [];
   await page.route('**/assets/**', route => {
     const url = new URL(route.request().url());
@@ -119,6 +121,7 @@ test('real OCR works after a deployment invalidates the previously loaded app sh
   await expect(button(capture, 'Foto übernehmen')).toBeInViewport();
   await button(capture, 'Foto übernehmen').click();
   const review = page.getByRole('dialog', { name: 'Kassenbon vorbereitet', exact: true });
+  await expect(review.getByText('PaddleOCR war nicht verfügbar. Tesseract wird als Ersatz verwendet.')).toBeVisible({timeout:90000});
   const advanced = review.getByText('Erweiterte OCR-Werkzeuge', { exact: true });
   await expect(advanced).toBeVisible({ timeout: 90000 });
   await expect(review.getByRole('region', { name: 'OCR-Diagnose' })).toBeHidden();

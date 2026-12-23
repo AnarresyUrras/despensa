@@ -6,14 +6,17 @@ const assetRoot=base=>new URL((base??import.meta.env?.BASE_URL??'/')+'paddle-ocr
 export function paddleReaderCompatible(){
  return FEATURE_ENABLED&&typeof Worker==='function'&&typeof WebAssembly==='object'&&typeof OffscreenCanvas==='function'&&typeof createImageBitmap==='function';
 }
-export async function paddleReaderAvailable({signal,fetchImpl=fetch,base}={}){
- if(!paddleReaderCompatible())return false;
+export async function paddleReaderAvailable({signal,fetchImpl=fetch,base,timeoutMs=6000}={}){
+ if(!paddleReaderCompatible()||signal?.aborted)return false;
+ const controller=new AbortController();const abort=()=>controller.abort();
+ signal?.addEventListener('abort',abort,{once:true});
+ const timer=setTimeout(abort,timeoutMs);
  try{
   const root=assetRoot(base);if(root.origin!==location.origin)return false;
-  const response=await fetchImpl(new URL('manifest.json',root),{signal,cache:'no-store',credentials:'same-origin'});
+  const response=await fetchImpl(new URL('manifest.json',root),{signal:controller.signal,cache:'no-store',credentials:'same-origin'});
   const data=response.ok?await response.json():null;
-  return data?.available===true&&data.version===VERSION;
- }catch{return false;}
+  return !controller.signal.aborted&&data?.available===true&&data.version===VERSION;
+ }catch{return false;}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
 }
 const error=code=>Object.assign(new Error('Experimental receipt OCR unavailable'),{code});
 export function readPaddleReceipt(photo,{signal,timeoutMs=90000,base,createWorker=url=>new Worker(url,{type:'module'}),loadSdk=()=>import('@paddleocr/paddleocr-js')}={}){

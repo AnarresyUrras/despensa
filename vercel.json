@@ -2,6 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
+      "work/receipt-and-cart-release": false,
+      "work/recipe-cart-concurrency": false,
       "work/recipe-shopping-cart": false,
       "work/v2-local-parity": false,
       "work/v2-ui-integration": false,
@@ -23,7 +25,8 @@
       "work/measured-recipe-cooking": false,
       "work/paddle-reader": false,
       "work/paddle-resolution": false,
-      "work/paddle-parser": false
+      "work/paddle-parser": false,
+      "work/paddle-default": false
     }
   }
 }

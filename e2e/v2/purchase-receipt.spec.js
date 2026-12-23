@@ -10,7 +10,7 @@ const persisted = read => expect.poll(read, { timeout: 15000 });
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 
 // Generate a clean, synthetic photo in Chromium. This deliberately does not
-// stub Tesseract, the parser, the normalized review, or Supabase.
+// stub PaddleOCR, the parser, the normalized review, or Supabase.
 async function fixturePhoto(page) {
   const base64 = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
@@ -52,6 +52,7 @@ test('reads a receipt photo with real OCR and books the reviewed v2 purchase and
   await label(capture, 'Kassenbon aus Galerie auswählen').setInputFiles(await fixturePhoto(page));
   await button(capture, 'Foto übernehmen').click();
   const review = page.getByRole('dialog', { name: 'Kassenbon vorbereitet', exact: true });
+  await expect(review.getByText('Hauptleser: PaddleOCR', { exact: true })).toBeVisible({ timeout: 90000 });
   const reviewButton = button(review, 'Einkauf prüfen');
   await expect(reviewButton).toBeEnabled({ timeout: 90000 });
   await reviewButton.click();
@@ -68,7 +69,8 @@ test('reads a receipt photo with real OCR and books the reviewed v2 purchase and
 
   await label(form, 'Datum').fill(date);
   await label(form, 'Neues Geschäft oder abweichenden Namen bestätigen').check();
-  await select(line, 'Zuordnung').selectOption({ label: 'Neues Produkt' });
+  await button(line, 'Neues Produkt').click();
+  await expect(select(line, 'Zuordnung')).toHaveValue('new');
   await select(line, 'Lagerort').selectOption(pantry.id);
   await label(line, 'Anzahl').fill('1');
   await label(line, 'Inhalt je Verpackung').fill('500');
@@ -158,6 +160,7 @@ test('reads NORMA quantity lines and deposit, excludes subtotal/payment and keep
   });
   await button(capture, 'Foto übernehmen').click();
   const review = page.getByRole('dialog', { name: 'Kassenbon vorbereitet', exact: true });
+  await expect(review.getByText('Hauptleser: PaddleOCR', { exact: true })).toBeVisible({ timeout: 90000 });
   await expect(button(review, 'Einkauf prüfen')).toBeEnabled({ timeout: 90000 });
   await expect(review.getByRole('status').filter({ hasText: /Positionen: 6.*13,83/u })).toBeVisible();
   await button(review, 'Einkauf prüfen').click();

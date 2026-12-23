@@ -122,3 +122,15 @@ test('cart check stays for unchanged requirement and resets for changed portions
   const edits=linkedShoppingForRecipeEdit(data,original,{recipeIngredients:next});
   expect(edits.shopping.find(row=>row.next?.name==='Basmati').next.cartChecked).toBeUndefined();
 });
+
+test('unchecked client snapshot explicitly resets a possible concurrent cart check on remapping an identical shortage',()=>{
+  let data=initial();
+  data.stock=[];
+  data.freezerMeals[0].recipeIngredients=[rice];
+  data=apply(data,recommendationIntentPlan(data,'a',2));
+  const original=data.freezerMeals[0];
+  const before=data.shopping.find(row=>row.recipeLink);
+  const changes={recipeIngredients:original.recipeIngredients.map(row=>({...row,stockId:'new-placement'}))};
+  const {shopping}=linkedShoppingForRecipeEdit(data,original,changes);
+  expect(shopping).toEqual([{id:before.id,expected:before,next:before}]);
+});
