@@ -52,7 +52,7 @@ describe('receipt report sharing', () => {
     await screen.findByText('Review draft');
     fireEvent.click(diagnosis().getByRole('button', { name: 'Diagnose kopieren' }));
     await diagnosis().findByText('In Zwischenablage kopiert.');
-    expect(write).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ ...report, strategy: 'fast' }, null, 2));
+    expect(write).toHaveBeenCalledExactlyOnceWith(JSON.stringify({ ...report, strategy: 'adaptive' }, null, 2));
     expect(diagnosis().getByText('JSON anzeigen').closest('details').open).toBe(false);
   });
 
@@ -63,7 +63,7 @@ describe('receipt report sharing', () => {
     fireEvent.click(diagnosis().getByRole('button', { name: 'Diagnose kopieren' }));
     const field = await diagnosis().findByRole('textbox', { name: 'JSON zum manuellen Kopieren' });
     expect(field.readOnly).toBe(true);
-    expect(JSON.parse(field.value)).toEqual({ ...report, strategy: 'fast' });
+    expect(JSON.parse(field.value)).toEqual({ ...report, strategy: 'adaptive' });
     expect(diagnosis().queryByText('In Zwischenablage kopiert.')).toBeNull();
   });
 
@@ -91,7 +91,7 @@ describe('receipt report sharing', () => {
       expect(write.mock.calls.at(-1)[0]).toBe(section.getByText('JSON anzeigen').closest('details').querySelector('pre').textContent);
     }
     expect(screen.getByText('Review draft')).toBeTruthy();
-    expect(recognizeReceipt).toHaveBeenCalledTimes(6);
+    expect(recognizeReceipt).toHaveBeenCalledTimes(7);
   });
 
   it('shows error diagnostics with a manual copy fallback when no clipboard API exists', async () => {
