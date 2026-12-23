@@ -47,7 +47,7 @@ export function ExistingStockForm({ products, stock, locations, save, close }) {
       <label>{t('inventory.existing.destination')}
         <select required value={selected} disabled={!product || !destinations.length} onChange={event => change('locationId', event.target.value)}>
           <option value="">{t('inventory.existing.selectLocation')}</option>
-          {destinations.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          {destinations.map(item => <option key={item.id} value={item.id}>{item.displayName ?? item.name}</option>)}
         </select>
       </label>
       {input('closed', 'inventory.form.closed', { type: 'number', min: 0 })}

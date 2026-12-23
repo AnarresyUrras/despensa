@@ -48,7 +48,7 @@ function genericDescription(line) {
 
 function classify(description, amount) {
   if (/\b(?:PFAND|LEERGUT)\b/i.test(description)) return 'deposit';
-  if (/\b(?:RABATT|COUPON|GUTSCHEIN|NACHLASS|BONUS)\b/i.test(description)) return 'discount';
+  if (/\b(?:RABATT|WARENKORBRABATT|COUPON|GUTSCHEIN|GESAMTGUTSCHEIN|NACHLASS|BONUS)\b/i.test(description)) return 'discount';
   if (amount < 0 || /\b(?:RETOURE|RÜCKGABE|STORNO)\b/i.test(description)) return 'return';
   return 'product';
 }
@@ -67,6 +67,7 @@ export function parseReceipt(text, { retailerOverride = null } = {}) {
   const totals = new Set();
   const reportedSubtotals = new Set();
   let afterTotal = false;
+  let afterSubtotal = false;
   let inFooter = false;
   let invalidItemAmount = false;
   let invalidTotal = false;
@@ -91,13 +92,15 @@ export function parseReceipt(text, { retailerOverride = null } = {}) {
         unparsedLines.push(line);
       } else if (isSubtotal) reportedSubtotals.add(amount);
       else totals.add(amount);
-      if (!isSubtotal) afterTotal = true;
+      if (isSubtotal) afterSubtotal = true;
+      else afterTotal = true;
       previousItem = null;
       continue;
     }
     if (totalLabel.test(normalized)) {
       invalidTotal = true;
-      if (parser && !isSubtotal) afterTotal = true;
+      if (isSubtotal) afterSubtotal = true;
+      else if (parser) afterTotal = true;
       unparsedLines.push(line);
       previousItem = null;
       continue;
@@ -106,6 +109,19 @@ export function parseReceipt(text, { retailerOverride = null } = {}) {
     if (afterTotal || metadata.test(line)) {
       previousItem = null;
       continue;
+    }
+
+    // NORMA's Einkaufswert closes the merchandise section. Retain only
+    // explicitly classifiable adjustments before the final Summe; unknown
+    // OCR fragments in this footer must not become invented products.
+    if (afterSubtotal) {
+      const adjustment = amountLine.match(pricedLine);
+      const amount = adjustment && cents(adjustment[2]);
+      if (!adjustment || !adjustment[1] || amount === null ||
+          classify(adjustment[1], amount) === 'product') {
+        previousItem = null;
+        continue;
+      }
     }
 
     if (parser?.inlineAmounts && (inlineAmountLike.test(amountLine) || parser.isDamagedInlineAmount?.(amountLine))) {
@@ -183,7 +199,7 @@ export function parseReceipt(text, { retailerOverride = null } = {}) {
 
     // A numeric quantity detail with invalid amounts must not fall through
     // to the generic product matcher as if its unit price were a name.
-    if (supportsMultiline && numericQuantityLine.test(line)) {
+    if (numericQuantityLine.test(amountLine)) {
       invalidItemAmount = true;
       unparsedLines.push(line);
       previousItem = null;

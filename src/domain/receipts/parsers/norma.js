@@ -77,7 +77,7 @@ export const normaParser = {
   readTaxTotal,
   readCorroboratedPayment,
   matches(header) {
-    return header.some(line => /^NORMA(?:\s+[I1|])?$/i.test(line) || domain.test(line) || splitDomain.test(line));
+    return header.some(line => /^N[O0]RMA(?:\s+[I1|])?$/i.test(line) || domain.test(line) || splitDomain.test(line));
   },
   subtotalLabel: /^EINKAUFSWERT(?=\s|:|$)/i,
   normalizeTotalLine(line) {
@@ -89,7 +89,7 @@ export const normaParser = {
   normalizeAmounts(line) {
     // Correct only an OCR currency glyph after an intact two-decimal amount.
     // Never truncate, round or repair malformed digits.
-    return line.replace(/(,\d{2})\s+(?:©|&E)(?=\s+[A-Z]$|\s+[-\d]|$)/gi, '$1 €');
+    return line.replace(/(?<![\d.])(-?\d+)\.(\d{2})(?=\s*(?:€|EUR|[A-Z]$|$)|\s+[-\d])/gi, '$1,$2').replace(/(,\d{2})\s+(?:©|&E)(?=\s+[A-Z]$|\s+[-\d]|$)/gi, '$1 €');
   },
   multilineAmounts: true,
   isDescription(line) {

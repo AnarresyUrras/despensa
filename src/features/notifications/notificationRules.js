@@ -44,7 +44,7 @@ export function deriveNotifications({ stock = [], meals = [], offers = [], rules
     // be represented by a future source. Never infer safety from either date.
     if (total > 0 && days !== null && days <= p.expiryDays) {
       const dateType = product.expiryType === 'useBy' ? 'useBy' : product.expiryType === undefined || product.expiryType === 'bestBefore' ? 'bestBefore' : 'unknownDate';
-      add('expiry', product, [product.expiry, dateType], { date: product.expiry, days, dateType, destination: 'stock', location: product.location });
+      add('expiry', product, [product.expiry, dateType], { date: product.expiry, days, dateType, destination: 'stock', location: product.displayLocation ?? product.location });
     }
     const rule = rules.get(product.id);
     let warning = null;
@@ -53,14 +53,14 @@ export function deriveNotifications({ stock = [], meals = [], offers = [], rules
         const forecast = stockConsumptionForecast(rule, product, today);
         warning = restockWarning(rule, forecast);
         if (warning) add('restock', product, [rule.revision, warning, total], {
-          product, rule, warning, destination: 'stock', location: product.location, date: forecast.restockDate, total
+          product, rule, warning, destination: 'stock', location: product.displayLocation ?? product.location, date: forecast.restockDate, total
         });
       } catch {
         // Invalid/incomplete forecasts must not produce an actionable alert.
       }
     }
     if (!warning && product.min > 0 && total < product.min)
-      add('low', product, [product.min, total], { total, minimum: product.min, destination: 'stock', location: product.location });
+      add('low', product, [product.min, total], { total, minimum: product.min, destination: 'stock', location: product.displayLocation ?? product.location });
   }
   for (const meal of meals) {
     const days = relativeDays(meal.date, today);

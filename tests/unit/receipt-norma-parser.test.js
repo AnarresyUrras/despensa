@@ -79,3 +79,28 @@ describe('RECEIPT-02: NORMA receipt regression', () => {
   });
 
 });
+
+it('reads the fictional full NORMA basket with repeated items, deposit and dot-decimal OCR', () => {
+  const clean = receipt('NORMA', 'Berlin', 'BUDWEISER Premium Lager', '4 x 0,99 € 3,96 € B',
+    'MW-Pfand 1 Flasche', '4 x 0,08 0,32 € B', 'Nürnberger Oblaten- 2,89 € A',
+    'Mix Max Kleinkuchen 2,49 € A', 'Dominosteine Zartbitter 2,99 € A', 'Baguette-Brötchen',
+    '2 x 0,59 € 1,18 € A', 'Einkaufswert 13,83 €', 'Sat. PP 3,86 €', 'Summe 13,83 €',
+    'Artikel 9', 'Gegeben', 'MasterCard 13,83 €', 'MwSt Übersicht', 'A 7,00 % 8,93 € 0,62 €',
+    'B 19,00 % 3,60 € 0,68 €', 'KUNDENBELEG', 'Kartenzahlung', 'Debit Mastercard', 'EUR 13,83');
+  for (const raw of [clean, clean.replaceAll(',', '.').replace('NORMA', 'N0RMA')]) {
+    const parsed = parseReceipt(raw);
+    expect(parsed).toMatchObject({ retailer:'NORMA', date:null, totalCents:1383, subtotalCents:1383, reconciled:true, rawText:raw });
+    expect(parsed.items.map(item => [item.kind,item.quantity,item.amountCents])).toEqual([
+      ['product',4,396],['deposit',4,32],['product',null,289],['product',null,249],['product',null,299],['product',2,118]
+    ]);
+  }
+  expect(parseReceipt(clean.replace('NORMA','Unreadable'), { retailerOverride:'NORMA' }).totalCents).toBe(1383);
+});
+
+it('preserves explicit adjustments after Einkaufswert for manual reconciliation', () => {
+  const result = parseReceipt(receipt('NORMA', 'Reis 3,00 € A', 'Einkaufswert 3,00 €',
+    'Gesamtgutschein 1,00- € A', 'Damaged footer 0,40 €', 'Summe 2,00 €'));
+  expect(result.items.map(item => [item.kind,item.amountCents])).toEqual([['product',300],['discount',-100]]);
+  expect(result.totalCents).toBeNull();
+  expect(result.reconciled).toBe(false);
+});

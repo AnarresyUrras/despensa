@@ -22,7 +22,7 @@ function getSearchLocation(item, freezerNames, layouts) {
   const label = Object.hasOwn(LEGACY_STORAGE_NAME_ALIASES, stored) ? LEGACY_STORAGE_NAME_ALIASES[stored] : stored;
   const assigned = stockFreezerBox(layouts, item.freezerBoxId);
   if (assigned) return { stored, label: `${assigned.layout.name} · ${assigned.compartment.name}`, freezer: true };
-  return { stored, label, freezer: freezerNames.has(normalizeSearch(label)) };
+  return { stored, label: item.displayLocation ?? label, freezer: freezerNames.has(normalizeSearch(label)) };
 }
 
 export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [], onAssign, showRecipe = false, compact = false, t: translator, formats: formatters }) {

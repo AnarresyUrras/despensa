@@ -1,5 +1,5 @@
 import { useAppLocale } from '../../i18n/appLocale.js';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   captureReceiptPhoto,
   openReceiptCamera,
@@ -102,7 +102,7 @@ export function ReceiptCapture({ onComplete, onClose, initialPhoto = null, onPho
   const [error, setError] = useState('');
   const cameraOpen = !photo || retaking;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const previousFocus = document.activeElement;
     closeRef.current?.focus();
     return () => {
@@ -144,7 +144,7 @@ export function ReceiptCapture({ onComplete, onClose, initialPhoto = null, onPho
     return () => releaseSession(session);
   }, [attempt, cameraOpen]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!cameraOpen) {
       // The confirmation replaces the camera in the same position; don't
       // leave keyboard focus or the scroll position below the new preview.

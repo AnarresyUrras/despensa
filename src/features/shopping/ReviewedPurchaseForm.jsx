@@ -96,7 +96,7 @@ export function ReviewedPurchaseForm({ item, stock, locations, purchaseData, dis
       <div className="form-grid">
         {!expected.stockId && <label>{t('shopping.review.stockProduct')}<select required value={choice} onChange={event => choose(event.target.value)}>
           <option value="">{t('shopping.review.select')}</option><option value="new">{t('shopping.review.new')}</option>
-          {stock.map(entry => <option key={entry.id} value={entry.id}>{entry.expiry ? t('shopping.review.entryWithExpiry', { name: entry.name, location: entry.location, date: entry.expiry }) : t('shopping.review.entry', { name: entry.name, location: entry.location })}</option>)}
+          {stock.map(entry => <option key={entry.id} value={entry.id}>{entry.expiry ? t('shopping.review.entryWithExpiry', { name: entry.name, location: entry.displayLocation ?? entry.location, date: entry.expiry }) : t('shopping.review.entry', { name: entry.name, location: entry.displayLocation ?? entry.location })}</option>)}
           {unplacedProducts.map(product => <option key={product.id} value={'product:' + product.id}>{t('shopping.review.unplaced', { name: product.name })}</option>)}
         </select></label>}
         {choice === 'new' && <>
