@@ -14,7 +14,7 @@ const nameKey = name => typeof name === 'string' ? name.normalize('NFC').trim().
 const units = new Map([['g', ['g', 1]], ['kg', ['g', 1000]], ['ml', ['ml', 1]], ['l', ['ml', 1000]],
   ['stk', ['pieces', 1]], ['stk.', ['pieces', 1]], ['stück', ['pieces', 1]], ['pieces', ['pieces', 1]],
   ['piece', ['pieces', 1]], ['unidad', ['pieces', 1]], ['unidades', ['pieces', 1]]]);
-const packageUnits = new Set(['packages','cans','jars','bags','pieces','cartons','packungen','dosen','gläser','beutel',
+const packageUnits = new Set(['packages','cans','jars','bags','cartons','packungen','dosen','gläser','beutel',
   'kartons','paquetes','latas','tarros','bolsas','cajas']);
 
 function day(value) {

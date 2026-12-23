@@ -129,7 +129,7 @@ BEGIN
       assumed:=(next_plan->>'assumedPackages')::boolean;
       expected_quantity:=public._inventory_number(current_item->'qty',max_safe,false);
       IF assumed THEN
-        IF current_item->>'stockId' IS NULL AND item_unit NOT IN ('','packages','cans','jars','bags','pieces','cartons','packungen','dosen',
+        IF current_item->>'stockId' IS NULL AND item_unit NOT IN ('','packages','cans','jars','bags','cartons','packungen','dosen',
             'gläser','beutel','kartons','paquetes','latas','tarros','bolsas','cajas') THEN
           RAISE EXCEPTION 'Invalid package assumption' USING ERRCODE='PT409';
         END IF;

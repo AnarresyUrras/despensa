@@ -32,6 +32,15 @@ describe('shopping optimizer', () => {
     expect(run(data).options[0].reason).toBe('unknownQuantity');
   });
 
+  it('keeps explicit physical piece quantities distinct from unlinked package counts', () => {
+    const data = baseData([row('rice','Rice',3,'pieces')]);
+    data.products[0]=product('p-rice','Rice',6,'pieces');
+    const prices=new Map([['p-rice',{observations:[observation('a','A',300,6,'pieces')]}]]);
+    expect(run(data,{pricing:prices}).single.lines[0]).toMatchObject({required:3,packages:1,excess:3,assumedPackages:false});
+    data.shopping[0].unit=null;
+    expect(run(data,{pricing:prices}).single.lines[0]).toMatchObject({required:18,packages:3,excess:0,assumedPackages:true});
+  });
+
   it('rounds purchasable package counts, totals, excess and target-price estimate', () => {
     const data = baseData([row('rice', 'Rice', 750, 'g')]);
     const options = run(data, { pricing: new Map([['p-rice', { usualCents: 500, targetCents: 200, observations: [
