@@ -159,7 +159,7 @@ test('reads NORMA quantity lines and deposit, excludes subtotal/payment and keep
   await button(capture, 'Foto übernehmen').click();
   const review = page.getByRole('dialog', { name: 'Kassenbon vorbereitet', exact: true });
   await expect(button(review, 'Einkauf prüfen')).toBeEnabled({ timeout: 90000 });
-  await expect(review.getByText(/Positionen: 6.*13,83/u)).toBeVisible();
+  await expect(review.getByRole('status').filter({ hasText: /Positionen: 6.*13,83/u })).toBeVisible();
   await button(review, 'Einkauf prüfen').click();
   const form = review.locator('form').filter({ has: button(page, 'Einkauf speichern') });
   await expect(label(form, 'Geschäft')).toHaveValue(/NORMA/iu);
