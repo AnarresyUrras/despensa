@@ -1,0 +1,9 @@
+Experimental local receipt reader — third-party attribution
+PaddleOCR.js 0.4.2 (PaddlePaddle Authors, Apache-2.0): https://github.com/PaddlePaddle/PaddleOCR/tree/main/paddleocr-js
+Official PaddlePaddle OCR models, Apache-2.0: https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det and https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec
+Models and SDK are unmodified. Squiroo adds local transport and polygon-to-line presentation.
+ONNX Runtime Web 1.24.3 (Microsoft, MIT): https://github.com/microsoft/onnxruntime/tree/v1.24.3
+OpenCV.js via @techstark/opencv-js, Apache-2.0; included package license.
+clipper-lib 6.4.2 (Angus Johnson 2010–2017, Boost Software License 1.0, JavaScript translation Timo; JSBN Tom Wu; extension of Bala Vatti's polygon clipping algorithm): https://www.npmjs.com/package/clipper-lib
+js-yaml (MIT), included package license.
+The browser does not contact the model publisher during recognition; only same-origin versioned assets are loaded.
