@@ -16,7 +16,8 @@
       "work/73-notification-center": false,
       "work/77-food-budget": false,
       "work/74-recipe-recommendations": false,
-      "work/75-smart-shopping": false
+      "work/75-smart-shopping": false,
+      "fix/kitchen-location-wall-prefix": false
     }
   }
 }

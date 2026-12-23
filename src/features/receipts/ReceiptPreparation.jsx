@@ -1,3 +1,4 @@
+import { supportedReceiptParsers } from '../../domain/receipts/parsers/registry.js';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { receiptValidationMessage } from './receiptValidationMessage.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -58,6 +59,7 @@ export function ReceiptPreparation({
   const [comparisonRunning, setComparisonRunning] = useState(false);
   const [comparisonMessage, setComparisonMessage] = useState('');
   const [comparison, setComparison] = useState(() => initialSnapshot.comparisonAlternatives ? { photo, alternatives: initialSnapshot.comparisonAlternatives } : null);
+  const [retailerOverride, setRetailerOverride] = useState(initialSnapshot.retailerOverride ?? '');
   const [normalizedDraft, setNormalizedDraft] = useState(initialSnapshot.normalizedDraft ?? null);
   const [formDraft, setFormDraft] = useState(initialSnapshot.formDraft ?? null);
   const [legacyReviewDraft, setLegacyReviewDraft] = useState(initialSnapshot.legacyReviewDraft ?? null);
@@ -74,7 +76,7 @@ export function ReceiptPreparation({
     purchase.id === 'receipt:' + operationId && typeof purchase.receiptFingerprint === 'string'
   ));
   const locked = submitting || pending || busy || benchmarkRunning || comparisonRunning;
-  const receipt = result && !confirmed ? parseReceiptOcr(result) : null;
+  const receipt = result && !confirmed ? parseReceiptOcr(result, normalized ? { retailerOverride: retailerOverride || null } : undefined) : null;
   const missing = receipt ? [!receipt.retailer && t('spending.field.shop'), !receipt.date && t('spending.field.date'), !Number.isSafeInteger(receipt.totalCents) && t('spending.field.expectedTotal')].filter(Boolean) : [];
 
   async function submit(payload) {
@@ -180,8 +182,8 @@ export function ReceiptPreparation({
   useEffect(() => {
     onSnapshot?.({ result, error, diagnostics, benchmarkReports,
       comparisonAlternatives: comparison?.alternatives ?? null,
-      normalizedDraft, formDraft, legacyReviewDraft, operationId });
-  }, [onSnapshot, result, error, diagnostics, benchmarkReports, comparison, normalizedDraft, formDraft, legacyReviewDraft, operationId]);
+      normalizedDraft, retailerOverride, formDraft, legacyReviewDraft, operationId });
+  }, [onSnapshot, result, error, diagnostics, benchmarkReports, comparison, normalizedDraft, retailerOverride, formDraft, legacyReviewDraft, operationId]);
 
   useEffect(() => () => {
     const controller = benchmarkRef.current;
@@ -310,8 +312,18 @@ export function ReceiptPreparation({
         {draftSaved && !draftWarning && <p className="muted receipt-draft-saved">{t('receipts.draft.savedLocal')}</p>}
         {result && !confirmed && receipt && <p role="status">{t('receipts.diagnostics.receiptSummary', {
           count: formats.formatNumber(receipt.items.length),
-          total: Number.isSafeInteger(receipt.totalCents) ? formats.formatEur(receipt.totalCents / 100) : t('receipts.review.notDetected')
+          amount: Number.isSafeInteger(receipt.totalCents) ? formats.formatEur(receipt.totalCents / 100) : t('receipts.review.notDetected')
         })}</p>}
+        {result && normalized && !normalizedDraft && !confirmed && <label>{t('receipts.review.format')}
+          <select value={retailerOverride} disabled={locked} onChange={event => {
+            setRetailerOverride(event.target.value);
+            setSaveError('');
+          }}>
+            <option value="">{t('receipts.review.automatic')}</option>
+            {supportedReceiptParsers.map(retailer => <option key={retailer} value={retailer}>{retailer}</option>)}
+          </select>
+        </label>}
+        {receipt && !receipt.reconciled && <p className="notice" role="status">{t('receipts.prepare.checkAmounts')}</p>}
         {missing.length > 0 && <p className="notice" role="status">{t('receipts.prepare.missingFields', { fields: missing.join(', ') })}</p>}
         {result && !confirmed && <OriginalReceipt photo={photo} t={t}/>}
         {confirmed ? (
@@ -332,7 +344,7 @@ export function ReceiptPreparation({
                 setSaveError(receiptValidationMessage(failure, t));
               }
             }}>{t('receipts.prepare.review')}</button>}
-            {normalized && normalizedDraft && <NormalizedPurchaseForm t={t} formats={formats}
+            {normalized && normalizedDraft && <NormalizedPurchaseForm compactReceipt t={t} formats={formats}
               data={purchaseData} initialDraft={normalizedDraft} resumeDraft={formDraft} onDraftChange={setFormDraft}
               onCancel={() => { if (!pending) { setNormalizedDraft(null); setFormDraft(null); } }}
               onSubmit={async request => {

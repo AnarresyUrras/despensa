@@ -12,6 +12,7 @@ import { STOCK_FREEZER_OPTION, stockFreezerBox } from '../../domain/stockFreezer
 import { effectiveLocationId } from '../../domain/legacyLocationSelection.js';
 import { ScanLine, Plus, X, Minus, Archive, ChevronDown, ChevronUp, ChevronRight, FolderPlus, SlidersHorizontal, Package, PackageOpen, House } from 'lucide-react';
 import { locationDisplayName, stockUnitLabel } from './inventoryDefaults.js';
+import { withKitchenLocationNames } from '../../domain/kitchenLocationPresentation.js';
 import { STOCK_UNITS } from '../../constants/units.js';
 import { normName } from '../../utils/names.js';
 import { StockPackageFields } from './StockPackageFields.jsx';
@@ -57,16 +58,20 @@ function InventoryContents({
 }) {
   const { t, formats } = useInventoryLocale();
   const quantity = value => inventoryQuantity(formats, value);
+  const [kitchenDraft, setKitchenDraft] = useState(null);
+  const currentKitchen = kitchenDraft ?? kitchenLayout;
+  const baseLocations = locations.map(location => ({
+    ...location, name: locationDisplayName(stockGroups.find(group => group.cat.id === location.id)?.cat ?? location, t)
+  }));
+  const displayLocations = withKitchenLocationNames(baseLocations, currentKitchen);
+  const displayNames = new Map(displayLocations.map(location => [location.id, location.displayName ?? location.name]));
   const groupName = ({ cat, virtual }) => {
     if (virtual && cat.id === '_other') return t('inventory.location.other');
     if (virtual && cat.id === STOCK_FREEZER_OPTION) return t('inventory.location.frozenStock');
-    return locationDisplayName(cat, t);
+    return displayNames.get(cat.id) ?? locationDisplayName(cat, t);
   };
-  const displayLocations = locations.map(location => ({
-    ...location, name: locationDisplayName(stockGroups.find(group => group.cat.id === location.id)?.cat ?? location, t)
-  }));
   const displayGroups = stockGroups.map(group => ({ ...group, cat: { ...group.cat, name: groupName(group) } }));
-  const editFields = fields ?? stockFields(displayLocations, t);
+  const editFields = fields ?? stockFields(baseLocations, t);
   const [showExistingForm, setShowExistingForm] = useState(false);
   const [renameDraft, setRenameDraft] = useState(null);
   const [expandedLocations, setExpandedLocations] = useState([]);
@@ -81,7 +86,6 @@ function InventoryContents({
     setProductView(view === 'kitchen' ? 'kitchen' : 'products');
     setStockView?.(view === 'kitchen' ? 'stock' : view);
   }
-  const [kitchenDraft, setKitchenDraft] = useState(null);
   const [locationFilter, setLocationFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -214,7 +218,7 @@ function InventoryContents({
                     onScan={() => { setScanLocationId(cat.id); onScan(); }}
                     onDelete={() => deleteCategory(cat)}
                     onRename={renameLocation && canRenamePantryLocation(cat)
-                      ? () => setRenameDraft({ id: cat.id, name: cat.name, displayName: name }) : undefined}
+                      ? () => setRenameDraft({ id: cat.id, name: cat.name, displayName: locationDisplayName(cat, t), qualifiedName: name }) : undefined}
                     renameDisabled={Boolean(renameDraft)}/>
                 )}
               </div>
@@ -241,7 +245,7 @@ function InventoryContents({
                                     onCancel={cancelEdit} onSave={f => saveStock(x.id, f)}/>
                                   {consumptionConnection && x.stockUnit && <NormalizedConsumptionRuleForm product={x} connection={consumptionConnection}/>}
                                 </>
-                                : <ProductEditForm fields={editFields} product={x} freezerLayouts={freezerLayouts} kitchenLayout={kitchenLayout} connection={consumptionConnection}
+                                : <ProductEditForm fields={editFields} product={x} freezerLayouts={freezerLayouts} kitchenLayout={currentKitchen} connection={consumptionConnection}
                                     onCancel={cancelEdit} onSave={(f, change) => saveStock(x.id, f, change)}/>}
                             </div>
                           );
@@ -405,7 +409,7 @@ function InventoryContents({
                     />
                   </label>
 
-                  <StockPlacementFields locations={displayLocations} layouts={placements} kitchenLayout={kitchenLayout}
+                  <StockPlacementFields locations={baseLocations} layouts={placements} kitchenLayout={currentKitchen}
                     selected={effectiveLocationId(stockForm.locationId, locations)} boxId={stockForm.freezerBoxId}
                     onSelect={locationId => setStockForm(previous => ({ ...previous, locationId, freezerBoxId: '' }))}
                     onBox={freezerBoxId => setStockForm(previous => ({ ...previous, freezerBoxId }))}/>
@@ -524,7 +528,7 @@ function InventoryContents({
                 legacy={!onMoveStockToFreezer} onSave={renameLocation}
                 onClose={() => setRenameDraft(null)}/>}
               <KitchenLayoutView active={kitchenActive} desktop={desktopKitchen}
-                layout={kitchenDraft ?? kitchenLayout} isPreview={!kitchenDraft && !kitchenLayout}
+                layout={currentKitchen} isPreview={!kitchenDraft && !kitchenLayout}
                 onApplyLayout={onSaveKitchenLayout ?? (next => { setKitchenDraft(next); return true; })}
                 temporary={Boolean(kitchenDraft)} persistent={Boolean(onSaveKitchenLayout)}
                 groups={displayGroups} search={search} selectedLocationId={selectedLocation === 'all' ? null : selectedLocation.slice('location:'.length)}

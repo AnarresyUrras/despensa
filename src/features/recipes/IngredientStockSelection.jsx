@@ -19,7 +19,7 @@ export function IngredientStockSelection({ ingredient, index, stock, onChange, e
     <option value="">{t('recipes.match.noneSelected')}</option>
     {missing && <option value={selected}>{t('recipes.match.notAvailable')}</option>}
     {stock.filter(item => item.id).map(item => <option key={item.id} value={item.id}>
-      {item.packSize && item.packUnit ? t('recipes.match.sizedOption', { name: item.name, location: item.location || '', size: item.packSize, unit: item.packUnit }) : t('recipes.match.option', { name: item.name, location: item.location || '' })}
+      {item.packSize && item.packUnit ? t('recipes.match.sizedOption', { name: item.name, location: item.displayLocation ?? item.location ?? '', size: item.packSize, unit: item.packUnit }) : t('recipes.match.option', { name: item.name, location: item.displayLocation ?? item.location ?? '' })}
     </option>)}
   </FormField>
     {selected && !missing && <label className="structured-recipe-reuse">

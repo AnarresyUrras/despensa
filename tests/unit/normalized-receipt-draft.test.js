@@ -28,3 +28,15 @@ describe('normalized receipt draft', () => {
     }, () => 'id')).toThrow();
   });
 });
+
+it('retains reviewed quantity evidence without assigning products or inventing a missing date', () => {
+  const draft = createNormalizedReceiptDraft({ retailer:'NORMA',date:null,totalCents:428,items:[
+    {kind:'product',description:'Lager',quantity:4,unitPriceCents:99,amountCents:396,unit:null},
+    {kind:'deposit',description:'Pfand',quantity:4,unitPriceCents:8,amountCents:32,unit:null},
+    {kind:'product',description:'Other',quantity:2,unitPriceCents:null,amountCents:0,quantityConflict:{quantity:2}}
+  ] },()=>crypto.randomUUID());
+  expect(draft.date).toBe('');
+  expect(draft.lines[0]).toMatchObject({destination:'',packageCount:'4',receiptQuantity:'4',packSize:'',packUnit:''});
+  expect(draft.lines[1]).toMatchObject({destination:'expense',receiptKind:'deposit',packageCount:''});
+  expect(draft.lines[2].packageCount).toBe('');
+});

@@ -22,10 +22,14 @@ export function createNormalizedReceiptDraft(receipt, createId = () => crypto.ra
     if (item.kind === 'return' || item.amountCents < 0) {
       throw receiptValidationError('unsupportedReturn', 'Retouren oder nicht zugeordnete Rabatte müssen separat geprüft werden.');
     }
+    const reliableQuantity = item.kind === 'product' && !item.quantityConflict && !item.unit &&
+      Number.isSafeInteger(item.quantity) && item.quantity > 0 && Number.isSafeInteger(item.unitPriceCents) &&
+      item.unitPriceCents * item.quantity === item.amountCents ? String(item.quantity) : '';
     lines.push({
       id: createId(), description: item.description ?? '', amount: money(item.amountCents),
       destination: item.kind === 'product' ? '' : 'expense',
-      productId: '', locationId: '', packageCount: '', packSize: '', packUnit: '',
+      ...(item.kind === 'deposit' ? { receiptKind: 'deposit' } : {}),
+      productId: '', locationId: '', packageCount: reliableQuantity, ...(reliableQuantity ? { receiptQuantity: reliableQuantity } : {}), packSize: '', packUnit: '',
       stockUnit: 'packages', ean: '', onOffer: ''
     });
   }

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { effectiveLocationId } from './domain/legacyLocationSelection.js';
+import { withKitchenLocationNames, withKitchenStockLocationNames } from './domain/kitchenLocationPresentation.js';
 import { isFreezerIngredient } from './domain/freezerItemType.js';
 import { supabase } from './services/supabaseClient.js';
 import { useAuthSession } from './features/auth/useAuthSession.js';
@@ -902,12 +903,16 @@ function App({ localeCatalogs } = {}) {
     todayStr, spendMonth, scanLocationId, expenseVoids: expenseVoids.ids
   });
 
+  const kitchenLayout = data.kitchenLayouts?.[0];
+  const displayLocations = useMemo(() => withKitchenLocationNames(locations, kitchenLayout), [locations, kitchenLayout]);
+  const displayStock = useMemo(() => withKitchenStockLocationNames(resolvedStock, displayLocations), [resolvedStock, displayLocations]);
+
   const offersForDisplay = data.storageVersion === 2
     ? projectNormalizedOffers(catalogView, normalizedOfferRead.pricing) : catalogView;
 
   const center = useNotificationCenter({
     client: supabase, householdId: household?.id, userId: session?.user?.id, ready: cloudReady,
-    enabled: tab === 'notifications', stock: resolvedStock, inventoryVersion: data.stock, meals: data.freezerMeals,
+    enabled: tab === 'notifications', stock: displayStock, inventoryVersion: data.stock, meals: data.freezerMeals,
     offers: data.storageVersion === 2 ? (normalizedOfferRead.ready ? projectNormalizedOffers(data.products, normalizedOfferRead.pricing) : []) : data.catalog
   });
   const shoppingNow = useShoppingClock(data.shopping);
@@ -1373,7 +1378,7 @@ function App({ localeCatalogs } = {}) {
             days={days} todayDate={todayStr} planByDate={planByDate} meals={data.freezerMeals}
             fileUrls={fileUrls} fillPlan={fillPlan} setPickerDay={day => { planningTriggerRef.current = document.activeElement; setPickerDay(day); }}
             reservationsOnly={data.storageVersion === 2}
-            removePlan={date => removePlan(date, undefined, planByDate[date])} stock={resolvedStock} cookBySlot={cookBySlot} resolveIngredientStock={ing => resolveStock(resolvedStock, ing)}
+            removePlan={date => removePlan(date, undefined, planByDate[date])} stock={displayStock} cookBySlot={cookBySlot} resolveIngredientStock={ing => resolveStock(resolvedStock, ing)}
             needs={needs} editRecipeIngredients={editRecipeIngredients} cookDone={openPlannedCookingCompletion}
             onAssignRecipeStock={recipeStockAssignmentEnabled ? saveRecipeStockAssignment : undefined} freezerLocations={data.freezerLayouts ?? []}
             setCookPicker={slot => { planningTriggerRef.current = document.activeElement; setCookPicker(slot); }} removeCook={removeCook}
@@ -1408,7 +1413,7 @@ function App({ localeCatalogs } = {}) {
           onOpen={() => openGuide()} onRestart={() => openGuide(true)}/>}
         {tab === 'recipes' && (
           <RecipesView key={JSON.stringify([session?.user?.id ?? 'local', household?.id ?? 'local', sessionVersion])}
-            data={data} stock={resolvedStock} fileUrls={fileUrls}
+            data={data} stock={displayStock} fileUrls={fileUrls}
             offers={offersForDisplay} day={todayStr} onAddRecommendedShortages={addRecommendedShortages}
             selectedId={selectedRecipeId} onSelect={setSelectedRecipeId}
             example={showRecipeDemo ? <OnboardingRecipeDemo disabled={guideDisabled}
@@ -1528,7 +1533,7 @@ function App({ localeCatalogs } = {}) {
         {tab === 'offers' && (
           <OffersView
             initialSelectedId={notificationTarget?.destination === 'offers' ? notificationTarget.entityId : undefined}
-            catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={locations}
+            catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={displayLocations}
             addCatalog={addCatalog} onScan={() => setScanTarget('catalog')}
             catalogCount={(data.storageVersion === 2 ? data.products : data.catalog).length} searchBox={searchBox} catalogView={offersForDisplay}
             isEditing={id => isEditing('catalog', id)}
@@ -1579,7 +1584,7 @@ function App({ localeCatalogs } = {}) {
             cancelEdit={cancelEdit} saveShopping={saveShopping}
             toggleShopping={toggleShopping} changeQty={changeQty}
             registerReviewedShoppingPurchase={registerReviewedShoppingPurchase}
-            stock={resolvedStock} locations={locations} purchaseData={data}
+            stock={displayStock} locations={displayLocations} purchaseData={data}
             optimizerContext={data.storageVersion === 2 && supabase && household?.id ? {
               client: supabase, householdId: household.id, userId: session?.user?.id, enabled: cloudReady,
               pricing: normalizedOfferRead.pricing, pricingReady: normalizedOfferRead.ready,
@@ -1607,7 +1612,7 @@ function App({ localeCatalogs } = {}) {
         <ReceiptScanSession
           key={supabase ? session.user.id + ':' + household.id : 'local'}
           draftScope={globalThis.indexedDB ? receiptScope : null}
-          catalog={data.storageVersion === 2 ? data.products : data.catalog} locations={locations} purchases={data.purchases} purchaseData={data}
+          catalog={data.storageVersion === 2 ? data.products : data.catalog} locations={displayLocations} purchases={data.purchases} purchaseData={data}
           onNormalizedPurchase={data.storageVersion === 2 ? coordinator.registerNormalizedPurchase : undefined}
           onConfirm={supabase && data.storageVersion !== 2 ? (payload, operationId, onSaved) =>
             runInventoryWorkflow('register_reviewed_receipt_purchase', payload, onSaved, [], operationId) : undefined}
@@ -1665,7 +1670,7 @@ function App({ localeCatalogs } = {}) {
           message={message}
           saving={mutationBusy || planBusy || mealBusy}
           meals={preparedFreezerMeals}
-          stock={resolvedStock}
+          stock={displayStock}
           storageVersion={data.storageVersion}
           fileUrls={fileUrls}
           onPick={id => setCook(cookPicker, id, () => setCookPicker(null))}

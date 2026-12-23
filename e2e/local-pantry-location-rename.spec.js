@@ -30,6 +30,7 @@ test('renames a mapped pantry location with a readable native selector and stabl
   }, { key, oldName, wallName, furnitureName });
   await page.reload();
   await openInventory(page);
+  await expect(page.getByRole('heading', { name: wallName + ' – ' + oldName, exact: true })).toBeVisible();
   await button(page, 'Manuell hinzufügen').click();
   const manual = page.getByRole('form', { name: 'Produkt manuell hinzufügen' });
   const selector = manual.getByRole('combobox', { name: 'Lagerort' });
@@ -41,8 +42,8 @@ test('renames a mapped pantry location with a readable native selector and stabl
   await manual.getByLabel('Produkt', { exact: true }).fill('Fictional oats');
   await manual.getByRole('button', { name: 'Im Bestand speichern' }).click();
   const before = await readDemo(page);
-  if (mobile) await button(page, 'Lagerort ' + oldName + ' Aktionen').click();
-  await button(page, 'Lagerort ' + oldName + ' umbenennen').click();
+  if (mobile) await button(page, 'Lagerort ' + wallName + ' – ' + oldName + ' Aktionen').click();
+  await button(page, 'Lagerort ' + wallName + ' – ' + oldName + ' umbenennen').click();
   const rename = page.getByRole('form', { name: 'Lagerort umbenennen' });
   await expect(rename.getByLabel('Neuer Name')).toHaveValue(oldName);
   await rename.getByLabel('Neuer Name').fill(longName);
@@ -54,6 +55,7 @@ test('renames a mapped pantry location with a readable native selector and stabl
   expect(after.stock).toEqual(before.stock.map(item => ({ ...item, location: longName })));
   await page.reload();
   await openInventory(page);
+  await expect(page.getByRole('heading', { name: wallName + ' – ' + longName, exact: true })).toBeVisible();
   await button(page, 'Manuell hinzufügen').click();
   await selector.selectOption(id);
   await expect(selector).toHaveAccessibleDescription(wallName + ' – ' + furnitureName + ' · ' + longName);

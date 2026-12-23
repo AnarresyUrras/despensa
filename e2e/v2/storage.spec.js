@@ -180,6 +180,12 @@ test('kitchen plan: prefixed labels and direct assign, change, unlink, cancel, p
     expect.objectContaining({ name: 'Fixture second wall', furniture: [expect.objectContaining({ name: 'Unterschrank', locationId: null })] })
   ]);
   const initialLayout = await readLayout();
+  await page.reload();
+  await nav(page, 'Vorrat');
+  await expect(page.getByRole('heading', { name: 'Fixture kitchen wall – Fixture cabinet location', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Fixture cabinet location', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Fixture alternate location', exact: true })).toBeVisible();
+  await button(page, 'Meine Küche').click();
   await button(page, 'Fixture second wall').click();
   await cabinet(page, 'Fixture second wall').click();
   await button(page, 'Lagerort zuordnen').click();
@@ -224,7 +230,13 @@ test('kitchen plan: prefixed labels and direct assign, change, unlink, cancel, p
     expected.walls[1].furniture[0].locationId = second;
     await persisted(readLayout).toEqual(expected);
     await page.reload();
-    await openKitchen(page);
+    await nav(page, 'Vorrat');
+    await expect(page.getByRole('heading', { name: 'Fixture kitchen wall – Fixture cabinet location', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Fixture second wall – Fixture alternate location', exact: true })).toBeVisible();
+    await peer.reload();
+    await nav(peer, 'Vorrat');
+    await expect(peer.getByRole('heading', { name: 'Fixture second wall – Fixture alternate location', exact: true })).toBeVisible();
+    await button(page, 'Meine Küche').click();
     await button(page, 'Fixture second wall').click();
     await expect(cabinet(page, 'Fixture second wall')).toHaveAccessibleName(/Fixture alternate location/);
     await expect(page.getByText('Fixture second wall – Unterschrank', { exact: true }).first()).toBeVisible();

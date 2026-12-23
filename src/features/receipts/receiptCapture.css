@@ -41,3 +41,10 @@
 .receipt-review-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); position: sticky; bottom: 0; padding: var(--space-2) 0; background: var(--color-surface); }
 .receipt-review-actions > button { flex: 1 1 120px; }
 .receipt-draft-saved { margin-block: 0 var(--space-2); }
+/* Each receipt line has a compact summary and explicit destination. */
+.receipt-review-actions { position: static; }
+.receipt-line-summary { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); min-width: 0; }
+.receipt-line-summary strong { min-width: 0; overflow-wrap: anywhere; }
+.receipt-line-summary span { flex: none; }
+.receipt-line-fields > summary { cursor: pointer; min-height: var(--touch-target); align-content: center; color: var(--color-primary); }
+.receipt-line-fields[open] { display: grid; gap: var(--space-2); }

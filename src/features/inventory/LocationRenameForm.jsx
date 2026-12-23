@@ -41,7 +41,7 @@ export function LocationRenameForm({ draft, locations, legacy, onSave, onClose }
   }
 
   return <form className="card inventory-location-rename" aria-label={t('inventory.location.rename')} onSubmit={submit}>
-    <h3>{t('inventory.location.renameNamed', { name: initialName })}</h3>
+    <h3>{t('inventory.location.renameNamed', { name: draft.qualifiedName ?? initialName })}</h3>
     <label>{t('inventory.location.renameName')}
       <input ref={inputRef} value={name} onChange={event => { setName(event.target.value); setError(''); }} disabled={saving}/>
     </label>

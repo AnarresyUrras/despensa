@@ -58,6 +58,7 @@ test('reads a receipt photo with real OCR and books the reviewed v2 purchase and
 
   const form = review.locator('form').filter({ has: button(page, 'Einkauf speichern') });
   const line = form.locator('fieldset').filter({ has: label(page, 'Beschreibung') }).last();
+  await expect(line.locator('details.receipt-line-fields')).toHaveJSProperty('open', false);
   await expect(label(line, 'Beschreibung')).toHaveValue(new RegExp(product, 'iu'));
   await expect(label(line, 'Betrag (€)')).toHaveValue(amount);
   await expect(label(form, 'Gesamtbetrag laut Kassenbon (€)')).toHaveValue(amount);
@@ -91,6 +92,8 @@ test('reads a receipt photo with real OCR and books the reviewed v2 purchase and
   await expect(form).toBeVisible({ timeout: 25000 });
   await expect(label(form, 'Datum')).toHaveValue(date);
   await expect(label(line, 'Beschreibung')).toHaveValue(new RegExp(product, 'iu'));
+  await line.locator('summary').click();
+  await expect(label(line, 'Inhalt je Verpackung')).toBeVisible();
   await expect(label(line, 'Inhalt je Verpackung')).toHaveValue('500');
   expect((await stored()).id).toBe(purchaseId);
   expect(await records(households, 'purchase')).toEqual(purchasesBefore);
@@ -118,4 +121,64 @@ test('reads a receipt photo with real OCR and books the reviewed v2 purchase and
   await expect(review).toHaveCount(0);
   await expect.poll(stored).toBeNull();
 
+});
+
+// A synthetic multi-line NORMA receipt, without real customer or payment data.
+// The footer amounts and per-unit price lines are evidence, not products.
+test('reads NORMA quantity lines and deposit, excludes subtotal/payment and keeps date missing', async ({ page, ownerHousehold: households }) => {
+  test.setTimeout(180000);
+  await signIn(page, households.a);
+  await nav(page, 'Ausgaben');
+  const purchases = await records(households, 'purchase');
+  const stock = await records(households, 'stock');
+  const base64 = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 3072;
+    canvas.height = 3072;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = '#000';
+    // This canvas was also exercised directly against the local WASM engine
+    // at a mobile viewport, before starting this authenticated fixture.
+    context.font = 'bold 110px monospace';
+    for (const [index, row] of [
+      'NORMA', 'BERLIN', 'BUDWEISER LAGER', '4 x 0,99 3,96 B',
+      'MW-PFAND 1 FLASCHE', '4 x 0,08 0,32 B',
+      'NUERNBERGER OBLATEN 2,89 A', 'MIX MAX KLEINKUCHEN 2,49 A',
+      'DOMINOSTEINE 2,99 A', 'BAGUETTE-BROETCHEN', '2 x 0,59 1,18 A',
+      'EINKAUFSWERT 13,83', 'SUMME 13,83', 'GEGEBEN', 'MASTERCARD 13,83'
+    ].entries()) context.fillText(row, 120, 190 + 192 * index);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await button(page, 'Kassenbon scannen').click();
+  const capture = page.getByRole('dialog', { name: 'Kassenbon scannen', exact: true });
+  await label(capture, 'Kassenbon aus Galerie auswählen').setInputFiles({
+    name: 'fictional-norma-receipt.png', mimeType: 'image/png', buffer: Buffer.from(base64, 'base64')
+  });
+  await button(capture, 'Foto übernehmen').click();
+  const review = page.getByRole('dialog', { name: 'Kassenbon vorbereitet', exact: true });
+  await expect(button(review, 'Einkauf prüfen')).toBeEnabled({ timeout: 90000 });
+  await expect(review.getByRole('status').filter({ hasText: /Positionen: 6.*13,83/u })).toBeVisible();
+  await button(review, 'Einkauf prüfen').click();
+  const form = review.locator('form').filter({ has: button(page, 'Einkauf speichern') });
+  await expect(label(form, 'Geschäft')).toHaveValue(/NORMA/iu);
+  await expect(label(form, 'Datum')).toHaveValue('');
+  await expect(label(form, 'Gesamtbetrag laut Kassenbon (€)')).toHaveValue('13.83');
+  const lines = form.locator('fieldset.receipt-review-line');
+  await expect(lines).toHaveCount(6);
+  await expect(lines.nth(1).getByRole('combobox', { name: 'Zuordnung' })).toHaveValue('expense');
+  await expect(lines.nth(1).getByText(/Pfand · nur Ausgabe/iu)).toBeVisible();
+  await expect(lines.first().locator('.receipt-line-summary')).toContainText(/BUDWEISER/i);
+  await expect(lines.last().locator('.receipt-line-summary')).toContainText(/BAGUETTE/i);
+  await expect(lines.first().locator('details')).toHaveJSProperty('open', false);
+  await select(lines.first(), 'Zuordnung').selectOption({ label: 'Neues Produkt' });
+  await expect(label(lines.first(), 'Anzahl')).toHaveValue('4');
+  await select(lines.last(), 'Zuordnung').selectOption({ label: 'Neues Produkt' });
+  await expect(label(lines.last(), 'Anzahl')).toHaveValue('2');
+  expect(await records(households, 'purchase')).toEqual(purchases);
+  expect(await records(households, 'stock')).toEqual(stock);
+  await button(form, 'Abbrechen').click();
+  await button(review, 'Foto verwerfen').click();
+  await expect(review).toHaveCount(0);
 });
