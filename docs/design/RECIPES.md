@@ -92,6 +92,10 @@ pending manual physical shopping quantities. It reuses the established
 physical-manual ID and authenticated v2 guarded shopping-only mutation,
 recalculates the exact reviewed rows before submission, and never decreases
 a pre-existing manual quantity or silently replaces a completed row.
+Physical recipe shopping rows deliberately use the existing protected
+`physical-manual:` contract: they cannot be checked off as ordinary manual
+items; the purchase-review action requires a compatible pack and explicit
+confirmation. Opening or cancelling that review makes no inventory write.
 Incomplete or uncertain quantities are not automatically purchased. Changing
 preview servings does not edit the recipe or store a new yield in the cooking
 slot; actual cooking yield is confirmed through the existing cooking flow.

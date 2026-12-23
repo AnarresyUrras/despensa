@@ -57,6 +57,10 @@ test('recommendations react to real peer stock changes, confirm one physical sho
     const stockBefore = await rows(a.client, hid, 'stock');
     expect(stockBefore).toEqual([expect.objectContaining({ closed: 1 })]);
     await nav(peer, 'Einkaufsliste');
+    const peerNavigations = [];
+    peer.on('framenavigated', frame => { if (frame === peer.mainFrame()) peerNavigations.push(frame.url()); });
+    const shoppingRow = peer.locator('.shopping-row').filter({ has: button(peer, name + ' abhaken') });
+    await expect(shoppingRow).toHaveCount(0);
 
     page.once('dialog', dialog => dialog.dismiss());
     await button(recommendation, 'Fehlmengen übernehmen').click();
@@ -66,7 +70,33 @@ test('recommendations react to real peer stock changes, confirm one physical sho
     await expect.poll(() => rows(a.client, hid, 'shopping')).toEqual([
       expect.objectContaining({ name, qty: 500, unit: 'g', done: false })
     ]);
-    await expect(button(peer, name + ' abhaken')).toBeEnabled({ timeout: 15_000 });
+    // Physical recipe shortages are protected from the ordinary manual
+    // checkbox: the existing reviewed purchase flow is the actionable control.
+    // Require an exact quantity and the available purchase action on the peer,
+    // with no navigation/reload after the owner's write.
+    await expect(shoppingRow).toHaveCount(1, { timeout: 15_000 });
+    await expect(shoppingRow.getByText('500 g ' + name, { exact: true })).toBeVisible();
+    await expect(shoppingRow.getByText('Aus Rezept hinzugefügt', { exact: true })).toBeVisible();
+    await expect(button(shoppingRow, name + ' abhaken')).toBeDisabled();
+    await expect(button(shoppingRow, 'Kauf erfassen')).toBeEnabled({ timeout: 15_000 });
+    expect(peerNavigations).toEqual([]);
+
+    // A compatible pack may cover the recorded 500 g, but a review is not a
+    // purchase until confirmed. Cancel it and retain the same one shared row.
+    await button(shoppingRow, 'Kauf erfassen').click();
+    const purchaseReview = peer.getByRole('form', { name: 'Manuellen Einkauf erfassen' });
+    await purchaseReview.getByRole('combobox', { name: 'Produkt im Vorrat', exact: true }).selectOption(stock.stockId);
+    await purchaseReview.getByLabel('Gekaufte Einheiten (Packungen)', { exact: true }).fill('1');
+    await expect(purchaseReview.getByText('Der Listeneintrag wird entfernt.', { exact: true })).toBeVisible();
+    await expect(button(purchaseReview, 'Einkauf bestätigen')).toBeEnabled();
+    await button(purchaseReview, 'Abbrechen').click();
+    await expect(purchaseReview).toHaveCount(0);
+    await expect(shoppingRow.getByText('500 g ' + name, { exact: true })).toBeVisible();
+    await peer.reload();
+    await nav(peer, 'Einkaufsliste');
+    await expect(shoppingRow).toHaveCount(1);
+    await expect(shoppingRow.getByText('500 g ' + name, { exact: true })).toBeVisible();
+    await expect(button(shoppingRow, 'Kauf erfassen')).toBeEnabled();
     await expect(button(recommendation, 'Fehlmengen übernehmen')).toHaveCount(0);
     expect(await rows(c.client, hid, 'shopping')).toEqual([]);
     expect(await rows(c.client, hid, 'meal')).toEqual([]);

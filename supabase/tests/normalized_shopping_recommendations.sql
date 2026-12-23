@@ -139,3 +139,5 @@ BEGIN
 END;
 $test$;
 ROLLBACK;
+
+SELECT 'PASS: v2 shopping recommendations, replay, RLS, stale guards and historical sources (fixtures rolled back)' AS result;
