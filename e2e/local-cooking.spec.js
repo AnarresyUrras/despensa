@@ -443,3 +443,42 @@ test('splits an ingredient between pantry and freezer, then confirms both deduct
   await expect(button(firstSlot(page), 'Rezept wählen – Kochen 1')).toBeVisible();
   expect((await readDemo(page)).stock.map(item => item.closed)).toEqual([2, 1]);
 });
+
+test('orders recipe editor choices and ingredient lookup alphabetically before limiting results', async ({page})=>{
+  const initial=await readDemo(page);
+  const variants=['Zeta','Alpha 10','Beta','Alpha 2'].map((name,index)=>({
+    ...initial.stock[0],id:'e2e-order-'+index,name,min:0
+  }));
+  const seeded={...initial,stock:[...initial.stock,...variants]};
+  await page.evaluate(({key,data})=>localStorage.setItem(key,JSON.stringify(data)),{key:demoKey,data:seeded});
+  await page.reload();
+  await openNewRecipe(page,'Fictional order recipe');
+  const editor=page.getByRole('region',{name:'Kochrezept',exact:true});
+  await button(editor,'Rezeptzutat hinzufügen').click();
+  await editor.getByRole('textbox',{name:'Rezeptzutat 1',exact:true}).fill('Different ingredient');
+  await editor.getByRole('textbox',{name:'Menge der Rezeptzutat 1',exact:true}).fill('500');
+  await editor.getByRole('textbox',{name:'Einheit der Rezeptzutat 1',exact:true}).fill('g');
+  const choices=editor.getByRole('combobox',{name:'Vorratsprodukt 1',exact:true});
+  expect(await choices.locator('option').evaluateAll(options=>options.map(option=>option.value))).toEqual([
+    '',variants[3].id,variants[1].id,variants[2].id,'e2e-cooking-beans',stockId,variants[0].id
+  ]);
+  await expect(choices).toHaveValue('');
+  await saveAndChooseRecipe(page,'Fictional order recipe');
+  const before=await readDemo(page);
+  const slot=firstSlot(page);
+  await button(slot,'Zutaten und Vorrat').click();
+  await button(slot,'Aus Vorrat auswählen: Different ingredient – Fictional order recipe').click();
+  await slot.getByRole('searchbox').fill('');
+  await button(slot,'Vorrat').click();
+  const radios=slot.getByRole('group',{name:'Vorrat',exact:true}).getByRole('radio');
+  const ids=()=>radios.evaluateAll(elements=>elements.map(element=>element.value));
+  expect(await ids()).toEqual([variants[3].id,variants[1].id,variants[2].id,stockId]);
+  await button(slot,'Weitere Treffer anzeigen (1)').click();
+  expect(await ids()).toEqual([variants[3].id,variants[1].id,variants[2].id,stockId,variants[0].id]);
+  await radios.last().check();
+  await button(slot,'Für dieses Rezept verwenden').click();
+  await expect(slot.getByText('Alle Zutaten vorhanden')).toBeVisible();
+  expect((await readDemo(page)).freezerMeals[0].recipeIngredients[0]).toMatchObject({name:'Different ingredient',qty:500,unit:'g',stockId:variants[0].id});
+  expect((await readDemo(page)).stock).toEqual(before.stock);
+  expect((await readDemo(page)).freezerLog).toEqual(before.freezerLog);
+});

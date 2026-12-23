@@ -50,11 +50,14 @@ describe('RECIPE-02: PDF upload in the new recipe form', () => {
     vi.mocked(extractRecipePdfText).mockResolvedValue(result);
     const stockId = 'stock-fixture', productId = 'product-00000000-0000-4000-8000-000000000001';
     const { onCreate } = setup({ storageVersion: 2, stock: [{ id: stockId, productId, name: 'tomatoes', location: 'Schrank 1', packSize: 500, packUnit: 'g' }] });
+    fireEvent.click(screen.getByLabelText('Neu / zum Ausprobieren'));
+    fireEvent.change(screen.getByLabelText('Einfrierbar'), {target:{value:'no'}});
     upload();
     fireEvent.click(await screen.findByRole('button', { name: 'Erkannte Rezeptdaten übernehmen' }));
     fireEvent.change(screen.getByLabelText('Vorratsprodukt 1', { exact: true }), { target: { value: stockId } });
     fireEvent.click(button('Rezept speichern und wählen'));
     await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());
+    expect(onCreate.mock.calls[0][0]).toMatchObject({recipeToTry:true,recipeFreezable:false});
     const ingredient = onCreate.mock.calls[0][0].recipeDetails.recipeIngredients[0];
     expect(ingredient).toMatchObject({ name: 'tomatoes', stockId, productId });
     expect(ingredient.catalogProductId).toBeFalsy();

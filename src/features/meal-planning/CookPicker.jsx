@@ -59,7 +59,7 @@ export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCr
     setBusy(true);
     let id;
     try {
-      id = await onCreate({ ...form, photo, pdf, ingredients: ings });
+      id = await onCreate({ ...(storageVersion === 2 ? { recipeToTry: false, recipeFreezable: null } : {}), ...form, photo, pdf, ingredients: ings });
     } catch {
       // Preserve the approved draft and selected files if the request rejects.
       setSaveError(t('recipes.editor.saveFailed'));
@@ -175,6 +175,16 @@ export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCr
                 />
               </label>
 
+              {storageVersion === 2 && <>
+                <label style={{flexDirection:'row',alignItems:'center'}}><input type="checkbox" style={{width:'auto'}}
+                  checked={form.recipeToTry === true} onChange={event => setForm(previous => ({...previous,recipeToTry:event.target.checked}))}/>{t('recipes.labels.toTry')}</label>
+                <label>{t('recipes.labels.freezable')}<select value={form.recipeFreezable === true ? 'yes' : form.recipeFreezable === false ? 'no' : 'unknown'}
+                  onChange={event => setForm(previous => ({...previous, recipeFreezable:event.target.value === 'unknown' ? null : event.target.value === 'yes'}))}>
+                  <option value="unknown">{t('recipes.labels.unknown')}</option>
+                  <option value="yes">{t('recipes.labels.yes')}</option>
+                  <option value="no">{t('recipes.labels.no')}</option>
+                </select></label>
+              </>}
               <label>
                 {t('recipes.editor.link')}
                 <input

@@ -1,6 +1,7 @@
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { useId, useRef, useState } from 'react';
 import { physicalRequirement } from '../recipes/recipeAvailability.js';
+import { ingredientStockOrder } from '../recipes/ingredientStockOrder.js';
 import { allocateIngredient } from '../recipes/recipeStockAssignment.js';
 import { parseQuantity } from '../recipes/ingredientConversion.js';
 import { getAvailableQuantity } from '../../domain/stockPackageRules.js';
@@ -26,7 +27,7 @@ function getSearchLocation(item, freezerNames, layouts) {
 }
 
 export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [], onAssign, showRecipe = false, compact = false, t: translator, formats: formatters }) {
-  const { t, formats } = useAppLocale(translator, formatters);
+  const { t, formats, locale } = useAppLocale(translator, formatters);
   const number = value => formats.formatNumber(value, { maximumSignificantDigits: 17, useGrouping: false });
   const [expected, setExpected] = useState(null);
   const [stockId, setStockId] = useState('');
@@ -44,13 +45,14 @@ export function RecipeStockAssignment({ meal, index, stock, freezerLocations = [
   const layouts = freezerLocations.filter(location => Array.isArray(location?.compartments));
   const names = freezerLocations.map(location => typeof location === 'string' ? location : location?.name);
   const freezerNames = new Set([...standardFreezers, ...names].map(normalizeSearch).filter(Boolean));
+  const compare = ingredientStockOrder(locale);
   const options = stock.filter(item => item.id).map(item => {
     const { stored, label, freezer } = getSearchLocation(item, freezerNames, layouts);
     const group = freezer ? 'freezer' : 'pantry';
     const keywords = freezer ? 'TK Tiefkühl Tiefkühlung tiefgekühlt Gefrierschrank' : 'Vorrat';
     const contents = normalizeSearch([item.name, stored, label, item.ean, keywords].filter(Boolean).join(' '));
     return { item, label, group, contents };
-  });
+  }).sort((a, b) => compare(a.item, b.item, a.label, b.label));
   const filtered = options.filter(option => source === 'all' || source === option.group);
   const hits = filtered.filter(option => words.every(word => option.contents.includes(word)));
   // A descriptive recipe label may have no exact hits. Offer alternatives on first open.

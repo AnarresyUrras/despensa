@@ -1022,6 +1022,15 @@ export const en = {
     'validation.stillHasMeals': 'Move the frozen dishes to another freezer first.'
   },
   recipes: {
+    'labels.toTry': 'To try',
+    'labels.freezable': 'Freezable',
+    'labels.unknown': 'Undecided',
+    'labels.yes': 'Yes',
+    'labels.no': 'No',
+    'labels.badgeYes': 'Freezable',
+    'labels.badgeNo': 'Not freezable',
+    'labels.badgeUnknown': 'Freezing: undecided',
+
     'availability.track': "Link cooking session to shopping list",
     'availability.tracked': "Cooking session linked to shopping list",
     'availability.trackConfirm': "Link this session? Shortages will be recalculated on recipe changes even when stock is sufficient now.",

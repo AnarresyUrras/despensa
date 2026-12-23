@@ -571,6 +571,15 @@ export const es = {
     'validation.remainingRange': 'La cantidad restante debe estar entre el 0 y el 100 %.'
   },
   recipes: {
+    'labels.toTry': 'Por probar',
+    'labels.freezable': 'Se puede congelar',
+    'labels.unknown': 'Sin decidir',
+    'labels.yes': 'Sí',
+    'labels.no': 'No',
+    'labels.badgeYes': 'Congelable',
+    'labels.badgeNo': 'No congelable',
+    'labels.badgeUnknown': 'Congelación: sin decidir',
+
     'availability.track': "Vincular sesión a la lista de compra",
     'availability.tracked': "Sesión vinculada a la lista de compra",
     'availability.trackConfirm': "¿Vincular esta sesión? Se recalcularán los ingredientes cuando cambie la receta, incluso si ahora hay existencias.",

@@ -1,10 +1,11 @@
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { FormField } from '../../components/ui/FormField.jsx';
 import { matchesProductReference } from './recipeEquivalences.js';
+import { ingredientStockOrder } from './ingredientStockOrder.js';
 import { matchRecipeIngredient, normalizeIngredientName } from './ingredientMatching.js';
 
 export function IngredientStockSelection({ ingredient, index, stock, onChange, equivalences = [], onReuse, t: translator, formats: formatters }) {
-  const { t, formats } = useAppLocale(translator, formatters);
+  const { t, formats, locale } = useAppLocale(translator, formatters);
   const selected = ingredient.stockId || '';
   const match = matchRecipeIngredient(ingredient, stock, equivalences);
   const confirmed = match.candidates.length === 1 && equivalences.some(item =>
@@ -18,7 +19,7 @@ export function IngredientStockSelection({ ingredient, index, stock, onChange, e
     hint={hint} onChange={event => onChange(event.target.value)}>
     <option value="">{t('recipes.match.noneSelected')}</option>
     {missing && <option value={selected}>{t('recipes.match.notAvailable')}</option>}
-    {stock.filter(item => item.id).map(item => <option key={item.id} value={item.id}>
+    {stock.filter(item => item.id).sort(ingredientStockOrder(locale)).map(item => <option key={item.id} value={item.id}>
       {item.packSize && item.packUnit ? t('recipes.match.sizedOption', { name: item.name, location: item.displayLocation ?? item.location ?? '', size: item.packSize, unit: item.packUnit }) : t('recipes.match.option', { name: item.name, location: item.displayLocation ?? item.location ?? '' })}
     </option>)}
   </FormField>

@@ -573,6 +573,15 @@ export const de = {
     'validation.remainingRange': 'Die Restmenge muss zwischen 0 und 100 % liegen.',
   },
   recipes: {
+    'labels.toTry': 'Neu / zum Ausprobieren',
+    'labels.freezable': 'Einfrierbar',
+    'labels.unknown': 'Noch nicht entschieden',
+    'labels.yes': 'Ja',
+    'labels.no': 'Nein',
+    'labels.badgeYes': 'Einfrierbar',
+    'labels.badgeNo': 'Nicht einfrierbar',
+    'labels.badgeUnknown': 'Einfrieren: offen',
+
     'availability.track': "Kochsession mit Einkaufsliste verknüpfen",
     'availability.tracked': "Kochsession mit Einkaufsliste verknüpft",
     'availability.trackConfirm': "Kochsession verknüpfen? Fehlende Zutaten werden bei Änderungen neu berechnet, auch wenn der Vorrat jetzt reicht.",

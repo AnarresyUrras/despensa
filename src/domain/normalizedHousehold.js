@@ -174,6 +174,8 @@ function validateProductReference(record, products, stocks, { recipe = false } =
 
 function validateLiveReferences(data, products, stocks, locations) {
   for (const meal of data.freezerMeals) {
+    requireValid((meal.recipeToTry === undefined || typeof meal.recipeToTry === 'boolean') &&
+      (meal.recipeFreezable === undefined || meal.recipeFreezable === null || typeof meal.recipeFreezable === 'boolean'), 'recipe labels');
     for (const field of ['ingredients', 'recipeIngredients']) {
       if (meal[field] === undefined || meal[field] === null) continue;
       requireValid(Array.isArray(meal[field]), 'ingredient list');

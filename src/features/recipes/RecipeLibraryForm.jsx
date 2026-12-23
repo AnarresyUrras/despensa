@@ -11,6 +11,7 @@ import { categoryLabel, recipeCategories } from './recipeLibrary.js';
 export function RecipeLibraryForm({ meal, meals, stock, connected, normalized, structured, importPdf, disabled, onSave, onCancel }) {
   const { t } = useAppLocale();
   const [form, setForm] = useState(() => ({
+    ...((normalized || !connected) ? { recipeToTry: meal?.recipeToTry === true, recipeFreezable: typeof meal?.recipeFreezable === 'boolean' ? meal.recipeFreezable : null } : {}),
     name: meal?.name ?? '', category: meal?.category ?? '', recipeUrl: meal?.recipeUrl ?? '',
     recipeText: meal?.recipeText ?? '', recipeDetails: createRecipeDetailsDraft(meal, Boolean(meal?.shoppingIntents?.length)),
     ingredients: (meal?.ingredients ?? []).map(item => ({ ...item })),
@@ -49,6 +50,16 @@ export function RecipeLibraryForm({ meal, meals, stock, connected, normalized, s
             <option value="">{t('recipes.library.uncategorized')}</option>
             {categories.map(category => <option key={category} value={category}>{categoryLabel(category, t)}</option>)}
           </select></label>
+          {(normalized || !connected) && <>
+            <label className="recipe-library-check"><input type="checkbox" checked={form.recipeToTry === true}
+              onChange={event => change({ recipeToTry: event.target.checked })}/>{t('recipes.labels.toTry')}</label>
+            <label>{t('recipes.labels.freezable')}<select value={form.recipeFreezable === true ? 'yes' : form.recipeFreezable === false ? 'no' : 'unknown'}
+              onChange={event => change({ recipeFreezable: event.target.value === 'unknown' ? null : event.target.value === 'yes' })}>
+              <option value="unknown">{t('recipes.labels.unknown')}</option>
+              <option value="yes">{t('recipes.labels.yes')}</option>
+              <option value="no">{t('recipes.labels.no')}</option>
+            </select></label>
+          </>}
           <label>{t('recipes.editor.link')}<input value={form.recipeUrl} onChange={event => change({ recipeUrl: event.target.value })}/></label>
           <label>{t('recipes.editor.photo')}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={!connected}
             onChange={event => change({ photo: event.target.files?.[0] ?? null, removePhoto: false })}/></label>
