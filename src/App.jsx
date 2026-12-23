@@ -1521,6 +1521,12 @@ function App({ localeCatalogs } = {}) {
             toggleShopping={toggleShopping} changeQty={changeQty}
             registerReviewedShoppingPurchase={registerReviewedShoppingPurchase}
             stock={resolvedStock} locations={locations} purchaseData={data}
+            optimizerContext={data.storageVersion === 2 && supabase && household?.id ? {
+              client: supabase, householdId: household.id, userId: session?.user?.id, enabled: cloudReady,
+              pricing: normalizedOfferRead.pricing, pricingReady: normalizedOfferRead.ready,
+              voided: expenseVoids.ids, voidsReady: expenseVoids.confirmed,
+              onApply: (payload, onSuccess) => runInventoryWorkflow('set_normalized_shopping_recommendations', payload, onSuccess)
+            } : undefined}
             reviewDisabled={editingDisabled || adjustmentPending || (!!supabase && (!cloudReady || navigator.onLine === false))}
             startEdit={id => startEdit('shopping', id)}
             deleteItem={deleteItem}

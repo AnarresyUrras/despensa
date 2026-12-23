@@ -32,7 +32,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exitCode = 1;
   }
   if (env) {
-    for (const file of ['normalized_due_meal_plan.sql', 'normalized_consumption_daily_job.sql']) {
+    for (const file of ['normalized_due_meal_plan.sql', 'normalized_consumption_daily_job.sql', 'normalized_shopping_recommendations.sql']) {
       const result = spawnSync('psql', ['-X', '-w', '-v', 'ON_ERROR_STOP=1', '-f',
         fileURLToPath(new URL('../supabase/tests/'+file, import.meta.url))], { env, stdio: 'inherit', timeout: 60000 });
       if (result.status !== 0) {

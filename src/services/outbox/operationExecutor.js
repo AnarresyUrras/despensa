@@ -424,6 +424,15 @@ function expectedReceiptRecords(record, operation, receipt) {
     return actual;
   }
 
+  if (operation.workflow === 'set_normalized_shopping_recommendations') {
+    const { entries } = operation.request.p_payload;
+    if (typeof receipt.replayed !== 'boolean' || receipt.recommendationCount !== entries.length) {
+      throw new Error('Invalid shopping recommendation receipt');
+    }
+    requireExactRecords(actual, new Map(entries.map(entry => [entry.id, 'shopping'])));
+    return actual;
+  }
+
   if (operation.workflow === 'edit_normalized_manual_shopping_item') {
     const { id, name, qty } = operation.request.p_payload;
     if (typeof receipt.replayed !== 'boolean' || receipt.shoppingId !== id ||
