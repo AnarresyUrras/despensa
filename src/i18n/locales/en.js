@@ -892,6 +892,7 @@ export const en = {
     'validation.stillHasMeals': 'Move the frozen dishes to another freezer first.'
   },
   recipes: {
+    'recommendations.unknownYield': "Original recipe servings are unknown. With no target, saved quantities are evaluated; add the original servings before scaling them.",
     'recommendations.urgentReason': "Uses stock expiring in 0–3 days.",
     'recommendations.soonReason': "Uses stock expiring in 4–14 days.",
     'recommendations.openedReason': "Uses opened quantities.",

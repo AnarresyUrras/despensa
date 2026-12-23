@@ -53,7 +53,9 @@ describe('recipe recommendation engine', () => {
       meal('unknown servings', [ing()], { recipeServings: null }),
       meal('empty', [])
     ];
-    expect(evaluate(inputs, []).map(row => row.status)).toEqual(Array(5).fill('review'));
+    expect(evaluate(inputs, [], { targetServings: 2 }).map(row => row.status)).toEqual(Array(5).fill('review'));
+    expect(evaluate([inputs[3]], [stock('r')])[0]).toMatchObject({ status: 'ready', target: null });
+    expect(evaluate([inputs[3]], [stock('r')], { targetServings: 4 })[0]).toMatchObject({ status: 'review', target: 4 });
     expect(evaluate([meal('known', [ing()])], [])[0].rows[0]).toMatchObject({ status: 'short', missing: 500 });
     expect(evaluate([], [])).toEqual([]);
   });
@@ -121,4 +123,16 @@ test('a stale recommendation confirmation is rejected before any shopping mutati
   expect(update).not.toHaveBeenCalled();
   expect(runInventoryWorkflow).not.toHaveBeenCalled();
   expect(setMessage).toHaveBeenCalledOnce();
+});
+
+test('decimal summation cannot create a duplicate infinitesimal shopping row', () => {
+  const recipe = meal('Recipe', [ing('Rice', 0.1), ing('Rice', 0.2)]);
+  const data = { stock: [], freezerMeals: [recipe], cooks: [], shopping: [{ id: 'existing', name: 'Rice', qty: 0.3, unit: 'g', done: false }] };
+  expect(recommendationShoppingEntries(data, evaluate([recipe], [])[0])).toEqual([]);
+});
+
+test('a real unit of shortage is never absorbed into floating-point tolerance at large quantities', () => {
+  const recipe = meal('Large recipe', [ing('Rice', Number.MAX_SAFE_INTEGER)]);
+  const [result] = evaluate([recipe], [stock('r', 'Rice', { packSize: Number.MAX_SAFE_INTEGER - 1 })]);
+  expect(result.rows[0]).toMatchObject({ status: 'short', missing: 1 });
 });

@@ -52,7 +52,9 @@ is not changed by this ticket.
 
 The recipe library has an optional **What can I cook?** view. Leave servings
 blank to use each recipe's saved servings, or supply a positive integer to
-preview another yield. Search and category filters continue to work. Ranking
+preview another yield. If the original serving count is missing, original
+quantities remain usable without scaling; a requested scaled yield explicitly
+requires review. Search and category filters continue to work. Ranking
 and filters distinguish confirmed, short and review-required quantities;
 unknown prep times and ingredient costs sort last and are never guessed.
 

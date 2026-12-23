@@ -443,6 +443,7 @@ export const es = {
     'validation.remainingRange': 'La cantidad restante debe estar entre el 0 y el 100 %.'
   },
   recipes: {
+    'recommendations.unknownYield': "No conocemos las raciones originales. Sin raciones objetivo se valoran las cantidades guardadas; para escalarlas, completa las raciones de la receta.",
     'recommendations.urgentReason': "Aprovecha existencias que caducan en 0–3 días.",
     'recommendations.soonReason': "Aprovecha existencias que caducan en 4–14 días.",
     'recommendations.openedReason': "Aprovecha cantidades abiertas.",

@@ -9,7 +9,7 @@ import { today } from '../../utils/dates.js';
 const positive = value => Number.isFinite(value) && value > 0;
 const servingsCount = value => Number.isSafeInteger(value) && value > 0;
 const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
-const epsilon = quantity => quantity * Number.EPSILON * 8;
+const epsilon = quantity => Math.min(1e-8, quantity * Number.EPSILON * 8);
 
 function daysBetween(day, expiry) {
   if (!/^\d{4}-\d{2}-\d{2}$/u.test(expiry || '')) return null;
@@ -209,7 +209,12 @@ export function recommendRecipes({ recipes = [], stock = [], cooks = [], offers 
   }
   return saved.map(meal => {
     const target = targetServings ?? meal.recipeServings;
-    const rows = allocate(meal, target, remaining.map(pool => ({ ...pool })), equivalences);
+    // With no requested yield, the stored recipe quantities can still be
+    // evaluated as one recipe even if its serving count was never recorded.
+    // A user-requested scaled yield remains unknown without the original.
+    const useSavedAmounts = targetServings === null && !servingsCount(meal.recipeServings);
+    const rows = allocate(useSavedAmounts ? { ...meal, recipeServings: 1 } : meal,
+      useSavedAmounts ? 1 : target, remaining.map(pool => ({ ...pool })), equivalences);
     const ready = rows.filter(row => row.status === 'available').length;
     const short = rows.filter(row => row.status === 'short').length;
     const review = rows.filter(row => row.status === 'review').length;

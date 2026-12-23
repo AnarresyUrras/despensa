@@ -31,4 +31,19 @@ test('recommendation preview and explicit shortage confirmation fit desktop and 
   await expect(button(recommendation, 'Fehlmengen übernehmen')).toHaveCount(0);
   expect((await read(page)).stock).toEqual(before.stock);
   expect((await read(page)).freezerMeals).toEqual(before.freezerMeals);
+  const after = await read(page);
+  for (const [locale, recipes, toggle, heading, ready] of [
+    ['es', 'Recetas', '¿Qué puedo cocinar?', 'Recomendación según existencias', 'Todas las cantidades disponibles'],
+    ['en', 'Recipes', 'What can I cook?', 'Stock-based recommendation', 'All quantities available']
+  ]) {
+    await page.evaluate(locale => localStorage.setItem('squiroo:locale:v1:guest', locale), locale);
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('lang', locale);
+    await button(page, recipes).click();
+    await button(page, toggle).click();
+    await page.getByRole('button', { name: /Fictional risotto/ }).click();
+    await expect(page.getByRole('region', { name: heading }).getByText(ready)).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    expect(await read(page)).toEqual(after);
+  }
 });

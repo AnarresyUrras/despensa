@@ -73,7 +73,8 @@ export function RecommendationDetail({ recommendation, data, onAdd, disabled }) 
       minutes: prepMinutes === null ? t('recipes.recommendations.unknown') : number(prepMinutes),
       cost: cost === null ? t('recipes.recommendations.unknown') : formats.formatEur(cost)
     })}</p>
-    {target !== meal.recipeServings && <p className="muted">{t('recipes.recommendations.scaledPlan')}</p>}
+    {(!Number.isSafeInteger(meal.recipeServings) || meal.recipeServings < 1) && <p className="muted">{t('recipes.recommendations.unknownYield')}</p>}
+    {target !== meal.recipeServings && Number.isSafeInteger(meal.recipeServings) && <p className="muted">{t('recipes.recommendations.scaledPlan')}</p>}
     <details>
       <summary>{t('recipes.recommendations.explanation')}</summary>
       <p>{t('recipes.recommendations.scoreRule', { urgent: reasonCounts.urgent, soon: reasonCounts.soon, opened: reasonCounts.opened })}</p>

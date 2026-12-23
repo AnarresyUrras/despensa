@@ -38,9 +38,14 @@ export function recommendationShoppingEntries(data, recommendation) {
         return sum + (packageInfo.packUnit === group.unit ? packageInfo.packSize : 0);
       }, 0);
     const reserved = planned.get(key);
-    const qty = Math.max(0, group.qty + (reserved && !reserved.review ? reserved.qty : 0) - otherQty);
-    if (qty <= (existing?.qty || 0)) return [];
+    const requested = group.qty + (reserved && !reserved.review ? reserved.qty : 0);
+    const qty = Math.max(0, requested - otherQty);
     if (!Number.isFinite(qty) || qty > Number.MAX_SAFE_INTEGER) return [];
+    const currentQty = Number(existing?.qty || 0);
+    // Decimal ingredients can sum to a tiny machine-precision residual.
+    // Do not create or enlarge a physical row solely because of that artifact.
+    const tolerance = Math.min(1e-8, Math.max(requested, otherQty, currentQty) * Number.EPSILON * 8);
+    if (qty <= currentQty + tolerance) return [];
     return [{ id, name: existing?.name ?? group.name, unit: group.unit, qty,
       expected: existing ? structuredClone(existing) : null }];
   });
