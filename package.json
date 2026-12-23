@@ -7,9 +7,9 @@
     "node": "24.x"
   },
   "scripts": {
-    "predev": "node scripts/prepare-receipt-ocr-assets.mjs",
+    "predev": "node scripts/prepare-receipt-ocr-assets.mjs && node scripts/prepare-paddle-ocr-assets.mjs",
     "dev": "vite --host 0.0.0.0",
-    "prebuild": "node scripts/prepare-receipt-ocr-assets.mjs",
+    "prebuild": "node scripts/prepare-receipt-ocr-assets.mjs && node scripts/prepare-paddle-ocr-assets.mjs",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
     "test": "vitest run",
@@ -20,7 +20,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "lint": "eslint . --max-warnings 0",
-    "test:ocr-assets": "node --test scripts/receipt-ocr-assets.test.mjs",
+    "test:ocr-assets": "node --test scripts/receipt-ocr-assets.test.mjs scripts/paddle-ocr-assets.test.mjs",
     "test:lint": "node --test scripts/eslint/lint-contract.test.mjs",
     "test:e2e": "playwright test",
     "test:e2e:v2": "playwright test --config=playwright.v2.config.mjs",
@@ -31,11 +31,13 @@
     "test:e2e:report": "playwright show-report"
   },
   "dependencies": {
+    "@paddleocr/paddleocr-js": "0.4.2",
     "@supabase/supabase-js": "^2.120.1",
     "@tesseract.js-data/deu": "1.0.0",
     "@zxing/browser": "^0.2.1",
     "@zxing/library": "^0.23.0",
     "lucide-react": "^1.94.0",
+    "onnxruntime-web": "1.24.3",
     "pdfjs-dist": "6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

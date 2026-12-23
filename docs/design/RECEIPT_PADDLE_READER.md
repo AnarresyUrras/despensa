@@ -1,0 +1,15 @@
+# Experimental local receipt reader
+
+Tesseract remains the default. If its result is incomplete or does not balance, a compatible browser may offer **Try another reader**. This explicitly selected alternative uses PaddleOCR.js 0.4.2 with its official worker and matching ONNX Runtime Web 1.24.3, PP-OCRv6 tiny detection/recognition, one WASM thread, batch size 1, and an image copy bounded to 1536 pixels on the longest side. The original photo is never replaced. Detection polygons are grouped into rows before passing text into the same receipt parser and reconciliation rules.
+
+The alternative result is a preview, not a purchase. Switching requires explicit selection; the earlier OCR and edited review remain recoverable, including through draft reload. Cancellation, timeout (90 seconds), unsupported browsers, model failures and empty results preserve the existing review. The SDK worker is terminated on completion/cancellation to release its WASM memory. No receipt is uploaded, and no external OCR request is used. Physical handset and camera compatibility, including memory and latency, still require verification.
+
+## Build and hosting
+
+`npm run build` and `npm run dev` prepare verified, pinned official model archives (6,318,080 bytes combined), official worker (~11 MB) and matching JSEP WASM/module (~25 MB WASM). `scripts/prepare-paddle-ocr-assets.mjs` verifies SHA-256 and model sizes before publishing the local manifest. The model archives are fetched only by the build process from the publisher's documented asset host, never by OCR clients; a verified local cache can instead be supplied with `PADDLE_OCR_MODEL_DIR` (files named `PP-OCRv6_tiny_det.tar` and `PP-OCRv6_tiny_rec.tar`). A failed asset preparation leaves the regular app build usable and marks the alternative unavailable. Set `VITE_PADDLE_OCR=false` to explicitly disable it at build time. GitHub Actions requires verified assets automatically; local validation can require them via `PADDLE_OCR_REQUIRE_ASSETS=true`. Do not count a skipped alternative reader test as a verified reader.
+
+No model, runtime or SDK JS is requested on app startup. Only the small same-origin availability manifest is checked when an incomplete receipt is shown; inference assets load after the explicit button click. No new external runtime origin or secret is required. The previously existing font behavior is unchanged. Generated assets are versioned, ignored by Git and ESLint, and not in the app's static shell precache. Third-party license notices accompany staged assets: `docs/licenses/paddle-NOTICE.txt`.
+
+## Validation and known limits
+
+A slightly tilted square **synthetic** receipt in mobile Chromium displayed six expected rows, including deposit, the correct NORMA retailer and €13.83 total; the date was absent and remained absent. Explicit selection and restoration worked, and the outbound guard saw no unexpected network contact. This is not a benchmark of the user's real camera photo. Browser-only Wasm inference may still fail on lower-memory devices. Keep Tesseract/manual editing available and do not claim improved accuracy until a physical handset comparison is completed.

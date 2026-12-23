@@ -1,3 +1,4 @@
+import { paddleReaderCompatible, paddleReaderAvailable, readPaddleReceipt } from '../../services/receipts/paddleReceiptReader.js';
 import { supportedReceiptParsers } from '../../domain/receipts/parsers/registry.js';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { receiptValidationMessage } from './receiptValidationMessage.js';
@@ -63,6 +64,13 @@ export function ReceiptPreparation({
   const [normalizedDraft, setNormalizedDraft] = useState(initialSnapshot.normalizedDraft ?? null);
   const [formDraft, setFormDraft] = useState(initialSnapshot.formDraft ?? null);
   const [legacyReviewDraft, setLegacyReviewDraft] = useState(initialSnapshot.legacyReviewDraft ?? null);
+  const [paddleCandidate, setPaddleCandidate] = useState(initialSnapshot.paddleCandidate ?? null);
+  const [paddleCandidateReview, setPaddleCandidateReview] = useState(initialSnapshot.paddleCandidateReview ?? null);
+  const [paddlePrevious, setPaddlePrevious] = useState(initialSnapshot.paddlePrevious ?? null);
+  const [paddleAvailability, setPaddleAvailability] = useState(null);
+  const [paddleRunning, setPaddleRunning] = useState(false);
+  const [paddleMessage, setPaddleMessage] = useState('');
+  const paddleRef = useRef(null);
   const [operationId, setOperationId] = useState(initialSnapshot.operationId ?? null);
   const [submitting, setSubmitting] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -75,9 +83,57 @@ export function ReceiptPreparation({
   const confirmed = saved || (normalizedDraft && purchases.some(purchase => purchase.id === normalizedDraft.id)) || (operationId !== null && purchases.some(purchase =>
     purchase.id === 'receipt:' + operationId && typeof purchase.receiptFingerprint === 'string'
   ));
-  const locked = submitting || pending || busy || benchmarkRunning || comparisonRunning;
+  const locked = submitting || pending || busy || benchmarkRunning || comparisonRunning || paddleRunning;
   const receipt = result && !confirmed ? parseReceiptOcr(result, normalized ? { retailerOverride: retailerOverride || null } : undefined) : null;
   const missing = receipt ? [!receipt.retailer && t('spending.field.shop'), !receipt.date && t('spending.field.date'), !Number.isSafeInteger(receipt.totalCents) && t('spending.field.expectedTotal')].filter(Boolean) : [];
+
+  const incomplete = Boolean(error || (receipt && (missing.length || !receipt.reconciled)));
+  const showPaddle = incomplete && !confirmed && operationId === null && result?.engine !== 'paddle-tiny';
+  const paddleParsed = paddleCandidate ? parseReceiptOcr(paddleCandidate, normalized ? { retailerOverride: retailerOverride || null } : undefined) : null;
+
+  useEffect(() => {
+    if (!showPaddle || !paddleReaderCompatible()) return;
+    const controller = new AbortController();
+    void paddleReaderAvailable({signal:controller.signal}).then(available=>{
+      if(!controller.signal.aborted)setPaddleAvailability(available);
+    });
+    return ()=>controller.abort();
+  }, [showPaddle]);
+  useEffect(() => () => { const controller = paddleRef.current; paddleRef.current = null; controller?.abort(); }, [photo]);
+
+  async function tryPaddle() {
+    if (locked || paddleRef.current || !showPaddle || !paddleAvailability) return;
+    const controller = new AbortController();
+    paddleRef.current = controller;
+    setPaddleRunning(true);setPaddleMessage('');setPaddleCandidate(null);setPaddleCandidateReview(null);
+    try {
+      const candidate = await readPaddleReceipt(photo,{signal:controller.signal});
+      if(!controller.signal.aborted && paddleRef.current===controller)setPaddleCandidate(candidate);
+    } catch (failure) {
+      if(paddleRef.current===controller) setPaddleMessage(controller.signal.aborted
+        ? 'receipts.paddle.cancelled' : failure?.code==='PADDLE_TIMEOUT' ? 'receipts.paddle.timeout' : 'receipts.paddle.failed');
+    } finally {
+      if(paddleRef.current===controller){paddleRef.current=null;setPaddleRunning(false);}
+    }
+  }
+  function selectPaddle() {
+    if(locked || !showPaddle || !paddleCandidate || !paddleParsed) return;
+    try {
+      const next = normalizedDraft ? { ...createNormalizedReceiptDraft(paddleParsed), id:normalizedDraft.id } : null;
+      setPaddlePrevious({ result,error,diagnostics,normalizedDraft,formDraft,legacyReviewDraft,retailerOverride });
+      setResult(paddleCandidate);setError(false);setDiagnostics(null);
+      setNormalizedDraft(paddleCandidateReview?.normalizedDraft ?? next);setFormDraft(paddleCandidateReview?.formDraft ?? null);setLegacyReviewDraft(paddleCandidateReview?.legacyReviewDraft ?? null);
+      if(paddleCandidateReview)setRetailerOverride(paddleCandidateReview.retailerOverride);setSaveError('');
+    } catch (failure) { setPaddleMessage(receiptValidationMessage(failure,t)); }
+  }
+  function restorePaddleOriginal() {
+    if(locked || operationId!==null || !paddlePrevious) return;
+    setPaddleCandidateReview({normalizedDraft,formDraft,legacyReviewDraft,retailerOverride});
+    setResult(paddlePrevious.result);setError(paddlePrevious.error);setDiagnostics(paddlePrevious.diagnostics);
+    setNormalizedDraft(paddlePrevious.normalizedDraft);setFormDraft(paddlePrevious.formDraft);
+    setLegacyReviewDraft(paddlePrevious.legacyReviewDraft);setRetailerOverride(paddlePrevious.retailerOverride);
+    setPaddlePrevious(null);setSaveError('');setPaddleMessage('');
+  }
 
   async function submit(payload) {
     if (!onConfirm || !canConfirm || locked || confirmed || submissionRef.current || benchmarkRef.current) return;
@@ -146,6 +202,7 @@ export function ReceiptPreparation({
   }
 
   function close() {
+    paddleRef.current?.abort();
     if (submitting || busy || submissionRef.current || shareRef.current) return;
     if (pending && !confirmed && !window.confirm(t('receipts.prepare.confirmDiscard'))) return;
     benchmarkRef.current?.abort();
@@ -182,8 +239,8 @@ export function ReceiptPreparation({
   useEffect(() => {
     onSnapshot?.({ result, error, diagnostics, benchmarkReports,
       comparisonAlternatives: comparison?.alternatives ?? null,
-      normalizedDraft, retailerOverride, formDraft, legacyReviewDraft, operationId });
-  }, [onSnapshot, result, error, diagnostics, benchmarkReports, comparison, normalizedDraft, retailerOverride, formDraft, legacyReviewDraft, operationId]);
+      normalizedDraft, retailerOverride, formDraft, legacyReviewDraft, operationId, paddleCandidate, paddleCandidateReview, paddlePrevious });
+  }, [onSnapshot, result, error, diagnostics, benchmarkReports, comparison, normalizedDraft, retailerOverride, formDraft, legacyReviewDraft, operationId, paddleCandidate, paddleCandidateReview, paddlePrevious]);
 
   useEffect(() => () => {
     const controller = benchmarkRef.current;
@@ -266,6 +323,8 @@ export function ReceiptPreparation({
   }
 
   function retry() {
+    paddleRef.current?.abort();
+    setPaddleCandidate(null);setPaddleCandidateReview(null);setPaddlePrevious(null);setPaddleMessage('');
     setComparison(null);
     setComparisonMessage('');
     setDiagnostics(null);
@@ -327,6 +386,33 @@ export function ReceiptPreparation({
         {receipt && !receipt.reconciled && <p className="notice" role="status">{t('receipts.prepare.checkAmounts')}</p>}
         {missing.length > 0 && <p className="notice" role="status">{t('receipts.prepare.missingFields', { fields: missing.join(', ') })}</p>}
         {result && !confirmed && <OriginalReceipt photo={photo} t={t}/>}
+        {showPaddle && paddleReaderCompatible() && <>
+          {paddleAvailability === false ? <p className="muted">{t('receipts.paddle.unavailable')}</p> : <>
+            <button type="button" className="secondary receipt-review-primary" disabled={locked || paddleAvailability!==true}
+              onClick={() => void tryPaddle()}>{t('receipts.paddle.try')}</button>
+            <small>{t('receipts.paddle.local')}</small>
+          </>}
+          {paddleRunning && <div className="notice" role="status">{t('receipts.paddle.running')}
+            <button type="button" className="secondary" onClick={()=>paddleRef.current?.abort()}>{t('common.actions.cancel')}</button>
+          </div>}
+          {paddleMessage && <p role="status">{paddleMessage.startsWith('receipts.')?t(paddleMessage):paddleMessage}</p>}
+          {paddleParsed && <section className="card" aria-label={t('receipts.paddle.preview')}>
+            <h3>{t('receipts.paddle.preview')}</h3>
+            <p>{t('receipts.diagnostics.receiptSummary',{count:formats.formatNumber(paddleParsed.items.length),
+              amount:Number.isSafeInteger(paddleParsed.totalCents)?formats.formatEur(paddleParsed.totalCents/100):t('receipts.review.notDetected')})}</p>
+            <p>{paddleParsed.retailer??t('receipts.review.notDetected')} · {paddleParsed.date?formats.formatDate(paddleParsed.date):t('receipts.review.notDetected')}</p>
+            <p>{t(paddleParsed.reconciled?'receipts.paddle.reconciled':'receipts.prepare.checkAmounts')}</p>
+            <ul>{paddleParsed.items.map((item,index)=><li key={index}>{item.description} · {formats.formatEur(item.amountCents/100)}</li>)}</ul>
+            <p>{t('receipts.paddle.keepHint')}</p>
+            <button type="button" className="primary" disabled={locked||!paddleParsed.items.length} onClick={selectPaddle}>{t('receipts.paddle.use')}</button>
+            <button type="button" className="secondary" disabled={locked} onClick={()=>{setPaddleCandidate(null);setPaddleCandidateReview(null);}}>{t('receipts.paddle.keep')}</button>
+          </section>}
+        </>}
+        {!confirmed && result?.engine==='paddle-tiny' && <div className="notice">
+          <p>{t('receipts.paddle.selected')}</p>
+          {paddlePrevious && <button type="button" className="secondary" disabled={locked||operationId!==null}
+            onClick={restorePaddleOriginal}>{t('receipts.paddle.restore')}</button>}
+        </div>}
         {confirmed ? (
           <>
             <p role="status">{t('receipts.prepare.saved')}</p>
@@ -345,7 +431,7 @@ export function ReceiptPreparation({
                 setSaveError(receiptValidationMessage(failure, t));
               }
             }}>{t('receipts.prepare.review')}</button>}
-            {normalized && normalizedDraft && <NormalizedPurchaseForm compactReceipt t={t} formats={formats}
+            {normalized && normalizedDraft && <NormalizedPurchaseForm key={result?.engine==='paddle-tiny'?'paddle':'original'} compactReceipt t={t} formats={formats}
               data={purchaseData} initialDraft={normalizedDraft} resumeDraft={formDraft} onDraftChange={setFormDraft}
               onCancel={() => { if (!pending) { setNormalizedDraft(null); setFormDraft(null); } }}
               onSubmit={async request => {
@@ -354,7 +440,7 @@ export function ReceiptPreparation({
                 if (accepted !== true) throw new Error(t('receipts.prepare.saveUnconfirmed'));
                 setSaved(true);
               }}/>}
-            {result && !normalized && <ReceiptReview t={t} formats={formats}
+            {result && !normalized && <ReceiptReview key={result?.engine==='paddle-tiny'?'paddle':'original'} t={t} formats={formats}
               receipt={receipt} ocrResult={result} resumeDraft={legacyReviewDraft} onDraftChange={setLegacyReviewDraft} ocrAlternatives={comparison?.photo === photo ? comparison.alternatives : []} canReparse={operationId === null} catalog={catalog} locations={locations} purchaseData={purchaseData}
               onConfirm={onConfirm ? submit : undefined} canConfirm={canConfirm} locked={locked}
             />}
