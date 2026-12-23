@@ -883,6 +883,7 @@ export const de = {
     'match.removed': 'Produkt nicht mehr im Vorrat. Bitte neu zuordnen.',
     'match.reuse': 'Zuordnung wiederverwenden',
     'match.reuseIndexed': 'Zuordnung wiederverwenden {index}',
+    'match.complete': 'Eindeutige Zuordnungen ergänzen',
     'match.saved': 'Zuordnung gespeichert beim Speichern des Rezepts.',
     'match.sizedOption': '{name} · {location} · {size} {unit}',
     'match.suggested': 'Vorschlag: {name}',

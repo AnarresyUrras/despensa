@@ -881,6 +881,7 @@ export const es = {
     'match.removed': 'El producto ya no está en la despensa. Elige otro.',
     'match.reuse': 'Reutilizar correspondencia',
     'match.reuseIndexed': 'Reutilizar correspondencia {index}',
+    'match.complete': 'Completar correspondencias',
     'match.saved': 'La correspondencia se guardará al guardar la receta.',
     'match.sizedOption': '{name} · {location} · {size} {unit}',
     'match.suggested': 'Sugerencia: {name}',

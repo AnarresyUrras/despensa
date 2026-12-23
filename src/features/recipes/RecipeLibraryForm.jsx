@@ -3,6 +3,7 @@ import { useAppLocale } from '../../i18n/appLocale.js';
 import { Button } from '../../components/ui/Button.jsx';
 import { StructuredRecipeEditor } from './StructuredRecipeEditor.jsx';
 import { IngredientsEditor } from './IngredientsEditor.jsx';
+import { prepareImportedRecipeDetails } from './automaticIngredientReferences.js';
 import { createRecipeDetailsDraft } from './recipeDetails.js';
 import { useRecipePdfImport } from './import/useRecipePdfImport.js';
 import { RecipePdfReview } from './import/RecipePdfReview.jsx';
@@ -36,8 +37,11 @@ export function RecipeLibraryForm({ meal, meals, stock, connected, normalized, s
 
   function acceptPdf() {
     const imported = pdfImport.accept();
-    if (imported) change({ name: form.name.trim() || imported.titleCandidate,
-      recipeText: imported.sourceText, recipeDetails: meal?.shoppingIntents?.length ? { ...imported.draft, recipeIngredients: imported.draft.recipeIngredients.map(item => ({ ...item, shoppingIngredientId: crypto.randomUUID() })) } : imported.draft });
+    if (imported) {
+      const draft = prepareImportedRecipeDetails(imported.draft, form.recipeDetails, stock, meals, normalized ? 2 : 1);
+      change({ name: form.name.trim() || imported.titleCandidate,
+        recipeText: imported.sourceText, recipeDetails: meal?.shoppingIntents?.length ? { ...draft, recipeIngredients: draft.recipeIngredients.map(item => ({ ...item, shoppingIngredientId: crypto.randomUUID() })) } : draft });
+    }
   }
 
   return <section className="card recipe-library-form">

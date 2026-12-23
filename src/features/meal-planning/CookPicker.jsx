@@ -6,6 +6,7 @@ import { IconButton } from '../../components/ui/Button.jsx';
 import { badgeStyle } from '../../components/ui/presentation.js';
 import { IngredientsEditor } from '../recipes/IngredientsEditor.jsx';
 import { StructuredRecipeEditor } from '../recipes/StructuredRecipeEditor.jsx';
+import { prepareImportedRecipeDetails } from '../recipes/automaticIngredientReferences.js';
 import { createRecipeDetailsDraft } from '../recipes/recipeDetails.js';
 import { useRecipePdfImport } from '../recipes/import/useRecipePdfImport.js';
 import { RecipePdfReview } from '../recipes/import/RecipePdfReview.jsx';
@@ -45,7 +46,7 @@ export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCr
     if (!result) return;
     importedTitle.current = form.name.trim() ? null : result.titleCandidate;
     setForm(previous => ({ ...previous, name: previous.name.trim() ? previous.name : result.titleCandidate,
-      recipeDetails: result.draft, recipeText: result.sourceText }));
+      recipeDetails: prepareImportedRecipeDetails(result.draft, previous.recipeDetails, stock, meals, storageVersion), recipeText: result.sourceText }));
   }
 
   const list = [...meals]

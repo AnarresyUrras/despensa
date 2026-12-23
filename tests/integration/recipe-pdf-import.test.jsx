@@ -46,7 +46,7 @@ describe('RECIPE-02: PDF upload in the new recipe form', () => {
     expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Soup', pdf, photo, recipeText: source,
       ingredients: [], recipeDetails: { recipeServings: '4', recipeIngredients: [{ name: 'tomatoes', qty: '500', unit: 'g' }], recipeSteps: ['Wash and chop.', 'Cook.'] } }));
   });
-  test('uses the normalized product identity when assigning an imported ingredient from the cooking picker', async () => {
+  test('automatically assigns the unique normalized product identity when accepting an imported ingredient from the cooking picker', async () => {
     vi.mocked(extractRecipePdfText).mockResolvedValue(result);
     const stockId = 'stock-fixture', productId = 'product-00000000-0000-4000-8000-000000000001';
     const { onCreate } = setup({ storageVersion: 2, stock: [{ id: stockId, productId, name: 'tomatoes', location: 'Schrank 1', packSize: 500, packUnit: 'g' }] });
@@ -54,12 +54,13 @@ describe('RECIPE-02: PDF upload in the new recipe form', () => {
     fireEvent.change(screen.getByLabelText('Einfrierbar'), {target:{value:'no'}});
     upload();
     fireEvent.click(await screen.findByRole('button', { name: 'Erkannte Rezeptdaten übernehmen' }));
-    fireEvent.change(screen.getByLabelText('Vorratsprodukt 1', { exact: true }), { target: { value: stockId } });
+    expect(screen.getByLabelText('Vorratsprodukt 1', { exact: true }).value).toBe(stockId);
+    expect(screen.getByLabelText('Zuordnung wiederverwenden 1').checked).toBe(true);
     fireEvent.click(button('Rezept speichern und wählen'));
     await waitFor(() => expect(onCreate).toHaveBeenCalledOnce());
     expect(onCreate.mock.calls[0][0]).toMatchObject({recipeToTry:true,recipeFreezable:false});
     const ingredient = onCreate.mock.calls[0][0].recipeDetails.recipeIngredients[0];
-    expect(ingredient).toMatchObject({ name: 'tomatoes', stockId, productId });
+    expect(ingredient).toMatchObject({ name: 'tomatoes', stockId, productId, reuseMapping: true });
     expect(ingredient.catalogProductId).toBeFalsy();
   });
 

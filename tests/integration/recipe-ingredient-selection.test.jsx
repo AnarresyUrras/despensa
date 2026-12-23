@@ -42,3 +42,20 @@ test('sorts the actual recipe selector by natural display name, with stable dupl
   fireEvent.change(control, { target: { value: 'r10' } });
   expect(JSON.parse(screen.getByLabelText('Saved draft').textContent).recipeIngredients[0]).toMatchObject({stockId:'r10', qty:100, unit:'g'});
 });
+
+test('matches newly typed full names and offers explicit completion for existing unassigned recipe rows', () => {
+  const products = [...stock, { id: 'flour', name: 'Mehl', location: 'Schrank' }];
+  render(<Harness products={products}/>);
+  const saved = () => JSON.parse(screen.getByLabelText('Saved draft').textContent).recipeIngredients[0];
+  const control = screen.getByLabelText('Vorratsprodukt 1');
+  expect(control.value).toBe('');
+  fireEvent.change(screen.getByLabelText('Rezeptzutat 1'), { target: { value: 'Mehl' } });
+  expect(control.value).toBe('flour');
+  expect(saved()).toMatchObject({stockId:'flour',reuseMapping:true});
+  fireEvent.change(control,{target:{value:''}});
+  expect(control.value).toBe('');
+  expect(saved()).not.toHaveProperty('stockId');
+  fireEvent.click(screen.getByRole('button',{name:'Eindeutige Zuordnungen ergänzen'}));
+  expect(control.value).toBe('flour');
+  expect(saved()).toMatchObject({stockId:'flour',reuseMapping:true});
+});

@@ -1332,6 +1332,7 @@ export const en = {
     'match.removed': 'The product is no longer in the pantry. Match it again.',
     'match.reuse': 'Reuse match',
     'match.reuseIndexed': 'Reuse match {index}',
+    'match.complete': 'Complete clear matches',
     'match.saved': 'The match is saved when you save the recipe.',
     'match.sizedOption': '{name} · {location} · {size} {unit}',
     'match.suggested': 'Suggested: {name}',
