@@ -67,7 +67,10 @@ requirements), not dated plans for already-frozen portions. Every recommendation
 is an additional cooking session, and no stock is consumed by viewing it.
 Only known quantities can confirm availability; an estimated remainder may
 require review. Expired stock and explicitly non-ingredient/ready-meal products
-are excluded. Eligible earliest expiry/opened contents are allocated first.
+are excluded. An expired lot can imply a known fresh-food shortage; an
+explicitly non-ingredient identity that is not covered by eligible stock is
+review-required and cannot generate a shopping suggestion for that excluded
+product. Eligible earliest expiry/opened contents are allocated first.
 The existing placement model does not record an acquisition date for the
 remaining batch, so it cannot reliably rank actual inventory age independently
 of expiry; purchase history is not proof of which packages remain.

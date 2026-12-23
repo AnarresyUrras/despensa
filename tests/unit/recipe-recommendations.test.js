@@ -68,7 +68,11 @@ describe('recipe recommendation engine', () => {
     const ranked = rankRecommendations(evaluate(recipes, available));
     expect(ranked.map(entry => entry.meal.id)).toEqual(['Urgent', 'Normal', 'Expired', 'Not an ingredient']);
     expect(ranked[0].reasonCounts).toEqual({ urgent: 1, soon: 0, opened: 1 });
-    expect(ranked.slice(2).map(entry => entry.rows[0])).toEqual([expect.objectContaining({ missing: 500, hasExcluded: true }), expect.objectContaining({ missing: 500, hasExcluded: true })]);
+    expect(ranked.slice(2).map(entry => entry.rows[0])).toEqual([expect.objectContaining({ status: 'short', missing: 500, hasExcluded: true }), expect.objectContaining({ status: 'review', missing: null, hasExcluded: true })]);
+    expect(recommendationShoppingEntries({ shopping: [] }, ranked[3])).toEqual([]);
+    expect(recommendationShoppingEntries({ shopping: [] }, ranked[2])).toEqual([
+      expect.objectContaining({ name: 'Expired', qty: 500 })
+    ]);
   });
 
   test('reserves separate cooking slots but never mutates stock, and excludes freezer ingredients', () => {
@@ -135,4 +139,13 @@ test('a real unit of shortage is never absorbed into floating-point tolerance at
   const recipe = meal('Large recipe', [ing('Rice', Number.MAX_SAFE_INTEGER)]);
   const [result] = evaluate([recipe], [stock('r', 'Rice', { packSize: Number.MAX_SAFE_INTEGER - 1 })]);
   expect(result.rows[0]).toMatchObject({ status: 'short', missing: 1 });
+});
+
+test('a same-name non-ingredient does not suppress confirmed sufficient eligible quantities or authorize purchasing an unresolved identity', () => {
+  const recipe = meal('Dish', [ing('Rice', 500)]);
+  const excluded = stock('other', 'Rice', { usage: 'readyMeal' });
+  expect(evaluate([recipe], [excluded, stock('eligible')])[0].status).toBe('ready');
+  const [unresolved] = evaluate([recipe], [excluded, stock('eligible', 'Rice', { closed: 0 })]);
+  expect(unresolved.status).toBe('review');
+  expect(recommendationShoppingEntries({ shopping: [] }, unresolved)).toEqual([]);
 });

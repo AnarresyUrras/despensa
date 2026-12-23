@@ -21,7 +21,8 @@ function daysBetween(day, expiry) {
 function pools(stock, day) {
   return stock.map(product => {
     const days = daysBetween(day, product.expiry);
-    const excluded = days !== null && days < 0 || ['readyMeal', 'other'].includes(product.usage);
+    const explicitlyExcluded = ['readyMeal', 'other'].includes(product.usage);
+    const excluded = days !== null && days < 0 || explicitlyExcluded;
     const available = getAvailableQuantity(product);
     const pack = normalizePackageMetadata(product);
     // Closed packages have known quantities even when the opened remainder
@@ -31,7 +32,7 @@ function pools(stock, day) {
     const knownClosed = valid && Number.isFinite(closed) ? closed : 0;
     const opened = valid && !available.estimated ? Math.max(0, available.quantity - knownClosed) : 0;
     return {
-      product, days, excluded, unit: available.unit,
+      product, days, excluded, explicitlyExcluded, unit: available.unit,
       closed: excluded ? 0 : knownClosed,
       opened: excluded ? 0 : opened,
       uncertain: !excluded && (!valid || available.status === 'partial' || available.estimated ||
@@ -140,7 +141,10 @@ function allocate(meal, target, available, equivalences, reserve = false) {
     }
     const missing = required === null ? null : Math.max(0, required - allocated);
     const remaining = missing !== null && missing <= epsilon(required) ? 0 : missing;
-    const uncertain = candidates.some(pool => !pool.excluded && (pool.unit !== unit || pool.uncertain));
+    // An expired lot has known eligible quantity zero and can justify buying
+    // fresh food. An explicitly non-ingredient identity requires review, not
+    // a shopping recommendation for the excluded product.
+    const uncertain = candidates.some(pool => pool.explicitlyExcluded || !pool.excluded && (pool.unit !== unit || pool.uncertain));
     const status = required === null ? 'review' : remaining === 0 ? 'available' : uncertain ? 'review' : 'short';
     if (reserve && status === 'review') {
       // Unknown requirements already in a cooking slot must not be promised
