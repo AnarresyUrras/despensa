@@ -4,6 +4,8 @@ import { FormField } from '../../components/ui/FormField.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { recipeServingCount, scaleRecipeDetails } from './recipeDetails.js';
 import { collectRecipeEquivalences, selectionReference } from './recipeEquivalences.js';
+import { automaticIngredientReference, completeIngredientReferences } from './automaticIngredientReferences.js';
+import { normalizeIngredientName } from './ingredientMatching.js';
 import { IngredientStockSelection } from './IngredientStockSelection.jsx';
 import './structuredRecipeEditor.css';
 
@@ -15,6 +17,8 @@ export function StructuredRecipeEditor({ value, onChange, stock = [], meals = []
   const steps = value.recipeSteps;
   const ingredients = value.recipeIngredients;
   const equivalences = collectRecipeEquivalences(meals);
+  const completedIngredients = completeIngredientReferences(ingredients, stock, meals, storageVersion);
+  const canComplete = completedIngredients.some((item, index) => item !== ingredients[index]);
 
   function changeServings(raw) {
     const previous = scaling.current;
@@ -51,7 +55,16 @@ export function StructuredRecipeEditor({ value, onChange, stock = [], meals = []
       {ingredients.map((ingredient, index) => (
         <div className="structured-recipe-row" key={index}>
           <FormField label={t('recipes.editor.ingredient', { index: count(index) })} required value={ingredient.name}
-            onChange={event => changeIngredient(index, { name: event.target.value, stockId: '', productId: '', productEan: '', catalogProductId: '', reuseMapping: false })}/>
+            onChange={event => {
+              const name = event.target.value;
+              if (normalizeIngredientName(name) === normalizeIngredientName(ingredient.name)) {
+                changeIngredient(index, { name });
+                return;
+              }
+              const cleared = { name, stockId: '', productId: '', productEan: '', catalogProductId: '', reuseMapping: false };
+              const reference = automaticIngredientReference(cleared, stock, equivalences, storageVersion);
+              changeIngredient(index, { ...cleared, ...reference });
+            }}/>
           <div className="structured-recipe-quantity">
             <FormField label={t('recipes.editor.qty', { index: count(index) })} value={ingredient.qty}
               placeholder={t('recipes.editor.qtyPlaceholder')} onChange={event => changeIngredient(index, { qty: event.target.value })}/>
@@ -60,8 +73,13 @@ export function StructuredRecipeEditor({ value, onChange, stock = [], meals = []
           </div>
           <IngredientStockSelection t={t} formats={formats} ingredient={ingredient} index={index} stock={stock}
             equivalences={equivalences}
-            onChange={stockId => changeIngredient(index, { stockId: '', productId: '', productEan: '', catalogProductId: '', reuseMapping: false,
-              ...selectionReference(stock.find(item => item.id === stockId), { storageVersion }) })}
+            onChange={stockId => {
+              const reference = selectionReference(stock.find(item => item.id === stockId), { storageVersion });
+              // A new explicit assignment is reusable by default. Keep the
+              // checkbox editable and never opt in unmodified saved mappings.
+              changeIngredient(index, { stockId: '', productId: '', productEan: '', catalogProductId: '',
+                reuseMapping: Boolean(reference.stockId), ...reference });
+            }}
             onReuse={reuseMapping => changeIngredient(index, { reuseMapping })}/>
           <Button variant="secondary" onClick={() => change({ recipeIngredients: ingredients.filter((_, i) => i !== index) })}>
             {t('recipes.editor.removeIngredient', { index: count(index) })}
@@ -71,6 +89,8 @@ export function StructuredRecipeEditor({ value, onChange, stock = [], meals = []
       <Button variant="outline" onClick={() => change({ recipeIngredients: [...ingredients, { name: '', qty: '', unit: '', ...(storageVersion === 2 ? { shoppingIngredientId: crypto.randomUUID() } : {}) }] })}>
         {t('recipes.editor.addIngredient')}
       </Button>
+      {ingredients.length > 0 && <Button variant="secondary" disabled={!canComplete}
+        onClick={() => change({ recipeIngredients: completedIngredients })}>{t('recipes.match.complete')}</Button>}
       <h4>{t('recipes.editor.steps')}</h4>
       {steps.map((step, index) => (
         <div className="structured-recipe-row" key={index}>

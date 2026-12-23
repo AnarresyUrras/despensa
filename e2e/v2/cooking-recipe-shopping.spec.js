@@ -166,14 +166,15 @@ test('imports real PDF text, reviews ingredient mapping, uses cooking steps and 
   await expect(page.getByLabel('Rezept ergibt (Portionen)', { exact: true })).toHaveValue('4');
   await expect(page.getByLabel('Rezeptzutat 1', { exact: true })).toHaveValue(ingredient);
   await expect(page.getByLabel('Menge der Rezeptzutat 1', { exact: true })).toHaveValue('1000');
-  await page.getByRole('combobox', { name: 'Vorratsprodukt 1', exact: true }).selectOption(stock.stockId);
+  await expect(page.getByRole('combobox', { name: 'Vorratsprodukt 1', exact: true })).toHaveValue(stock.stockId);
+  await expect(page.getByRole('checkbox', { name: 'Zuordnung wiederverwenden 1', exact: true })).toBeChecked();
   await expect(page.getByLabel('Schritt 1', { exact: true })).toHaveValue('Wash rice.');
   await page.getByLabel('Schritt 2', { exact: true }).fill('Cook and serve rice.');
   await button(page, 'Rezept speichern und wählen').click();
   await expect(firstSlot(page).getByText(title, { exact: true })).toBeVisible({ timeout: 25000 });
   await persisted(async () => (await rows(households, 'meal')).find(row => row.name === title)).toMatchObject({
     recipeServings: 4, portions: 0, recipeSteps: ['Wash rice.', 'Cook and serve rice.'],
-    recipeIngredients: [expect.objectContaining({ name: ingredient, qty: 1000 })]
+    recipeIngredients: [expect.objectContaining({ name: ingredient, qty: 1000, reuseMapping: true })]
   });
   const [recipe] = (await rows(households, 'meal')).filter(row => row.name === title);
   expect(recipe.pdfPath).toBeTruthy();
@@ -211,4 +212,43 @@ test('imports real PDF text, reviews ingredient mapping, uses cooking steps and 
   expect((await rows(households, 'log')).filter(row => row.scope === 'freezer')).toEqual([]);
   await page.reload();
   await expect(button(firstSlot(page), 'Rezept wählen – Kochen 1')).toBeVisible();
+});
+
+test('completes only unassigned exact recipe matches and preserves existing links and stock', async ({page, ownerHousehold: households}) => {
+  const title = 'Fixture complete ingredient links', pantryName = 'Fixture exact salt';
+  const locationOp = randomUUID();
+  await rpc(households, 'manage_normalized_pantry_location', {mode:'create',name:'Fixture salt shelf'}, locationOp);
+  const stock = await rpc(households,'create_normalized_manual_stock',{
+    name:pantryName,ean:'',locationId:'loc-'+locationOp,freezerLayoutId:null,freezerBoxId:null,
+    stockUnit:'packages',packSize:500,packUnit:'g',closed:3,opened:0,openedRemaining:null,remainingEstimated:false,min:0,expiry:''
+  });
+  const mealId = randomUUID();
+  const original = [
+    {name:pantryName,qty:5,unit:'g'},
+    {name:'Fixture one-off substitute',qty:10,unit:'g',stockId:stock.stockId,productId:stock.productId},
+    {name:'salt',qty:2,unit:'g'}
+  ];
+  await rpc(households,'mutate_normalized_recipe',{id:mealId,expected:null,changes:{name:title,ingredients:[],
+    recipeServings:4,recipeIngredients:original,recipeSteps:['Mix.']}},mealId);
+  const before = await Promise.all(['stock','shopping','cook','plan'].map(kind=>rows(households,kind)));
+  await signIn(page,households.a);await nav(page,'Rezepte');
+  await page.locator('.recipe-library-row').filter({hasText:title}).click();
+  await button(page,'Rezept bearbeiten').click();
+  const controls = [1,2,3].map(i=>page.getByRole('combobox',{name:'Vorratsprodukt '+i,exact:true}));
+  await expect(controls[0]).toHaveValue('');
+  await expect(controls[1]).toHaveValue(stock.stockId);
+  await expect(controls[2]).toHaveValue('');
+  await button(page,'Eindeutige Zuordnungen ergänzen').click();
+  await expect(controls[0]).toHaveValue(stock.stockId);
+  await expect(page.getByRole('checkbox',{name:'Zuordnung wiederverwenden 1',exact:true})).toBeChecked();
+  await expect(page.getByRole('checkbox',{name:'Zuordnung wiederverwenden 2',exact:true})).not.toBeChecked();
+  await expect(controls[2]).toHaveValue('');
+  await button(page,'Speichern').click();
+  const expected = [{...original[0],stockId:stock.stockId,productId:stock.productId,reuseMapping:true},original[1],original[2]];
+  await persisted(async()=> (await rows(households,'meal',mealId))[0]?.recipeIngredients).toEqual(expected);
+  await page.reload();await nav(page,'Rezepte');
+  await page.locator('.recipe-library-row').filter({hasText:title}).click();await button(page,'Rezept bearbeiten').click();
+  await expect(controls[0]).toHaveValue(stock.stockId);
+  await expect(controls[2]).toHaveValue('');
+  expect(await Promise.all(['stock','shopping','cook','plan'].map(kind=>rows(households,kind)))).toEqual(before);
 });

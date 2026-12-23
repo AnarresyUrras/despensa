@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { readPaddleReceipt } from '../../src/services/receipts/paddleReceiptReader.js';
+import { readPaddleReceipt, paddleReaderAvailable } from '../../src/services/receipts/paddleReceiptReader.js';
 afterEach(()=>{vi.unstubAllGlobals();vi.useRealTimers();});
 function fixture(){
  const terminate=vi.fn(),worker={terminate},createWorker=vi.fn(()=>worker),close=vi.fn();
@@ -41,4 +41,14 @@ it('cancels the worker during detail retry and does not return the earlier draft
  f.create.mockImplementation(async options=>{options.worker.createWorker();return {predict};});
  const result=readPaddleReceipt(new Blob(['fictional']),{...f,signal:controller.signal});const rejection=expect(result).rejects.toMatchObject({code:'PADDLE_ABORT'});
  await vi.waitFor(()=>expect(predict).toHaveBeenCalledTimes(2));controller.abort();await rejection;expect(f.terminate).toHaveBeenCalledOnce();
+});
+
+
+it('bounds a stalled offline availability fetch and propagates cancellation',async()=>{
+ const f=fixture();
+ vi.stubGlobal('Worker',class {});
+ const fetchImpl=vi.fn((_url,{signal})=>new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true})));
+ expect(await paddleReaderAvailable({fetchImpl,timeoutMs:10})).toBe(false);expect(fetchImpl).toHaveBeenCalledOnce();
+ const controller=new AbortController(),pending=paddleReaderAvailable({fetchImpl,signal:controller.signal});controller.abort();expect(await pending).toBe(false);
+ expect(f.createWorker).not.toHaveBeenCalled();
 });

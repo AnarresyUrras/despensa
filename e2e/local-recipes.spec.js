@@ -22,6 +22,7 @@ test('recipes are reachable, responsive, and saved independently of freezer stoc
   await navigate(page);
   await expect(page.getByRole('heading', { name: 'Rezepte', exact: true })).toBeVisible();
   const before = await read(page);
+  await expect(page.getByRole('button', { name: /Fictional soup/ })).toContainText('Einfrieren: offen');
   await expect(page.getByRole('button', { name: /Fictional ingredient/ })).toHaveCount(0);
   await page.getByRole('button', { name: /Fictional soup/ }).click();
   await expect(page.getByText('Cook carrots')).toBeVisible();
@@ -31,13 +32,20 @@ test('recipes are reachable, responsive, and saved independently of freezer stoc
   if (mobile) await page.getByRole('button', { name: 'Alle Rezepte' }).click();
   await page.getByRole('button', { name: 'Neues Rezept', exact: true }).click();
   await page.getByRole('textbox', { name: 'Name des Rezepts', exact: true }).fill('Fictional pasta');
+  await page.getByLabel('Neu / zum Ausprobieren',{exact:true}).check();
+  await page.getByRole('combobox',{name:'Einfrierbar',exact:true}).selectOption('no');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   await expect.poll(async () => (await read(page)).freezerMeals.find(meal => meal.name === 'Fictional pasta')?.portions).toBe(0);
   expect((await read(page)).stock).toEqual(before.stock);
   expect((await read(page)).freezerLog).toEqual(before.freezerLog);
   await page.reload();
   await navigate(page);
-  await expect(page.getByRole('button', { name: /Fictional pasta/ })).toBeVisible();
+  const saved = page.getByRole('button', { name: /Fictional pasta/ });
+  await expect(saved).toBeVisible();
+  await expect(saved).toContainText('Neu / zum Ausprobieren');
+  await expect(saved).toContainText('Nicht einfrierbar');
+  expect(await read(page)).toMatchObject({freezerMeals:expect.arrayContaining([expect.objectContaining({name:'Fictional pasta',recipeToTry:true,recipeFreezable:false})])});
 });
 
 test('a long frozen recipe opens in its own detail without stretching adjacent cards', async ({ page }, testInfo) => {

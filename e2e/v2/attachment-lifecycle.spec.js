@@ -42,6 +42,8 @@ test('replaces then detaches private recipe files; a freshly authenticated outsi
   await nav(page, 'Rezepte');
   await button(page, 'Neues Rezept').click();
   await page.getByLabel('Name des Rezepts', { exact: true }).fill(name);
+  await page.getByLabel('Neu / zum Ausprobieren', { exact: true }).check();
+  await page.getByRole('combobox', { name: 'Einfrierbar', exact: true }).selectOption('no');
   await upload('original fixture', png);
   const old = await fetchRecipe();
   expect(old.photoPath).not.toBe('');
@@ -55,6 +57,7 @@ test('replaces then detaches private recipe files; a freshly authenticated outsi
   }, { timeout: 20000 }).toBe(true);
   const replacement = await fetchRecipe();
   expect(replacement.id).toBe(old.id);
+  expect(replacement).toMatchObject({recipeToTry:true,recipeFreezable:false});
   expect(replacement.photoPath).not.toBe(old.photoPath);
   expect(replacement.pdfPath).not.toBe(old.pdfPath);
   const photo = page.locator('.recipe-library-detail img');

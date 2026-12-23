@@ -89,6 +89,9 @@ export function ReceiptPreparation({
   });
   const [paddlePrevious, setPaddlePrevious] = useState(initialSnapshot.paddlePrevious ?? null);
   const [paddleAvailability, setPaddleAvailability] = useState(null);
+  const [primaryFallback, setPrimaryFallback] = useState(initialSnapshot.primaryFallback ?? false);
+  const [primaryReader, setPrimaryReader] = useState('paddle');
+  const [alternateReader, setAlternateReader] = useState('paddle');
   const [paddleRunning, setPaddleRunning] = useState(false);
   const [paddleMessage, setPaddleMessage] = useState('');
   const paddleRef = useRef(null);
@@ -109,27 +112,35 @@ export function ReceiptPreparation({
   const missing = receipt ? [!receipt.retailer && t('spending.field.shop'), !receipt.date && t('spending.field.date'), !Number.isSafeInteger(receipt.totalCents) && t('spending.field.expectedTotal')].filter(Boolean) : [];
 
   const incomplete = Boolean(error || (receipt && (missing.length || !receipt.reconciled)));
-  const showPaddle = incomplete && !confirmed && operationId === null && result?.engine !== 'paddle-tiny';
+  const showReaderOptions = !confirmed && operationId === null && !paddlePrevious && Boolean(result || error);
+  const showPaddle = showReaderOptions && incomplete && result?.engine !== 'paddle-tiny';
+  const showTesseract = showReaderOptions && result?.engine === 'paddle-tiny';
   const paddleParsed = paddleCandidate ? parseReceiptOcr(paddleCandidate, normalized ? { retailerOverride: retailerOverride || null } : undefined) : null;
 
   useEffect(() => {
-    if (!showPaddle || !paddleReaderCompatible()) return;
+    if (!showPaddle || paddleAvailability !== null || !paddleReaderCompatible()) return;
     const controller = new AbortController();
     void paddleReaderAvailable({signal:controller.signal}).then(available=>{
       if(!controller.signal.aborted)setPaddleAvailability(available);
     });
     return ()=>controller.abort();
-  }, [showPaddle]);
+  }, [showPaddle, paddleAvailability]);
   useEffect(() => () => { const controller = paddleRef.current; paddleRef.current = null; controller?.abort(); }, [photo]);
 
-  async function tryPaddle() {
-    if (locked || paddleRef.current || !showPaddle || !paddleAvailability) return;
+  async function tryReader(engine) {
+    if (locked || paddleRef.current || !showReaderOptions || (paddleCandidate?.engine===(engine==='paddle'?'paddle-tiny':'tesseract')) || (engine==='paddle' && !paddleAvailability) || (engine==='tesseract' && !showTesseract)) return;
+    const cached=paddleCandidate?.alternatives?.find(entry=>entry.engine===(engine==='paddle'?'paddle-tiny':'tesseract'));
+    if(cached){previewPaddleAlternative(cached);return;}
     const controller = new AbortController();
     paddleRef.current = controller;
-    setPaddleRunning(true);setPaddleMessage('');setPaddleCandidate(null);setPaddleCandidateReview({});
+    setAlternateReader(engine);setPaddleRunning(true);setPaddleMessage('');
     try {
-      const candidate = await readPaddleReceipt(photo,{signal:controller.signal});
-      if(!controller.signal.aborted && paddleRef.current===controller)setPaddleCandidate(candidate);
+      let report=null;
+      const candidate = engine==='paddle' ? await readPaddleReceipt(photo,{signal:controller.signal}) :
+        {...await recognizeReceipt(photo,{signal:controller.signal,strategy:'adaptive',prepare,onDiagnostics:value=>{report=value;}}),engine:'tesseract',stage:'tesseract',tesseractDiagnostics:report};
+      if(!controller.signal.aborted && paddleRef.current===controller){
+        setPaddleCandidate(candidate);setPaddleCandidateReview(previous=>{const next={...previous};delete next[candidate.stage??'legacy'];return next;});
+      }
     } catch (failure) {
       if(paddleRef.current===controller) setPaddleMessage(controller.signal.aborted
         ? 'receipts.paddle.cancelled' : failure?.code==='PADDLE_TIMEOUT' ? 'receipts.paddle.timeout' : 'receipts.paddle.failed');
@@ -138,19 +149,31 @@ export function ReceiptPreparation({
     }
   }
   function previewPaddleAlternative(alternative) {
-    if(locked || !paddleCandidate || !showPaddle) return;
+    if(locked || !paddleCandidate || !showReaderOptions) return;
     // Switching the preview alone never changes the editable receipt draft.
     const { alternatives, diagnostics: report, ...previous } = paddleCandidate;
+    const paddleReport=alternative.engine==='paddle-tiny'?(result?.engine==='paddle-tiny'?result.diagnostics:report):null;
     setPaddleCandidate({...alternative, alternatives:[previous,...(alternatives??[]).filter(entry=>entry.stage!==alternative.stage)],
-      diagnostics:report?{...report,selected:alternative.stage,selection:'manual-preview'}:null});
+      diagnostics:paddleReport?{...paddleReport,selected:alternative.stage,selection:'manual-preview'}:null});
+    setPaddleMessage('');
+  }
+  function previewPrimaryAlternatives(){
+    if(locked || !showTesseract || !result?.alternatives?.some(entry=>entry.text!==result.text))return;
+    const first=result.alternatives.find(entry=>entry.text!==result.text);
+    const otherReadings=new Map(result.alternatives.filter(entry=>entry.stage!==first.stage).map(entry=>[entry.stage,entry]));
+    if(paddleCandidate?.engine==='tesseract'){
+      const {alternatives:_ignored,diagnostics:_ignoredReport,...candidate}=paddleCandidate;
+      otherReadings.set(candidate.stage,candidate);
+    }else for(const entry of paddleCandidate?.alternatives??[])if(entry.engine==='tesseract')otherReadings.set(entry.stage,entry);
+    setPaddleCandidate({...first,alternatives:[...otherReadings.values()],diagnostics:result.diagnostics?{...result.diagnostics,selected:first.stage,selection:'manual-preview'}:null});
     setPaddleMessage('');
   }
   function selectPaddle() {
-    if(locked || !showPaddle || !paddleCandidate || !paddleParsed) return;
+    if(locked || !showReaderOptions || !paddleCandidate || !paddleParsed) return;
     try {
       const next = normalizedDraft ? { ...createNormalizedReceiptDraft(paddleParsed), id:normalizedDraft.id } : null;
       setPaddlePrevious({ result,error,diagnostics,normalizedDraft,formDraft,legacyReviewDraft,retailerOverride });
-      setResult(paddleCandidate);setError(false);setDiagnostics(null);
+      setResult(paddleCandidate);setError(false);setDiagnostics(paddleCandidate.tesseractDiagnostics??null);
       const previousReview=paddleCandidateReview[paddleCandidate.stage ?? 'legacy'];
       setNormalizedDraft(previousReview?.normalizedDraft ?? next);setFormDraft(previousReview?.formDraft ?? null);setLegacyReviewDraft(previousReview?.legacyReviewDraft ?? null);
       if(previousReview)setRetailerOverride(previousReview.retailerOverride);setSaveError('');
@@ -252,25 +275,42 @@ export function ReceiptPreparation({
   useEffect(() => {
     if (attempt === 0 && restoredOcr.current) return undefined;
     const controller = new AbortController();
-    recognizeReceipt(photo, {
-      signal: controller.signal, strategy: 'adaptive', prepare,
-      onDiagnostics: report => { if (!controller.signal.aborted) setDiagnostics(report); }
-    }).then(value => {
-      if (!controller.signal.aborted) setResult(value);
-    }).catch(cause => {
-      if (!controller.signal.aborted) {
-        const code = ['OCR_INIT', 'OCR_IMAGE', 'OCR_READ', 'OCR_EMPTY'].includes(cause?.code) ? cause.code : 'OCR_UNKNOWN';
-        setError(code);
+    async function recognizePrimary(){
+      try {
+        if(paddleReaderCompatible()){
+          setPrimaryReader('paddle');
+          const available=await paddleReaderAvailable({signal:controller.signal}).catch(()=>false);
+          if(controller.signal.aborted)return;
+          setPaddleAvailability(available);
+          if(available){
+            try {
+              const value=await readPaddleReceipt(photo,{signal:controller.signal});
+              if(controller.signal.aborted)return;
+              if(value?.text?.trim()){setResult(value);return;}
+            }catch{if(controller.signal.aborted)return;}
+          }
+        }else setPaddleAvailability(false);
+        if(controller.signal.aborted)return;
+        setPrimaryFallback(true);setPrimaryReader('tesseract');
+        const value=await recognizeReceipt(photo,{signal:controller.signal,strategy:'adaptive',prepare,
+          onDiagnostics:report=>{if(!controller.signal.aborted)setDiagnostics(report);}});
+        if(!controller.signal.aborted)setResult({...value,engine:'tesseract',stage:'tesseract'});
+      }catch(cause){
+        if(!controller.signal.aborted){
+          const code=['OCR_INIT','OCR_IMAGE','OCR_READ','OCR_EMPTY'].includes(cause?.code)?cause.code:'OCR_UNKNOWN';
+          setError(code);
+        }
       }
-    });
+    }
+    void recognizePrimary();
     return () => controller.abort();
   }, [photo, attempt, prepare]);
 
   useEffect(() => {
     onSnapshot?.({ result, error, diagnostics, benchmarkReports,
       comparisonAlternatives: comparison?.alternatives ?? null,
-      normalizedDraft, retailerOverride, formDraft, legacyReviewDraft, operationId, paddleCandidate, paddleCandidateReview, paddlePrevious });
-  }, [onSnapshot, result, error, diagnostics, benchmarkReports, comparison, normalizedDraft, retailerOverride, formDraft, legacyReviewDraft, operationId, paddleCandidate, paddleCandidateReview, paddlePrevious]);
+      normalizedDraft, retailerOverride, formDraft, legacyReviewDraft, operationId, paddleCandidate, paddleCandidateReview, paddlePrevious, primaryFallback });
+  }, [onSnapshot, result, error, diagnostics, benchmarkReports, comparison, normalizedDraft, retailerOverride, formDraft, legacyReviewDraft, operationId, paddleCandidate, paddleCandidateReview, paddlePrevious, primaryFallback]);
 
   useEffect(() => () => {
     const controller = benchmarkRef.current;
@@ -335,7 +375,7 @@ export function ReceiptPreparation({
         return;
       }
       setComparison(previous => {
-        const existing = previous?.photo === photo ? previous.alternatives : [{ mode: 'fast', source: 'initial', result }];
+        const existing = previous?.photo === photo ? previous.alternatives : result.engine==='paddle-tiny'?[]:[{ mode: 'fast', source: 'initial', result }];
         const alternatives = new Map(existing.map(candidate => [candidate.mode, candidate]));
         for (const candidate of advanced.candidates) alternatives.set(candidate.mode, candidate);
         return { photo, alternatives: [...alternatives.values()] };
@@ -360,7 +400,7 @@ export function ReceiptPreparation({
     setDiagnostics(null);
     setBenchmarkReports({});
     setBenchmarkMessage('');
-    setError(false);
+    setError(false);setPrimaryFallback(false);setPrimaryReader('paddle');setPaddleAvailability(null);
     setAttempt(value => value + 1);
   }
 
@@ -391,7 +431,9 @@ export function ReceiptPreparation({
       <div className="card" style={{ maxWidth: 480, margin: '0 auto', padding: 16, background: '#fff' }}>
         <h2 ref={headingRef} tabIndex={-1}>{t('receipts.prepare.heading')}</h2>
         <p>{t('receipts.prepare.onePhoto')}</p>
-        {!result && !error && <p role="status">{t('receipts.prepare.recognizing')}</p>}
+        {!result && !error && <><p role="status">{t('receipts.prepare.recognizing')}</p><p>{t(primaryReader==='paddle'?'receipts.paddle.primaryRunning':'receipts.paddle.fallbackRunning')}</p></>}
+        {primaryFallback && result?.engine!=='paddle-tiny' && <p className="notice">{t('receipts.paddle.fallbackNotice')}</p>}
+        {result && !confirmed && <p>{t(result.engine==='paddle-tiny'?'receipts.paddle.primaryLabel':'receipts.paddle.tesseractLabel')}</p>}
         {error && (
           <>
             <p role="alert">{t('receipts.prepare.ocrFailed', { code: error })}</p>
@@ -416,18 +458,20 @@ export function ReceiptPreparation({
         {receipt && !receipt.reconciled && <p className="notice" role="status">{t('receipts.prepare.checkAmounts')}</p>}
         {missing.length > 0 && <p className="notice" role="status">{t('receipts.prepare.missingFields', { fields: missing.join(', ') })}</p>}
         {result && !confirmed && <OriginalReceipt photo={photo} t={t}/>}
-        {showPaddle && paddleReaderCompatible() && <>
-          {paddleAvailability === false ? <p className="muted">{t('receipts.paddle.unavailable')}</p> : <>
-            <button type="button" className="secondary receipt-review-primary" disabled={locked || paddleAvailability!==true}
-              onClick={() => void tryPaddle()}>{t('receipts.paddle.try')}</button>
+        {showReaderOptions && <>
+          {showPaddle && paddleReaderCompatible() && (paddleAvailability === false ? <p className="muted">{t('receipts.paddle.unavailable')}</p> : <>
+            <button type="button" className="secondary receipt-review-primary" disabled={locked || paddleAvailability!==true || paddleCandidate?.engine==='paddle-tiny'}
+              onClick={() => void tryReader('paddle')}>{t('receipts.paddle.try')}</button>
             <small>{t('receipts.paddle.local')}</small>
-          </>}
-          {paddleRunning && <div className="notice" role="status">{t('receipts.paddle.running')}
+          </>)}
+          {showTesseract && <button type="button" className="secondary receipt-review-primary" disabled={locked||paddleCandidate?.engine==='tesseract'} onClick={()=>void tryReader('tesseract')}>{t('receipts.paddle.tryTesseract')}</button>}
+          {showTesseract && result.alternatives?.some(entry=>entry.text!==result.text) && <button type="button" className="secondary" disabled={locked} onClick={previewPrimaryAlternatives}>{t('receipts.paddle.comparePrimary')}</button>}
+          {paddleRunning && <div className="notice" role="status">{t(alternateReader==='tesseract'?'receipts.paddle.tesseractRunning':'receipts.paddle.running')}
             <button type="button" className="secondary" onClick={()=>paddleRef.current?.abort()}>{t('common.actions.cancel')}</button>
           </div>}
           {paddleMessage && <p role="status">{paddleMessage.startsWith('receipts.')?t(paddleMessage):paddleMessage}</p>}
-          {paddleParsed && <section className="card" aria-label={t('receipts.paddle.preview')}>
-            <h3>{t('receipts.paddle.preview')}</h3>
+          {paddleParsed && <section className="card" aria-label={t(paddleCandidate.engine==='tesseract'?'receipts.paddle.tesseractPreview':'receipts.paddle.preview')}>
+            <h3>{t(paddleCandidate.engine==='tesseract'?'receipts.paddle.tesseractPreview':'receipts.paddle.preview')}</h3>
             <p>{t('receipts.diagnostics.receiptSummary',{count:formats.formatNumber(paddleParsed.items.length),
               amount:Number.isSafeInteger(paddleParsed.totalCents)?formats.formatEur(paddleParsed.totalCents/100):t('receipts.review.notDetected')})}</p>
             <p>{paddleParsed.retailer??t('receipts.review.notDetected')} · {paddleParsed.date?formats.formatDate(paddleParsed.date):t('receipts.review.notDetected')}</p>
@@ -453,9 +497,9 @@ export function ReceiptPreparation({
             <button type="button" className="secondary" disabled={locked} onClick={()=>{setPaddleCandidate(null);setPaddleCandidateReview({});}}>{t('receipts.paddle.keep')}</button>
           </section>}
         </>}
-        {!confirmed && result?.engine==='paddle-tiny' && <div className="notice">
-          <p>{t('receipts.paddle.selected')}</p>
-          <PaddleDiagnostics candidate={result} t={t}/>
+        {!confirmed && (result?.engine==='paddle-tiny'||paddlePrevious) && <div className="notice">
+          {paddlePrevious && <p>{t('receipts.paddle.selectedReading')}</p>}
+          {result?.engine==='paddle-tiny' && <PaddleDiagnostics candidate={result} t={t}/>}
           {paddlePrevious && <button type="button" className="secondary" disabled={locked||operationId!==null}
             onClick={restorePaddleOriginal}>{t('receipts.paddle.restore')}</button>}
         </div>}
@@ -477,7 +521,7 @@ export function ReceiptPreparation({
                 setSaveError(receiptValidationMessage(failure, t));
               }
             }}>{t('receipts.prepare.review')}</button>}
-            {normalized && normalizedDraft && <NormalizedPurchaseForm key={result?.engine==='paddle-tiny'?'paddle':'original'} compactReceipt t={t} formats={formats}
+            {normalized && normalizedDraft && <NormalizedPurchaseForm key={`${result?.engine??'original'}:${result?.stage??'initial'}`} compactReceipt t={t} formats={formats}
               data={purchaseData} initialDraft={normalizedDraft} resumeDraft={formDraft} onDraftChange={setFormDraft}
               onCancel={() => { if (!pending) { setNormalizedDraft(null); setFormDraft(null); } }}
               onSubmit={async request => {
@@ -486,7 +530,7 @@ export function ReceiptPreparation({
                 if (accepted !== true) throw new Error(t('receipts.prepare.saveUnconfirmed'));
                 setSaved(true);
               }}/>}
-            {result && !normalized && <ReceiptReview key={result?.engine==='paddle-tiny'?'paddle':'original'} t={t} formats={formats}
+            {result && !normalized && <ReceiptReview key={`${result?.engine??'original'}:${result?.stage??'initial'}`} t={t} formats={formats}
               receipt={receipt} ocrResult={result} resumeDraft={legacyReviewDraft} onDraftChange={setLegacyReviewDraft} ocrAlternatives={comparison?.photo === photo ? comparison.alternatives : []} canReparse={operationId === null} catalog={catalog} locations={locations} purchaseData={purchaseData}
               onConfirm={onConfirm ? submit : undefined} canConfirm={canConfirm} locked={locked}
             />}

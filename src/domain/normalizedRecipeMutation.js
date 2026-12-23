@@ -2,7 +2,7 @@ import { isLinkedRecipeShopping } from './linkedRecipeShoppingContract.js';
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const id = value => typeof value === 'string' && value.trim().length > 0;
 const fields = new Set(['name', 'category', 'recipeUrl', 'recipeText', 'photoPath', 'pdfPath',
-  'ingredients', 'recipeServings', 'recipeSteps', 'recipeIngredients']);
+  'ingredients', 'recipeServings', 'recipeSteps', 'recipeIngredients', 'recipeToTry', 'recipeFreezable']);
 
 export function isNormalizedRecipeMutation(payload) {
   if (!object(payload) || !['changes,expected,id','changes,expected,id,linkedShopping'].includes(Object.keys(payload).sort().join(',')) || !id(payload.id)) return false;
@@ -15,6 +15,10 @@ export function isNormalizedRecipeMutation(payload) {
   for (const [key, value] of Object.entries(changes)) {
     if (['ingredients', 'recipeIngredients', 'recipeSteps'].includes(key)) {
       if (!Array.isArray(value)) return false;
+    } else if (key === 'recipeToTry') {
+      if (typeof value !== 'boolean') return false;
+    } else if (key === 'recipeFreezable') {
+      if (value !== null && typeof value !== 'boolean') return false;
     } else if (key === 'recipeServings') {
       if (value !== null && (!Number.isSafeInteger(value) || value <= 0)) return false;
     } else if (typeof value !== 'string' || (key === 'name' && (!id(value) || value.length > 300))) return false;

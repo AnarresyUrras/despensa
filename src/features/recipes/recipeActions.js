@@ -259,12 +259,12 @@ export function createRecipeActions({
   };
 
   // Neues Rezept = Gericht ohne Portionen (Vorlage im Gefrierschrank-Bereich)
-  const createRecipe = async ({ name, category = '', recipeUrl, photo, pdf, ingredients, recipeDetails, recipeText = '' }) => {
+  const createRecipe = async ({ name, category = '', recipeUrl, photo, pdf, ingredients, recipeDetails, recipeText = '', recipeToTry, recipeFreezable }) => {
     if (!name?.trim()) return null;
     const action = beginFileAction();
     if (!action) return null;
     try {
-      const details = recipeDetailsForSave(recipeDetails);
+      const details = { ...recipeDetailsForSave(recipeDetails), ...(typeof recipeToTry === 'boolean' ? { recipeToTry } : {}), ...(recipeFreezable === null || typeof recipeFreezable === 'boolean' ? { recipeFreezable } : {}) };
       const draft = getFileDraft('create-recipe', [name, category, recipeUrl, ingredients, details, recipeText], photo, pdf);
       const id = draft.id;
       const files = photo || pdf ? await prepareFiles(draft, action) : { photoPath: '', pdfPath: '' };
@@ -334,7 +334,9 @@ export function createRecipeActions({
         name: form.name.trim(), category: form.category, recipeUrl: normUrl(form.recipeUrl),
         recipeText: form.recipeText,
         ingredients: libraryIngredients(dataRef.current, form.ingredients, original.ingredients),
-        ...recipeDetailsForSave(form.recipeDetails, original)
+        ...recipeDetailsForSave(form.recipeDetails, original),
+        ...(typeof form.recipeToTry === 'boolean' ? { recipeToTry: form.recipeToTry } : {}),
+        ...(form.recipeFreezable === null || typeof form.recipeFreezable === 'boolean' ? { recipeFreezable: form.recipeFreezable } : {})
       };
       const draft = getFileDraft(key, [original, changes, form.removePhoto, form.removePdf], form.photo, form.pdf, original.id);
       const oldPhoto = form.removePhoto ? '' : original.photoPath ?? '';

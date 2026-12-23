@@ -85,13 +85,13 @@ test('searches ordinary pantry and freezer stock, but does not offer a cooked TK
 test('keeps long result sets compact and does not save a selection hidden by a new query', () => {
   const alternatives = Array.from({ length: 10 }, (_, n) => ({
     ...stock[0], id: `variant-${n + 1}`, name: `Hackfleisch Sorte ${n + 1}`
-  }));
+  })).reverse();
   renderApp({ freezerMeals: [meal], stock: alternatives, cooks: [cook], shopping: [] });
   fireEvent.click(shortageButton());
   chooseStock();
-  expect(screen.getAllByRole('radio')).toHaveLength(4);
+  expect(screen.getAllByRole('radio').map(radio => radio.value)).toEqual(['variant-1','variant-2','variant-3','variant-4']);
   fireEvent.click(screen.getByRole('button', { name: 'Weitere Treffer anzeigen (6)' }));
-  expect(screen.getAllByRole('radio')).toHaveLength(10);
+  expect(screen.getAllByRole('radio').map(radio => radio.value)).toEqual(Array.from({length:10},(_,i)=>'variant-'+(i+1)));
   selectHit(/Hackfleisch Sorte 10/);
   const search = screen.getByRole('searchbox', { name: 'Vorrat und TK durchsuchen' });
   fireEvent.change(search, { target: { value: 'Sorte 2' } });

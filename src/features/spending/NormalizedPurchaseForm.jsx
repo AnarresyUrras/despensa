@@ -7,6 +7,8 @@ import { selectNormalizedLocationOptions } from '../../domain/normalizedHousehol
 import { withKitchenLocationNames } from '../../domain/kitchenLocationPresentation.js';
 import { isGenericRetailerName, resolveRetailer } from '../../domain/retailerAliases.js';
 
+import { matchingReceiptProducts, receiptPackageSuggestion } from './receiptProductQuickEntry.js';
+
 const packageLabels = {
   packages: 'spending.unit.packages',
   cans: 'spending.unit.cans',
@@ -42,6 +44,7 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
   const [discountTargets, setDiscountTargets] = useState(() => new Map(restored?.discountTargets ?? []));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [advancedLines, setAdvancedLines] = useState(() => new Set((restored?.lines ?? initialDraft?.lines ?? []).filter(line => line.ean || line.onOffer || line.stockUnit !== 'packages').map(line => line.id)));
   const submitting = useRef(false);
   const [expectedTotal, setExpectedTotal] = useState(restored?.expectedTotal ?? initialDraft?.expectedTotal ?? '');
   useEffect(() => {
@@ -58,9 +61,25 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
     } catch { /* Incomplete inputs are reviewed on submission. */ }
   }
   const change = (id, patch) => setLines(previous => previous.map(line => line.id === id ? { ...line, ...patch } : line));
+  function assign(line, destination, origin) {
+    const suggestion = compactReceipt && destination === 'new' && !line.packSize && !line.packUnit
+      ? receiptPackageSuggestion(line.description) : {};
+    change(line.id, { destination, allowNewVariant: false, productId: '', locationId: compactReceipt && destination === 'new' && locations.length === 1 ? locations[0].id : '', ...suggestion });
+    if (compactReceipt && ['existing','new'].includes(destination)) {
+      const details = origin.closest('fieldset')?.querySelector('details');
+      if (details) details.open = true;
+    }
+  }
+  function linkExisting(line, product) {
+    change(line.id, { destination: 'existing', productId: product.id, locationId: product.defaultLocationId ?? '', packSize: product.packSize ?? '', packUnit: product.packUnit ?? '' });
+  }
   async function submit(event) {
     event.preventDefault();
     if (submitting.current) return;
+    if (compactReceipt && lines.some(line => line.destination === 'new' && !line.allowNewVariant && matchingReceiptProducts(line, data.products).length)) {
+      setError(t('spending.quick.possibleDuplicate'));
+      return;
+    }
     submitting.current = true;
     setError('');
     setBusy(true);
@@ -116,27 +135,38 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
       {lines.map((line, index) => {
         const destinationControl = (
         <label>{t('spending.field.destination')}<select required value={line.destination} onChange={event => {
-          change(line.id, { destination: event.target.value, productId: '', locationId: '' });
-          if (compactReceipt && ['existing','new'].includes(event.target.value)) {
-            const details = event.target.closest('fieldset')?.querySelector('details');
-            if (details) details.open = true;
-          }
+          assign(line, event.target.value, event.target);
         }}><option value="">{t('spending.form.select')}</option><option value="expense">{t('spending.form.expenseOnly')}</option><option value="existing">{t('spending.form.existingProduct')}</option><option value="new">{t('spending.form.newProduct')}</option></select></label>
         );
+        const packageSuggestion = compactReceipt && line.destination === 'new' ? receiptPackageSuggestion(line.description) : {};
         const lineFields = <>
-        <label>{t('spending.field.description')}<input required value={line.description} onChange={event => change(line.id, { description: event.target.value })}/></label>
+        <label>{t('spending.field.description')}<input required value={line.description} onChange={event => change(line.id, { description: event.target.value, allowNewVariant: false })}/></label>
         <label>{t('spending.field.amount')}<input required inputMode="decimal" value={line.amount} onChange={event => change(line.id, { amount: event.target.value })}/></label>
         {line.destination === 'existing' && <label>{t('spending.field.product')}<select required value={line.productId} onChange={event => {
           const product = data.products.find(record => record.id === event.target.value);
           change(line.id, { productId: event.target.value, locationId: product?.defaultLocationId ?? '', packSize: product?.packSize ?? '', packUnit: product?.packUnit ?? '' });
         }}><option value="">{t('spending.form.select')}</option>{data.products.map(product => <option key={product.id} value={product.id}>{product.name}</option>)}</select></label>}
-        {line.destination === 'new' && <><label>EAN<input value={line.ean} onChange={event => change(line.id, { ean: event.target.value })}/></label><label>{t('spending.field.packageKind')}<select value={line.stockUnit} onChange={event => change(line.id, { stockUnit: event.target.value })}>{Object.entries(packageLabels).map(([unit, key]) => <option key={unit} value={unit}>{t(key)}</option>)}</select></label></>}
+        {line.destination === 'new' && compactReceipt && matchingReceiptProducts(line, data.products).length > 0 &&
+          <div className="notice"><p>{t('spending.quick.possibleDuplicate')}</p>
+            {matchingReceiptProducts(line, data.products).map(product => <Button key={product.id} type="button" variant="outline" onClick={() => linkExisting(line, product)}>{t('spending.quick.useExisting', { name: product.name })}</Button>)}
+            <label><input type="checkbox" required checked={Boolean(line.allowNewVariant)} onChange={event => change(line.id, { allowNewVariant: event.target.checked })}/>{t('spending.quick.confirmVariant')}</label>
+          </div>}
         {['new','existing'].includes(line.destination) && <>
           <label>{t('spending.field.location')}<select required value={line.locationId} onChange={event => change(line.id, { locationId: event.target.value })}><option value="">{t('spending.form.select')}</option>{locations.map(location => <option key={location.id} value={location.id}>{location.displayName ?? location.name}</option>)}</select></label>
           <label>{t('spending.field.quantity')}<input required type="number" min="1" step="1" value={line.packageCount} onChange={event => change(line.id, { packageCount: event.target.value })}/></label>
+          {compactReceipt && !line.packageCount && <Button type="button" variant="outline" onClick={() => change(line.id, { packageCount: '1' })}>{t('spending.quick.onePackage')}</Button>}
+          {packageSuggestion.packSize && String(line.packSize) === packageSuggestion.packSize && line.packUnit === packageSuggestion.packUnit && <small className="muted">{t('spending.quick.sizeHint')}</small>}
           <label>{t('spending.field.packSize')}<input required type="number" min="0.001" step="any" value={line.packSize} onChange={event => change(line.id, { packSize: event.target.value })}/></label>
           <label>{t('spending.field.packUnit')}<select required value={line.packUnit} onChange={event => change(line.id, { packUnit: event.target.value })}><option value="">{t('spending.form.select')}</option><option value="g">g</option><option value="ml">ml</option><option value="pieces">{t('spending.form.pieces')}</option></select></label>
+          {compactReceipt && <Button type="button" variant="ghost" aria-expanded={advancedLines.has(line.id)} onClick={() => setAdvancedLines(previous => {
+            const next = new Set(previous);
+            if (next.has(line.id)) next.delete(line.id); else next.add(line.id);
+            return next;
+          })}>{t('spending.quick.optional')}</Button>}
+          {(!compactReceipt || advancedLines.has(line.id)) && <>
+          {line.destination === 'new' && <><label>EAN<input value={line.ean} onChange={event => change(line.id, { ean: event.target.value, allowNewVariant: false })}/></label><label>{t('spending.field.packageKind')}<select value={line.stockUnit} onChange={event => change(line.id, { stockUnit: event.target.value })}>{Object.entries(packageLabels).map(([unit, key]) => <option key={unit} value={unit}>{t(key)}</option>)}</select></label></>}
           <label>{t('spending.field.onOffer')}<select value={line.onOffer} onChange={event => change(line.id, { onOffer: event.target.value })}><option value="">{t('spending.form.unknown')}</option><option value="yes">{t('spending.form.yes')}</option><option value="no">{t('spending.form.no')}</option></select></label>
+          </>}
         </>}
         <Button type="button" disabled={lines.length === 1} onClick={() => setLines(previous => previous.filter(item => item.id !== line.id))}>{t('spending.form.removeLine')}</Button>
         </>;
@@ -153,6 +183,7 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
             {line.receiptKind === 'deposit' && <small>{t('receipts.prepare.depositLine')}</small>}
             {line.receiptQuantity && line.destination !== 'expense' && <small>{t('receipts.prepare.quantityHint', { count: line.receiptQuantity })}</small>}
             {destinationControl}
+            {line.destination === '' && <Button type="button" variant="outline" onClick={event => assign(line, 'new', event.currentTarget)}>{t('spending.form.newProduct')}</Button>}
             <details className="receipt-line-fields" ref={node => { if (node && !line.description.trim()) node.open = true; }}>
               <summary>{t('receipts.prepare.editLine')}</summary>
               {lineFields}

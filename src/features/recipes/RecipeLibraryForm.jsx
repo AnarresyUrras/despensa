@@ -3,6 +3,7 @@ import { useAppLocale } from '../../i18n/appLocale.js';
 import { Button } from '../../components/ui/Button.jsx';
 import { StructuredRecipeEditor } from './StructuredRecipeEditor.jsx';
 import { IngredientsEditor } from './IngredientsEditor.jsx';
+import { prepareImportedRecipeDetails } from './automaticIngredientReferences.js';
 import { createRecipeDetailsDraft } from './recipeDetails.js';
 import { useRecipePdfImport } from './import/useRecipePdfImport.js';
 import { RecipePdfReview } from './import/RecipePdfReview.jsx';
@@ -11,6 +12,7 @@ import { categoryLabel, recipeCategories } from './recipeLibrary.js';
 export function RecipeLibraryForm({ meal, meals, stock, connected, normalized, structured, importPdf, disabled, onSave, onCancel }) {
   const { t } = useAppLocale();
   const [form, setForm] = useState(() => ({
+    ...((normalized || !connected) ? { recipeToTry: meal?.recipeToTry === true, recipeFreezable: typeof meal?.recipeFreezable === 'boolean' ? meal.recipeFreezable : null } : {}),
     name: meal?.name ?? '', category: meal?.category ?? '', recipeUrl: meal?.recipeUrl ?? '',
     recipeText: meal?.recipeText ?? '', recipeDetails: createRecipeDetailsDraft(meal, Boolean(meal?.shoppingIntents?.length)),
     ingredients: (meal?.ingredients ?? []).map(item => ({ ...item })),
@@ -35,8 +37,11 @@ export function RecipeLibraryForm({ meal, meals, stock, connected, normalized, s
 
   function acceptPdf() {
     const imported = pdfImport.accept();
-    if (imported) change({ name: form.name.trim() || imported.titleCandidate,
-      recipeText: imported.sourceText, recipeDetails: meal?.shoppingIntents?.length ? { ...imported.draft, recipeIngredients: imported.draft.recipeIngredients.map(item => ({ ...item, shoppingIngredientId: crypto.randomUUID() })) } : imported.draft });
+    if (imported) {
+      const draft = prepareImportedRecipeDetails(imported.draft, form.recipeDetails, stock, meals, normalized ? 2 : 1);
+      change({ name: form.name.trim() || imported.titleCandidate,
+        recipeText: imported.sourceText, recipeDetails: meal?.shoppingIntents?.length ? { ...draft, recipeIngredients: draft.recipeIngredients.map(item => ({ ...item, shoppingIngredientId: crypto.randomUUID() })) } : draft });
+    }
   }
 
   return <section className="card recipe-library-form">
@@ -49,6 +54,16 @@ export function RecipeLibraryForm({ meal, meals, stock, connected, normalized, s
             <option value="">{t('recipes.library.uncategorized')}</option>
             {categories.map(category => <option key={category} value={category}>{categoryLabel(category, t)}</option>)}
           </select></label>
+          {(normalized || !connected) && <>
+            <label className="recipe-library-check"><input type="checkbox" checked={form.recipeToTry === true}
+              onChange={event => change({ recipeToTry: event.target.checked })}/>{t('recipes.labels.toTry')}</label>
+            <label>{t('recipes.labels.freezable')}<select value={form.recipeFreezable === true ? 'yes' : form.recipeFreezable === false ? 'no' : 'unknown'}
+              onChange={event => change({ recipeFreezable: event.target.value === 'unknown' ? null : event.target.value === 'yes' })}>
+              <option value="unknown">{t('recipes.labels.unknown')}</option>
+              <option value="yes">{t('recipes.labels.yes')}</option>
+              <option value="no">{t('recipes.labels.no')}</option>
+            </select></label>
+          </>}
           <label>{t('recipes.editor.link')}<input value={form.recipeUrl} onChange={event => change({ recipeUrl: event.target.value })}/></label>
           <label>{t('recipes.editor.photo')}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={!connected}
             onChange={event => change({ photo: event.target.files?.[0] ?? null, removePhoto: false })}/></label>

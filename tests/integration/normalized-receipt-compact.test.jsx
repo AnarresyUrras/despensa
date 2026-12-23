@@ -44,3 +44,42 @@ it('interpolates Spanish receipt amounts and allows explicit format selection be
   expect(screen.getByLabelText('Fecha').value).toBe('');
   expect(submit).not.toHaveBeenCalled();
 });
+
+it('opens new product inline, suggests only explicitly printed package size and keeps OCR evidence and optional settings intact', async () => {
+  const draft=createNormalizedReceiptDraft({retailer:'NORMA',date:'2026-03-16',totalCents:349,items:[
+    {kind:'product',description:'Reis 0,5 kg',amountCents:349}
+  ]});
+  const location={id:'loc-b5c7a598-6fe5-88ec-8f08-b3f004c578be',type:'cabinet',number:1,customName:null};
+  const submit=vi.fn();
+  const changes=vi.fn();
+  render(<NormalizedPurchaseForm compactReceipt initialDraft={draft} data={{retailers:[],locations:[location],products:[]}} onDraftChange={changes} onSubmit={submit}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Neues Produkt',exact:true}));
+  expect(screen.getByLabelText('Zuordnung').value).toBe('new');
+  expect(screen.getByLabelText('Beschreibung').value).toBe('Reis 0,5 kg');
+  expect(screen.getByLabelText('Betrag (€)').value).toBe('3.49');
+  expect(screen.getByLabelText('Lagerort').value).toBe(location.id);
+  expect(screen.getByLabelText('Inhalt je Verpackung').value).toBe('500');
+  expect(screen.getByLabelText('Einheit').value).toBe('g');
+  expect(screen.getByLabelText('Anzahl').value).toBe('');
+  expect(screen.queryByLabelText('EAN')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'1 Verpackung'}));
+  expect(screen.getByLabelText('Anzahl').value).toBe('1');
+  fireEvent.click(screen.getByRole('button',{name:'Optionale Produktdaten'}));
+  expect(screen.getByLabelText('EAN')).toBeTruthy();
+  expect(changes.mock.calls.at(-1)[0].lines[0]).toMatchObject({destination:'new',packageCount:'1',packSize:'500',packUnit:'g'});
+  expect(submit).not.toHaveBeenCalled();
+});
+
+it('suggests linking an existing exact name explicitly, without creating or changing any product', () => {
+  const draft=createNormalizedReceiptDraft({retailer:'NORMA',date:'2026-03-16',totalCents:349,items:[
+    {kind:'product',description:'Reis',amountCents:349}
+  ]});
+  const product={id:'product-00000000-0000-4000-8000-000000000001',name:'Reis',packSize:500,packUnit:'g',defaultLocationId:null};
+  const changes=vi.fn();
+  const submit=vi.fn();
+  render(<NormalizedPurchaseForm compactReceipt initialDraft={draft} data={{retailers:[],locations:[],products:[product]}} onDraftChange={changes} onSubmit={submit}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Neues Produkt',exact:true}));
+  fireEvent.click(screen.getByRole('button',{name:'Vorhandenes Produkt verwenden: Reis'}));
+  expect(changes.mock.calls.at(-1)[0].lines[0]).toMatchObject({destination:'existing',productId:product.id,packSize:500,packUnit:'g'});
+  expect(submit).not.toHaveBeenCalled();
+});

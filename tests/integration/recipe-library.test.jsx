@@ -1,5 +1,5 @@
 import { describe, test, expect, vi } from 'vitest';
-import { screen, within, waitFor } from '@testing-library/react';
+import { screen, within, waitFor, fireEvent } from '@testing-library/react';
 import { renderApp, state, goTab, click, type } from '../helpers.jsx';
 
 const soup = { id: 'm1', name: 'Fictional soup', category: 'Suppe', portions: 0, small: 0, date: '2026-01-01',
@@ -72,4 +72,22 @@ describe('RECIPE-04 standalone library', () => {
     await waitFor(() => expect(screen.getByText('Cook carrots')).toBeTruthy());
     expect(state().freezerMeals[0].portions).toBe(0);
   });
+});
+
+test('shows unknown legacy status and edits recipe labels without changing physical or recipe data', async () => {
+  renderApp({ freezerMeals: [soup, frozen] }, 'Rezepte');
+  click(screen.getByRole('button', { name: /Fictional frozen recipe/ }));
+  const detail = screen.getByRole('article', { name: 'Rezeptdetails' });
+  expect(within(detail).getByText('Einfrieren: offen')).toBeTruthy();
+  const original = state().freezerMeals.find(meal=>meal.id===frozen.id);
+  click(button('Rezept bearbeiten'));
+  click(screen.getByLabelText('Neu / zum Ausprobieren'));
+  expect(screen.getByLabelText('Einfrierbar').value).toBe('unknown');
+  // Select explicitly; neither a recipe nor an empty value implies false.
+  const select=screen.getByLabelText('Einfrierbar');
+  fireEvent.change(select,{target:{value:'no'}});
+  click(button('Speichern'));
+  await waitFor(()=>expect(state().freezerMeals.find(meal=>meal.id===frozen.id)).toMatchObject({recipeToTry:true,recipeFreezable:false}));
+  expect(state().freezerMeals.find(meal=>meal.id===frozen.id)).toMatchObject({...original,recipeToTry:true,recipeFreezable:false});
+  expect(within(screen.getByRole('article',{name:'Rezeptdetails'})).getByText('Nicht einfrierbar')).toBeTruthy();
 });

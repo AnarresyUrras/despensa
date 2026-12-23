@@ -80,11 +80,14 @@ export function linkedShoppingChanges(data, nextMeals) {
   const next = new Map(linkedShoppingRows({ ...data, freezerMeals: nextMeals }).map(row => [row.id,row]));
   return [...new Set([...before.keys(),...next.keys()])].sort(compare).flatMap(id => {
     const expected = before.get(id) || null, row = next.get(id) || null;
-    if (expected?.cartChecked === true && row) {
+    if (expected && row) {
       const {cartChecked: _checked,...original} = expected;
       const link = row.recipeLink;
       const ingredientOf = meals => meals.find(m=>m.id===link.recipeId)?.recipeIngredients?.find((ingredient,index)=>shoppingIngredientId(ingredient,index)===link.ingredientId);
       if (equal(original,row) && equal(ingredientOf(data.freezerMeals),ingredientOf(nextMeals))) return [];
+      // Even if our snapshot is unchecked, another household member may
+      // check while we save. Send an explicit reset on ingredient changes.
+      return [{ id, expected, next: row }];
     }
     return equal(expected,row) ? [] : [{ id, expected, next: row }];
   });

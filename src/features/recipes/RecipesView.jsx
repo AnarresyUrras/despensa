@@ -24,6 +24,8 @@ function RecipeMetadata({ meal, t }) {
   return <span className="recipe-library-meta">
     {meal.recipeServings > 0 && <span><UsersRound size={15}/>{t('recipes.library.servings', { count: meal.recipeServings })}</span>}
     {meal.recipeSteps?.length > 0 && <span>{t('recipes.library.steps', { count: meal.recipeSteps.length })}</span>}
+    {meal.recipeToTry === true && <span className="recipe-label recipe-label-new">{t('recipes.labels.toTry')}</span>}
+    <span className="recipe-label" data-freezable={meal.recipeFreezable === true ? 'yes' : meal.recipeFreezable === false ? 'no' : 'unknown'}>{t(meal.recipeFreezable === true ? 'recipes.labels.badgeYes' : meal.recipeFreezable === false ? 'recipes.labels.badgeNo' : 'recipes.labels.badgeUnknown')}</span>
   </span>;
 }
 
