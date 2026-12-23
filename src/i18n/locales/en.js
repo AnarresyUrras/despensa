@@ -1336,6 +1336,8 @@ export const en = {
     'match.saved': 'The match is saved when you save the recipe.',
     'match.sizedOption': '{name} · {location} · {size} {unit}',
     'match.suggested': 'Suggested: {name}',
+    'match.acceptSuggestion': 'Accept suggestion',
+    'match.acceptSuggestionIndexed': 'Accept suggestion for ingredient {index}: {name}',
     'timer.add': 'Add timer',
     'timer.clock': '{minutes}:{seconds}',
     'timer.defaultName': 'Timer {index}',

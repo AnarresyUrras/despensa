@@ -16,7 +16,12 @@ describe('RECIPE-03 ingredient selection editor', () => {
     const control = screen.getByLabelText('Vorratsprodukt 1');
     expect(control.value).toBe('');
     expect(screen.getByText('Vorschlag: Basmati Reis')).toBeTruthy();
-    fireEvent.change(control, { target: { value: 'rice' } });
+    const accept = screen.getByRole('checkbox', { name: 'Vorschlag für Zutat 1 übernehmen: Basmati Reis' });
+    expect(accept.checked).toBe(false);
+    fireEvent.click(accept);
+    expect(control.value).toBe('rice');
+    expect(screen.getByLabelText('Zuordnung wiederverwenden 1').checked).toBe(true);
+    expect(screen.queryByRole('checkbox', { name: /Vorschlag für Zutat/ })).toBeNull();
     expect(JSON.parse(screen.getByLabelText('Saved draft').textContent).recipeIngredients[0].stockId).toBe('rice');
     fireEvent.change(screen.getByLabelText('Rezeptzutat 1'), { target: { value: 'Mehl' } });
     expect(control.value).toBe('');
@@ -58,4 +63,14 @@ test('matches newly typed full names and offers explicit completion for existing
   fireEvent.click(screen.getByRole('button',{name:'Eindeutige Zuordnungen ergänzen'}));
   expect(control.value).toBe('flour');
   expect(saved()).toMatchObject({stockId:'flour',reuseMapping:true});
+});
+
+test('does not offer one-click acceptance for ambiguous or absent suggestions', () => {
+  render(<Harness products={[...stock, { ...stock[0], id:'other', name:'Jasmin Reis' }]}/>);
+  const control = screen.getByLabelText('Vorratsprodukt 1');
+  expect(control.value).toBe('');
+  expect(screen.queryByRole('checkbox', { name: /Vorschlag für Zutat/ })).toBeNull();
+  fireEvent.change(screen.getByLabelText('Rezeptzutat 1'), {target:{value:'Salz'}});
+  expect(control.value).toBe('');
+  expect(screen.queryByRole('checkbox', { name: /Vorschlag für Zutat/ })).toBeNull();
 });

@@ -885,6 +885,8 @@ export const es = {
     'match.saved': 'La correspondencia se guardará al guardar la receta.',
     'match.sizedOption': '{name} · {location} · {size} {unit}',
     'match.suggested': 'Sugerencia: {name}',
+    'match.acceptSuggestion': 'Aceptar sugerencia',
+    'match.acceptSuggestionIndexed': 'Aceptar sugerencia del ingrediente {index}: {name}',
     'timer.add': 'Añadir temporizador',
     'timer.clock': '{minutes}:{seconds}',
     'timer.defaultName': 'Temporizador {index}',

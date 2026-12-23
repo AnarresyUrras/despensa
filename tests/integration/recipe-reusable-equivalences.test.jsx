@@ -16,7 +16,7 @@ describe('RECIPE-03 reuse in recipe editor', () => {
     expect(control.value).toBe('');
     expect(screen.queryByLabelText('Zuordnung wiederverwenden 1')).toBeNull();
     expect(screen.getByText('Bekannte Zuordnung: Basmati')).toBeTruthy();
-    fireEvent.change(control, { target: { value: 'new' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Vorschlag für Zutat 1 übernehmen: Basmati' }));
     expect(screen.getByLabelText('Zuordnung wiederverwenden 1').checked).toBe(true);
     expect(JSON.parse(screen.getByLabelText('Saved draft').textContent).recipeIngredients[0]).toMatchObject({ stockId: 'new', productEan: '123', reuseMapping: true });
     fireEvent.change(screen.getByLabelText('Rezeptzutat 1'), { target: { value: 'Mehl' } });

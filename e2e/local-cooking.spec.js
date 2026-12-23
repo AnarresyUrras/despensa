@@ -107,7 +107,10 @@ test('matches a structured ingredient, cancels cooking without writes, then dedu
   await editor.getByRole('textbox', { name: 'Menge der Rezeptzutat 1', exact: true }).fill('1000');
   await editor.getByRole('textbox', { name: 'Einheit der Rezeptzutat 1', exact: true }).fill('g');
   await expect(editor.getByText('Vorschlag: ' + riceName, { exact: true })).toBeVisible();
-  await editor.getByRole('combobox', { name: 'Vorratsprodukt 1', exact: true }).selectOption(stockId);
+  const accept = editor.getByRole('checkbox', { name: 'Vorschlag für Zutat 1 übernehmen: ' + riceName, exact: true });
+  await expect(accept).not.toBeChecked();
+  await accept.click();
+  await expect(editor.getByRole('combobox', { name: 'Vorratsprodukt 1', exact: true })).toHaveValue(stockId);
   await expect(editor.getByRole('checkbox', { name: 'Zuordnung wiederverwenden 1', exact: true })).toBeChecked();
 
   await saveAndChooseRecipe(page, structuredName);
