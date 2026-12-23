@@ -32,18 +32,58 @@ test('v2 notification center synchronizes personal state, isolates households, r
     p_household_id: hid, p_stock_id: stockId, p_expected_unit: 'cans', p_expected_revision: null,
     p_rule: { startDate: day(), quantity: 1, interval: 1, intervalUnit: 'day', minimumStock: 7, enabled: true, notificationsEnabled: true }
   });
+  // The first product is already a derived shopping requirement (3 < min 4).
+  // A separate product has only a consumption-rule threshold so the test
+  // genuinely exercises the explicit restock creation path as well.
+  const restockOnly = await rpc(a.client, 'create_normalized_manual_stock', {
+    p_household_id: hid, p_operation_id: randomUUID(), p_payload: {
+      name: 'Hinweis-Linsen', ean: '', locationId: cabinet.id, freezerLayoutId: null, freezerBoxId: null,
+      stockUnit: 'cans', packSize: 400, packUnit: 'g', closed: 3, opened: 0,
+      openedRemaining: null, remainingEstimated: false, min: 0, expiry: ''
+    }
+  });
+  const restockStockId = restockOnly.stockId;
+  await rpc(a.client, 'save_inventory_consumption_rule_checked', {
+    p_household_id: hid, p_stock_id: restockStockId, p_expected_unit: 'cans', p_expected_revision: null,
+    p_rule: { startDate: day(), quantity: 1, interval: 1, intervalUnit: 'day', minimumStock: 7, enabled: true, notificationsEnabled: true }
+  });
+  const restockNotice = name => notices(page, 'restock').filter({
+    has: page.getByRole('heading', { name, exact: true })
+  });
+  const overlap = restockNotice('Hinweis-Bohnen');
+  const explicitRestock = restockNotice('Hinweis-Linsen');
+  const readShopping = () => rows(a.client.from('household_items').select('id,data').eq('household_id', hid).eq('kind', 'shopping'));
   await signIn(page, a);
   await nav(page, 'Benachrichtigungen');
   await expect(notices(page, 'expiry')).toHaveCount(1);
-  await expect(notices(page, 'restock')).toHaveCount(1);
+  await expect(notices(page, 'restock')).toHaveCount(2);
   await expect(notices(page, 'low')).toHaveCount(0);
   await button(notices(page, 'expiry'), 'Öffnen').click();
   await expect(page.locator('[data-notification-stock="' + encodeURIComponent(stockId) + '"]')).toBeFocused();
   await nav(page, 'Benachrichtigungen');
-  await button(notices(page, 'restock'), 'Auf die Einkaufsliste').click();
-  await expect(notices(page, 'restock').getByText('Auf der Einkaufsliste', { exact: true })).toBeVisible();
-  const shoppingRows = await rows(a.client.from('household_items').select('id,data').eq('household_id', hid).eq('kind', 'shopping'));
-  expect(shoppingRows.filter(row => row.id.startsWith('restock:'))).toHaveLength(1);
+  await expect(overlap.getByText('Auf der Einkaufsliste', { exact: true })).toBeVisible();
+  await expect(button(overlap, 'Auf die Einkaufsliste')).toHaveCount(0);
+  await expect(button(explicitRestock, 'Auf die Einkaufsliste')).toBeEnabled();
+  expect((await readShopping()).filter(row => row.id.startsWith('restock:'))).toEqual([]);
+
+  // The overlap is visible as exactly one automatic requirement, not a
+  // second persisted restock row. The second product is not yet listed.
+  await nav(page, 'Einkaufsliste');
+  await expect(button(page, 'Hinweis-Bohnen abhaken')).toHaveCount(1);
+  await expect(button(page, 'Hinweis-Linsen abhaken')).toHaveCount(0);
+  await nav(page, 'Benachrichtigungen');
+  await button(explicitRestock, 'Auf die Einkaufsliste').click();
+  await expect(explicitRestock.getByText('Auf der Einkaufsliste', { exact: true })).toBeVisible();
+  await expect(overlap.getByText('Auf der Einkaufsliste', { exact: true })).toBeVisible();
+  const persistedRestock = (await readShopping()).filter(row => row.id.startsWith('restock:'));
+  expect(persistedRestock).toHaveLength(1);
+  expect(persistedRestock[0].data).toMatchObject({ stockId: restockStockId, done: false });
+  const stockRows = await rows(a.client.from('household_items').select('id,data').eq('household_id', hid).eq('kind', 'stock'));
+  expect(stockRows.filter(row => [stockId, restockStockId].includes(row.id)).map(row => row.data.closed)).toEqual([3, 3]);
+  await nav(page, 'Einkaufsliste');
+  await expect(button(page, 'Hinweis-Bohnen abhaken')).toHaveCount(1);
+  await expect(button(page, 'Hinweis-Linsen abhaken')).toHaveCount(1);
+  await nav(page, 'Benachrichtigungen');
   await button(notices(page, 'expiry'), '24 Stunden zurückstellen').click();
   await expect(notices(page, 'expiry')).toHaveCount(0);
   await page.reload();

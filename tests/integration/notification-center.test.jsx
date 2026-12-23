@@ -1,7 +1,8 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, render, screen, fireEvent, within } from '@testing-library/react';
 import { NotificationCenter } from '../../src/features/notifications/NotificationCenter.jsx';
-import { defaultNotificationPreferences } from '../../src/features/notifications/notificationRules.js';
+import { defaultNotificationPreferences, deriveNotifications } from '../../src/features/notifications/notificationRules.js';
+import { hasRestockShoppingItem, projectShoppingState, selectShoppingItems } from '../../src/features/shopping/shoppingRequirements.js';
 afterEach(cleanup);
 
 test('filters reminders, provides safe expiry guidance, and uses accessible personal controls and exact entity routing', () => {
@@ -39,4 +40,30 @@ test('dashboard exposes a separate accessible notification shortcut without modi
   fireEvent.click(within(dashboard).getByRole('button', { name: 'Benachrichtigungen' }));
   expect(screen.getByRole('heading', { name: 'Benachrichtigungen', level: 1 })).toBeTruthy();
   expect(state()).toEqual(before);
+});
+
+
+test('uses actual shopping projection to prevent a duplicate linked requirement while allowing a restock-only action', () => {
+  const overlap = { id: 'overlap', name: 'Fictional beans', closed: 3, opened: 0, min: 4, stockUnit: 'cans', unit: 'Dosen' };
+  const restockOnly = { id: 'restock-only', name: 'Fictional lentils', closed: 3, opened: 0, min: 0, stockUnit: 'cans', unit: 'Dosen' };
+  const today = '2026-03-29';
+  const rule = { revision: 'r1', stockUnit: 'cans', quantity: 1, interval: 1, intervalUnit: 'day', minimumStock: 7,
+    enabled: true, notificationsEnabled: true, startDate: today, processedOccurrences: 0 };
+  const data = { stock: [overlap, restockOnly], shopping: [], cooks: [], freezerMeals: [] };
+  const shopping = selectShoppingItems(projectShoppingState(data));
+  expect(shopping).toMatchObject([{ id: 'auto:overlap', stockId: 'overlap', qty: 1, done: false }]);
+  expect(data.shopping).toEqual([]);
+  const rules = new Map([[overlap.id, rule], [restockOnly.id, rule]]);
+  const items = deriveNotifications({ stock: data.stock, rules, today })
+    .map(item => ({ ...item, status: 'unread' }));
+  expect(items.map(item => item.category)).toEqual(['restock', 'restock']);
+  const add = vi.fn();
+  render(<NotificationCenter center={{ items, preferences: defaultNotificationPreferences, ready: true, canWrite: true }}
+    isRestockListed={product => hasRestockShoppingItem(shopping, product)} onAddRestock={add}/>);
+  const existingNotice = within(screen.getByRole('heading', { name: overlap.name }).closest('li'));
+  const explicitNotice = within(screen.getByRole('heading', { name: restockOnly.name }).closest('li'));
+  expect(existingNotice.getByText('Auf der Einkaufsliste')).toBeTruthy();
+  expect(existingNotice.queryByRole('button', { name: 'Auf die Einkaufsliste' })).toBeNull();
+  fireEvent.click(explicitNotice.getByRole('button', { name: 'Auf die Einkaufsliste' }));
+  expect(add).toHaveBeenCalledExactlyOnceWith(restockOnly, rule);
 });
