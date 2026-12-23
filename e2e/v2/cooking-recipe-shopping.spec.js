@@ -226,7 +226,8 @@ test('completes only unassigned exact recipe matches and preserves existing link
   const original = [
     {name:pantryName,qty:5,unit:'g'},
     {name:'Fixture one-off substitute',qty:10,unit:'g',stockId:stock.stockId,productId:stock.productId},
-    {name:'salt',qty:2,unit:'g'}
+    {name:'salt',qty:2,unit:'g'},
+    {name:'Fixture exact',qty:3,unit:'g'}
   ];
   await rpc(households,'mutate_normalized_recipe',{id:mealId,expected:null,changes:{name:title,ingredients:[],
     recipeServings:4,recipeIngredients:original,recipeSteps:['Mix.']}},mealId);
@@ -234,7 +235,7 @@ test('completes only unassigned exact recipe matches and preserves existing link
   await signIn(page,households.a);await nav(page,'Rezepte');
   await page.locator('.recipe-library-row').filter({hasText:title}).click();
   await button(page,'Rezept bearbeiten').click();
-  const controls = [1,2,3].map(i=>page.getByRole('combobox',{name:'Vorratsprodukt '+i,exact:true}));
+  const controls = [1,2,3,4].map(i=>page.getByRole('combobox',{name:'Vorratsprodukt '+i,exact:true}));
   await expect(controls[0]).toHaveValue('');
   await expect(controls[1]).toHaveValue(stock.stockId);
   await expect(controls[2]).toHaveValue('');
@@ -243,12 +244,24 @@ test('completes only unassigned exact recipe matches and preserves existing link
   await expect(page.getByRole('checkbox',{name:'Zuordnung wiederverwenden 1',exact:true})).toBeChecked();
   await expect(page.getByRole('checkbox',{name:'Zuordnung wiederverwenden 2',exact:true})).not.toBeChecked();
   await expect(controls[2]).toHaveValue('');
+  await expect(controls[3]).toHaveValue('');
+  const accept = page.getByRole('checkbox',{name:'Vorschlag für Zutat 4 übernehmen: '+pantryName,exact:true});
+  await expect(accept).not.toBeChecked();
+  await accept.click();
+  await expect(controls[3]).toHaveValue(stock.stockId);
+  await expect(page.getByRole('checkbox',{name:'Zuordnung wiederverwenden 4',exact:true})).toBeChecked();
+  await expect(controls[2]).toHaveValue('');
+  // Accepting changes only the draft; the database is unchanged until save.
+  await persisted(async()=> (await rows(households,'meal',mealId))[0]?.recipeIngredients).toEqual(original);
   await button(page,'Speichern').click();
-  const expected = [{...original[0],stockId:stock.stockId,productId:stock.productId,reuseMapping:true},original[1],original[2]];
+  const expected = [{...original[0],stockId:stock.stockId,productId:stock.productId,reuseMapping:true},original[1],original[2],
+    {...original[3],stockId:stock.stockId,productId:stock.productId,reuseMapping:true}];
   await persisted(async()=> (await rows(households,'meal',mealId))[0]?.recipeIngredients).toEqual(expected);
   await page.reload();await nav(page,'Rezepte');
   await page.locator('.recipe-library-row').filter({hasText:title}).click();await button(page,'Rezept bearbeiten').click();
   await expect(controls[0]).toHaveValue(stock.stockId);
   await expect(controls[2]).toHaveValue('');
+  await expect(controls[3]).toHaveValue(stock.stockId);
+  await expect(page.getByRole('checkbox',{name:'Zuordnung wiederverwenden 4',exact:true})).toBeChecked();
   expect(await Promise.all(['stock','shopping','cook','plan'].map(kind=>rows(households,kind)))).toEqual(before);
 });

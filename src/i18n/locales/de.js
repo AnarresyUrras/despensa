@@ -887,6 +887,8 @@ export const de = {
     'match.saved': 'Zuordnung gespeichert beim Speichern des Rezepts.',
     'match.sizedOption': '{name} · {location} · {size} {unit}',
     'match.suggested': 'Vorschlag: {name}',
+    'match.acceptSuggestion': 'Vorschlag übernehmen',
+    'match.acceptSuggestionIndexed': 'Vorschlag für Zutat {index} übernehmen: {name}',
     'timer.add': 'Timer hinzufügen',
     'timer.clock': '{minutes}:{seconds}',
     'timer.defaultName': 'Timer {index}',
