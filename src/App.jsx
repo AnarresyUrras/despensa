@@ -672,6 +672,7 @@ function App({ localeCatalogs } = {}) {
   const {
     addShopping,
     addMissingRecipeIngredients,
+    addRecommendedShortages,
     toggleShopping,
     registerReviewedShoppingPurchase,
     changeQty,
@@ -1354,6 +1355,7 @@ function App({ localeCatalogs } = {}) {
         {tab === 'recipes' && (
           <RecipesView key={JSON.stringify([session?.user?.id ?? 'local', household?.id ?? 'local', sessionVersion])}
             data={data} stock={resolvedStock} fileUrls={fileUrls}
+            offers={offersForDisplay} day={todayStr} onAddRecommendedShortages={addRecommendedShortages}
             selectedId={selectedRecipeId} onSelect={setSelectedRecipeId}
             example={showRecipeDemo ? <OnboardingRecipeDemo disabled={guideDisabled}
               onStart={() => setDemoCookingScope(onboarding.key)}/> : null}
