@@ -3,7 +3,7 @@
 // Keep OCR tolerance restricted to recognizable header and footer contexts.
 const domain = /^www[.,]\s*norma\s*(?:-\s*online|an\)\s*1ne)\s*[.,]\s*de$/i;
 // Accept a narrowly bounded OCR split of the known domain in the header.
-const splitDomain = /^www[.,]\s*nor\s*ma\s*-\s*onl\s*i?\s*ne\s*[.,]\s*de(?:\s+[a-z]{1,2})?$/i;
+const splitDomain = /^www[.,]\s*nor\s*ma\s*-\s*on[l1i!|]{1,3}\s*i?\s*ne\s*[.,]\s*de(?:\s+[a-z]{1,2})?$/i;
 const footer = /^(?:ARTIKEL(?:\s+\d+)?$|GEGEBEN|MASTERCARD|KARTENZAHLUNG|VISA|GIROCARD|EC-KARTE|KUNDENBELEG|TERMINAL-ID)\b|\bMWST\s+(?:ÜBERSICHT|ANTEIL)\b|^[A-Z]\s+\d{1,2}[,.]\d{2}\s*%/i;
 
 // A VAT table can be partial after OCR. Its recognized rows are evidence for

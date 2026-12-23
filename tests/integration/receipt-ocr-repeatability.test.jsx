@@ -9,7 +9,7 @@ const photo = new File(['fictional'], 'receipt.jpg', { type: 'image/jpeg' });
 const first = { text: 'REWE\nBROT 1,49\nSUMME 1,49', confidence: 95 };
 const second = { text: 'REWE\nBROT 1,59\nSUMME 1,59', confidence: 90 };
 const complete = (result = first) => async (_photo, options) => {
-  options.onDiagnostics({ status: 'success', totalMs: 100, passCount: 1, stages: [] });
+  options.onDiagnostics({ strategy: options.strategy, status: 'success', totalMs: 100, passCount: 1, stages: [] });
   return result;
 };
 const mount = () => render(<ReceiptPreparation photo={photo} onClose={vi.fn()} onRetake={vi.fn()} />);
@@ -19,13 +19,13 @@ const start = () => { openAdvanced(); fireEvent.click(screen.getByRole('button',
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
 describe('receipt OCR benchmark in review', () => {
-  it('compares two extra readings without replacing the original purchase draft', async () => {
-    recognizeReceipt.mockImplementationOnce(complete()).mockImplementationOnce(complete(second)).mockImplementationOnce(complete());
+  it('compares three independent fast readings without replacing the original purchase draft', async () => {
+    recognizeReceipt.mockImplementationOnce(complete()).mockImplementationOnce(complete(second)).mockImplementationOnce(complete()).mockImplementationOnce(complete());
     mount();
     await screen.findByText('Review: 149');
     start();
     await screen.findByText('3/3 erfolgreiche Läufe');
-    expect(recognizeReceipt).toHaveBeenCalledTimes(3);
+    expect(recognizeReceipt).toHaveBeenCalledTimes(4);
     expect(recognizeReceipt.mock.calls.every(([file]) => file === photo)).toBe(true);
     expect(screen.getByText('Review: 149')).toBeTruthy();
     expect(screen.queryByText('Review: 159')).toBeNull();
@@ -58,18 +58,18 @@ describe('receipt OCR benchmark in review', () => {
 });
 
 describe('receipt OCR strategy comparison', () => {
-  it('starts with fast OCR and repeats the same strategy', async () => {
+  it('starts with adaptive OCR and benchmarks the fast path independently', async () => {
     recognizeReceipt.mockImplementation(complete());
     mount();
     await screen.findByText('Review: 149');
-    expect(recognizeReceipt.mock.calls[0][1].strategy).toBe('fast');
+    expect(recognizeReceipt.mock.calls[0][1].strategy).toBe('adaptive');
     start();
     await screen.findByText('3/3 erfolgreiche Läufe');
-    expect(recognizeReceipt.mock.calls.map(([, options]) => options.strategy)).toEqual(['fast', 'fast', 'fast']);
+    expect(recognizeReceipt.mock.calls.map(([, options]) => options.strategy)).toEqual(['adaptive', 'fast', 'fast', 'fast']);
   });
 
   it('runs advanced OCR only on request and keeps both reports and the original draft', async () => {
-    recognizeReceipt.mockImplementationOnce(complete()).mockImplementationOnce(complete()).mockImplementationOnce(complete()).mockImplementation(complete(second));
+    recognizeReceipt.mockImplementationOnce(complete()).mockImplementationOnce(complete()).mockImplementationOnce(complete()).mockImplementationOnce(complete()).mockImplementation(complete(second));
     mount();
     await screen.findByText('Review: 149');
     start();
@@ -77,7 +77,7 @@ describe('receipt OCR strategy comparison', () => {
     openAdvanced();
   fireEvent.click(screen.getByRole('button', { name: 'Erweiterten OCR-Benchmark starten' }));
     await screen.findByText('Erweiterter Benchmark');
-    expect(recognizeReceipt.mock.calls.map(([, options]) => options.strategy)).toEqual(['fast', 'fast', 'fast', 'advanced', 'advanced', 'advanced']);
+    expect(recognizeReceipt.mock.calls.map(([, options]) => options.strategy)).toEqual(['adaptive', 'fast', 'fast', 'fast', 'advanced', 'advanced', 'advanced']);
     expect(recognizeReceipt.mock.calls.every(([file]) => file === photo)).toBe(true);
     expect(screen.getAllByText('3/3 erfolgreiche Läufe')).toHaveLength(2);
     expect(screen.getByText('Review: 149')).toBeTruthy();
@@ -94,7 +94,7 @@ it('continues the advanced benchmark after its first recognition fails', async (
   openAdvanced();
   fireEvent.click(screen.getByRole('button', { name: 'Erweiterten OCR-Benchmark starten' }));
   await screen.findByText('2/3 erfolgreiche Läufe');
-  expect(recognizeReceipt.mock.calls.map(([, options]) => options.strategy)).toEqual(['fast', 'advanced', 'advanced', 'advanced']);
+  expect(recognizeReceipt.mock.calls.map(([, options]) => options.strategy)).toEqual(['adaptive', 'advanced', 'advanced', 'advanced']);
   expect(screen.getByText('Review: 149')).toBeTruthy();
   expect(screen.queryByText('Review: 159')).toBeNull();
 });

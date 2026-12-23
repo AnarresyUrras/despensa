@@ -55,6 +55,7 @@ const nodeTests = [
   'planning-actions',
   'planning-activity-rules',
   'receipt-camera',
+  'receipt-column-repair',
   'receipt-draft-store',
   'receipt-gallery',
   'receipt-geometry',

@@ -166,7 +166,7 @@ export function ReceiptPreparation({
     if (attempt === 0 && restoredOcr.current) return undefined;
     const controller = new AbortController();
     recognizeReceipt(photo, {
-      signal: controller.signal, strategy: 'fast', prepare,
+      signal: controller.signal, strategy: 'adaptive', prepare,
       onDiagnostics: report => { if (!controller.signal.aborted) setDiagnostics(report); }
     }).then(value => {
       if (!controller.signal.aborted) setResult(value);
@@ -197,14 +197,15 @@ export function ReceiptPreparation({
     benchmarkRef.current = controller;
     setBenchmarkRunning(true);
     setBenchmarkStrategy(strategy);
-    setBenchmarkProgress(strategy === 'fast' ? 1 : 0);
+    const reuseBaseline = strategy === 'fast' && diagnostics?.strategy === 'fast';
+    setBenchmarkProgress(reuseBaseline ? 1 : 0);
     setBenchmarkMessage('');
     try {
-      // Fast repeats reuse the initial draft. Advanced comparisons measure
-      // three independent attempts, even if the first one fails.
+      // Compare three runs of the requested strategy. Only a restored fast
+      // scan can serve as the first fast benchmark sample.
       const report = await runReceiptBenchmark(photo, {
-        baseline: strategy === 'fast' ? result : null,
-        baselineDiagnostics: strategy === 'fast' ? diagnostics : null,
+        baseline: reuseBaseline ? result : null,
+        baselineDiagnostics: reuseBaseline ? diagnostics : null,
         strategy, recognize: (file, options) => recognizeReceipt(file, { ...options, prepare }),
         signal: controller.signal,
         onProgress: count => {
