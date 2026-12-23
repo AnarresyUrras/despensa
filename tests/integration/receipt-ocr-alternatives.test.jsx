@@ -9,7 +9,7 @@ const fast = { text: 'NORMA\nMilch 1,49 €\nSumme 1,49 €', confidence: 95 };
 const alternative = { text: 'NORMA\nBrot 2,19 €\nSumme 2,19 €', confidence: 65 };
 const response = { ...fast, candidates: [{ mode: '6', source: 'full-frame', result: fast }, { mode: '4', source: 'enhanced', result: alternative }] };
 const mount = () => render(<ReceiptPreparation photo={photo} onClose={vi.fn()} onRetake={vi.fn()}/>);
-const compare = () => fireEvent.click(screen.getByRole('button', { name: 'OCR-Varianten vergleichen' }));
+const compare = () => { const summary = screen.getByText('Erweiterte OCR-Werkzeuge'); if (!summary.parentElement.open) fireEvent.click(summary); fireEvent.click(screen.getByRole('button', { name: 'OCR-Varianten vergleichen' })); };
 const choose = name => fireEvent.click(screen.getByRole('button', { name: `${name} übernehmen` }));
 
 afterEach(() => { cleanup(); vi.resetAllMocks(); vi.restoreAllMocks(); });

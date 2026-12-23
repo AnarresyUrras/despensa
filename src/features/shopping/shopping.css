@@ -508,3 +508,25 @@
   .shopping-row .item-main .shopping-row-meta { gap: 2px var(--space-1); }
   .shopping-row .shopping-origin, .shopping-row .shopping-unit { padding-inline: var(--space-1); }
 }
+
+/* Optional advisory comparison: retain the active shopping list as default. */
+.shopping-optimizer { min-width: 0; overflow-wrap: anywhere; margin: 0 0 var(--space-3); padding: var(--space-3); }
+.shopping-optimizer > summary { cursor: pointer; min-height: var(--touch-target); align-content: center; font-weight: 700; }
+.optimizer-controls,
+.optimizer-constraint-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: var(--space-2); }
+.optimizer-controls label,
+.optimizer-constraint-row label { display: grid; gap: var(--space-1); min-width: 0; }
+.optimizer-controls :is(input, select), .optimizer-constraint-row input { width: 100%; min-width: 0; min-height: var(--touch-target); }
+.optimizer-stores,
+.optimizer-constraint-row { margin: var(--space-3) 0; padding: var(--space-2); border: 1px solid var(--color-divider); border-radius: var(--radius-control); min-width: 0; }
+.optimizer-stores label { display: flex; align-items: center; gap: var(--space-2); min-height: var(--touch-target); }
+.optimizer-stores input[type=checkbox] { width: 24px; height: 24px; flex: none; }
+.optimizer-constraints > summary { cursor: pointer; min-height: var(--touch-target); align-content: center; }
+.optimizer-basket { border-top: 1px solid var(--color-divider); padding-block: var(--space-3); }
+.optimizer-basket h3 { margin: 0 0 var(--space-2); }
+.optimizer-lines { list-style: none; padding: 0; margin: var(--space-2) 0; }
+.optimizer-lines li { padding: var(--space-2) 0; border-top: 1px solid var(--color-divider); }
+.optimizer-detail { display: block; color: var(--color-muted); font-size: var(--text-supporting); }
+.optimizer-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.optimizer-annotation { display: grid; gap: var(--space-1); padding-block: var(--space-1); }
+.optimizer-annotation button { min-height: var(--touch-target); justify-self: start; white-space: normal; }

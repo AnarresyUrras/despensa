@@ -1,0 +1,12 @@
+User-agent: *
+# Permit the app entry to be crawled so its noindex directive is visible.
+# Authorization is enforced by the application and database, not this file.
+Disallow: /
+Allow: /$
+Allow: /?
+Allow: /welcome/
+Allow: /brand/
+Allow: /icons/
+Allow: /favicon.svg
+Allow: /sitemap.xml
+Sitemap: https://www.squiroo.app/sitemap.xml

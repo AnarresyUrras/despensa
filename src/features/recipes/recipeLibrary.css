@@ -19,7 +19,7 @@
 .recipe-library-row-content { flex: 1; min-width: 0; overflow-wrap: anywhere; display: grid; gap: 3px; }
 .recipe-library-photo { width: 58px; height: 58px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: 12px; background: var(--color-cooking-surface); color: var(--color-cooking); }
 .recipe-library-photo.large { width: 96px; height: 96px; }
-.recipe-library-photo.fish { background: #e0ebee; color: #295e70; }
+.recipe-library-photo.fish { background: var(--color-fish-surface); color: var(--color-fish); }
 .recipe-library-photo.vegetable { background: var(--color-hover); color: var(--color-primary); }
 .recipe-library-photo img { width: 100%; height: 100%; object-fit: cover; }
 .recipe-library-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; font-size: .8125rem; color: var(--color-muted); }

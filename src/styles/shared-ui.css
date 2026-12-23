@@ -132,7 +132,7 @@ textarea {
 }
 
 .ui-button--danger {
-  color: var(--color-on-primary);
+  color: var(--color-on-danger);
   background: var(--color-danger);
 }
 
@@ -457,3 +457,24 @@ textarea {
 .modal-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
 .modal-heading h2 { min-width: 0; margin: 0; }
 .modal-heading button { flex: none; }
+
+/* Device preferences stay keyboard reachable on login, recovery, and settings. */
+.device-preferences {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  margin-block: var(--space-3);
+}
+.device-preferences select { min-height: var(--touch-target); }
+
+/* Native controls and links share the app palette; the camera and document
+   previews intentionally retain their content's original colors. */
+a { color: var(--color-primary); }
+input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color: var(--color-primary); }
+::placeholder { color: var(--color-muted); opacity: 1; }
+input:focus, select:focus { box-shadow: 0 0 0 3px var(--color-selected); }
+:root[data-theme='dark'] .brand-wordmark { content: url('/brand/squiroo-logo-dark.svg'); }
+
+/* Legacy receipt modals use an inline white container. Keep the photo/video
+   itself unaltered while moving the container to the semantic surface. */
+:root[data-theme='dark'] [role='dialog'] > .card { background-color: var(--color-surface) !important; }

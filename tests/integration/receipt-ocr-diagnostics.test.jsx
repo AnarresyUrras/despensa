@@ -19,6 +19,7 @@ describe('receipt OCR diagnostics in review', () => {
     });
     mount();
     await screen.findByText('Review draft');
+    fireEvent.click(screen.getByText('Erweiterte OCR-Werkzeuge'));
     fireEvent.click(screen.getByText('JSON anzeigen'));
     expect(screen.getByText(/"totalMs": 234/)).toBeTruthy();
   });

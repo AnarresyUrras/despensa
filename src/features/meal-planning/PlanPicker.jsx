@@ -90,8 +90,8 @@ export function PlanPicker({ day, current, meals, availableOf, fileUrls, expirin
                 display: 'flex', gap: 10, alignItems: 'center', width: '100%',
                 textAlign: 'left', padding: 8, marginBottom: 6, borderRadius: 10,
                 cursor: 'pointer', color: 'inherit',
-                border: on ? '2px solid #2f6f4f' : '1px solid #dfe2d8',
-                background: on ? '#eef6f0' : '#fff'
+                border: on ? '2px solid var(--color-primary)' : '1px solid var(--color-control-border)',
+                background: on ? 'var(--color-selected)' : 'var(--color-surface)'
               }}
             >
               {url

@@ -1,6 +1,6 @@
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { receiptValidationMessage } from '../receipts/receiptValidationMessage.js';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/ui/Button.jsx';
 import { prepareNormalizedPurchase } from '../../domain/receipts/normalizedPurchaseInput.js';
 import { selectNormalizedLocationOptions } from '../../domain/normalizedHousehold.js';
@@ -25,24 +25,37 @@ function cents(value, t) {
   return result;
 }
 
-export function NormalizedPurchaseForm({ data, initialDraft, onSubmit, onCancel, t: translator, formats: formatters }) {
+export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraftChange, onSubmit, onCancel, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
+  const restored = resumeDraft?.id && resumeDraft.id === initialDraft?.id ? resumeDraft : null;
   const [id] = useState(() => initialDraft?.id ?? crypto.randomUUID());
-  const [date, setDate] = useState(initialDraft?.date ?? new Date().toLocaleDateString('sv-SE'));
-  const [store, setStore] = useState(initialDraft?.store ?? '');
-  const [retailerId] = useState(() => `retailer-${crypto.randomUUID()}`);
-  const [selectedRetailerId, setSelectedRetailerId] = useState('');
-  const [allowDuplicate, setAllowDuplicate] = useState(false);
-  const [confirmed, setConfirmed] = useState(false);
-  const [coupon, setCoupon] = useState(initialDraft?.coupon ?? '0');
-  const [lines, setLines] = useState(() => initialDraft?.lines ?? [newLine()]);
+  const [date, setDate] = useState(restored?.date ?? initialDraft?.date ?? new Date().toLocaleDateString('sv-SE'));
+  const [store, setStore] = useState(restored?.store ?? initialDraft?.store ?? '');
+  const [retailerId] = useState(() => restored?.retailerId ?? `retailer-${crypto.randomUUID()}`);
+  const [selectedRetailerId, setSelectedRetailerId] = useState(restored?.selectedRetailerId ?? '');
+  const [allowDuplicate, setAllowDuplicate] = useState(restored?.allowDuplicate ?? false);
+  const [confirmed, setConfirmed] = useState(restored?.confirmed ?? false);
+  const [coupon, setCoupon] = useState(restored?.coupon ?? initialDraft?.coupon ?? '0');
+  const [lines, setLines] = useState(() => restored?.lines ?? initialDraft?.lines ?? [newLine()]);
   const discounts = initialDraft?.discounts ?? [];
-  const [discountTargets, setDiscountTargets] = useState(() => new Map());
+  const [discountTargets, setDiscountTargets] = useState(() => new Map(restored?.discountTargets ?? []));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
-  const [expectedTotal, setExpectedTotal] = useState(initialDraft?.expectedTotal ?? '');
+  const [expectedTotal, setExpectedTotal] = useState(restored?.expectedTotal ?? initialDraft?.expectedTotal ?? '');
+  useEffect(() => {
+    onDraftChange?.({ id, date, store, retailerId, selectedRetailerId, allowDuplicate, confirmed, coupon,
+      lines, discountTargets: [...discountTargets], expectedTotal });
+  }, [onDraftChange, id, date, store, retailerId, selectedRetailerId, allowDuplicate, confirmed, coupon, lines, discountTargets, expectedTotal]);
   const locations = selectNormalizedLocationOptions(data);
+  let balance = null;
+  if (initialDraft) {
+    try {
+      const net = lines.reduce((sum, line) => sum + cents(line.amount, t), 0) - cents(coupon, t) -
+        discounts.reduce((sum, discount) => sum + cents(discount.amount, t), 0);
+      balance = { net, remaining: cents(expectedTotal, t) - net };
+    } catch { /* Incomplete inputs are reviewed on submission. */ }
+  }
   const change = (id, patch) => setLines(previous => previous.map(line => line.id === id ? { ...line, ...patch } : line));
   async function submit(event) {
     event.preventDefault();
@@ -89,14 +102,16 @@ export function NormalizedPurchaseForm({ data, initialDraft, onSubmit, onCancel,
       setBusy(false);
     }
   }
-  return <form className="form-card card" onSubmit={submit}>
-    <h2>{t('spending.form.heading')}</h2>
+  return <form className={'form-card card' + (initialDraft ? ' receipt-review-form' : '')} onSubmit={submit}>
+    <h2>{t(initialDraft ? 'receipts.review.heading' : 'spending.form.heading')}</h2>
     <fieldset disabled={busy}>
       <label>{t('spending.field.date')}<input required type="date" value={date} onChange={event => setDate(event.target.value)}/></label>
       <label>{t('spending.field.shop')}<input value={store} onChange={event => { setStore(event.target.value); setConfirmed(false); setSelectedRetailerId(''); }}/></label>
       <label>{t('spending.field.matchRetailer')}<select value={selectedRetailerId} onChange={event => { setSelectedRetailerId(event.target.value); setConfirmed(false); }}><option value="">{t('spending.form.automaticRetailer')}</option>{data.retailers.map(retailer => <option key={retailer.id} value={retailer.id}>{retailer.name}</option>)}</select></label>
       <label><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)}/> {t('spending.form.confirmRetailer')}</label>
-      {lines.map(line => <fieldset key={line.id}>
+      {initialDraft && <label>{t('spending.field.expectedTotal')}<input required inputMode="decimal" value={expectedTotal} onChange={event => setExpectedTotal(event.target.value)}/></label>}
+      {lines.map((line, index) => <fieldset key={line.id} className={initialDraft ? 'receipt-review-line' : undefined}>
+        {initialDraft && <legend>{t('receipts.prepare.lineNumber', { count: formats.formatNumber(index + 1) })}</legend>}
         <label>{t('spending.field.description')}<input required value={line.description} onChange={event => change(line.id, { description: event.target.value })}/></label>
         <label>{t('spending.field.amount')}<input required inputMode="decimal" value={line.amount} onChange={event => change(line.id, { amount: event.target.value })}/></label>
         <label>{t('spending.field.destination')}<select required value={line.destination} onChange={event => change(line.id, { destination: event.target.value, productId: '', locationId: '' })}><option value="">{t('spending.form.select')}</option><option value="expense">{t('spending.form.expenseOnly')}</option><option value="existing">{t('spending.form.existingProduct')}</option><option value="new">{t('spending.form.newProduct')}</option></select></label>
@@ -136,12 +151,14 @@ export function NormalizedPurchaseForm({ data, initialDraft, onSubmit, onCancel,
           </label>;
         })}
       </fieldset>}
-      {initialDraft && <label>{t('spending.field.expectedTotal')}<input required inputMode="decimal" value={expectedTotal} onChange={event => setExpectedTotal(event.target.value)}/></label>}
       <label>{t('spending.field.coupon')}<input required inputMode="decimal" value={coupon} onChange={event => setCoupon(event.target.value)}/></label>
       <label><input type="checkbox" checked={allowDuplicate} onChange={event => setAllowDuplicate(event.target.checked)}/> {t('spending.form.allowDuplicate')}</label>
     </fieldset>
+    {balance && <p className="notice" role="status">{t('receipts.prepare.balance', { net: formats.formatEur(balance.net / 100), remaining: formats.formatEur(balance.remaining / 100) })}</p>}
     {error && <p role="alert">{error}</p>}
-    <Button type="button" disabled={busy} onClick={onCancel}>{t('common.actions.cancel')}</Button>
-    <Button type="submit" disabled={busy}>{t('spending.form.save')}</Button>
+    <div className={initialDraft ? 'receipt-review-actions' : undefined}>
+      <Button type="button" variant={initialDraft ? 'secondary' : 'primary'} disabled={busy} onClick={onCancel}>{t('common.actions.cancel')}</Button>
+      <Button type="submit" disabled={busy}>{t('spending.form.save')}</Button>
+    </div>
   </form>;
 }

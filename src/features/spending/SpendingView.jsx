@@ -9,6 +9,7 @@ import { createSpendingPresentation } from './spendingPresentation.js';
 import { shopKeys, shopColor } from '../../utils/shops.js';
 import { badgeStyle } from '../../components/ui/presentation.js';
 import { Button, IconButton } from '../../components/ui/Button.jsx';
+import { FoodBudget } from './FoodBudget.jsx';
 import { spendingOverview } from './spendingOverview.js';
 import './spending.css';
 
@@ -127,7 +128,7 @@ function PurchaseHistory({ monthPurchases, spendMonth, deletePurchase, onVoidExp
 export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal, monthPurchases, purchases,
   last6, maxMonth, legendShops, spendByShop, purchaseForm, setPurchaseForm,
   addPurchaseFree, deletePurchase, onScanReceipt, receiptDisabled, retailers = [], onNormalizedPurchase, normalizedData, onVoidExpense, voidedExpenses,
-  t: translator, formats: formatters }) {
+  budgetClient, budgetScope, expensesConfirmed, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const display = createSpendingPresentation(formats);
   const normalized = normalizedData?.storageVersion === 2 || Boolean(onNormalizedPurchase) || purchases.some(purchase => Number.isSafeInteger(purchase.totalCents));
@@ -168,6 +169,8 @@ export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal,
         <SpendingMetric formats={formats} label={t('spending.overview.year', { year: display.number(year) })} value={yearTotal} icon={Coins}/>
         <div className="ux07-savings"><span>{t('spending.overview.saving')}</span><strong>{formats.formatEur(saveTotal)}</strong></div>
       </div>
+      {normalizedData?.storageVersion === 2 && budgetClient && budgetScope && <FoodBudget key={budgetScope} client={budgetClient}
+        data={normalizedData} purchases={purchases} month={spendMonth} confirmed={expensesConfirmed} t={t} formats={formats}/>}
       <div className="ux07-spending-grid">
         <SpendingTrend t={t} formats={formats} display={display} last6={last6} maxMonth={maxMonth} legendShops={legendShops} spendMonth={spendMonth}/>
         <SpendingByShop t={t} formats={formats} display={display} spendByShop={spendByShop}/>

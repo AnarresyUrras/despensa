@@ -3,8 +3,9 @@ import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
 
 const css = readFileSync(resolve('src/styles/design-tokens.css'), 'utf8');
-const tokens = new Map(Array.from(css.matchAll(/--(color-[\w-]+):\s*(#[\da-f]{6});/gi),
-  ([, name, value]) => [name, value]));
+const [lightCss, darkCss] = css.split(":root[data-theme='dark']");
+const maps = [lightCss, darkCss].map(theme => new Map(Array.from(theme.matchAll(/--(color-[\w-]+):\s*(#[\da-f]{6});/gi),
+  ([, name, value]) => [name, value])));
 
 function luminance(hex) {
   const channels = [1, 3, 5].map(index => {
@@ -20,7 +21,7 @@ function contrast(first, second) {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
-describe('UX-02 semantic design token contrast', () => {
+describe.each([['light', maps[0]], ['dark', maps[1]]])('UX-02/11 %s semantic design token contrast', (_theme, tokens) => {
   test.each([
     ['primary', 'on-primary', 4.5],
     ['muted', 'canvas', 4.5],

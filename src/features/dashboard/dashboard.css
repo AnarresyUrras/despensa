@@ -387,3 +387,5 @@
   .dashboard-layout > .dashboard-summary { grid-area: summary; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dashboard-layout > .dashboard-sidebar { grid-area: sidebar; }
 }
+
+.dashboard-notification-shortcut { margin-top: var(--space-2); max-width: 100%; white-space: normal; }

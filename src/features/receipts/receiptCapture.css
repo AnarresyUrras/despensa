@@ -1,0 +1,43 @@
+.receipt-capture-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block: var(--space-2);
+}
+.receipt-capture-actions > button {
+  min-height: var(--touch-target);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.receipt-capture-preview {
+  min-width: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.receipt-capture-preview h3 {
+  margin: var(--space-2) 0;
+}
+.receipt-capture-preview .receipt-capture-actions {
+  margin: 0;
+}
+.receipt-capture-preview .primary {
+  flex: 1 1 100%;
+}
+.receipt-review-primary { display: flex; width: 100%; margin-block: var(--space-3); }
+.receipt-ocr-advanced { margin-block: var(--space-3); border: 1px solid var(--color-divider); border-radius: var(--radius-control); padding: var(--space-2); }
+.receipt-ocr-advanced > summary { cursor: pointer; min-height: var(--touch-target); align-content: center; color: var(--color-primary); font-weight: 600; }
+.receipt-ocr-advanced > section { margin-block: var(--space-2); }
+.receipt-original { margin-block: var(--space-2); }
+.receipt-original > summary { min-height: var(--touch-target); align-content: center; cursor: pointer; color: var(--color-primary); }
+.receipt-original img { display: block; width: 100%; max-height: 60dvh; object-fit: contain; }
+.receipt-review-form { min-width: 0; padding: var(--space-3); overflow-wrap: anywhere; }
+.receipt-review-form > fieldset { display: grid; gap: var(--space-3); min-width: 0; margin: 0; padding: 0; border: 0; }
+.receipt-review-form fieldset label { min-width: 0; }
+.receipt-review-form label:has(> input[type=checkbox]) { flex-direction: row; align-items: center; min-height: var(--touch-target); }
+.receipt-review-form label:has(> input[type=checkbox]) input { width: auto; margin: 0; }
+.receipt-review-form :is(input:not([type=checkbox]), select) { min-height: var(--touch-target); width: 100%; }
+.receipt-review-line { display: grid; gap: var(--space-2); min-width: 0; border: 1px solid var(--color-divider); border-radius: var(--radius-control); padding: var(--space-3); }
+.receipt-review-line legend { padding-inline: var(--space-1); font-weight: 700; }
+.receipt-review-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); position: sticky; bottom: 0; padding: var(--space-2) 0; background: var(--color-surface); }
+.receipt-review-actions > button { flex: 1 1 120px; }
+.receipt-draft-saved { margin-block: 0 var(--space-2); }

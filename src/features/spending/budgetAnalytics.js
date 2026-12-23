@@ -1,0 +1,211 @@
+import { shiftMonth } from '../../utils/dates.js';
+import { normalizePackageMetadata, getAvailableQuantity } from '../../domain/stockPackageRules.js';
+import { isFreezerIngredient } from '../../domain/freezerItemType.js';
+import { parseQuantity } from '../recipes/ingredientConversion.js';
+
+export const EMPTY_BUDGET = Object.freeze({ monthly: {}, mealCents: null, basket: [], waste: [] });
+export const PRICE_MAX_AGE = 90;
+const units = new Set(['g', 'ml', 'pieces']);
+const validDate = date => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(date) &&
+  Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date;
+export const validRange = (from, to) => validDate(from) && validDate(to) && from <= to;
+const safe = value => Number.isSafeInteger(value);
+const money = value => Number.isFinite(value) && safe(Math.round(value)) ? Math.round(value) : null;
+const dateNumber = date => Date.parse(date + 'T00:00:00Z');
+const age = (date, cutoff) => (dateNumber(cutoff) - dateNumber(date)) / 86400000;
+export const budgetMonthRange = month => ({
+  from: month + '-01',
+  to: new Date(dateNumber(shiftMonth(month, 1) + '-01') - 86400000).toISOString().slice(0, 10)
+});
+
+export function parseBudgetCents(raw) {
+  const text = String(raw ?? '').trim();
+  if (!text) return null;
+  if (!/^\d{1,7}(?:[.,]\d{1,2})?$/u.test(text)) throw new TypeError('Invalid currency');
+  const [whole, fraction = ''] = text.replace(',', '.').split('.');
+  return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+}
+
+// Header is the cash ledger. Expense-only and migrated totals are not repeated
+// as lines. Global coupons are a separate adjustment, not fictional reductions
+// of product observations; category names are today's classification.
+export function aggregateBudgetPurchases(data, purchases, from, to) {
+  if (!validRange(from, to)) return null;
+  const categoryById = new Map((data.categories ?? []).map(x => [x.id, x.name]));
+  const productById = new Map((data.products ?? []).map(x => [x.id, x]));
+  const retailerById = new Map((data.retailers ?? []).map(x => [x.id, x.name]));
+  const categories = new Map();
+  const shops = new Map();
+  const rows = [];
+  let totalCents = 0, savingsCents = 0, incomplete = 0;
+  function add(map, id, label, amount) {
+    const current = map.get(id) ?? { id, label, amountCents: 0 };
+    current.amountCents += amount;
+    map.set(id, current);
+  }
+  for (const purchase of purchases) {
+    if (!validDate(purchase.date) || purchase.date < from || purchase.date > to) continue;
+    const total = safe(purchase.totalCents) ? purchase.totalCents : money(Number(purchase.price) * Number(purchase.qty) * 100);
+    if (total === null) { incomplete++; continue; }
+    totalCents += total;
+    const shopName = retailerById.get(purchase.retailerId) ?? (purchase.store || purchase.shop || '');
+    add(shops, shopName, shopName, total);
+    const lines = purchase.lines ?? [];
+    const lineSum = lines.reduce((sum, line) => sum + line.amountCents, 0);
+    const coupon = purchase.couponCents ?? 0;
+    const itemized = lines.length > 0 && lines.every(x => safe(x.amountCents)) &&
+      safe(lineSum) && safe(coupon) && coupon >= 0 && lineSum - coupon === total;
+    if (itemized) {
+      for (const line of lines) {
+        const id = productById.get(line.productId)?.categoryId;
+        const knownCategory = id != null && categoryById.has(id);
+        add(categories, knownCategory ? id : 'unclassified', knownCategory ? categoryById.get(id) : '', line.amountCents);
+        if (safe(line.savingsCents) && line.savingsCents > 0) savingsCents += line.savingsCents;
+      }
+      if (coupon) add(categories, 'coupon', '', -coupon);
+    } else {
+      add(categories, 'unclassified', '', total);
+      if (lines.length > 0) incomplete++;
+      if (!safe(purchase.totalCents) && Number.isFinite(purchase.saving) && purchase.saving > 0) {
+        savingsCents += money(purchase.saving * 100) ?? 0;
+      }
+    }
+    rows.push({ id: purchase.id, date: purchase.date, shop: shopName, description: purchase.description || purchase.name || lines.map(line => line.description).filter(Boolean).join('; '),
+      totalCents: total, itemized });
+  }
+  if (![totalCents, savingsCents, ...[...categories.values(), ...shops.values()].map(x => x.amountCents)].every(safe)) return null;
+  const order = map => [...map.values()].sort((a, b) => b.amountCents - a.amountCents);
+  return { totalCents, savingsCents, incomplete, categories: order(categories), shops: order(shops), rows };
+}
+
+export function budgetProgress(totalCents, budgetCents) {
+  if (!safe(totalCents) || !safe(budgetCents) || budgetCents < 0 || !safe(budgetCents - totalCents)) return null;
+  const over = totalCents > budgetCents;
+  return { remainingCents: budgetCents - totalCents, over,
+    fraction: budgetCents === 0 ? (over ? 1 : 0) : Math.max(0, totalCents / budgetCents) };
+}
+
+// Same-day observations weighted by purchased quantity, latest eligible date.
+// Use actual paid price on the line (before unallocated header coupons).
+// Historical computations cannot see future purchases or stale data.
+export function recordedPriceIndex(purchases) {
+  const index = new Map();
+  for (const purchase of purchases) {
+    if (!validDate(purchase.date)) continue;
+    for (const line of purchase.lines ?? []) {
+      if (!line.productId || !units.has(line.packUnit) || !safe(line.amountCents) || line.amountCents < 0 ||
+          !safe(line.packageCount) || line.packageCount < 1 || !(line.packSize > 0)) continue;
+      const qty = line.packageCount * line.packSize;
+      if (!Number.isFinite(qty) || qty > Number.MAX_SAFE_INTEGER) continue;
+      const key = JSON.stringify([line.productId, line.packUnit]);
+      if (!index.has(key)) index.set(key, new Map());
+      const byDay = index.get(key);
+      const old = byDay.get(purchase.date) ?? { quantity: 0, cents: 0 };
+      old.quantity += qty;
+      old.cents += line.amountCents;
+      byDay.set(purchase.date, old);
+    }
+  }
+  return index;
+}
+
+export function estimatedLine(index, { productId, quantity, unit }, cutoff) {
+  if (!productId || !(quantity > 0) || !Number.isFinite(quantity) || !units.has(unit) || !validDate(cutoff)) {
+    return { status: 'missing', amountCents: null };
+  }
+  const prices = index.get(JSON.stringify([productId, unit]));
+  if (!prices) return { status: 'missing', amountCents: null };
+  const date = [...prices.keys()].filter(x => x <= cutoff).sort().at(-1);
+  if (!date) return { status: 'missing', amountCents: null };
+  if (age(date, cutoff) > PRICE_MAX_AGE) return { status: 'stale', amountCents: null, date };
+  const { cents, quantity: observationQuantity } = prices.get(date);
+  const amountCents = safe(cents) ? money(cents / observationQuantity * quantity) : null;
+  return amountCents === null ? { status: 'missing', amountCents: null } : { status: 'priced', amountCents, date };
+}
+
+function summarizeEstimates(lines) {
+  const amount = lines.reduce((sum, line) => sum + (line.amountCents ?? 0), 0);
+  const priced = lines.filter(x => x.status === 'priced').length;
+  return {
+    amountCents: priced && safe(amount) ? amount : null, priced, count: lines.length,
+    stale: lines.filter(x => x.status === 'stale').length,
+    partial: lines.filter(x => x.partial).length,
+    complete: lines.length > 0 && priced === lines.length && safe(amount) && !lines.some(x => x.partial),
+    lines
+  };
+}
+
+function physicalQuantity(qty, unit) {
+  const canonical = unit === 'pieces' ? 'Stk' : unit;
+  const { packSize = null, packUnit = null } = normalizePackageMetadata({ packSize: parseQuantity(qty), packUnit: canonical });
+  return { quantity: packSize, unit: packUnit === 'Stk' ? 'pieces' : packUnit };
+}
+
+export function recipeEstimate(meal, data, index, cutoff, servings = meal.recipeServings) {
+  const validServings = safe(servings) && servings > 0 && safe(meal.recipeServings) && meal.recipeServings > 0;
+  const ingredients = Array.isArray(meal.recipeIngredients) ? meal.recipeIngredients : [];
+  const lines = ingredients.map(ingredient => {
+    const { quantity, unit } = physicalQuantity(ingredient.qty, ingredient.unit);
+    const productId = ingredient.productId ?? data.stock?.find(row => row.id === ingredient.stockId)?.productId;
+    const result = validServings ? estimatedLine(index, { productId, unit,
+      quantity: quantity === null ? null : quantity * servings / meal.recipeServings }, cutoff) : { status: 'missing', amountCents: null };
+    return { ...result, name: ingredient.name };
+  });
+  const result = summarizeEstimates(lines);
+  return { ...result, servings: validServings ? servings : null,
+    perServingCents: result.complete ? money(result.amountCents / servings) : null };
+}
+
+// Current stock, not historical cash spending: opened quantities without
+// a remaining measure are a lower-bound estimate of the closed packs only.
+export function inventoryEstimate(data, index, cutoff) {
+  const products = new Map(data.products.map(x => [x.id, x]));
+  const stockLines = data.stock.filter(x => x.closed > 0 || x.opened > 0).map(stock => {
+    const product = products.get(stock.productId);
+    const available = getAvailableQuantity({ ...stock, packSize: product?.packSize, packUnit: product?.packUnit === 'pieces' ? 'Stk' : product?.packUnit });
+    if (available.quantity === 0 && available.status === 'known') return { status: 'priced', amountCents: 0, name: product?.name, partial: available.estimated };
+    const result = estimatedLine(index, { productId: stock.productId, quantity: available.quantity,
+      unit: available.unit === 'Stk' ? 'pieces' : available.unit }, cutoff);
+    return { ...result, name: product?.name ?? '', partial: available.status === 'partial' || available.estimated };
+  });
+  // Recipe cost is an estimate, never a historical lot-cost snapshot. Old
+  // ingredient-only freezer records cannot be priced without a product link.
+  const cookedLines = data.freezerMeals.filter(meal => meal.portions > 0).map(meal => {
+    if (isFreezerIngredient(meal)) return { name: meal.name, status: 'missing', amountCents: null };
+    const result = recipeEstimate(meal, data, index, cutoff, meal.portions);
+    return { name: meal.name, status: result.complete ? 'priced' : result.stale ? 'stale' : 'missing',
+      amountCents: result.complete ? result.amountCents : null };
+  });
+  return summarizeEstimates([...stockLines, ...cookedLines]);
+}
+
+export function basketEstimate(basket, index, cutoff) {
+  return summarizeEstimates(basket.map(item => ({ ...estimatedLine(index, item, cutoff), name: item.name })));
+}
+
+export function wasteEstimate(waste, index, from, to) {
+  return summarizeEstimates(waste.filter(item => item.date >= from && item.date <= to)
+    .map(item => ({ ...estimatedLine(index, item, item.date), name: item.name, date: item.date })));
+}
+
+export function hypotheticalAvoidedCost(recipe, mealCents) {
+  if (!recipe.complete || !safe(mealCents) || mealCents < 0 || !safe(recipe.servings)) return null;
+  return money(mealCents * recipe.servings - recipe.amountCents);
+}
+
+export function basketComparison(current, previous) {
+  return current.complete && previous.complete ? money(current.amountCents - previous.amountCents) : null;
+}
+
+// Excel / LibreOffice recognize leading whitespace and control characters
+// before formula operators. Treat untrusted text as literal cells.
+export function csvCell(value, locale = 'de') {
+  let text = typeof value === 'number' && Number.isFinite(value)
+    ? new Intl.NumberFormat(locale, { useGrouping: false, maximumFractionDigits: 2 }).format(value) : String(value ?? '');
+  if (typeof value !== 'number' && /^[\s\uFEFF]*[=+@\-\t\r\n]/u.test(text)) text = "'" + text;
+  return '"' + text.replaceAll('"', '""') + '"';
+}
+
+export function budgetCsv(rows, locale = 'de') {
+  return '\uFEFF' + rows.map(row => row.map(value => csvCell(value, locale)).join(';')).join('\r\n') + '\r\n';
+}

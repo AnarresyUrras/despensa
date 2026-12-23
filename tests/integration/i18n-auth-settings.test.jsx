@@ -3,7 +3,8 @@ import { expect, test, vi } from 'vitest';
 import { AuthView } from '../../src/features/auth/AuthView.jsx';
 import { HouseholdSetup } from '../../src/features/household/HouseholdSetup.jsx';
 import { HouseholdSettings } from '../../src/features/household/HouseholdSettings.jsx';
-import { createI18n } from '../../src/i18n/index.js';
+import { createI18n, i18n } from '../../src/i18n/index.js';
+import { AppLocale } from '../../src/i18n/appLocale.js';
 import { de } from '../../src/i18n/locales/de.js';
 
 const es = {
@@ -49,4 +50,21 @@ test('household settings preserve the invitation reveal guard and user-entered n
   expect(screen.getByText(home.join_code)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Einladungscode verbergen' }));
   expect(screen.queryByText(home.join_code)).toBeNull();
+});
+
+test.each([
+  ['de', 'Mehr über Squiroo'],
+  ['es', 'Más sobre Squiroo'],
+  ['en', 'About Squiroo']
+])('auth information link uses active %s locale without changing auth state', (locale, label) => {
+  const updateLocale = vi.fn();
+  const auth = vi.fn();
+  const props = { authMode: 'login', auth, email: 'fictional@example.test', password: 'fictional-password' };
+  const localeValue = { ...i18n.forLocale(locale), locales: i18n.locales, updateLocale };
+  const { rerender } = render(<AppLocale.Provider value={localeValue}><AuthView {...props}/></AppLocale.Provider>);
+  expect(screen.getByRole('link', { name: label }).getAttribute('href')).toBe('/welcome/' + locale + '.html');
+  rerender(<AppLocale.Provider value={localeValue}><AuthView {...props} authMode="recoveryRequest"/></AppLocale.Provider>);
+  expect(screen.queryByRole('link', { name: label })).toBeNull();
+  expect(auth).not.toHaveBeenCalled();
+  expect(updateLocale).not.toHaveBeenCalled();
 });

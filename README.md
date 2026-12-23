@@ -98,6 +98,7 @@ Only public Supabase client credentials may be used in the frontend. Never expos
 ## Documentation
 
 - [Current project and environment baseline](docs/PROJECT_BASELINE.md)
+- [Public landing page and SEO deployment](docs/SEO-01.md)
 - [Redesign and release roadmap](docs/design/REDESIGN_ROADMAP.md)
 - [Dependency inventory](docs/DEPENDENCIES.md)
 - [Testing and CI](docs/TESTING.md)
