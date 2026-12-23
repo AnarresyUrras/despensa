@@ -1,7 +1,8 @@
+import { publicLandingPath } from '../../constants/publicLanding.js';
 import { LocalePicker } from '../../i18n/LocalePicker.jsx';
 import { useAppLocale } from '../../i18n/appLocale.js';
 export function AuthView({ authMode, setAuthMode, email, setEmail, password, setPassword, busy, auth, message, t: translator }) {
-  const { t } = useAppLocale(translator);
+  const { t, locale } = useAppLocale(translator);
   const requestingRecovery = authMode === 'recoveryRequest';
   return (
     <main className="auth-wrap">
@@ -59,6 +60,7 @@ export function AuthView({ authMode, setAuthMode, email, setEmail, password, set
         </div>}
 
         <LocalePicker/>
+        {!requestingRecovery && <p><a className="link" href={publicLandingPath(locale)}>{t('auth.aboutSquiroo')}</a></p>}
         {message && <p className="notice" role="status">{message}</p>}
       </div>
     </main>

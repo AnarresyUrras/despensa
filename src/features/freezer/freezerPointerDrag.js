@@ -19,7 +19,7 @@ export function beginFreezerPointerDrag(event, { onStart, onTarget, onFinish }) 
     preview.textContent = element.getAttribute('title') || element.textContent;
     Object.assign(preview.style, {
       position: 'fixed', pointerEvents: 'none', zIndex: '10000', maxWidth: '180px',
-      padding: '6px 10px', borderRadius: '8px', background: '#176c50', color: '#fff',
+      padding: '6px 10px', borderRadius: '8px', background: 'var(--color-primary)', color: 'var(--color-on-primary)',
       fontSize: '12px', boxShadow: '0 3px 12px #0003'
     });
     doc.body.append(preview);

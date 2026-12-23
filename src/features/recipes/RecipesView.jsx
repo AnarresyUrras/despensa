@@ -4,6 +4,9 @@ import { Button } from '../../components/ui/Button.jsx';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { COOK_SLOTS } from '../../constants/mealPlanning.js';
 import { RecipeLibraryForm } from './RecipeLibraryForm.jsx';
+import { recipeServingCount } from './recipeDetails.js';
+import { recommendRecipes, rankRecommendations } from './recipeRecommendations.js';
+import { RecommendationFilters, RecommendationSummary, RecommendationDetail } from './RecipeRecommendationPanel.jsx';
 import { canDeleteRecipe, categoryLabel, libraryRecipes } from './recipeLibrary.js';
 import './recipeLibrary.css';
 
@@ -31,7 +34,7 @@ function safeRecipeLink(value) {
   } catch { return null; }
 }
 
-function RecipeDetail({ meal, fileUrls, onBack, onCook, onPlan, onEdit, onDelete, mutable, deletable, deletionSupported, cookingDisabled, disabled, detailRef, planningPanel }) {
+function RecipeDetail({ meal, fileUrls, onBack, onCook, onPlan, onEdit, onDelete, mutable, deletable, deletionSupported, cookingDisabled, disabled, detailRef, planningPanel, recommendationPanel }) {
   const { t, formats } = useAppLocale();
   const structured = meal.recipeIngredients?.length > 0;
   const ingredients = structured ? meal.recipeIngredients : meal.ingredients ?? [];
@@ -50,6 +53,7 @@ function RecipeDetail({ meal, fileUrls, onBack, onCook, onPlan, onEdit, onDelete
       <Button variant="outline" disabled={!mutable || disabled} onClick={onEdit}><Pencil size={17}/>{t('recipes.library.edit')}</Button>
     </div>
     {planningPanel}
+    {recommendationPanel}
     <section className="recipe-library-section">
       <h3>{t('recipes.editor.ingredients')}</h3>
       {ingredients.length ? <ul className="recipe-library-ingredients">{ingredients.map((item, index) => <li key={index}>
@@ -79,11 +83,13 @@ function RecipeDetail({ meal, fileUrls, onBack, onCook, onPlan, onEdit, onDelete
 }
 
 export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCreate, onSave, onDelete, onStartCooking, onSetCook,
-  disabled, cookingDisabled, connected, mutable, canDelete = mutable, structured, example }) {
+  disabled, cookingDisabled, connected, mutable, canDelete = mutable, structured, example, offers = [], day, onAddRecommendedShortages }) {
   const { t, locale, formats } = useAppLocale();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [sort, setSort] = useState('asc');
+  const [recommendationsOpen, setRecommendationsOpen] = useState(false);
+  const [recommendationSettings, setRecommendationSettings] = useState({ servings: '', sort: 'availability', status: '', maxMissing: '', maxMinutes: '' });
   const [editor, setEditor] = useState(null);
   const [planning, setPlanning] = useState(null);
   const [planningBusy, setPlanningBusy] = useState(false);
@@ -95,9 +101,16 @@ export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCre
   useEffect(() => { if (planning) planRef.current?.focus(); }, [planning]);
   const recipes = libraryRecipes(data.freezerMeals, '', '', 'asc', locale);
   const categories = [...new Set(recipes.map(meal => meal.category).filter(Boolean))].sort((a, b) => categoryLabel(a, t).localeCompare(categoryLabel(b, t), locale));
-  const visible = libraryRecipes(recipes, query, category, sort, locale);
+  const matching = libraryRecipes(recipes, query, category, sort, locale);
+  const servings = recipeServingCount(recommendationSettings.servings);
+  const validServings = !recommendationSettings.servings || servings !== null;
+  const recommendations = recommendationsOpen && validServings ? rankRecommendations(
+    recommendRecipes({ recipes, stock, cooks: data.cooks, offers, targetServings: servings, day })
+      .filter(entry => matching.some(meal => meal.id === entry.meal.id)), recommendationSettings) : [];
+  const visible = recommendationsOpen ? recommendations.map(entry => entry.meal) : matching;
   const selected = visible.find(meal => meal.id === selectedId) ?? visible[0];
   const detailOpen = Boolean(selected && selected.id === selectedId);
+  const selectedRecommendation = recommendations.find(entry => entry.meal.id === selected?.id);
   const selectedForEdit = editor?.original;
   const canWrite = mutable && !disabled;
   const activeCooks = data.cooks ?? [];
@@ -170,14 +183,20 @@ export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCre
               {categories.map(value => <option value={value} key={value}>{categoryLabel(value, t)}</option>)}
             </select></label>
           </div>
+          <Button className="recipe-recommendation-toggle" variant="secondary" aria-controls={recommendationsOpen ? "recipe-recommendation-filters" : undefined} aria-expanded={recommendationsOpen} onClick={() => { setRecommendationsOpen(!recommendationsOpen); setPlanning(null); }}>
+            {t('recipes.recommendations.toggle')}
+          </Button>
+          {recommendationsOpen && <RecommendationFilters settings={recommendationSettings} onChange={settings => { setRecommendationSettings(settings); setPlanning(null); }}/>}
+          {recommendationsOpen && !validServings && <p role="status">{t('recipes.recommendations.invalidServings')}</p>}
           <div className="recipe-library-list-head"><h2>{t('recipes.library.mine')} <span>{formats.formatNumber(visible.length)}</span></h2>
-            <Button variant="ghost" onClick={() => setSort(sort === 'asc' ? 'desc' : 'asc')}>{t('recipes.library.sortName')}{sort === 'asc' ? <ArrowDownAZ size={18}/> : <ArrowUpAZ size={18}/>}</Button>
+            {!recommendationsOpen && <Button variant="ghost" onClick={() => setSort(sort === 'asc' ? 'desc' : 'asc')}>{t('recipes.library.sortName')}{sort === 'asc' ? <ArrowDownAZ size={18}/> : <ArrowUpAZ size={18}/>}</Button>}
           </div>
           {!visible.length ? <div className="card recipe-library-empty"><BookOpen size={28} aria-hidden="true"/><p role="status">{t(recipes.length ? 'recipes.library.noResults' : 'recipes.library.empty')}</p></div> :
             <div className="recipe-library-rows">{visible.map(meal => <button type="button" className={`recipe-library-row${selected?.id === meal.id ? ' selected' : ''}`}
               key={meal.id} aria-pressed={selected?.id === meal.id} onClick={() => choose(meal)}>
               <RecipeImage meal={meal} fileUrls={fileUrls}/><span className="recipe-library-row-content"><b>{meal.name}</b>
-                <span className="muted">{categoryLabel(meal.category, t)}</span><RecipeMetadata meal={meal} t={t}/></span><ChevronRight size={19}/>
+                <span className="muted">{categoryLabel(meal.category, t)}</span><RecipeMetadata meal={meal} t={t}/>
+                {recommendationsOpen && <RecommendationSummary recommendation={recommendations.find(entry => entry.meal.id === meal.id)}/>}</span><ChevronRight size={19}/>
             </button>)}</div>}
         </section>
         {selected && <div className="recipe-library-side">
@@ -185,6 +204,8 @@ export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCre
             onPlan={() => setPlanning({ mealId: selected.id, cook: false })} onEdit={() => setEditor({ mode: 'edit', original: structuredClone(selected) })}
             onDelete={remove} mutable={mutable} deletionSupported={canDelete} deletable={canDelete && canDeleteRecipe(data, selected)}
             disabled={disabled} cookingDisabled={cookingDisabled} detailRef={detailRef}
+            recommendationPanel={selectedRecommendation && <RecommendationDetail key={selected.id} recommendation={selectedRecommendation}
+              data={data} onAdd={onAddRecommendedShortages} disabled={disabled || !mutable}/>}
             planningPanel={planning?.mealId === selected.id && <section className="card recipe-library-planning" aria-label={t('recipes.library.chooseSlot')} tabIndex={-1} ref={planRef}>
             <h3>{t(planning.cook ? 'recipes.library.planFirst' : 'recipes.library.chooseSlot')}</h3>
             {Array.from({ length: COOK_SLOTS }, (_, index) => index + 1).map(slot => {

@@ -1,3 +1,4 @@
+import * as receiptOcrEngine from 'tesseract.js';
 import { receiptOcrWorkerOptions } from './receiptOcrAssets.js';
 import { prepareReceiptOcrInput, preprocessReceiptImage } from './receiptImagePreprocessing.js';
 import { createReceiptOcrDiagnostics, summarizeOcrPass } from './ocrDiagnostics.js';
@@ -248,7 +249,10 @@ async function recognizeReceiptAttempt(photo, { signal, preprocess, prepare, dia
 export async function recognizeReceipt(photo, {
   signal, preprocess = preprocessReceiptImage, prepare = prepareReceiptOcrInput,
   strategy = 'fast', collectCandidates = false, compareRegions = false, onDiagnostics, clock = () => performance.now(),
-  loadEngine = () => import('tesseract.js')
+  // Load the small engine facade together with the app shell. A long-lived PWA
+  // otherwise tried to fetch an old hashed chunk after a deploy removed it.
+  // Worker, WASM and language data still load only when recognition is requested.
+  loadEngine = async () => receiptOcrEngine
 } = {}) {
   if (strategy !== 'fast' && strategy !== 'advanced') throw new TypeError('Unsupported receipt OCR strategy');
   const diagnostics = createReceiptOcrDiagnostics(clock, onDiagnostics, strategy);

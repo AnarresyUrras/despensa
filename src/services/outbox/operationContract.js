@@ -1,3 +1,4 @@
+import { isShoppingRecommendationMutation } from '../../domain/shoppingOptimizer.js';
 import { isNormalizedRestockMutation } from '../../domain/normalizedRestockShopping.js';
 import { isNormalizedCatalogOfferMutation } from '../../features/catalog/normalizedOffers.js';
 import { isNormalizedRecipeMutation } from '../../domain/normalizedRecipeMutation.js';
@@ -55,6 +56,7 @@ const workflowActions = new Set([
   'add_normalized_manual_shopping_item',
   'set_normalized_manual_shopping_checked',
   'edit_normalized_manual_shopping_item',
+  'set_normalized_shopping_recommendations',
   'delete_normalized_manual_shopping_item',
   'clear_normalized_completed_shopping_items',
   'set_normalized_shopping_suggestion_visibility',
@@ -570,6 +572,10 @@ export function createInventoryOutboxDraft(
 
     if (operation.workflow === 'delete_normalized_manual_shopping_item' && !isManualShoppingRemoval(request[payloadKey])) {
       throw new TypeError('Invalid manual shopping removal payload');
+    }
+
+    if (operation.workflow === 'set_normalized_shopping_recommendations' && !isShoppingRecommendationMutation(request[payloadKey])) {
+      throw new TypeError('Invalid shopping recommendation mutation');
     }
 
     if (operation.workflow === 'edit_normalized_manual_shopping_item' && !isManualShoppingEdit(request[payloadKey])) {

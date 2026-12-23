@@ -1,3 +1,4 @@
+import { ThemePicker } from '../theme/ThemePicker.jsx';
 import { useAppLocale } from './appLocale.js';
 
 function languageName(locale) {
@@ -6,11 +7,13 @@ function languageName(locale) {
 
 export function LocalePicker() {
   const { t, locale, locales, updateLocale } = useAppLocale();
-  if (locales.length < 2 || !updateLocale) return null;
-  return <label>
-    {t('locale.label')}
-    <select value={locale} onChange={event => updateLocale(event.target.value)}>
-      {locales.map(option => <option key={option} value={option} lang={option}>{languageName(option)}</option>)}
-    </select>
-  </label>;
+  return <div className="device-preferences">
+    {locales.length >= 2 && updateLocale && <label>
+      {t('locale.label')}
+      <select value={locale} onChange={event => updateLocale(event.target.value)}>
+        {locales.map(option => <option key={option} value={option} lang={option}>{languageName(option)}</option>)}
+      </select>
+    </label>}
+    <ThemePicker/>
+  </div>;
 }

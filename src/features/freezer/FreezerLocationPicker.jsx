@@ -33,7 +33,7 @@ export function FreezerLocationPicker({ layouts, location, box, onChange, visual
       </label>
     </>}
     {visualOnly && !layout && <p className="muted">{t('freezer.location.notConfigured')}</p>}
-    {layout && <section aria-label={t('freezer.location.selectBox')} style={{ gridColumn: '1 / -1', border: '1px solid #c9ccc2', borderRadius: 8, padding: 12, minWidth: 0 }}>
+    {layout && <section aria-label={t('freezer.location.selectBox')} style={{ gridColumn: '1 / -1', border: '1px solid var(--color-control-border)', borderRadius: 8, padding: 12, minWidth: 0 }}>
       <h3>{t('freezer.location.selectBox')}</h3>
       <div role="group" aria-label={t('freezer.location.freezerInPlan')} style={{ margin: '8px 0' }}>
         <span>{t('freezer.location.freezer')}</span>
@@ -58,7 +58,7 @@ export function FreezerLocationPicker({ layouts, location, box, onChange, visual
             aria-label={t('freezer.location.chooseNamedBox', { name: item.name })} onClick={() => onChange({ location: layout.name, box: item.id })}>
             {item.name}
           </button> : <div key={`gap:${position.row}:${position.column}`} aria-hidden="true"
-            style={{ minHeight: 36, borderRadius: 8, border: '1px dashed #c9ccc2' }}/>)}
+            style={{ minHeight: 36, borderRadius: 8, border: '1px dashed var(--color-control-border)' }}/>)}
         </div>
         <p className="muted">{t('freezer.location.front')}</p>
       </div>

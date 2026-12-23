@@ -105,8 +105,9 @@ describe('Extracted module contracts', () => {
     expect(shopKeys(byShop)).toEqual(['Rewe', 'Lidl', 'Aldi', 'Andere', 'UnknownB', 'UnknownA']);
     expect(Object.keys(byShop)).toEqual(['UnknownB', 'Aldi', 'Lidl', 'Rewe', 'UnknownA', 'Andere']);
     expect(shopKeys({})).toEqual([]);
-    expect(shopColor('Rewe')).toBe('#d32f2f');
-    expect(shopColor('Unknown')).toBe('#9e9e9e');
+    expect(shopColor('Rewe')).toBe('var(--color-shop-rewe, #d32f2f)');
+    expect(shopColor('Unknown')).toBe('var(--color-shop-other, #9e9e9e)');
+    expect(shopColor('__proto__')).toBe('var(--color-shop-other, #9e9e9e)');
   });
 
   test('shared configuration preserves German labels and application defaults', () => {

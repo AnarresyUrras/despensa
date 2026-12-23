@@ -2,7 +2,7 @@ import { defaultTranslator } from '../../i18n/index.js';
 import { useRef } from 'react';
 import { supabase } from '../../services/supabaseClient.js';
 
-export function useLogout({ activeUserRef, sessionEpochRef, isCurrentSession, queueRef, fileActionRef, processingRef, hasPendingDrafts, hasDurablePending = async () => false, resetSessionState, setSession, setBusy, setMessage, t = defaultTranslator.t }) {
+export function useLogout({ activeUserRef, sessionEpochRef, isCurrentSession, queueRef, fileActionRef, processingRef, hasPendingDrafts, hasDurablePending = async () => false, onSignedOut = async () => {}, resetSessionState, setSession, setBusy, setMessage, t = defaultTranslator.t }) {
   const logoutPendingRef = useRef(false);
 
   async function logout() {
@@ -37,6 +37,7 @@ export function useLogout({ activeUserRef, sessionEpochRef, isCurrentSession, qu
       const hasDrafts = hasPendingDrafts();
       if (hasDrafts && !confirm(t('auth.logout.discard'))) return;
       const { error } = await supabase.auth.signOut();
+      if (!error) await onSignedOut();
       if (!isCurrentSession(userId, epoch)) return;
       if (error) throw error;
       resetSessionState(null);

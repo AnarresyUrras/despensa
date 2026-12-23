@@ -1,3 +1,6 @@
+import { useShoppingRecommendations } from './useShoppingRecommendations.js';
+import { ShoppingOptimizer, ShoppingRecommendationNote } from './ShoppingOptimizer.jsx';
+import { visibleShoppingRecommendation } from '../../domain/shoppingOptimizer.js';
 import { isNormalizedRestockItem, normalizedRestockTarget, normalizedRestockUnit } from '../../domain/normalizedRestockShopping.js';
 import { clearableShoppingBatch, isClearableShoppingItem } from '../../domain/normalizedShoppingCleanup.js';
 import { isRemovableRecipeShortage } from '../../domain/normalizedManualShoppingEdit.js';
@@ -23,12 +26,14 @@ export function ShoppingView({
   clearDone, isEditing, cancelEdit, saveShopping, toggleShopping,
   changeQty, startEdit, deleteItem, dismissedItems = [], restoreItem,
   onScanReceipt, receiptDisabled, physicalShortages = [], stock = [], locations = [], purchaseData,
-  registerReviewedShoppingPurchase, reviewDisabled = false,
+  registerReviewedShoppingPurchase, reviewDisabled = false, optimizerContext,
   t: translator, formats: formatters
 }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const [query, setQuery] = useState('');
   const normalized = purchaseData?.storageVersion === 2;
+  const recommendationRead = useShoppingRecommendations(optimizerContext);
+
   const canReviewPurchase = normalized
     ? item => canConfirmNormalizedRecipePurchase(item) || isNormalizedRestockItem(item) : canReviewShoppingPurchase;
   const v2Checkable = purchaseData?.storageVersion === 2
@@ -80,6 +85,8 @@ export function ShoppingView({
     const measured = !restock && /^(g|kg|ml|l|stk\.?|stück)$/iu.test(x.unit) && x.qty > 0;
     const unit = /^stk\.?$|^stück$/iu.test(x.unit) ? t('shopping.row.pieces') : x.unit;
     const isRecipeShortage = v2RecipeShortages.has(x.id);
+    const expected = purchaseData?.shopping?.find(item => item.id === x.id);
+    const recommendation = visibleShoppingRecommendation(x, expected, recommendationRead.plans?.get(x.id));
     const canAdjustQuantity = !restock && !x.auto && !completed && !checkRestricted;
     const unitLabel = restock ? t('spending.unit.' + normalizedRestockUnit(x.unit)) : x.unit;
     if (isEditing(x.id)) {
@@ -130,6 +137,10 @@ export function ShoppingView({
                 {x.auto ? t('shopping.row.automatic') : t(isRecipeShortage ? 'shopping.row.fromRecipe' : 'shopping.row.manual')}
               </span>
             </small>
+            {recommendation && <ShoppingRecommendationNote plan={recommendation} t={t} formats={formats}
+              disabled={mutationBusy || reviewDisabled || !recommendationRead.ready}
+              onRemove={() => optimizerContext?.onApply?.({ entries: [{ id: x.id, expected, expectedPlan: recommendation, plan: null }] },
+                recommendationRead.refresh)}/>}
             {x.auto && x.note && <span className="shopping-reason">{x.note}</span>}
             {completed && ((x.stockId && !x.done) || (registerReviewedShoppingPurchase && canReviewPurchase(x))) && (
               <small className="shopping-confirmation-hint">{t('shopping.row.notConfirmed')}</small>
@@ -218,6 +229,9 @@ export function ShoppingView({
             </button>
           </form>
           <div className="shopping-list-panel">
+            {normalized && optimizerContext && <ShoppingOptimizer data={purchaseData} items={items}
+              context={optimizerContext} recommendationRead={recommendationRead}
+              disabled={mutationBusy || reviewDisabled || !!reviewItem} t={t} formats={formats}/>}
             <div className="shopping-search-panel">
               <label className="shopping-input-label">
                 <span className="shopping-field-caption">{t('shopping.search.label')}</span>

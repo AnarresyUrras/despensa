@@ -169,7 +169,7 @@ function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, 
   );
 }
 
-export function OffersView({ catalogForm, setCatalogForm, locations, addCatalog, onScan, catalogCount,
+export function OffersView({ initialSelectedId, catalogForm, setCatalogForm, locations, addCatalog, onScan, catalogCount,
   searchBox, catalogView, isEditing, cancelEdit, saveCatalog, shopsOf, lastPrice, offerStock,
   addToStock, openHistory, setOpenHistory, startEdit, deleteCatalog, verdictFor, offerPrice, setOfferPrice,
   savePrice, buyProduct, deletePrice, normalizedData, normalizedOffersReady = true, onNormalizedPurchase, t: translator, formats: formatters }) {
@@ -177,7 +177,7 @@ export function OffersView({ catalogForm, setCatalogForm, locations, addCatalog,
   const display = catalogPresentation(t, formats);
   const ready = !normalizedData || normalizedOffersReady;
   const [formOpen, setFormOpen] = useState(() => Boolean(catalogForm.ean || catalogForm.name || catalogForm.usual || catalogForm.size || catalogForm.target));
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(initialSelectedId ?? null);
   const [filter, setFilter] = useState('all');
   const [purchaseDraft, setPurchaseDraft] = useState(null);
   const startPurchase = (product, shop, observation) => {
@@ -224,7 +224,7 @@ export function OffersView({ catalogForm, setCatalogForm, locations, addCatalog,
           </div>
           {!visible.length && <p role="status" className="muted">{t('catalog.list.empty')}</p>}
           <div className="ux07-product-list" tabIndex={0} role="group" aria-label={t('catalog.list.items')}>
-            {visible.map(({ product: p }) => <button key={p.id} type="button" className="ux07-product" aria-pressed={selected?.product.id === p.id} onClick={() => { if (selected?.product.id !== p.id) cancelEdit(); setSelectedId(p.id); }}>
+            {visible.map(({ product: p }) => <button key={p.id} type="button" className="ux07-product" data-notification-offer={encodeURIComponent(p.id)} aria-pressed={selected?.product.id === p.id} onClick={() => { if (selected?.product.id !== p.id) cancelEdit(); setSelectedId(p.id); }}>
               <ProductIllustration name={p.name}/>
               <span className="ux07-grow"><b>{p.name}</b><small>{display.pack(p)}</small><small className="ux07-product-prices">{t('catalog.detail.usualShort', { price: display.eur(p.usualPrice) })} <span>{t('catalog.detail.targetShort', { price: display.eur(p.targetPrice) })}</span></small><span className="ux07-stock-pill" data-empty={offerStock(p) <= 0}><Package size={13} aria-hidden="true"/> {t('catalog.detail.stock', { count: display.number(offerStock(p)) })}</span></span>
               <ChevronRight size={16} aria-hidden="true"/>

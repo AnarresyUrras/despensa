@@ -1,9 +1,9 @@
-const AGE_COLOR = { old: '#c62828', mid: '#f9a825', new: '#2e7d32' };
+const AGE_COLOR = { old: 'var(--color-danger)', mid: 'var(--color-warning)', new: 'var(--color-success)' };
 
 const BADGE = {
-  bad: { background: '#fde8e8', color: '#b42318' },
-  warn: { background: '#fff4d6', color: '#8a5a00' },
-  info: { background: '#e6f0ea', color: '#2f6f4f' }
+  bad: { background: 'var(--color-danger-surface)', color: 'var(--color-danger)' },
+  warn: { background: 'var(--color-warning-surface)', color: 'var(--color-warning)' },
+  info: { background: 'var(--color-success-surface)', color: 'var(--color-success)' }
 };
 const badgeStyle = kind => ({
   ...BADGE[kind],

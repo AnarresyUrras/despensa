@@ -1,0 +1,15 @@
+.recipe-recommendation-toggle { margin-top: var(--space-3); width: 100%; }
+.recipe-recommendation-filters { margin-block: var(--space-3); padding: var(--space-3); }
+.recipe-recommendation-filters > p { margin-top: 0; }
+.recipe-recommendation-filters > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--space-3); }
+.recipe-recommendation-filters label { min-width: 0; }
+.recipe-recommendation-filters select, .recipe-recommendation-filters input { width: 100%; min-width: 0; }
+.recipe-recommendation-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 10px; font-size: .875rem; }
+.recipe-recommendation-summary strong { color: var(--color-text); }
+.recipe-recommendation-summary[data-status="ready"] strong { color: var(--color-primary); }
+.recipe-recommendation-summary > span { color: var(--color-muted); }
+.recipe-recommendation-detail details { margin-block: var(--space-3); }
+.recipe-recommendation-detail summary { min-height: 44px; padding-block: 10px; }
+.recipe-recommendation-rows { list-style: none; padding: 0; margin: var(--space-3) 0; display: grid; gap: var(--space-2); }
+.recipe-recommendation-rows li { display: grid; gap: 4px; padding: var(--space-2); border: 1px solid var(--color-divider); border-radius: var(--radius-control); }
+.recipe-recommendation-rows li span, .recipe-recommendation-rows li small { font-size: var(--text-supporting); }

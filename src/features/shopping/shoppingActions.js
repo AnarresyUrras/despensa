@@ -1,3 +1,4 @@
+import { today } from '../../utils/dates.js';
 import {
   isNormalizedRestockItem, normalizedRestockCheck, normalizedRestockPurchaseRemaining,
   normalizedRestockUnit, prepareNormalizedRestockMutation
@@ -14,6 +15,7 @@ import { normalizedRecipePurchaseRemaining, prepareNormalizedRecipePurchase } fr
 import { applyReviewedShoppingPurchase, prepareReviewedShoppingPurchase, reviewedPurchaseRemaining } from '../../domain/reviewedShoppingPurchase.js';
 import { assertFormUnchanged } from '../../services/outbox/outboxReview.js';
 import { addPlannedShortages, planNormalizedRecipeShortages } from './recipeShortageShopping.js';
+import { applyRecommendationShopping, prepareRecommendationShopping } from './recommendationShopping.js';
 import { num } from '../../utils/numbers.js';
 import {
   dismissShoppingRequirement,
@@ -416,7 +418,25 @@ export function createShoppingActions({
     return update(d => addPlannedShortages(d, selectedKeys), onSuccess);
   };
 
+  const addRecommendedShortages = ({ mealId, servings, entries }) => {
+    const data = dataRef.current;
+    const request = { mealId, servings, day: today() };
+    const current = prepareRecommendationShopping(data, request);
+    // Compare the exact reviewed rows (including expected snapshots) when the
+    // user confirms. Changes since review require another explicit decision.
+    if (!current.length || JSON.stringify(current) !== JSON.stringify(entries)) {
+      setMessage(t('recipes.recommendations.changed'));
+      return false;
+    }
+    const onSuccess = () => setMessage(t('shopping.action.shortagesAdded'));
+    if (data.storageVersion === 2) {
+      return runInventoryWorkflow('add_normalized_recipe_shortages', { entries: current }, onSuccess);
+    }
+    return update(d => applyRecommendationShopping(d, current), onSuccess);
+  };
+
   return {
+    addRecommendedShortages,
     addMissingRecipeIngredients,
     addShopping,
     toggleShopping,

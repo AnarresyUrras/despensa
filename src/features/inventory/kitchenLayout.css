@@ -485,3 +485,9 @@
 .kitchen-assignment-actions { margin-block: var(--space-2); }
 .kitchen-unassigned-list { margin: 0; padding-inline-start: var(--space-4); overflow-wrap: anywhere; }
 .kitchen-editor-display-name { grid-column: 1 / -1; margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+
+:root[data-theme='dark'] .kitchen-elevation-stage .kitchen-furniture-hitbox:is(:hover, :focus-visible) {
+  outline: 2px solid #244e3d;
+  outline-offset: -2px;
+  border-color: #244e3d;
+}

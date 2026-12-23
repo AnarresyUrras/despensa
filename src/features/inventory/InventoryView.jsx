@@ -248,7 +248,7 @@ function InventoryContents({
                         }
 
                         return (
-                          <div className="stock-card inventory-product" key={x.id}>
+                          <div className="stock-card inventory-product" data-notification-stock={encodeURIComponent(x.id)} key={x.id}>
                             <div className="inventory-product-details">
                               <b className="sc-name">{x.name}</b>
                               {frozen ? <small className="muted">{t('inventory.stock.freezerPosition', { layout: frozen.layout.name, level: quantity(frozen.compartment.level + 1), compartment: frozen.compartment.name })}</small>

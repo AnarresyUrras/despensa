@@ -1,0 +1,158 @@
+import { test, expect, signIn, nav } from './fixture.mjs';
+import { readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+
+test('shares the household food budget, reconciles and exports recorded expenses, rejects outsider/stale writes', async ({ page, browser, households: home }) => {
+  const { a, b, c, shared } = home;
+  const name = '= E2E fictional grocery';
+  await signIn(page, a);
+  await nav(page, 'Ausgaben');
+  const panel = page.getByRole('region', { name: 'Haushaltsbudget', exact: true });
+  await expect(panel).toBeVisible();
+  const button = (scope, title) => scope.getByRole('button', { name: title, exact: true });
+  await button(panel, 'Budget konfigurieren').click();
+  const editor = panel.getByRole('form', { name: 'Budget-Einstellungen', exact: true });
+  await editor.getByLabel('Monatsbudget (€)', { exact: true }).fill('5.00');
+  await editor.getByLabel('Vergleichspreis je gekauftem Essen (€)', { exact: true }).fill('8.50');
+  await button(editor, 'Speichern').click();
+  await expect(editor).toHaveCount(0);
+  const hidden = await c.client.from('household_food_budget').select('*').eq('household_id', shared.id);
+  expect(hidden.error).toBeNull();
+  expect(hidden.data).toEqual([]);
+  const readSettings = async client => {
+    const { data, error } = await client.from('household_food_budget').select('revision,settings').eq('household_id', shared.id).single();
+    expect(error).toBeNull();
+    return data;
+  };
+  const settings = await readSettings(a.client);
+  expect(settings).toMatchObject({ revision: 1, settings: { mealCents: 850 } });
+  expect(Object.values(settings.settings.monthly)).toEqual([500]);
+  expect(await readSettings(b.client)).toEqual(settings);
+  const invalid = await a.client.rpc('save_household_food_budget', { p_household_id: shared.id, p_expected_revision: 1,
+    p_settings: { ...settings.settings, mealCents: -100 } });
+  expect(invalid.error?.code).toBe('22023');
+  const rejected = await c.client.rpc('save_household_food_budget', { p_household_id: shared.id,
+    p_expected_revision: 1, p_settings: settings.settings });
+  expect(rejected.error?.code).toBe('42501');
+  const directWrite = await a.client.from('household_food_budget').update({ revision: 8 }).eq('household_id', shared.id);
+  expect(directWrite.error).toBeTruthy();
+  const stale = await b.client.rpc('save_household_food_budget', { p_household_id: shared.id, p_expected_revision: 0,
+    p_settings: { ...settings.settings, mealCents: 799 } });
+  expect(stale.error?.code).toBe('PT409');
+
+  await button(page, 'Einkauf erfassen').click();
+  await page.getByLabel('Beschreibung', { exact: true }).fill(name);
+  await page.getByLabel('Betrag (€)', { exact: true }).fill('7.61');
+  await button(page, 'Einkauf speichern').click();
+  const purchases = async () => {
+    const result = await a.client.from('household_items').select('id,data').eq('household_id', shared.id).eq('kind','purchase');
+    expect(result.error).toBeNull();
+    return result.data;
+  };
+  await expect.poll(async () => (await purchases()).map(row => row.data.totalCents)).toEqual([761]);
+  const [booked] = await purchases();
+  expect(booked.data.date.slice(0, 7)).toBe(Object.keys(settings.settings.monthly)[0]);
+  await expect(panel.locator('.budget-balance')).toHaveText(/Budget überschritten um\s*2,61\s*€/u, { timeout: 15000 });
+  await panel.getByText('Ausgabenanalyse und Export', { exact: true }).click();
+  await expect(panel.getByText(/7,61\s*€/u).first()).toBeVisible();
+  const downloadPromise = page.waitForEvent('download');
+  await button(panel, 'CSV herunterladen').click();
+  const download = await downloadPromise;
+  const csv = await readFile(await download.path(), 'utf8');
+  expect(csv).toContain("'= E2E fictional grocery");
+  expect(csv).toContain('7,61');
+
+  const peer = await browser.newContext({ locale: 'de-DE' });
+  try {
+    const peerPage = await peer.newPage();
+    await signIn(peerPage, b);
+    await nav(peerPage, 'Ausgaben');
+    const peerPanel = peerPage.getByRole('region', { name: 'Haushaltsbudget', exact: true });
+    await expect(peerPanel.locator('.budget-balance')).toHaveText(/Budget überschritten um\s*2,61\s*€/u);
+    await button(peerPanel, 'Budget konfigurieren').click();
+    await peerPanel.getByLabel('Monatsbudget (€)', { exact: true }).fill('20');
+    await button(peerPanel, 'Speichern').click();
+    await expect(peerPanel.locator('.budget-balance')).toHaveText(/Verbleibend\s*12,39\s*€/u);
+    await expect(panel.locator('.budget-balance')).toHaveText(/Verbleibend\s*12,39\s*€/u, { timeout: 12000 });
+  } finally { await peer.close(); }
+
+  const row = page.getByRole('table', { name: 'Erfasste Einkäufe' }).getByRole('row').filter({ hasText: /7,61\s*€/u });
+  await button(row, 'Fehlerhaften Einkauf stornieren').click();
+  await button(page.getByRole('form', { name: 'Fehlerhaften Einkauf stornieren' }), 'Nur Ausgabe stornieren').click();
+  await expect(row.getByRole('status')).toHaveText('Storniert');
+  await expect(panel.locator('.budget-balance')).toHaveText(/Verbleibend\s*20,00\s*€/u);
+  await page.reload();
+  await nav(page, 'Ausgaben');
+  await expect(panel.locator('.budget-balance')).toHaveText(/Verbleibend\s*20,00\s*€/u);
+  expect(await purchases()).toEqual([booked]);
+});
+
+test('mixed product and deposit purchase with a coupon reconciles, and estimates use actual product prices', async ({ page, ownerHousehold: home }) => {
+  test.setTimeout(60000);
+  const { a, shared } = home;
+  const rpc = async (action, payload) => {
+    const { data, error } = await a.client.rpc(action, { p_household_id: shared.id, p_operation_id: randomUUID(), p_payload: payload });
+    expect(error).toBeNull();
+    return data;
+  };
+  const rows = async kind => {
+    const { data, error } = await a.client.from('household_items').select('data').eq('household_id', shared.id).eq('kind',kind);
+    expect(error).toBeNull();
+    return data.map(row => row.data);
+  };
+  const location = (await rows('location')).find(row => row.type === 'cabinet').id;
+  const productName = 'E2E budget rice';
+  const product = await rpc('create_normalized_manual_stock', {
+    name: productName, ean: '', locationId: location, freezerLayoutId: null, freezerBoxId: null,
+    stockUnit: 'packages', packSize: 500, packUnit: 'g', closed: 1, opened: 0,
+    openedRemaining: null, remainingEstimated: false, min: 0, expiry: ''
+  });
+  const mealId = randomUUID();
+  await rpc('mutate_normalized_recipe', { id: mealId, expected: null, changes: {
+    name: 'E2E rice recipe', ingredients: [], recipeServings: 2, recipeSteps: ['Cook rice.'],
+    recipeIngredients: [{ name: productName, qty: 500, unit: 'g', productId: product.productId, stockId: product.stockId }]
+  } });
+  await signIn(page, a);
+  await nav(page, 'Ausgaben');
+  const panel = page.getByRole('region', { name: 'Haushaltsbudget', exact: true });
+  const button = (scope, title) => scope.getByRole('button', { name: title, exact: true });
+  const label = (scope, title) => scope.getByLabel(title, { exact: true });
+  const select = (scope, title) => scope.getByRole('combobox', { name: title, exact: true });
+  await button(page, 'Einkauf erfassen').click();
+  const purchase = page.locator('form').filter({ has: button(page, 'Einkauf speichern') });
+  await label(purchase, 'Beschreibung').fill(productName);
+  await label(purchase, 'Betrag (€)').fill('4.00');
+  await select(purchase, 'Zuordnung').selectOption('existing');
+  await select(purchase, 'Produkt').selectOption(product.productId);
+  await select(purchase, 'Lagerort').selectOption(location);
+  await button(purchase, 'Position hinzufügen').click();
+  await label(purchase, 'Beschreibung').last().fill('Pfand');
+  await label(purchase, 'Betrag (€)').last().fill('0.25');
+  await label(purchase, 'Gesamtgutschein (€)').fill('0.50');
+  await button(purchase, 'Einkauf speichern').click();
+  await expect.poll(async () => (await rows('purchase')).map(row => row.totalCents)).toEqual([375]);
+  await expect(panel.locator('.budget-progress span').filter({ hasText: 'Diesen Monat ausgegeben' })).toHaveText(/Diesen Monat ausgegeben\s*3,75\s*€/u);
+  await panel.getByText('Ausgabenanalyse und Export', { exact: true }).click();
+  const coupon = panel.locator('dl > div').filter({ hasText: 'Globale Gutscheine' });
+  await expect(coupon).toContainText(/-0,50\s*€/u);
+  const before = await rows('stock');
+
+  await button(panel, 'Budget konfigurieren').click();
+  const editor = panel.getByRole('form', { name: 'Budget-Einstellungen', exact: true });
+  await label(editor, 'Vergleichspreis je gekauftem Essen (€)').fill('6');
+  await select(editor, 'Produkt').first().selectOption(product.productId);
+  await label(editor, 'Menge (g)').fill('500');
+  await button(editor, 'Zum Warenkorb hinzufügen').click();
+  await select(editor, 'Produkt').last().selectOption(product.productId);
+  await label(editor, 'Menge (g)').fill('125');
+  await button(editor, 'Abfall erfassen').click();
+  await button(editor, 'Speichern').click();
+  await expect(editor).toHaveCount(0);
+  await expect(panel.locator('.budget-cost').first()).toContainText(/1,00\s*€/u); // Waste at recorded price, not cash expense.
+  await panel.getByText('Geschätzte Kosten und Warenkorb', { exact: true }).click();
+  await select(panel, 'Rezept / geschätzte Kochcharge').selectOption(mealId);
+  await expect(panel.locator('dl > div').filter({ hasText: 'Geschätzte Kosten pro Portion' })).toContainText(/2,00\s*€/u); // 500 g = €4, two servings.
+  await expect(panel.locator('dl > div').filter({ hasText: 'Hypothetisch vermiedene Kosten' })).toContainText(/8,00\s*€/u); // hypothetical avoidance €12 - €4
+  expect(await rows('stock')).toEqual(before);
+  expect((await rows('purchase')).map(row => row.totalCents)).toEqual([375]);
+});

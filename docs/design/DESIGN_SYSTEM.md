@@ -26,7 +26,15 @@ Natural & Organic meets Clean & Smart: calm warm surfaces, forest green actions,
 | danger text / surface | #A33C36 / #F8E3E0 |
 | info text / surface | #365F75 / #E0EBF0 |
 
-Section accents are supportive, not status indicators. Text/surface pairs: pantry #315C46/#E3EDDF; freezer #365F75/#E0EBF0; shopping #806235/#F1E9D7; offers #735983/#EAE3F0; expenses #425C83/#E3E9F3; cooking #875940/#F0E3DB. Retailer colors remain distinct from semantic alerts and must include textual labels. Dark mode is deferred; use role-based custom properties rather than feature-specific hex values.
+Section accents are supportive, not status indicators. Text/surface pairs: pantry #315C46/#E3EDDF; freezer #365F75/#E0EBF0; shopping #806235/#F1E9D7; offers #735983/#EAE3F0; expenses #425C83/#E3E9F3; cooking #875940/#F0E3DB. Retailer colors remain distinct from semantic alerts and must include textual labels. Use role-based custom properties rather than feature-specific hex values. The #108 semantic dark-mode implementation keeps the same UI and domain state while changing role values.
+
+## Device appearance (#108)
+
+Settings (and the sign-in/recovery screens) expose Light, Dark and System in the active app language. Light remains the default; System follows live operating-system changes, including while another view is open. The selection is stored only on the current browser/device under `squiroo:theme:v1`. No household record, account preference, API call or sync operation is involved. Browser storage denial does not prevent an explicit choice in the open tab. A small inline head bootstrap selects the canvas and browser theme color before the application bundle runs.
+
+Dark palette values live beside the approved light palette in `src/styles/design-tokens.css`. Surface/text, selected, status, control and section roles remain separate. Use semantic roles for new features, including SVG UI accents and chart swatches. The retailer series keeps textual legends and distinct color families; literal colors on kitchen furniture drawings and original photos/video remain content, not app theme tokens. The read-only kitchen illustration keeps its warm backdrop and its focus indicator remains dark against that fixed light image. The logo retains the acorn artwork and uses a light wordmark in dark mode. No color inversion filter is applied to user images.
+
+The permanent browser tests verify both palette contrasts (4.5:1 for text/status pairs, 3:1 for control/focus and retailer swatches), navigation at 320/390/1440 CSS pixels in both modes, keyboard focus, touch height, localized options, persistence before React hydration, and system changes away from settings. This is a desktop/mobile browser simulation, not physical-device or screen-reader certification. Deployment verification follows the approved merge, not branch work.
 
 ## Typography and spacing
 

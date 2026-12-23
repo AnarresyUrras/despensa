@@ -75,6 +75,8 @@ import { CookingModeView } from './features/cooking-mode/CookingModeView.jsx';
 import { CookingFreezerDialog } from './features/freezer/CookingFreezerDialog.jsx';
 import { cookingYieldKey, hasCookingYield } from './features/recipes/cookingYield.js';
 import { DashboardView } from './features/dashboard/DashboardView.jsx';
+import { NotificationCenter } from './features/notifications/NotificationCenter.jsx';
+import { useNotificationCenter } from './features/notifications/useNotificationCenter.js';
 import { SpendingView } from './features/spending/SpendingView.jsx';
 import { useNormalizedExpenseVoids } from './features/spending/useNormalizedExpenseVoids.js';
 import { useNormalizedOffers } from './features/catalog/useNormalizedOffers.js';
@@ -83,6 +85,7 @@ import { selectNormalizedLocationOptions } from './domain/normalizedHousehold.js
 import { CookPicker } from './features/meal-planning/CookPicker.jsx';
 import { PlanPicker } from './features/meal-planning/PlanPicker.jsx';
 import { BarcodeScanner } from './features/inventory/BarcodeScanner.jsx';
+import { clearReceiptDraft, readReceiptDraft, receiptDraftScope } from './services/receipts/receiptDraftStore.js';
 import { ReceiptScanSession } from './features/receipts/ReceiptScanSession.jsx';
 import { createBarcodeActions } from './features/inventory/barcodeActions.js';
 import { pantryBarcodeLocations } from './features/inventory/normalizedBarcodeStock.js';
@@ -121,8 +124,10 @@ function App({ localeCatalogs } = {}) {
     target.focus();
   }, [guideFocus]);
   const [selectedRecipeId, setSelectedRecipeId] = useState(null);
+  const [notificationTarget, setNotificationTarget] = useState(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const receiptTriggerRef = useRef(null);
+  const receiptResumeCheckedRef = useRef(null);
   const planningTriggerRef = useRef(null);
   const [cookingSelection, setCookingSelection] = useState(null);
   const cookingReturnFocus = useRef(null);
@@ -456,6 +461,9 @@ function App({ localeCatalogs } = {}) {
         stockForm.name.trim() || mealForm.name.trim() || catalogForm.name.trim() ||
         shoppingName.trim() || purchaseForm.amount.trim() || purchaseForm.note.trim() || editing || cookPicker || pickerDay
     ),
+    onSignedOut: async () => {
+      try { await clearReceiptDraft(receiptDraftScope(session?.user?.id, household?.id)); } catch { /* Session still ends; local draft is scoped and expires. */ }
+    },
     resetSessionState, setSession, setBusy, setMessage
   });
 
@@ -672,6 +680,7 @@ function App({ localeCatalogs } = {}) {
   const {
     addShopping,
     addMissingRecipeIngredients,
+    addRecommendedShortages,
     toggleShopping,
     registerReviewedShoppingPurchase,
     changeQty,
@@ -896,6 +905,11 @@ function App({ localeCatalogs } = {}) {
   const offersForDisplay = data.storageVersion === 2
     ? projectNormalizedOffers(catalogView, normalizedOfferRead.pricing) : catalogView;
 
+  const center = useNotificationCenter({
+    client: supabase, householdId: household?.id, userId: session?.user?.id, ready: cloudReady,
+    enabled: tab === 'notifications', stock: resolvedStock, inventoryVersion: data.stock, meals: data.freezerMeals,
+    offers: data.storageVersion === 2 ? (normalizedOfferRead.ready ? projectNormalizedOffers(data.products, normalizedOfferRead.pricing) : []) : data.catalog
+  });
   const shoppingNow = useShoppingClock(data.shopping);
 
   const shoppingProjection =
@@ -997,6 +1011,19 @@ function App({ localeCatalogs } = {}) {
   const showGuideContext = onboarding.step && guideTarget[onboarding.step] === tab;
   const canOpenReceipt = !receiptOpen && !cookingCompletion && !cookingDestination && !editingDisabled && !adjustmentPending &&
     (!supabase || household) && !scanTarget && !pickerDay && !cookPicker;
+
+  const receiptScope = !supabase ? 'local-demo' : receiptDraftScope(session?.user?.id, household?.id);
+  useEffect(() => {
+    if (!receiptScope || !canOpenReceipt || receiptResumeCheckedRef.current === receiptScope || !globalThis.indexedDB) return undefined;
+    let active = true;
+    void readReceiptDraft(receiptScope).then(draft => {
+      if (active) {
+        receiptResumeCheckedRef.current = receiptScope;
+        if (draft?.photo) setReceiptOpen(true);
+      }
+    }).catch(() => { if (active) receiptResumeCheckedRef.current = receiptScope; });
+    return () => { active = false; };
+  }, [receiptScope, canOpenReceipt]);
 
   function openReceipt(event) {
     if (canOpenReceipt) {
@@ -1139,10 +1166,29 @@ function App({ localeCatalogs } = {}) {
     onboarding.clearVisit();
     setDemoCookingScope(null);
     setTab(id);
+    setNotificationTarget(null);
     setSearch('');
     setMessage('');
     setEditing(null);
     return true;
+  }
+
+  function openNotification(item) {
+    if (!navigateTo(item.destination)) return;
+    setNotificationTarget(item);
+    if (item.destination === 'stock') {
+      setStockView('stock');
+      setSearch(item.name);
+      focusGuide('[data-notification-stock=' + JSON.stringify(encodeURIComponent(item.entityId)) + ']');
+    } else if (item.destination === 'freezer') {
+      setFreezerView('stock');
+      setMealStatus('all');
+      setMealCat('');
+      setSearch(item.name);
+      focusGuide('[data-freezer-meal-id=' + JSON.stringify(item.entityId) + ']');
+    } else if (item.destination === 'offers') {
+      focusGuide('[data-notification-offer=' + JSON.stringify(encodeURIComponent(item.entityId)) + ']');
+    }
   }
 
   function focusGuide(selector = '[data-onboarding-heading]') {
@@ -1336,6 +1382,15 @@ function App({ localeCatalogs } = {}) {
           />
         )}
 
+        {tab === 'notifications' && <NotificationCenter key={JSON.stringify([session?.user?.id, household?.id])}
+          center={center} onNavigate={openNotification} actionsDisabled={navigationDisabled || editingDisabled}
+          isRestockListed={product => hasRestockShoppingItem(shoppingItems, product)}
+          onAddRestock={supabase && cloudReady ? (product, rule) => runInventoryWorkflow(
+            data.storageVersion === 2 ? 'add_normalized_restock_shopping_item' : 'add_restock_shopping_item',
+            { stockId: product.id, revision: rule.revision },
+            () => setMessage(translateShell('inventory.consumption.addedToShopping'))
+          ) : undefined}/>}
+
         {tab === 'settings' && (
           <>
             <HouseholdSettings
@@ -1354,6 +1409,7 @@ function App({ localeCatalogs } = {}) {
         {tab === 'recipes' && (
           <RecipesView key={JSON.stringify([session?.user?.id ?? 'local', household?.id ?? 'local', sessionVersion])}
             data={data} stock={resolvedStock} fileUrls={fileUrls}
+            offers={offersForDisplay} day={todayStr} onAddRecommendedShortages={addRecommendedShortages}
             selectedId={selectedRecipeId} onSelect={setSelectedRecipeId}
             example={showRecipeDemo ? <OnboardingRecipeDemo disabled={guideDisabled}
               onStart={() => setDemoCookingScope(onboarding.key)}/> : null}
@@ -1471,6 +1527,7 @@ function App({ localeCatalogs } = {}) {
         {/* ANGEBOTE */}
         {tab === 'offers' && (
           <OffersView
+            initialSelectedId={notificationTarget?.destination === 'offers' ? notificationTarget.entityId : undefined}
             catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={locations}
             addCatalog={addCatalog} onScan={() => setScanTarget('catalog')}
             catalogCount={(data.storageVersion === 2 ? data.products : data.catalog).length} searchBox={searchBox} catalogView={offersForDisplay}
@@ -1503,6 +1560,8 @@ function App({ localeCatalogs } = {}) {
             addPurchaseFree={addPurchaseFree}
             deletePurchase={deletePurchase}
             voidedExpenses={expenseVoids.ids}
+            budgetClient={cloudReady ? supabase : null} budgetScope={session?.user?.id && household?.id ? session.user.id + ":" + household.id : null}
+            expensesConfirmed={expenseVoids.confirmed}
             onVoidExpense={data.storageVersion === 2 && expenseVoids.confirmed && cloudReady ? request =>
               runInventoryWorkflow('void_normalized_expense', request, () => expenseVoids.retry()) : undefined}
           />
@@ -1521,6 +1580,12 @@ function App({ localeCatalogs } = {}) {
             toggleShopping={toggleShopping} changeQty={changeQty}
             registerReviewedShoppingPurchase={registerReviewedShoppingPurchase}
             stock={resolvedStock} locations={locations} purchaseData={data}
+            optimizerContext={data.storageVersion === 2 && supabase && household?.id ? {
+              client: supabase, householdId: household.id, userId: session?.user?.id, enabled: cloudReady,
+              pricing: normalizedOfferRead.pricing, pricingReady: normalizedOfferRead.ready,
+              voided: expenseVoids.ids, voidsReady: expenseVoids.confirmed,
+              onApply: (payload, onSuccess) => runInventoryWorkflow('set_normalized_shopping_recommendations', payload, onSuccess)
+            } : undefined}
             reviewDisabled={editingDisabled || adjustmentPending || (!!supabase && (!cloudReady || navigator.onLine === false))}
             startEdit={id => startEdit('shopping', id)}
             deleteItem={deleteItem}
@@ -1541,6 +1606,7 @@ function App({ localeCatalogs } = {}) {
       {receiptOpen && (!supabase || household) && (
         <ReceiptScanSession
           key={supabase ? session.user.id + ':' + household.id : 'local'}
+          draftScope={globalThis.indexedDB ? receiptScope : null}
           catalog={data.storageVersion === 2 ? data.products : data.catalog} locations={locations} purchases={data.purchases} purchaseData={data}
           onNormalizedPurchase={data.storageVersion === 2 ? coordinator.registerNormalizedPurchase : undefined}
           onConfirm={supabase && data.storageVersion !== 2 ? (payload, operationId, onSaved) =>
