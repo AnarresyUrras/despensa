@@ -60,8 +60,13 @@ export function StructuredRecipeEditor({ value, onChange, stock = [], meals = []
           </div>
           <IngredientStockSelection t={t} formats={formats} ingredient={ingredient} index={index} stock={stock}
             equivalences={equivalences}
-            onChange={stockId => changeIngredient(index, { stockId: '', productId: '', productEan: '', catalogProductId: '', reuseMapping: false,
-              ...selectionReference(stock.find(item => item.id === stockId), { storageVersion }) })}
+            onChange={stockId => {
+              const reference = selectionReference(stock.find(item => item.id === stockId), { storageVersion });
+              // A new explicit assignment is reusable by default. Keep the
+              // checkbox editable and never opt in unmodified saved mappings.
+              changeIngredient(index, { stockId: '', productId: '', productEan: '', catalogProductId: '',
+                reuseMapping: Boolean(reference.stockId), ...reference });
+            }}
             onReuse={reuseMapping => changeIngredient(index, { reuseMapping })}/>
           <Button variant="secondary" onClick={() => change({ recipeIngredients: ingredients.filter((_, i) => i !== index) })}>
             {t('recipes.editor.removeIngredient', { index: count(index) })}

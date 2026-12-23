@@ -167,13 +167,14 @@ test('imports real PDF text, reviews ingredient mapping, uses cooking steps and 
   await expect(page.getByLabel('Rezeptzutat 1', { exact: true })).toHaveValue(ingredient);
   await expect(page.getByLabel('Menge der Rezeptzutat 1', { exact: true })).toHaveValue('1000');
   await page.getByRole('combobox', { name: 'Vorratsprodukt 1', exact: true }).selectOption(stock.stockId);
+  await expect(page.getByRole('checkbox', { name: 'Zuordnung wiederverwenden 1', exact: true })).toBeChecked();
   await expect(page.getByLabel('Schritt 1', { exact: true })).toHaveValue('Wash rice.');
   await page.getByLabel('Schritt 2', { exact: true }).fill('Cook and serve rice.');
   await button(page, 'Rezept speichern und wählen').click();
   await expect(firstSlot(page).getByText(title, { exact: true })).toBeVisible({ timeout: 25000 });
   await persisted(async () => (await rows(households, 'meal')).find(row => row.name === title)).toMatchObject({
     recipeServings: 4, portions: 0, recipeSteps: ['Wash rice.', 'Cook and serve rice.'],
-    recipeIngredients: [expect.objectContaining({ name: ingredient, qty: 1000 })]
+    recipeIngredients: [expect.objectContaining({ name: ingredient, qty: 1000, reuseMapping: true })]
   });
   const [recipe] = (await rows(households, 'meal')).filter(row => row.name === title);
   expect(recipe.pdfPath).toBeTruthy();
