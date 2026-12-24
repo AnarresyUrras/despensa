@@ -823,6 +823,7 @@ export const de = {
     'cook.confirmCancel': 'Kochvorgang abbrechen? Die gewählten Portionen werden zurückgesetzt.',
     'cook.done': 'Gekocht',
     'cook.exit': 'Kochmodus verlassen',
+    'cook.resumeUnavailable': 'Kochmodus kann auf diesem Gerät nicht automatisch wiederhergestellt werden.',
     'cook.fewerServings': 'Portion reduzieren',
     'cook.heading': 'Kochmodus',
     'cook.ingredient': 'Zutat',

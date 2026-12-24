@@ -1272,6 +1272,7 @@ export const en = {
     'cook.confirmCancel': 'Cancel this cooking session? Your portion selections will be reset.',
     'cook.done': 'Cooked',
     'cook.exit': 'Exit cooking mode',
+    'cook.resumeUnavailable': 'Cooking mode cannot be restored automatically on this device.',
     'cook.fewerServings': 'Decrease portions',
     'cook.heading': 'Cooking mode',
     'cook.ingredient': 'Ingredient',

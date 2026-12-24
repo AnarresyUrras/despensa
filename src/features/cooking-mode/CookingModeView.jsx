@@ -1,9 +1,10 @@
 import { useAppLocale } from '../../i18n/appLocale.js';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, Minus, Plus, ListOrdered, ChefHat, Sun, SunDim, X } from 'lucide-react';
 import { Button } from '../../components/ui/Button.jsx';
-import { createCookingSession, getCookingRecipe, moveStep, goToStep, toggleIngredient, changeServings, getIngredientQuantity } from './cookingSession.js';
+import { createCookingSession, restoreCookingSession, getCookingRecipe, moveStep, goToStep, toggleIngredient, changeServings, getIngredientQuantity } from './cookingSession.js';
 import { CookingCompletionDialog } from './CookingCompletionDialog.jsx';
+import { readCookingDraft, updateCookingDraft } from './cookingDraftStore.js';
 import { CookingTimers } from './CookingTimers.jsx';
 import { useCookingWakeLock } from './useCookingWakeLock.js';
 import './cookingMode.css';
@@ -18,18 +19,25 @@ function webUrl(value) {
   }
 }
 
-export function CookingModeView({ meal, fileUrls = {}, onClose, initialServings, onCancel, onFinish, completionDisabled, requiresYield, requiresFrozen, unifiedPortions = false, message, demo = false, t: translator, formats: formatters }) {
+export function CookingModeView({ meal, fileUrls = {}, onClose, initialServings, onCancel, onFinish, completionDisabled, requiresYield, requiresFrozen, unifiedPortions = false, message, demo = false, persistence, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const recipe = getCookingRecipe(meal);
   const initial = changeServings(recipe, createCookingSession(recipe), initialServings);
   return <CookingModeSession key={JSON.stringify([recipe.id, initial.revision])}
-    recipe={recipe} initial={initial} fileUrls={fileUrls} onClose={onClose} onCancel={onCancel} onFinish={onFinish} completionDisabled={completionDisabled} requiresYield={requiresYield} requiresFrozen={requiresFrozen} unifiedPortions={unifiedPortions} message={message} demo={demo} t={t} formats={formats}/>;
+    recipe={recipe} initial={initial} persistence={persistence} fileUrls={fileUrls} onClose={onClose} onCancel={onCancel} onFinish={onFinish} completionDisabled={completionDisabled} requiresYield={requiresYield} requiresFrozen={requiresFrozen} unifiedPortions={unifiedPortions} message={message} demo={demo} t={t} formats={formats}/>;
 }
 
-function CookingModeSession({ recipe, initial, fileUrls, onClose, onCancel, onFinish, completionDisabled, requiresYield, requiresFrozen, unifiedPortions = false, message, demo, t, formats }) {
+function CookingModeSession({ recipe, initial, persistence, fileUrls, onClose, onCancel, onFinish, completionDisabled, requiresYield, requiresFrozen, unifiedPortions = false, message, demo, t, formats }) {
   const number = value => formats.formatNumber(value, { maximumFractionDigits: 2, useGrouping: false });
-  const [session, setSession] = useState(initial);
-  const [panel, setPanel] = useState('steps');
+  const { scope, id } = persistence ?? {};
+  const [session, setSession] = useState(() => {
+    const saved = readCookingDraft(scope, id)?.progress?.session;
+    return saved?.revision === initial.revision ? restoreCookingSession(recipe, saved) : initial;
+  });
+  const [panel, setPanel] = useState(() => readCookingDraft(scope, id)?.progress?.panel === 'ingredients' ? 'ingredients' : 'steps');
+  useLayoutEffect(() => {
+    if (scope && id) updateCookingDraft(scope, id, { progress: {session, panel} });
+  }, [scope, id, session, panel]);
   const [overview, setOverview] = useState(false);
   const [completionOpen, setCompletionOpen] = useState(false);
   const wakeLock = useCookingWakeLock();
@@ -186,7 +194,7 @@ function CookingModeSession({ recipe, initial, fileUrls, onClose, onCancel, onFi
         {!hasSteps && onFinish && <Button disabled={completionDisabled} onClick={() => setCompletionOpen(true)}>{t('recipes.cook.done')}</Button>}
       </section>
       </div>
-      <CookingTimers t={t} formats={formats}/>
+      <CookingTimers t={t} formats={formats} persistence={persistence}/>
       {completionOpen && <CookingCompletionDialog t={t} unifiedPortions={unifiedPortions} mealName={recipe.title} servings={session.servings}
         requiresYield={requiresYield} requiresFrozen={requiresFrozen} disabled={completionDisabled}
         onClose={() => setCompletionOpen(false)}

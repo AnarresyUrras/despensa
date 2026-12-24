@@ -821,6 +821,7 @@ export const es = {
     'cook.confirmCancel': '¿Cancelar la sesión de cocina? Se perderá la selección de raciones.',
     'cook.done': 'Cocinado',
     'cook.exit': 'Salir del modo cocina',
+    'cook.resumeUnavailable': 'No se puede recuperar automáticamente el modo cocina en este dispositivo.',
     'cook.fewerServings': 'Reducir raciones',
     'cook.heading': 'Modo cocina',
     'cook.ingredient': 'Ingrediente',

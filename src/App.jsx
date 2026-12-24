@@ -73,6 +73,7 @@ import { replaceKitchenLayout } from './features/inventory/kitchenLayoutPersiste
 import { FreezerView } from './features/freezer/FreezerView.jsx';
 import { CookingCompletionDialog } from './features/cooking-mode/CookingCompletionDialog.jsx';
 import { OnboardingRecipeDemo, createExampleRecipe } from './features/onboarding/OnboardingRecipeDemo.jsx';
+import { cookingDraftScope, startCookingDraft, restoreCookingDraft, clearCookingDraft } from './features/cooking-mode/cookingDraftStore.js';
 import { CookingModeView } from './features/cooking-mode/CookingModeView.jsx';
 import { CookingFreezerDialog } from './features/freezer/CookingFreezerDialog.jsx';
 import { cookingYieldKey, hasCookingYield } from './features/recipes/cookingYield.js';
@@ -464,6 +465,7 @@ function App({ localeCatalogs } = {}) {
         shoppingName.trim() || purchaseForm.amount.trim() || purchaseForm.note.trim() || editing || cookPicker || pickerDay
     ),
     onSignedOut: async () => {
+      clearCookingDraft(cookingDraftScope(import.meta.env.VITE_SUPABASE_URL, session?.user?.id, household?.id));
       try { await clearReceiptDraft(receiptDraftScope(session?.user?.id, household?.id)); } catch { /* Session still ends; local draft is scoped and expires. */ }
     },
     resetSessionState, setSession, setBusy, setMessage
@@ -1044,8 +1046,18 @@ function App({ localeCatalogs } = {}) {
 
   const cookingScope = !supabase ? 'local' : session?.user?.id && household?.id && (cloudReady || offlineReady)
     ? JSON.stringify([session.user.id, household.id, sessionVersion]) : null;
+  const cookingPersistenceScope = !supabase ? 'local-demo' : cookingDraftScope(import.meta.env.VITE_SUPABASE_URL, session?.user?.id, household?.id);
   const activeCookingMeal = cookingScope && cookingSelection?.scope === cookingScope
     ? data.freezerMeals.find(meal => meal.id === cookingSelection.mealId) : null;
+
+  useEffect(() => {
+    if (!cookingScope || !cookingPersistenceScope || cloudLoading || cookingSelection?.scope === cookingScope) return;
+    const saved = restoreCookingDraft(cookingPersistenceScope, data.freezerMeals, data.cooks);
+    if (saved) {
+      setCookingSelection({ scope: cookingScope, mealId: saved.mealId, triggerId: saved.triggerId,
+        slot: saved.slot, draftId: saved.id });
+    }
+  }, [cookingScope, cookingPersistenceScope, cloudLoading, cookingSelection, data.freezerMeals, data.cooks]);
 
   function openDirectCookingCompletion(meal, cook) {
     if (!meal || !cookingScope || dashboardActionsDisabled || adjustmentPending ||
@@ -1129,14 +1141,18 @@ function App({ localeCatalogs } = {}) {
 
   function openCookingMode(mealId, triggerId, slot) {
     if (dashboardActionsDisabled || !cookingScope || !preparedFreezerMeals.some(meal => meal.id === mealId)) return;
-    setCookingSelection({ scope: cookingScope, mealId, triggerId, slot });
-    setMessage('');
+    const meal = preparedFreezerMeals.find(item => item.id === mealId);
+    const draftId = crypto.randomUUID();
+    const saved = startCookingDraft(cookingPersistenceScope, draftId, meal, data.cooks, triggerId, slot);
+    setCookingSelection({ scope: cookingScope, mealId, triggerId, slot, draftId });
+    setMessage(saved ? '' : translateShell('recipes.cook.resumeUnavailable'));
   }
 
   function closeCookingMode(servings) {
     if (hasCookingYield(activeCookingMeal) && Number.isSafeInteger(servings) && servings > 0) {
       cookingYields.current.set(cookingYieldKey(activeCookingMeal), servings);
     }
+    if (cookingSelection?.draftId) clearCookingDraft(cookingPersistenceScope, cookingSelection.draftId);
     cookingReturnFocus.current = cookingSelection?.triggerId ?? null;
     setCookingSelection(null);
   }
@@ -1277,7 +1293,8 @@ function App({ localeCatalogs } = {}) {
 
   if (activeCookingMeal) {
     return <AppLocale.Provider value={locale}>
-      <CookingModeView unifiedPortions={data.storageVersion === 2} key={JSON.stringify([cookingScope, activeCookingMeal.id])}
+      <CookingModeView unifiedPortions={data.storageVersion === 2} key={JSON.stringify([cookingScope, activeCookingMeal.id, cookingSelection.draftId])}
+        persistence={{ scope: cookingPersistenceScope, id: cookingSelection.draftId }}
         meal={activeCookingMeal} fileUrls={fileUrls} onClose={closeCookingMode}
         initialServings={suggestedCookingYield(activeCookingMeal)} onCancel={cancelCookingMode}
         onFinish={finishCookingMode} completionDisabled={editingDisabled || adjustmentPending || Boolean(cookingDestination)}

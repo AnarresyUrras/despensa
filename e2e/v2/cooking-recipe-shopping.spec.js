@@ -200,6 +200,21 @@ test('imports real PDF text, reviews ingredient mapping, uses cooking steps and 
   await button(mode, 'Weiter').click();
   await expect(mode.getByText('Schritt 2 von 2', { exact: true })).toBeVisible();
   await expect(mode.getByText('Cook and serve rice.', { exact: true })).toBeVisible();
+  // A phone can discard the entire page while locked. Reload with the actual
+  // authenticated household, then verify the timer still uses its deadline.
+  const beforeReload = await timer.getByRole('timer').textContent();
+  await page.reload();
+  await expect(mode.getByText('Schritt 2 von 2', { exact: true })).toBeVisible({timeout:20000});
+  await expect(mode.getByText('Cook and serve rice.', { exact: true })).toBeVisible();
+  await expect(timer).toBeVisible();
+  const seconds = value => String(value).split(':').reduce((total,part)=>total*60+Number(part),0);
+  expect(seconds(await timer.getByRole('timer').textContent())).toBeLessThanOrEqual(seconds(beforeReload));
+  expect(seconds(await timer.getByRole('timer').textContent())).toBeGreaterThan(0);
+  if (await ingredientTab.isVisible()) await ingredientTab.click();
+  await expect(ingredients.getByRole('checkbox', { name: new RegExp(ingredient) })).toBeChecked();
+  if (await stepsTab.isVisible()) await stepsTab.click();
+  expect(await rows(households,'cook','cook:1')).toHaveLength(1);
+  expect(await rows(households,'stock',stock.stockId)).toEqual([expect.objectContaining({closed:3,opened:0})]);
   await button(mode, 'Gekocht').click();
   const completion = page.getByRole('dialog', { name: 'Kochvorgang abschließen' });
   await expect(completion.getByRole('spinbutton', { name: /Gekochte Portionen insgesamt/ })).toHaveValue('4');
