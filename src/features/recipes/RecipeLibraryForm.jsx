@@ -76,7 +76,7 @@ export function RecipeLibraryForm({ meal, meals, stock, connected, normalized, s
         </div>
         {!connected && <p className="muted">{t('recipes.library.connectedFiles')}</p>}
         {structured && <RecipePdfReview state={pdfImport.state} onAccept={acceptPdf} onSkip={pdfImport.skip}/>}
-        {structured && <StructuredRecipeEditor storageVersion={normalized ? 2 : 1} meals={meals} stock={stock}
+        {structured && <StructuredRecipeEditor compactInitially={Boolean(meal)} storageVersion={normalized ? 2 : 1} meals={meals} stock={stock}
           value={form.recipeDetails} onChange={recipeDetails => change({ recipeDetails })}/>}
         {(!normalized || form.ingredients.length > 0) && <details>
           <summary>{t('recipes.legacy.heading')}</summary>

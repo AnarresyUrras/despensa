@@ -15,6 +15,7 @@ function edit() {
   renderApp({ freezerMeals: [meal] }, 'Gefrierschrank');
   fireEvent.click(within(mealCard(meal.name)).getByRole('button', { name: `Details: ${meal.name}` }));
   fireEvent.click(within(mealCard(meal.name)).getByTitle('Bearbeiten'));
+  fireEvent.click(button('Rezeptdetails bearbeiten'));
 }
 
 function addDetails() {

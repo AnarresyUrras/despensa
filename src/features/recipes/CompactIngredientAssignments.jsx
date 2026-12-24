@@ -1,0 +1,60 @@
+import { useState } from 'react';
+import { Button } from '../../components/ui/Button.jsx';
+import { IngredientStockSelection } from './IngredientStockSelection.jsx';
+import { hasIngredientReference, matchesProductReference } from './recipeEquivalences.js';
+import { matchRecipeIngredient } from './ingredientMatching.js';
+
+export function CompactIngredientAssignments({ ingredients, stock, equivalences, onAssign, onReuse, t, formats }) {
+  const [pendingOnly, setPendingOnly] = useState(false);
+  const [openIndex, setOpenIndex] = useState(null);
+  const count = index => formats.formatNumber(index + 1, { useGrouping: false });
+  const rows = ingredients.map((ingredient, index) => {
+    const linked = stock.find(item => item.id === ingredient.stockId && matchesProductReference(ingredient, item)) ??
+      stock.find(item => matchesProductReference(ingredient, item));
+    const match = !hasIngredientReference(ingredient) ? matchRecipeIngredient(ingredient, stock, equivalences) : null;
+    return { ingredient, index, linked, suggestion: match?.candidates.length === 1 ? match.candidates[0] : null };
+  });
+  const pending = rows.filter(row => !row.linked).length;
+  return <section className="structured-recipe-compact" aria-label={t('recipes.match.compactHeading')}>
+    <div className="structured-recipe-compact-toolbar">
+      <p role="status">{t('recipes.match.pendingCount', { pending: formats.formatNumber(pending), total: formats.formatNumber(rows.length) })}</p>
+      <label className="structured-recipe-reuse"><input type="checkbox" checked={pendingOnly}
+        onChange={event => setPendingOnly(event.target.checked)}/>{t('recipes.match.pendingOnly')}</label>
+    </div>
+    {rows.filter(row => !pendingOnly || !row.linked || openIndex === row.index).map(({ingredient,index,linked,suggestion}) => {
+      const open = openIndex === index;
+      const name = ingredient.name || t('recipes.cook.ingredient');
+      const amount = [ingredient.qty, ingredient.unit].filter(Boolean).join(' ');
+      return <div key={index} className="structured-recipe-compact-row" data-linked={Boolean(linked)}>
+        <div className="structured-recipe-compact-summary">
+          <div className="structured-recipe-compact-name">
+            <strong>{name}</strong>{amount && <small>{amount}</small>}
+            <small>{linked ? t('recipes.match.linkedTo', { name: linked.name }) :
+              hasIngredientReference(ingredient) ? t('recipes.match.notAvailable') : t('recipes.match.noneSelected')}</small>
+          </div>
+          <Button variant="secondary" aria-expanded={open} aria-label={t('recipes.match.openAssignment', { index: count(index), name })}
+            onClick={() => setOpenIndex(open ? null : index)}>{t(open ? 'recipes.match.closeAssignment' : linked ? 'recipes.match.changeAssignment' : 'recipes.match.assign')}</Button>
+        </div>
+        {!open && suggestion && <label className="structured-recipe-reuse structured-recipe-compact-suggestion">
+          <input type="checkbox" checked={false}
+            aria-label={t('recipes.match.acceptSuggestionIndexed', { index: count(index), name: suggestion.name })}
+            onChange={event => {
+              if (event.target.checked) {
+                event.currentTarget.closest('.structured-recipe-compact-row')?.querySelector('button')?.focus();
+                onAssign(index, suggestion.id);
+                // Open the accepted row so the reuse preference can be changed;
+                // do not lose the row if the pending-only filter is active.
+                setOpenIndex(index);
+              }
+            }}/>
+          <span>{t('recipes.match.suggested', { name: suggestion.name })}</span>
+        </label>}
+        {open && <div className="structured-recipe-compact-picker">
+          <IngredientStockSelection ingredient={ingredient} index={index} stock={stock} equivalences={equivalences} searchable
+            t={t} formats={formats} onChange={stockId => onAssign(index, stockId)} onReuse={reuseMapping => onReuse(index, reuseMapping)}/>
+        </div>}
+      </div>;
+    })}
+    {pendingOnly && !pending && openIndex === null && <p className="muted">{t('recipes.match.noPending')}</p>}
+  </section>;
+}

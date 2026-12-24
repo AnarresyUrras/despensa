@@ -1,13 +1,15 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { FormField } from '../../components/ui/FormField.jsx';
+import { Button } from '../../components/ui/Button.jsx';
 import { matchesProductReference } from './recipeEquivalences.js';
 import { ingredientStockOrder } from './ingredientStockOrder.js';
 import { matchRecipeIngredient, normalizeIngredientName } from './ingredientMatching.js';
 
-export function IngredientStockSelection({ ingredient, index, stock, onChange, equivalences = [], onReuse, t: translator, formats: formatters }) {
+export function IngredientStockSelection({ ingredient, index, stock, onChange, equivalences = [], onReuse, searchable = false, t: translator, formats: formatters }) {
   const { t, formats, locale } = useAppLocale(translator, formatters);
   const selectRef = useRef(null);
+  const [query, setQuery] = useState('');
   const selected = ingredient.stockId || '';
   const match = matchRecipeIngredient(ingredient, stock, equivalences);
   const confirmed = match.candidates.length === 1 && equivalences.some(item =>
@@ -18,11 +20,29 @@ export function IngredientStockSelection({ ingredient, index, stock, onChange, e
     : match.candidates.length === 1 ? (confirmed ? t('recipes.match.known', { name: match.candidates[0].name }) : t('recipes.match.suggested', { name: match.candidates[0].name }))
       : match.candidates.length > 1 ? t('recipes.match.multiple') : t('recipes.match.none');
   const suggestion = !selected && match.candidates.length === 1 ? match.candidates[0] : null;
-  return <><FormField ref={selectRef} as="select" label={t('recipes.match.product', { index: formats.formatNumber(index + 1, { useGrouping: false }) })} value={selected}
+  const searchText = value => String(value ?? '').toLocaleLowerCase(locale).normalize('NFD').replace(/\p{M}/gu,'').replace(/ß/gu,'ss');
+  const words = searchText(query).trim().split(/\s+/u).filter(Boolean);
+  const options = stock.filter(item => item.id && (item.id === selected || !searchable ||
+    words.every(word => searchText([item.name, item.displayLocation ?? item.location, item.ean].filter(Boolean).join(' ')).includes(word))))
+    .sort(ingredientStockOrder(locale));
+  const hits = searchable && words.length ? options.filter(item => item.id !== selected) : [];
+  return <>{searchable && <FormField type="search" label={t('recipes.match.searchStock')} value={query}
+    onChange={event => setQuery(event.target.value)} placeholder={t('recipes.match.searchPlaceholder')}/>}
+  {searchable && words.length > 0 && !hits.length && <small role="status">{t('recipes.match.searchEmpty')}</small>}
+  {hits.length > 0 && <div className="structured-recipe-search-hits" role="group" aria-label={t('recipes.match.searchResults')}>
+    {hits.slice(0,8).map(item => {
+      const label = item.packSize && item.packUnit
+        ? t('recipes.match.sizedOption', { name: item.name, location: item.displayLocation ?? item.location ?? '', size: item.packSize, unit: item.packUnit })
+        : t('recipes.match.option', { name: item.name, location: item.displayLocation ?? item.location ?? '' });
+      return <Button key={item.id} variant="secondary" onClick={() => { selectRef.current?.focus(); onChange(item.id); setQuery(''); }}>{label}</Button>;
+    })}
+    {hits.length > 8 && <small>{t('recipes.match.refineSearch')}</small>}
+  </div>}
+  <FormField ref={selectRef} as="select" label={t('recipes.match.product', { index: formats.formatNumber(index + 1, { useGrouping: false }) })} value={selected}
     hint={hint} onChange={event => onChange(event.target.value)}>
     <option value="">{t('recipes.match.noneSelected')}</option>
     {missing && <option value={selected}>{t('recipes.match.notAvailable')}</option>}
-    {stock.filter(item => item.id).sort(ingredientStockOrder(locale)).map(item => <option key={item.id} value={item.id}>
+    {options.map(item => <option key={item.id} value={item.id}>
       {item.packSize && item.packUnit ? t('recipes.match.sizedOption', { name: item.name, location: item.displayLocation ?? item.location ?? '', size: item.packSize, unit: item.packUnit }) : t('recipes.match.option', { name: item.name, location: item.displayLocation ?? item.location ?? '' })}
     </option>)}
   </FormField>
