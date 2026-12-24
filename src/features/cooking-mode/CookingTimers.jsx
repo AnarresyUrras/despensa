@@ -1,6 +1,7 @@
 import { useAppLocale } from '../../i18n/appLocale.js';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Timer, Plus, Play, Pause, RotateCcw, Trash2 } from 'lucide-react';
+import { readCookingDraft, restoreCookingTimers, updateCookingDraft } from './cookingDraftStore.js';
 import { useCookingAlarm } from './useCookingAlarm.js';
 import { Button } from '../../components/ui/Button.jsx';
 
@@ -16,17 +17,24 @@ function formatTime(ms, formats, t) {
   });
 }
 
-export function CookingTimers({ t: translator, formats: formatters } = {}) {
+export function CookingTimers({ t: translator, formats: formatters, persistence } = {}) {
   const { t, formats } = useAppLocale(translator, formatters);
-  const [timers, setTimers] = useState([]);
+  const {scope, id: draftId} = persistence ?? {};
+  const [restored] = useState(() => restoreCookingTimers(readCookingDraft(scope, draftId)?.timerState));
+  const [timers, setTimers] = useState(restored.timers);
   const [expanded, setExpanded] = useState(false);
   const timerName = timer => timer.name || t('recipes.timer.defaultName', { index: formats.formatNumber(timer.id, { useGrouping: false }) });
   const [name, setName] = useState('');
   const [minutes, setMinutes] = useState('5');
   const [now, setNow] = useState(() => Date.now());
-  const nextId = useRef(0);
-  const [soundEnabled, setSoundEnabled] = useState(true);
-  const [dismissed, setDismissed] = useState([]);
+  const nextId = useRef(Math.max(0, ...restored.timers.map(timer => timer.id)));
+  const [soundEnabled, setSoundEnabled] = useState(restored.soundEnabled);
+  const [dismissed, setDismissed] = useState(restored.dismissed);
+  // Persist mutations, not every countdown tick. The wall-clock deadline is
+  // authoritative even if the OS freezes the page or discards the process.
+  useLayoutEffect(() => {
+    if (scope && draftId) updateCookingDraft(scope, draftId, { timerState: { timers, dismissed, soundEnabled } });
+  }, [scope, draftId, timers, dismissed, soundEnabled]);
   const running = timers.some(timer => timer.deadline !== null && remainingTime(timer, now) > 0);
 
   useEffect(() => {
@@ -34,9 +42,13 @@ export function CookingTimers({ t: translator, formats: formatters } = {}) {
     const refresh = () => setNow(Date.now());
     const interval = setInterval(refresh, 250);
     document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('pageshow', refresh);
+    window.addEventListener('focus', refresh);
     return () => {
       clearInterval(interval);
       document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('pageshow', refresh);
+      window.removeEventListener('focus', refresh);
     };
   }, [running]);
 
@@ -68,6 +80,19 @@ export function CookingTimers({ t: translator, formats: formatters } = {}) {
   const finished = timers.filter(timer => remainingTime(timer, now) === 0);
   const ringing = finished.filter(timer => !dismissed.includes(timer.id));
   const { unlock, audioState } = useCookingAlarm(ringing.length > 0, soundEnabled);
+  // A reloaded document cannot reuse its former AudioContext. Resume sound
+  // on the next genuine in-page interaction; visual expiry does not depend on it.
+  const needsAlarm = running || ringing.length > 0;
+  useEffect(() => {
+    if (!needsAlarm || !soundEnabled) return;
+    const resumeSound = event => { if (event.isTrusted) unlock(); };
+    document.addEventListener('pointerdown', resumeSound);
+    document.addEventListener('keydown', resumeSound);
+    return () => {
+      document.removeEventListener('pointerdown', resumeSound);
+      document.removeEventListener('keydown', resumeSound);
+    };
+  }, [needsAlarm, soundEnabled, unlock]);
   return <section className="cooking-mode-timers" aria-label={t('recipes.timer.label')}>
     <div className="cooking-mode-timer-bar">
       <Button variant="secondary" className="cooking-mode-timer-toggle" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>

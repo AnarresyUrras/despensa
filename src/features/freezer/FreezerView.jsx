@@ -291,7 +291,7 @@ function FreezerContents({
                     ? <FreezerItemTypeSelect key="freezerItemType" value={values.freezerItemType}
                       onChange={freezerItemType => setValues(previous => ({ ...previous, freezerItemType }))}/>
                     : field === 'recipeDetails'
-                    ? <StructuredRecipeEditor t={t} formats={formats} stock={ingredientStock} meals={meals} storageVersion={unifiedPortions ? 2 : 1} key="recipeDetails" value={values.recipeDetails}
+                    ? <StructuredRecipeEditor compactInitially t={t} formats={formats} stock={ingredientStock} meals={meals} storageVersion={unifiedPortions ? 2 : 1} key="recipeDetails" value={values.recipeDetails}
                       onChange={recipeDetails => setValues(previous => ({ ...previous, recipeDetails }))}/>
                     : field === 'portions' && unifiedPortions
                     ? <p key="portions">{t('freezer.item.portionCount', { count: quantity(x.portions) })}</p>

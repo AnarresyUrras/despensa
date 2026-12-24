@@ -296,6 +296,18 @@ test('keeps planned portions through Cooking Mode and stores the actual yield in
   await expect(button(mode, 'Gekocht')).toHaveCount(0);
   await button(mode, 'Weiter').click();
   await expect(mode.getByText('Schritt 2 von 2', { exact: true })).toBeVisible();
+  await button(mode,'Timer').click();
+  await mode.getByLabel('Name',{exact:true}).fill('Fixture simmer');
+  await mode.getByLabel('Minuten',{exact:true}).fill('25');
+  await button(mode,'Timer hinzufügen').click();
+  await page.reload();
+  await expect(mode.getByText('Schritt 2 von 2',{exact:true})).toBeVisible();
+  await expect(portions).toHaveText('2');
+  await expect(mode.getByRole('group',{name:'Fixture simmer',exact:true}).getByRole('timer')).toHaveText(/^(24:[0-5][0-9]|25:00)$/);
+  await showIngredients();
+  await expect(ingredients.getByRole('checkbox',{name:/Fictional browser rice/})).toBeChecked();
+  await showSteps();
+  expect(await readDemo(page)).toEqual(before);
   const completion = page.getByRole('dialog', { name: 'Kochvorgang abschließen' });
   const total = completion.getByRole('spinbutton', { name: /Gekochte Portionen insgesamt/ });
   const destination = page.getByRole('dialog', { name: 'Gefrierschrank auswählen' });

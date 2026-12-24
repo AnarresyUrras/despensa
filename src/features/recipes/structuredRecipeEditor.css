@@ -22,3 +22,15 @@
 
 .structured-recipe-reuse { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .structured-recipe-editor .structured-recipe-reuse input { width: auto; }
+.structured-recipe-compact { display: grid; gap: 6px; min-width: 0; }
+.structured-recipe-compact-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.structured-recipe-compact-row { border: 1px solid var(--color-divider); border-radius: 9px; padding: 8px; display: grid; gap: 4px; min-width: 0; }
+.structured-recipe-compact-summary { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.structured-recipe-compact-name { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.structured-recipe-compact-name small { color: var(--color-muted); }
+.structured-recipe-compact-summary button { flex-shrink: 0; }
+.structured-recipe-compact-picker { display: grid; gap: 8px; padding-top: 6px; min-width: 0; }
+.structured-recipe-compact-suggestion { min-height: 44px; margin: 0; }
+.structured-recipe-reuse { flex-direction: row; justify-content: flex-start; }
+.structured-recipe-search-hits { display: grid; gap: 5px; min-width: 0; }
+.structured-recipe-search-hits button { justify-content: flex-start; text-align: left; white-space: normal; overflow-wrap: anywhere; }

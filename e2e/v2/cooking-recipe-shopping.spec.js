@@ -200,6 +200,21 @@ test('imports real PDF text, reviews ingredient mapping, uses cooking steps and 
   await button(mode, 'Weiter').click();
   await expect(mode.getByText('Schritt 2 von 2', { exact: true })).toBeVisible();
   await expect(mode.getByText('Cook and serve rice.', { exact: true })).toBeVisible();
+  // A phone can discard the entire page while locked. Reload with the actual
+  // authenticated household, then verify the timer still uses its deadline.
+  const beforeReload = await timer.getByRole('timer').textContent();
+  await page.reload();
+  await expect(mode.getByText('Schritt 2 von 2', { exact: true })).toBeVisible({timeout:20000});
+  await expect(mode.getByText('Cook and serve rice.', { exact: true })).toBeVisible();
+  await expect(timer).toBeVisible();
+  const seconds = value => String(value).split(':').reduce((total,part)=>total*60+Number(part),0);
+  expect(seconds(await timer.getByRole('timer').textContent())).toBeLessThanOrEqual(seconds(beforeReload));
+  expect(seconds(await timer.getByRole('timer').textContent())).toBeGreaterThan(0);
+  if (await ingredientTab.isVisible()) await ingredientTab.click();
+  await expect(ingredients.getByRole('checkbox', { name: new RegExp(ingredient) })).toBeChecked();
+  if (await stepsTab.isVisible()) await stepsTab.click();
+  expect(await rows(households,'cook','cook:1')).toHaveLength(1);
+  expect(await rows(households,'stock',stock.stockId)).toEqual([expect.objectContaining({closed:3,opened:0})]);
   await button(mode, 'Gekocht').click();
   const completion = page.getByRole('dialog', { name: 'Kochvorgang abschließen' });
   await expect(completion.getByRole('spinbutton', { name: /Gekochte Portionen insgesamt/ })).toHaveValue('4');
@@ -227,7 +242,8 @@ test('completes only unassigned exact recipe matches and preserves existing link
     {name:pantryName,qty:5,unit:'g'},
     {name:'Fixture one-off substitute',qty:10,unit:'g',stockId:stock.stockId,productId:stock.productId},
     {name:'salt',qty:2,unit:'g'},
-    {name:'Fixture exact',qty:3,unit:'g'}
+    {name:'Fixture exact',qty:3,unit:'g'},
+    {name:'Manually chosen seasoning',qty:4,unit:'g'}
   ];
   await rpc(households,'mutate_normalized_recipe',{id:mealId,expected:null,changes:{name:title,ingredients:[],
     recipeServings:4,recipeIngredients:original,recipeSteps:['Mix.']}},mealId);
@@ -235,33 +251,56 @@ test('completes only unassigned exact recipe matches and preserves existing link
   await signIn(page,households.a);await nav(page,'Rezepte');
   await page.locator('.recipe-library-row').filter({hasText:title}).click();
   await button(page,'Rezept bearbeiten').click();
-  const controls = [1,2,3,4].map(i=>page.getByRole('combobox',{name:'Vorratsprodukt '+i,exact:true}));
-  await expect(controls[0]).toHaveValue('');
-  await expect(controls[1]).toHaveValue(stock.stockId);
-  await expect(controls[2]).toHaveValue('');
+  const controls = [1,2,3,4,5].map(i=>page.getByRole('combobox',{name:'Vorratsprodukt '+i,exact:true}));
+  const assignment = (index,name) => button(page,'Zuordnung für Zutat '+index+': '+name);
+  await expect(page.getByRole('region',{name:'Zutaten zuordnen',exact:true})).toBeVisible();
+  for (const control of controls) await expect(control).toHaveCount(0);
+  const filter = page.getByRole('checkbox',{name:'Nur offene Zuordnungen',exact:true});
+  await expect(filter).not.toBeChecked();
+  await filter.check();
+  await expect(assignment(2,'Fixture one-off substitute')).toHaveCount(0);
+  await filter.uncheck();
   await button(page,'Eindeutige Zuordnungen ergänzen').click();
+  await assignment(1,pantryName).click();
   await expect(controls[0]).toHaveValue(stock.stockId);
   await expect(page.getByRole('checkbox',{name:'Zuordnung wiederverwenden 1',exact:true})).toBeChecked();
+  await assignment(2,'Fixture one-off substitute').click();
+  await expect(controls[0]).toHaveCount(0);
+  await expect(controls[1]).toHaveValue(stock.stockId);
   await expect(page.getByRole('checkbox',{name:'Zuordnung wiederverwenden 2',exact:true})).not.toBeChecked();
+  await assignment(3,'salt').click();
   await expect(controls[2]).toHaveValue('');
-  await expect(controls[3]).toHaveValue('');
   const accept = page.getByRole('checkbox',{name:'Vorschlag für Zutat 4 übernehmen: '+pantryName,exact:true});
   await expect(accept).not.toBeChecked();
   await accept.click();
+  await expect(controls[2]).toHaveCount(0);
   await expect(controls[3]).toHaveValue(stock.stockId);
   await expect(page.getByRole('checkbox',{name:'Zuordnung wiederverwenden 4',exact:true})).toBeChecked();
-  await expect(controls[2]).toHaveValue('');
+  await assignment(5,'Manually chosen seasoning').click();
+  await expect(controls[3]).toHaveCount(0);
+  await page.getByRole('searchbox',{name:'Vorrat durchsuchen',exact:true}).fill('Fixture salt shelf');
+  const hits = page.getByRole('group',{name:'Suchergebnisse',exact:true});
+  await hits.getByRole('button',{name:new RegExp(pantryName)}).click();
+  await expect(controls[4]).toHaveValue(stock.stockId);
+  await expect(page.getByRole('checkbox',{name:'Zuordnung wiederverwenden 5',exact:true})).toBeChecked();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   // Accepting changes only the draft; the database is unchanged until save.
   await persisted(async()=> (await rows(households,'meal',mealId))[0]?.recipeIngredients).toEqual(original);
   await button(page,'Speichern').click();
   const expected = [{...original[0],stockId:stock.stockId,productId:stock.productId,reuseMapping:true},original[1],original[2],
-    {...original[3],stockId:stock.stockId,productId:stock.productId,reuseMapping:true}];
+    {...original[3],stockId:stock.stockId,productId:stock.productId,reuseMapping:true},
+    {...original[4],stockId:stock.stockId,productId:stock.productId,reuseMapping:true}];
   await persisted(async()=> (await rows(households,'meal',mealId))[0]?.recipeIngredients).toEqual(expected);
   await page.reload();await nav(page,'Rezepte');
   await page.locator('.recipe-library-row').filter({hasText:title}).click();await button(page,'Rezept bearbeiten').click();
+  await assignment(1,pantryName).click();
   await expect(controls[0]).toHaveValue(stock.stockId);
+  await assignment(3,'salt').click();
   await expect(controls[2]).toHaveValue('');
+  await assignment(4,'Fixture exact').click();
   await expect(controls[3]).toHaveValue(stock.stockId);
   await expect(page.getByRole('checkbox',{name:'Zuordnung wiederverwenden 4',exact:true})).toBeChecked();
+  await assignment(5,'Manually chosen seasoning').click();
+  await expect(controls[4]).toHaveValue(stock.stockId);
   expect(await Promise.all(['stock','shopping','cook','plan'].map(kind=>rows(households,kind)))).toEqual(before);
 });

@@ -1,19 +1,21 @@
 import { useAppLocale } from '../../i18n/appLocale.js';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { FormField } from '../../components/ui/FormField.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { recipeServingCount, scaleRecipeDetails } from './recipeDetails.js';
 import { collectRecipeEquivalences, selectionReference } from './recipeEquivalences.js';
 import { automaticIngredientReference, completeIngredientReferences } from './automaticIngredientReferences.js';
 import { normalizeIngredientName } from './ingredientMatching.js';
+import { CompactIngredientAssignments } from './CompactIngredientAssignments.jsx';
 import { IngredientStockSelection } from './IngredientStockSelection.jsx';
 import './structuredRecipeEditor.css';
 
-export function StructuredRecipeEditor({ value, onChange, stock = [], meals = [], storageVersion = 1, t: translator, formats: formatters }) {
+export function StructuredRecipeEditor({ value, onChange, stock = [], meals = [], storageVersion = 1, compactInitially = false, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const count = index => formats.formatNumber(index + 1, { useGrouping: false });
   const change = patch => onChange({ ...value, ...patch });
   const scaling = useRef(null);
+  const [detailed, setDetailed] = useState(!compactInitially);
   const steps = value.recipeSteps;
   const ingredients = value.recipeIngredients;
   const equivalences = collectRecipeEquivalences(meals);
@@ -44,6 +46,20 @@ export function StructuredRecipeEditor({ value, onChange, stock = [], meals = []
     change({ recipeIngredients: ingredients.map((item, i) => i === index ? { ...item, ...patch } : item) });
   }
 
+  function assignIngredient(index, stockId) {
+    const reference = selectionReference(stock.find(item => item.id === stockId), { storageVersion });
+    // Fresh explicit assignments, including accepted suggestions, are
+    // reusable by default. Existing links remain unchanged until edited.
+    changeIngredient(index, { stockId: '', productId: '', productEan: '', catalogProductId: '',
+      reuseMapping: Boolean(reference.stockId), ...reference });
+  }
+
+  function addIngredient() {
+    setDetailed(true);
+    change({ recipeIngredients: [...ingredients, { name: '', qty: '', unit: '',
+      ...(storageVersion === 2 ? { shoppingIngredientId: crypto.randomUUID() } : {}) }] });
+  }
+
   return (
     <section className="structured-recipe-editor" aria-label={t('recipes.editor.heading')}>
       <h3>{t('recipes.editor.heading')}</h3>
@@ -52,7 +68,13 @@ export function StructuredRecipeEditor({ value, onChange, stock = [], meals = []
         hint={t('recipes.editor.servingsHint')}/>
       <h4>{t('recipes.editor.ingredients')}</h4>
       <p className="muted">{t('recipes.editor.ingredientsHint')}</p>
-      {ingredients.map((ingredient, index) => (
+      {compactInitially && <Button variant="secondary" aria-expanded={detailed}
+        onClick={() => setDetailed(value => !value)}>{t(detailed ? 'recipes.match.compactView' : 'recipes.match.detailView')}</Button>}
+      {!detailed && ingredients.length > 0 && <Button variant="secondary" disabled={!canComplete}
+        onClick={() => change({ recipeIngredients: completedIngredients })}>{t('recipes.match.complete')}</Button>}
+      {!detailed && <CompactIngredientAssignments ingredients={ingredients} stock={stock} equivalences={equivalences}
+        t={t} formats={formats} onAssign={assignIngredient} onReuse={(index, reuseMapping) => changeIngredient(index, { reuseMapping })}/>}
+      {detailed && ingredients.map((ingredient, index) => (
         <div className="structured-recipe-row" key={index}>
           <FormField label={t('recipes.editor.ingredient', { index: count(index) })} required value={ingredient.name}
             onChange={event => {
@@ -73,25 +95,19 @@ export function StructuredRecipeEditor({ value, onChange, stock = [], meals = []
           </div>
           <IngredientStockSelection t={t} formats={formats} ingredient={ingredient} index={index} stock={stock}
             equivalences={equivalences}
-            onChange={stockId => {
-              const reference = selectionReference(stock.find(item => item.id === stockId), { storageVersion });
-              // A new explicit assignment is reusable by default. Keep the
-              // checkbox editable and never opt in unmodified saved mappings.
-              changeIngredient(index, { stockId: '', productId: '', productEan: '', catalogProductId: '',
-                reuseMapping: Boolean(reference.stockId), ...reference });
-            }}
+            onChange={stockId => assignIngredient(index, stockId)}
             onReuse={reuseMapping => changeIngredient(index, { reuseMapping })}/>
           <Button variant="secondary" onClick={() => change({ recipeIngredients: ingredients.filter((_, i) => i !== index) })}>
             {t('recipes.editor.removeIngredient', { index: count(index) })}
           </Button>
         </div>
       ))}
-      <Button variant="outline" onClick={() => change({ recipeIngredients: [...ingredients, { name: '', qty: '', unit: '', ...(storageVersion === 2 ? { shoppingIngredientId: crypto.randomUUID() } : {}) }] })}>
+      <Button variant="outline" onClick={addIngredient}>
         {t('recipes.editor.addIngredient')}
       </Button>
-      {ingredients.length > 0 && <Button variant="secondary" disabled={!canComplete}
+      {detailed && ingredients.length > 0 && <Button variant="secondary" disabled={!canComplete}
         onClick={() => change({ recipeIngredients: completedIngredients })}>{t('recipes.match.complete')}</Button>}
-      <h4>{t('recipes.editor.steps')}</h4>
+      {detailed && <><h4>{t('recipes.editor.steps')}</h4>
       {steps.map((step, index) => (
         <div className="structured-recipe-row" key={index}>
           <FormField as="textarea" rows={3} label={t('recipes.editor.step', { index: count(index) })} required value={step}
@@ -107,7 +123,7 @@ export function StructuredRecipeEditor({ value, onChange, stock = [], meals = []
           </div>
         </div>
       ))}
-      <Button variant="outline" onClick={() => change({ recipeSteps: [...steps, ''] })}>{t('recipes.editor.addStep')}</Button>
+      <Button variant="outline" onClick={() => change({ recipeSteps: [...steps, ''] })}>{t('recipes.editor.addStep')}</Button></>}
     </section>
   );
 }
