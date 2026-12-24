@@ -13,16 +13,20 @@ async function openKitchen(page) {
 }
 
 for (const viewport of [{ width: 1280, height: 720 }, { width: 1893, height: 881 }]) {
-  test(`desktop kitchen fits the complete wall alongside cupboards at ${viewport.width}x${viewport.height}`, async ({ page }, testInfo) => {
+  test(`desktop kitchen fits the complete wall alongside the selected cabinet panel at ${viewport.width}x${viewport.height}`, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'chromium-desktop', 'Desktop viewport contract');
     await page.setViewportSize(viewport);
     await openKitchen(page);
 
     const wall = kitchen(page).locator('.kitchen-elevation-stage');
-    const cupboard = kitchen(page).getByRole('button', { name: /^Küchenwand 1 – Unterschrank:.*Liste/ });
+    const picker = kitchen(page).getByRole('combobox', { name: 'Möbel auswählen' });
+    const panel = kitchen(page).getByRole('region', { name: 'Produkte der Küche' });
+    const cupboard = picker.getByRole('option', { name: /^Küchenwand 1 – Unterschrank ·/ });
     const mapCupboard = kitchen(page).getByRole('button', { name: /^Küchenwand 1 – Unterschrank:.*Plan/ });
     await expect(wall).toBeVisible();
-    await expect(cupboard).toBeVisible();
+    await expect(picker).toBeVisible();
+    await expect(panel.getByText(/Wähle ein Möbel im Küchenplan/)).toBeVisible();
+    await expect(kitchen(page).locator('.kitchen-side-panel, details.kitchen-furniture-alternative')).toHaveCount(0);
     await expect(button(page, 'Barcode scannen')).toBeHidden();
     await expect(button(page, 'Manuell hinzufügen')).toBeHidden();
     const kitchenTab = await button(page, 'Meine Küche').boundingBox();
@@ -33,18 +37,20 @@ for (const viewport of [{ width: 1280, height: 720 }, { width: 1893, height: 881
     expect(Math.abs(wallSelector.y - edit.y)).toBeLessThan(8);
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
     const wallRect = await wall.boundingBox();
-    const cupboardRect = await cupboard.boundingBox();
+    const cupboardRect = await panel.boundingBox();
     expect(wallRect.y).toBeGreaterThanOrEqual(0);
     expect(wallRect.y + wallRect.height).toBeLessThanOrEqual(viewport.height);
     expect(cupboardRect.x).toBeGreaterThanOrEqual(wallRect.x + wallRect.width);
     expect(cupboardRect.y).toBeLessThan(wallRect.y + wallRect.height);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
 
-    await cupboard.click();
+    const value = await cupboard.getAttribute('value');
+    await picker.selectOption(value);
     await expect(mapCupboard).toHaveAttribute('aria-pressed', 'true');
-    await expect(cupboard).toHaveAttribute('aria-pressed', 'true');
+    await expect(picker).toHaveValue(value);
+    await expect(panel.getByRole('heading', { name: 'Küchenwand 1 – Unterschrank', exact: true })).toBeVisible();
     await button(page, 'Küchenwand 2').click();
-    await expect(kitchen(page).getByRole('button', { name: /^Küchenwand 2 – Hochschrank:.*Liste/ })).toBeVisible();
+    await expect(picker.getByRole('option', { name: /^Küchenwand 2 – Hochschrank ·/ })).toHaveCount(1);
     const secondWall = await wall.boundingBox();
     expect(secondWall.y + secondWall.height).toBeLessThanOrEqual(viewport.height);
     await button(page, 'Bestand').click();
@@ -54,15 +60,17 @@ for (const viewport of [{ width: 1280, height: 720 }, { width: 1893, height: 881
   });
 }
 
-test('mobile keeps the existing kitchen disclosure and wall selection', async ({ page }, testInfo) => {
+test('mobile provides a compact cabinet selector and wall selection without a redundant list', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'chromium-mobile', 'Mobile layout contract');
   await openKitchen(page);
   const wall = kitchen(page).locator('.kitchen-elevation-stage');
-  const disclosure = kitchen(page).locator('details.kitchen-furniture-alternative');
+  const picker = kitchen(page).getByRole('combobox', { name: 'Möbel auswählen' });
   await expect(wall).toBeVisible();
-  await expect(disclosure).not.toHaveAttribute('open', '');
-  await disclosure.locator('summary').click();
-  await expect(kitchen(page).getByRole('button', { name: /^Küchenwand 1 – Unterschrank:.*Liste/ })).toBeVisible();
+  await expect(kitchen(page).locator('.kitchen-side-panel, details.kitchen-furniture-alternative')).toHaveCount(0);
+  await expect(picker).toBeVisible();
+  const cupboard = picker.getByRole('option', { name: /^Küchenwand 1 – Unterschrank ·/ });
+  await picker.selectOption(await cupboard.getAttribute('value'));
+  await expect(kitchen(page).getByRole('button', { name: /^Küchenwand 1 – Unterschrank:.*Plan/ })).toHaveAttribute('aria-pressed', 'true');
   const viewport = page.viewportSize();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
   await button(page, 'Küchenwand 2').click();
@@ -70,9 +78,9 @@ test('mobile keeps the existing kitchen disclosure and wall selection', async ({
 });
 
 
-test('mapped cupboard shows the existing stock cards below the plan without an inner product scroll', async ({ page }, testInfo) => {
+test('mapped cupboard expands the existing stock cards beside desktop and below mobile without inner scroll', async ({ page }, testInfo) => {
   const mobile = testInfo.project.name === 'chromium-mobile';
-  await page.setViewportSize(mobile ? { width: 360, height: 800 } : { width: 1280, height: 720 });
+  await page.setViewportSize(mobile ? { width: 360, height: 800 } : { width: 1490, height: 770 });
   await page.goto('/');
   await expect(page.getByText('Lokaler Modus', { exact: true })).toBeVisible();
   await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name: 'Vorrat', exact: true }).click();
@@ -100,29 +108,32 @@ test('mapped cupboard shows the existing stock cards below the plan without an i
   const before = await page.evaluate(() => localStorage.getItem('vorratsmanager:v2:demo'));
   const first = kitchen(page).getByRole('button', { name: /^Fixture wall – First cupboard:.*Plan/ });
   const second = kitchen(page).getByRole('button', { name: /^Fixture wall – Second cupboard:.*Plan/ });
-  const results = kitchen(page).getByRole('region', { name: 'Produkte unter dem Küchenplan' });
+  const results = kitchen(page).getByRole('region', { name: 'Produkte der Küche' });
+  await expect(results.getByText(/Wähle ein Möbel im Küchenplan/)).toBeVisible();
+  await expect(results.locator('.inventory-product:visible')).toHaveCount(0);
   await first.click();
   await expect(first).toHaveAttribute('aria-pressed', 'true');
   await expect(first).toHaveAttribute('aria-controls', await results.getAttribute('id'));
   const products = results.locator('.inventory-product');
+  await expect(results.getByRole('heading', { name: 'Fixture wall – First cupboard', exact: true })).toBeVisible();
   await expect(products).toHaveCount(2);
   await expect(results.getByText('Fictional rice', { exact: true })).toBeVisible();
   await expect(results.getByText('Fictional pasta', { exact: true })).toBeVisible();
   await expect(results.getByText('Fictional oats', { exact: true })).toHaveCount(0);
   const planRect = await kitchen(page).locator('.kitchen-elevation-stage').boundingBox();
   const resultsRect = await results.boundingBox();
-  expect(resultsRect.y).toBeGreaterThanOrEqual(planRect.y + planRect.height);
+  await expect(kitchen(page).locator('.kitchen-side-panel, details.kitchen-furniture-alternative')).toHaveCount(0);
+  expect(await results.evaluate(node => ['auto', 'scroll'].includes(getComputedStyle(node).overflowY))).toBe(false);
   if (!mobile) {
-    const panel = kitchen(page).getByRole('region', { name: 'Schränke', exact: true });
-    const panelRect = await panel.boundingBox();
-    await expect(panel.locator('.inventory-product')).toHaveCount(0);
-    expect(resultsRect.y).toBeGreaterThanOrEqual(panelRect.y + panelRect.height);
-    expect(resultsRect.width).toBeGreaterThan(panelRect.width);
+    const stage = await kitchen(page).locator('.kitchen-stage-panel').boundingBox();
+    expect(resultsRect.x).toBeGreaterThanOrEqual(stage.x + stage.width);
+    expect(Math.abs(resultsRect.y - stage.y)).toBeLessThanOrEqual(2);
     const a = await products.nth(0).boundingBox();
     const b = await products.nth(1).boundingBox();
     expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(2);
     expect(a.x).not.toBe(b.x);
   } else {
+    expect(resultsRect.y).toBeGreaterThanOrEqual(planRect.y + planRect.height);
     const a = await products.nth(0).boundingBox();
     const b = await products.nth(1).boundingBox();
     expect(Math.abs(a.x - b.x)).toBeLessThanOrEqual(2);
@@ -132,6 +143,7 @@ test('mapped cupboard shows the existing stock cards below the plan without an i
   await expect(results.locator('.inventory-product')).toHaveCount(1);
   await expect(results.getByText('Fictional oats', { exact: true })).toBeVisible();
   await expect(results.getByText('Fictional rice', { exact: true })).toHaveCount(0);
+  await expect(results.getByRole('heading', { name: 'Fixture wall – Second cupboard', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
   expect(await page.evaluate(() => localStorage.getItem('vorratsmanager:v2:demo'))).toBe(before);
 });

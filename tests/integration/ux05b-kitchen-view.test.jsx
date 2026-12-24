@@ -21,7 +21,8 @@ describe('UX-05B: kitchen elevation', () => {
     expect(within(walls).getByRole('button', { name: 'Küchenwand 1' }).getAttribute('aria-pressed')).toBe('true');
     click(within(walls).getByRole('button', { name: 'Küchenwand 2' }));
     expect(within(walls).getByRole('button', { name: 'Küchenwand 2' }).getAttribute('aria-pressed')).toBe('true');
-    expect(within(kitchen()).getByText('Möbel dieser Wand (6)')).toBeTruthy();
+    expect(within(kitchen()).getByRole('combobox', { name: 'Möbel auswählen' })).toBeTruthy();
+    click(within(kitchen()).getByRole('button', { name: 'Alle Lagerorte anzeigen' }));
     const location = screen.getByRole('button', { name: 'Lagerort Schrank 1', exact: true });
     expect(location.getAttribute('aria-expanded')).toBe('false');
     click(location);

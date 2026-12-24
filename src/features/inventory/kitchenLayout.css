@@ -355,28 +355,26 @@
   background: color-mix(in srgb, var(--color-primary) 5%, transparent);
 }
 
-/* The cupboard controls occupy a compact panel on desktop. Inventory
-   results retain the normal responsive product grid below the full plan. */
-.kitchen-inventory-results { min-width: 0; }
-.kitchen-status,
-.kitchen-stage-panel {
-  display: contents;
-}
+/* Keep the selected inventory in the ordinary page flow: full-width on
+   mobile and alongside the elevation on desktop, with no inner product scroll. */
+.kitchen-inventory-results { min-width: 0; display: grid; gap: var(--space-3); }
+.kitchen-selected-context.card { display: grid; gap: var(--space-2); min-width: 0; margin: 0; }
+.kitchen-selected-context h2, .kitchen-selected-context p { margin: 0; overflow-wrap: anywhere; }
+.kitchen-selected-context > button { justify-self: start; }
+.kitchen-cabinet-picker { min-width: 0; }
+.kitchen-cabinet-picker select { width: 100%; max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+.kitchen-status, .kitchen-stage-panel { display: contents; }
 
 @media (min-width: 768px) {
   .kitchen-workspace[data-desktop-plan='true'] {
-    --kitchen-available-height: max(140px, calc(100dvh - 360px));
+    --kitchen-available-height: max(140px, calc(100dvh - 320px));
     display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
     align-items: start;
     gap: var(--space-3);
     min-width: 0;
   }
-
-  .kitchen-workspace[data-desktop-plan='true'] > .kitchen-layout {
-    display: contents;
-  }
-
+  .kitchen-workspace[data-desktop-plan='true'] > .kitchen-layout { display: contents; }
   .kitchen-workspace[data-desktop-plan='true'] .kitchen-editor-heading {
     grid-column: 1 / -1;
     background: var(--color-surface);
@@ -385,7 +383,6 @@
     padding: var(--space-2);
     flex-wrap: nowrap;
   }
-
   .kitchen-workspace[data-desktop-plan='true'] .kitchen-wall-selector {
     flex: 1;
     min-width: 0;
@@ -393,25 +390,19 @@
     flex-wrap: nowrap;
     padding: 3px;
   }
-
-  .kitchen-workspace[data-desktop-plan='true'] .kitchen-wall-selector button {
-    flex: 0 0 auto;
-  }
-
-  .kitchen-workspace[data-desktop-plan='true'] .kitchen-edit-trigger {
-    flex: 0 0 auto;
-  }
-
+  .kitchen-workspace[data-desktop-plan='true'] .kitchen-wall-selector button,
+  .kitchen-workspace[data-desktop-plan='true'] .kitchen-edit-trigger { flex: 0 0 auto; }
+  .kitchen-workspace[data-desktop-plan='true'] .kitchen-cabinet-picker { flex: 0 1 240px; max-width: 33%; }
   .kitchen-workspace[data-desktop-plan='true'] .kitchen-status:not(:empty) {
     display: grid;
     grid-column: 1 / -1;
     gap: var(--space-1);
   }
-
-  .kitchen-workspace[data-desktop-plan='true'] .kitchen-stage-panel,
-  .kitchen-workspace[data-desktop-plan='true'] .kitchen-side-panel {
+  .kitchen-workspace[data-desktop-plan='true'] .kitchen-stage-panel {
+    grid-column: 1;
     display: grid;
-    align-content: start;
+    place-items: center;
+    align-content: center;
     min-width: 0;
     height: var(--kitchen-available-height);
     padding: var(--space-3);
@@ -419,68 +410,11 @@
     border: 1px solid var(--color-divider);
     border-radius: var(--radius-card);
   }
-
-  .kitchen-workspace[data-desktop-plan='true'] .kitchen-stage-panel {
-    grid-column: 1;
-    place-items: center;
-    align-content: center;
-  }
-
   .inventory-workspace .kitchen-workspace[data-desktop-plan='true'] .kitchen-elevation-stage {
     width: min(100%, calc((var(--kitchen-available-height) - 2 * var(--space-3) - 2px) * var(--kitchen-wall-ratio, 1)));
     max-width: none;
   }
-
-  .kitchen-workspace[data-desktop-plan='true'] .kitchen-side-panel {
-    grid-column: 2;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    gap: var(--space-3);
-  }
-
-  .kitchen-workspace[data-desktop-plan='true'] > .kitchen-inventory-results {
-    grid-column: 1 / -1;
-  }
-
-  .kitchen-desktop-furniture {
-    display: grid;
-    gap: var(--space-2);
-  }
-
-  .kitchen-desktop-furniture h2,
-  .kitchen-desktop-furniture p {
-    margin: 0;
-  }
-
-  .kitchen-desktop-furniture ul {
-    list-style: none;
-    padding: 0;
-  }
-
-  .kitchen-desktop-furniture li:has(> button) {
-    min-width: 0;
-  }
-
-  .kitchen-desktop-furniture li:not(:has(> button)) {
-    color: var(--color-muted);
-    font-size: var(--text-supporting);
-  }
-}
-
-@media (min-width: 768px) {
-  .kitchen-desktop-furniture .kitchen-furniture-choice {
-    background: var(--color-surface);
-    border: 1px solid var(--color-divider);
-  }
-
-  .kitchen-desktop-furniture .kitchen-furniture-choice[aria-pressed='true'] {
-    background: var(--color-selected);
-    border-color: var(--color-primary);
-  }
-
-  .kitchen-desktop-furniture .kitchen-furniture-choice:enabled:hover {
-    background: var(--color-hover);
-  }
+  .kitchen-workspace[data-desktop-plan='true'] > .kitchen-inventory-results { grid-column: 2; }
 }
 
 .kitchen-assignment-form { padding: var(--space-2); border: 1px solid var(--color-divider); border-radius: var(--radius-control); min-width: 0; overflow-wrap: anywhere; }
