@@ -1006,14 +1006,6 @@
     display: none;
   }
 
-  .inventory-workspace [data-desktop-plan='true'] .inventory-locations-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .inventory-workspace [data-desktop-plan='true'] .inventory-product-layout--responsive {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .inventory-screen-header[data-desktop-kitchen='true'] .inventory-section-nav {
     display: flex;
     align-items: center;

@@ -68,3 +68,70 @@ test('mobile keeps the existing kitchen disclosure and wall selection', async ({
   await button(page, 'Küchenwand 2').click();
   await expect(kitchen(page).getByRole('button', { name: /^Küchenwand 2 – Hochschrank:.*Plan/ })).toBeVisible();
 });
+
+
+test('mapped cupboard shows the existing stock cards below the plan without an inner product scroll', async ({ page }, testInfo) => {
+  const mobile = testInfo.project.name === 'chromium-mobile';
+  await page.setViewportSize(mobile ? { width: 360, height: 800 } : { width: 1280, height: 720 });
+  await page.goto('/');
+  await expect(page.getByText('Lokaler Modus', { exact: true })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name: 'Vorrat', exact: true }).click();
+  await page.evaluate(() => {
+    const key = 'vorratsmanager:v2:demo';
+    const data = JSON.parse(localStorage.getItem(key));
+    const first = data.categories.find(row => row.name === 'Schrank 1');
+    const second = data.categories.find(row => row.name === 'Schrank 2');
+    data.stock = [
+      { id: 'fixture-rice', name: 'Fictional rice', location: first.name, closed: 3, opened: 1, unit: 'Packungen' },
+      { id: 'fixture-pasta', name: 'Fictional pasta', location: first.name, closed: 2, opened: 0, unit: 'Packungen' },
+      { id: 'fixture-oats', name: 'Fictional oats', location: second.name, closed: 1, opened: 0, unit: 'Packungen' }
+    ];
+    data.kitchenLayouts = [{ id: 'kitchen-layout:household', walls: [{
+      id: 'fixture-wall', name: 'Fixture wall', width: 16, height: 10, furniture: [
+        { id: 'fixture-cabinet-a', name: 'First cupboard', type: 'lower-cabinet', color: '#AABBCC', x: 1, y: 1, width: 6, height: 6, locationId: first.id },
+        { id: 'fixture-cabinet-b', name: 'Second cupboard', type: 'lower-cabinet', color: '#E3D4B9', x: 8, y: 1, width: 6, height: 6, locationId: second.id }
+      ]
+    }] }];
+    localStorage.setItem(key, JSON.stringify(data));
+  });
+  await page.reload();
+  await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name: 'Vorrat', exact: true }).click();
+  await button(page, 'Meine Küche').click();
+  const before = await page.evaluate(() => localStorage.getItem('vorratsmanager:v2:demo'));
+  const first = kitchen(page).getByRole('button', { name: /^Fixture wall – First cupboard:.*Plan/ });
+  const second = kitchen(page).getByRole('button', { name: /^Fixture wall – Second cupboard:.*Plan/ });
+  const results = kitchen(page).getByRole('region', { name: 'Produkte unter dem Küchenplan' });
+  await first.click();
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  await expect(first).toHaveAttribute('aria-controls', await results.getAttribute('id'));
+  const products = results.locator('.inventory-product');
+  await expect(products).toHaveCount(2);
+  await expect(results.getByText('Fictional rice', { exact: true })).toBeVisible();
+  await expect(results.getByText('Fictional pasta', { exact: true })).toBeVisible();
+  await expect(results.getByText('Fictional oats', { exact: true })).toHaveCount(0);
+  const planRect = await kitchen(page).locator('.kitchen-elevation-stage').boundingBox();
+  const resultsRect = await results.boundingBox();
+  expect(resultsRect.y).toBeGreaterThanOrEqual(planRect.y + planRect.height);
+  if (!mobile) {
+    const panel = kitchen(page).getByRole('region', { name: 'Schränke', exact: true });
+    const panelRect = await panel.boundingBox();
+    await expect(panel.locator('.inventory-product')).toHaveCount(0);
+    expect(resultsRect.y).toBeGreaterThanOrEqual(panelRect.y + panelRect.height);
+    expect(resultsRect.width).toBeGreaterThan(panelRect.width);
+    const a = await products.nth(0).boundingBox();
+    const b = await products.nth(1).boundingBox();
+    expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(2);
+    expect(a.x).not.toBe(b.x);
+  } else {
+    const a = await products.nth(0).boundingBox();
+    const b = await products.nth(1).boundingBox();
+    expect(Math.abs(a.x - b.x)).toBeLessThanOrEqual(2);
+    expect(b.y).toBeGreaterThanOrEqual(a.y + a.height);
+  }
+  await second.click();
+  await expect(results.locator('.inventory-product')).toHaveCount(1);
+  await expect(results.getByText('Fictional oats', { exact: true })).toBeVisible();
+  await expect(results.getByText('Fictional rice', { exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
+  expect(await page.evaluate(() => localStorage.getItem('vorratsmanager:v2:demo'))).toBe(before);
+});

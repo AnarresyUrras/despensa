@@ -186,6 +186,15 @@ test('kitchen plan: prefixed labels and direct assign, change, unlink, cancel, p
   await expect(page.getByRole('heading', { name: 'Fixture cabinet location', exact: true })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Fixture alternate location', exact: true })).toBeVisible();
   await button(page, 'Meine Küche').click();
+  await cabinet(page, 'Fixture kitchen wall').click();
+  const productsBelowPlan = page.getByRole('region', { name: 'Produkte unter dem Küchenplan' });
+  await expect(productsBelowPlan.getByText('Fixture cupboard rice', { exact: true })).toBeVisible();
+  await expect(productsBelowPlan.locator('.inventory-product')).toHaveCount(1);
+  const stage = await page.locator('.kitchen-elevation-stage').boundingBox();
+  const products = await productsBelowPlan.boundingBox();
+  expect(products.y).toBeGreaterThanOrEqual(stage.y + stage.height);
+  await expect(page.locator('.kitchen-side-panel .inventory-product')).toHaveCount(0);
+  expect(await items(households, 'stock')).toEqual(originalStock);
   await button(page, 'Fixture second wall').click();
   await cabinet(page, 'Fixture second wall').click();
   await button(page, 'Lagerort zuordnen').click();

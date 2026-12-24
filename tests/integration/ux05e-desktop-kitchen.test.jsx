@@ -18,7 +18,7 @@ test('desktop switches between kitchen, movements and inventory without writing 
   click(kitchenTab);
   expect(kitchenTab.getAttribute('aria-pressed')).toBe('true');
   expect(button('Bestand').getAttribute('aria-pressed')).toBe('false');
-  const panel = within(kitchen()).getByRole('region', { name: 'Schränke und Produkte' });
+  const panel = within(kitchen()).getByRole('region', { name: 'Schränke' });
   const cupboard = within(panel).getByRole('button', { name: /^Küchenwand 1 – Unterschrank:.*Liste/ });
   click(cupboard);
   expect(cupboard.getAttribute('aria-pressed')).toBe('true');
@@ -43,7 +43,8 @@ test('retains the same unsaved product editor when entering and leaving the desk
   const editor = field('Produkt');
   type(editor, 'Fictional unsaved name');
   click(button('Meine Küche'));
-  expect(within(screen.getByRole('region', { name: 'Schränke und Produkte' })).getByLabelText('Produkt')).toBe(editor);
+  expect(within(screen.getByRole('region', { name: 'Produkte unter dem Küchenplan' })).getByLabelText('Produkt')).toBe(editor);
+  expect(within(screen.getByRole('region', { name: 'Schränke' })).queryByLabelText('Produkt')).toBeNull();
   expect(editor.value).toBe('Fictional unsaved name');
   click(button('Bestand'));
   expect(field('Produkt')).toBe(editor);

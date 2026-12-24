@@ -355,8 +355,9 @@
   background: color-mix(in srgb, var(--color-primary) 5%, transparent);
 }
 
-/* Only the desktop read-only workspace changes; the editor and mobile retain
-   their existing drawing geometry and disclosure controls. */
+/* The cupboard controls occupy a compact panel on desktop. Inventory
+   results retain the normal responsive product grid below the full plan. */
+.kitchen-inventory-results { min-width: 0; }
 .kitchen-status,
 .kitchen-stage-panel {
   display: contents;
@@ -364,7 +365,7 @@
 
 @media (min-width: 768px) {
   .kitchen-workspace[data-desktop-plan='true'] {
-    --kitchen-available-height: max(140px, calc(100dvh - 320px));
+    --kitchen-available-height: max(140px, calc(100dvh - 360px));
     display: grid;
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     align-items: start;
@@ -435,6 +436,10 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     gap: var(--space-3);
+  }
+
+  .kitchen-workspace[data-desktop-plan='true'] > .kitchen-inventory-results {
+    grid-column: 1 / -1;
   }
 
   .kitchen-desktop-furniture {
