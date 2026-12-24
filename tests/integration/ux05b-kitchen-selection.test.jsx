@@ -198,3 +198,29 @@ test('shows wall-qualified pantry headings, filters, and rename action without c
   expect(groups).toEqual(before);
   expect(props.renameLocation).not.toHaveBeenCalled();
 });
+
+
+test('mapped cabinet uses the single inventory results region below the desktop plan and keeps the filters', () => {
+  vi.stubGlobal('matchMedia', query => ({ matches: query === '(min-width: 768px)',
+    addEventListener() {}, removeEventListener() {} }));
+  const { consumeStock, saveStock, deleteStock } = openKitchen();
+  const cupboards = within(kitchen()).getByRole('region', { name: 'Schränke' });
+  const results = within(kitchen()).getByRole('region', { name: 'Produkte unter dem Küchenplan' });
+  expect(cupboards.contains(results)).toBe(false);
+  expect(cupboards.compareDocumentPosition(results) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  fireEvent.click(plan('Reisschrank'));
+  expect(within(results).getByText('Fictional rice', { selector: 'b.sc-name' })).toBeTruthy();
+  expect(within(cupboards).queryByText('Fictional rice', { selector: 'b.sc-name' })).toBeNull();
+  expect(within(results).queryByText('Fictional pasta', { selector: 'b.sc-name' })).toBeNull();
+  fireEvent.change(screen.getByLabelText('Produktstatus'), { target: { value: 'opened' } });
+  fireEvent.click(within(cupboards).getByRole('button', { name: /^Wand A – Nudelschrank:.*Liste/ }));
+  expect(screen.getByLabelText('Produktstatus').value).toBe('opened');
+  expect(within(results).queryByText('Fictional pasta', { selector: 'b.sc-name' })).toBeNull();
+  fireEvent.change(screen.getByLabelText('Produktstatus'), { target: { value: 'all' } });
+  expect(within(results).getByText('Fictional pasta', { selector: 'b.sc-name' })).toBeTruthy();
+  fireEvent.click(plan('Leerer Schrank'));
+  expect(within(results).getByText('Noch keine Produkte.')).toBeTruthy();
+  expect(consumeStock).not.toHaveBeenCalled();
+  expect(saveStock).not.toHaveBeenCalled();
+  expect(deleteStock).not.toHaveBeenCalled();
+});

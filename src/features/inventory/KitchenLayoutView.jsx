@@ -1,5 +1,5 @@
 import { inventoryQuantity, useInventoryLocale } from './inventoryLocale.js';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { KitchenLayoutEditor } from './KitchenLayoutEditor.jsx';
 import { KITCHEN_STORAGE_TYPES, projectKitchenInventory, updateKitchenFurniture } from './kitchenLayoutRules.js';
@@ -33,6 +33,7 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
   const stagePanelRef = useRef(null);
   const workspaceRef = useRef(null);
   const sidePanelRef = useRef(null);
+  const resultsId = useId();
   const [selectedWallId, setSelectedWallId] = useState(null);
   const [selectedFurnitureId, setSelectedFurnitureId] = useState(null);
   const [wasActive, setWasActive] = useState(active);
@@ -156,7 +157,9 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
     const workspace = workspaceRef.current;
     function measure() {
       const top = panel.getBoundingClientRect().top + window.scrollY;
-      const height = Math.max(140, window.innerHeight - top - 36);
+      // Leave space for the stock results immediately below the plan, while
+      // still fitting the complete elevation in shorter desktop windows.
+      const height = Math.max(140, window.innerHeight - top - 76);
       workspace.style.setProperty('--kitchen-available-height', `${height}px`);
     }
     measure();
@@ -230,7 +233,7 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
               <button key={item.id} type="button" className="kitchen-furniture-hitbox"
                 aria-label={t('inventory.kitchen.planItem', { name: kitchenFurnitureName(wall.name, item.name), location: locationLabel(item), matches: matchLabel(item), x: quantity(item.x), y: quantity(item.y) })}
                 data-search-match={searching && item.matchCount > 0}
-                aria-pressed={isSelected(item)}
+                aria-pressed={isSelected(item)} aria-controls={resultsId}
                 style={{ left: `${item.x / wall.width * 100}%`, top: `${item.y / wall.height * 100}%`,
                   width: `${item.width / wall.width * 100}%`, height: `${item.height / wall.height * 100}%` }}
                 disabled={assignmentSaving} onClick={event => selectFurniture(item, event)}/>
@@ -242,7 +245,7 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
             {listedFurniture.length ? (
               <ul>{listedFurniture.map(item => (
                 <li key={item.id}>{isStorage(item) ? (
-                  <button type="button" className="secondary kitchen-furniture-choice" aria-pressed={isSelected(item)}
+                  <button type="button" className="secondary kitchen-furniture-choice" aria-pressed={isSelected(item)} aria-controls={resultsId}
                     aria-label={t('inventory.kitchen.listItem', { name: kitchenFurnitureName(wall.name, item.name), location: locationLabel(item), matches: matchLabel(item), x: quantity(item.x), y: quantity(item.y) })}
                     data-search-match={searching && item.matchCount > 0}
                     disabled={assignmentSaving} onClick={event => selectFurniture(item, event)}>
@@ -285,7 +288,7 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
         <ul className="kitchen-unassigned-list">{unassigned.filter(group => !group.virtual).map(group =>
           <li key={group.cat.id}>{t('inventory.kitchen.locationSummary', { name: group.cat.name, products: productCount(group.items.length) })}</li>)}</ul>
       </div>}
-      <p className="muted kitchen-inventory-note">{selectedGroup ? t(desktopPlan ? 'inventory.kitchen.selectedDesktopHint' : 'inventory.kitchen.selectedMobileHint') : t(desktopPlan ? 'inventory.kitchen.allDesktopHint' : 'inventory.kitchen.allMobileHint')}</p>
+      <p className="muted kitchen-inventory-note">{selectedGroup ? t('inventory.kitchen.selectedProductsHint') : t('inventory.kitchen.allProductsHint')}</p>
   </>;
 
   return (
@@ -308,14 +311,20 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
         </>}
         {!desktopPlan && <>{selectionActions}{notes}</>}
       </div>}
-      <div ref={sidePanelRef} className="kitchen-side-panel" role={desktopPlan ? 'region' : undefined}
-        aria-label={desktopPlan ? t('inventory.kitchen.cabinetsAndProducts') : undefined} tabIndex={desktopPlan ? 0 : undefined}>
-        {desktopPlan && <div className="kitchen-desktop-furniture kitchen-furniture-alternative">
+      {desktopPlan && <div ref={sidePanelRef} className="kitchen-side-panel" role="region"
+        aria-label={t('inventory.kitchen.cabinets')} tabIndex={0}>
+        <div className="kitchen-desktop-furniture kitchen-furniture-alternative">
           <h2>{t('inventory.kitchen.cabinets')}</h2>
           {selectionActions}
           {furnitureList}
           {notes}
-        </div>}
+        </div>
+      </div>}
+      {/* Keep the existing inventory tree mounted here across view changes,
+          so an open stock editor and its unsaved values are not lost. */}
+      <div id={resultsId} className="kitchen-inventory-results"
+        role={active && !editing ? 'region' : undefined}
+        aria-label={active && !editing ? t('inventory.kitchen.productsBelowPlan') : undefined}>
         {children}
       </div>
     </section>
