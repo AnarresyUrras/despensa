@@ -96,7 +96,7 @@ test('mapped cupboard expands the existing stock cards beside desktop and below 
     ];
     data.kitchenLayouts = [{ id: 'kitchen-layout:household', walls: [{
       id: 'fixture-wall', name: 'Fixture wall', width: 16, height: 10, furniture: [
-        { id: 'fixture-cabinet-a', name: 'First cupboard', type: 'lower-cabinet', color: '#AABBCC', x: 1, y: 1, width: 6, height: 6, locationId: first.id },
+        { id: 'fixture-cabinet-a', name: 'Schrank 1', type: 'lower-cabinet', color: '#AABBCC', x: 1, y: 1, width: 6, height: 6, locationId: first.id },
         { id: 'fixture-cabinet-b', name: 'Second cupboard', type: 'lower-cabinet', color: '#E3D4B9', x: 8, y: 1, width: 6, height: 6, locationId: second.id }
       ]
     }] }];
@@ -106,7 +106,7 @@ test('mapped cupboard expands the existing stock cards beside desktop and below 
   await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name: 'Vorrat', exact: true }).click();
   await button(page, 'Meine Küche').click();
   const before = await page.evaluate(() => localStorage.getItem('vorratsmanager:v2:demo'));
-  const first = kitchen(page).getByRole('button', { name: /^Fixture wall – First cupboard:.*Plan/ });
+  const first = kitchen(page).getByRole('button', { name: /^Fixture wall – Schrank 1:.*Plan/ });
   const second = kitchen(page).getByRole('button', { name: /^Fixture wall – Second cupboard:.*Plan/ });
   const results = kitchen(page).getByRole('region', { name: 'Produkte der Küche' });
   await expect(results.getByText(/Wähle ein Möbel im Küchenplan/)).toBeVisible();
@@ -115,13 +115,18 @@ test('mapped cupboard expands the existing stock cards beside desktop and below 
   await expect(first).toHaveAttribute('aria-pressed', 'true');
   await expect(first).toHaveAttribute('aria-controls', await results.getAttribute('id'));
   const products = results.locator('.inventory-product');
-  await expect(results.getByRole('heading', { name: 'Fixture wall – First cupboard', exact: true })).toBeVisible();
+  await expect(results.getByRole('heading', { name: 'Fixture wall – Schrank 1', exact: true })).toHaveCount(1);
+  await expect(results.getByRole('heading', { name: 'Fixture wall – Schrank 1', exact: true, level: 3 })).toBeVisible();
   await expect(products).toHaveCount(2);
   await expect(results.getByText('Fictional rice', { exact: true })).toBeVisible();
   await expect(results.getByText('Fictional pasta', { exact: true })).toBeVisible();
   await expect(results.getByText('Fictional oats', { exact: true })).toHaveCount(0);
   const planRect = await kitchen(page).locator('.kitchen-elevation-stage').boundingBox();
   const resultsRect = await results.boundingBox();
+  const inventoryRect = await results.locator('.inventory-location').boundingBox();
+  const controlsRect = await results.locator('.kitchen-selected-context').boundingBox();
+  expect(Math.abs(inventoryRect.y - resultsRect.y)).toBeLessThanOrEqual(2);
+  expect(controlsRect.y).toBeGreaterThanOrEqual(inventoryRect.y + inventoryRect.height);
   await expect(kitchen(page).locator('.kitchen-side-panel, details.kitchen-furniture-alternative')).toHaveCount(0);
   expect(await results.evaluate(node => ['auto', 'scroll'].includes(getComputedStyle(node).overflowY))).toBe(false);
   if (!mobile) {

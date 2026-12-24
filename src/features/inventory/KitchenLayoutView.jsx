@@ -12,7 +12,7 @@ import './kitchenLayout.css';
 const isStorage = item => KITCHEN_STORAGE_TYPES.includes(item.type);
 
 export function KitchenLayoutView({ layout: savedLayout, isPreview = true, groups = [],
-  selectedLocationId = null, onSelectLocation, onApplyLayout, temporary = false, persistent = false, search = '', revealInventory = false, preserveInventoryEditor = false, active = true, desktop = false, children }) {
+  selectedLocationId = null, onSelectLocation, onApplyLayout, temporary = false, persistent = false, search = '', revealInventory = false, preserveInventoryEditor = false, visibleLocationIds = [], active = true, desktop = false, children }) {
   const { t, formats } = useInventoryLocale();
   const layout = savedLayout ?? createKitchenPreview(t);
   const quantity = value => inventoryQuantity(formats, value);
@@ -287,10 +287,16 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
   const selectedUnmapped = Boolean(selectedFurniture && !selectedFurniture.location);
   const displayInventory = !active || Boolean(editing) || preserveInventoryEditor || Boolean(selectedGroup) || showAllLocations ||
     (!selectedUnmapped && (searching || revealInventory));
+  const selectedName = selectedFurniture ? kitchenFurnitureName(wall.name, selectedFurniture.name) : null;
+  const mappedSelection = Boolean(selectedGroup);
+  // When the stock card already names the cabinet, its heading and count are
+  // sufficient. Keep a distinct cabinet name visible when a location is shared
+  // or differently named, or filters hide the actual stock card.
+  const needsCabinetHeading = mappedSelection && selectedName &&
+    (selectedName !== selectedGroup.cat.name || !visibleLocationIds.includes(selectedLocationId));
   const selectionContext = active && !editing && (
     <div className="card kitchen-selected-context">
-      <h2>{selectedFurniture ? kitchenFurnitureName(wall.name, selectedFurniture.name) : t('inventory.kitchen.productsTitle')}</h2>
-      {selectedGroup && <p className="muted">{t('inventory.kitchen.selectedProductCount', { products: productCount(selectedGroup.items.length) })}</p>}
+      {!mappedSelection && <h2>{selectedName ?? t('inventory.kitchen.productsTitle')}</h2>}
       {!selectedFurniture && !selectedGroup && !displayInventory && <p className="muted">{t(storageFurniture.length ? 'inventory.kitchen.selectCabinetHelp' : 'inventory.kitchen.noStorageCabinets')}</p>}
       {selectionActions}
       {(!showAllLocations || selectedGroup || selectedFurniture) && <button type="button" className="secondary" disabled={assignmentSaving}
@@ -323,8 +329,10 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
       <div id={resultsId} className="kitchen-inventory-results"
         role={active && !editing ? 'region' : undefined}
         aria-label={active && !editing ? t('inventory.kitchen.productsRegion') : undefined}>
-        {selectionContext}
+        {!mappedSelection && selectionContext}
+        {active && !editing && needsCabinetHeading && <h2 className="kitchen-selected-cabinet-heading">{selectedName}</h2>}
         <div hidden={!displayInventory}>{children}</div>
+        {mappedSelection && selectionContext}
       </div>
     </section>
   );
