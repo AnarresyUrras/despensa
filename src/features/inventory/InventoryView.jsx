@@ -531,7 +531,9 @@ function InventoryContents({
                 layout={currentKitchen} isPreview={!kitchenDraft && !kitchenLayout}
                 onApplyLayout={onSaveKitchenLayout ?? (next => { setKitchenDraft(next); return true; })}
                 temporary={Boolean(kitchenDraft)} persistent={Boolean(onSaveKitchenLayout)}
-                groups={displayGroups} search={search} selectedLocationId={selectedLocation === 'all' ? null : selectedLocation.slice('location:'.length)}
+                groups={displayGroups} search={search} revealInventory={statusFilter !== 'all'}
+                visibleLocationIds={visibleGroups.map(group => group.cat.id)}
+                preserveInventoryEditor={stockGroups.some(group => group.items.some(item => isEditing(item.id)))} selectedLocationId={selectedLocation === 'all' ? null : selectedLocation.slice('location:'.length)}
                 onSelectLocation={id => setLocationFilter(id === null ? 'all' : `location:${id}`)}>
                 {inventoryResults}
               </KitchenLayoutView>

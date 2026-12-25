@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { click, field, renderApp, state, type } from '../helpers.jsx';
 
 beforeEach(() => {
@@ -18,13 +18,13 @@ test('desktop switches between kitchen, movements and inventory without writing 
   click(kitchenTab);
   expect(kitchenTab.getAttribute('aria-pressed')).toBe('true');
   expect(button('Bestand').getAttribute('aria-pressed')).toBe('false');
-  const panel = within(kitchen()).getByRole('region', { name: 'Schränke' });
-  const cupboard = within(panel).getByRole('button', { name: /^Küchenwand 1 – Unterschrank:.*Liste/ });
-  click(cupboard);
-  expect(cupboard.getAttribute('aria-pressed')).toBe('true');
+  const picker = within(kitchen()).getByRole('combobox', { name: 'Möbel auswählen' });
+  const cupboard = within(picker).getByRole('option', { name: /^Küchenwand 1 – Unterschrank ·/ });
+  fireEvent.change(picker, { target: { value: cupboard.value } });
+  expect(picker.value).toBe(cupboard.value);
   expect(within(kitchen()).getByRole('button', { name: /^Küchenwand 1 – Unterschrank:.*Plan/ }).getAttribute('aria-pressed')).toBe('true');
   click(button('Küchenwand 2'));
-  expect(within(panel).getByRole('button', { name: /^Küchenwand 2 – Hochschrank:.*Liste/ })).toBeTruthy();
+  expect(within(picker).getByRole('option', { name: /^Küchenwand 2 – Hochschrank ·/ })).toBeTruthy();
   click(screen.getByRole('button', { name: /Bewegungen/ }));
   expect(screen.queryByRole('region', { name: 'Meine Küche – Wandansicht' })).toBeNull();
   expect(screen.getByText(/Noch keine Bewegungen/)).toBeTruthy();
@@ -43,8 +43,9 @@ test('retains the same unsaved product editor when entering and leaving the desk
   const editor = field('Produkt');
   type(editor, 'Fictional unsaved name');
   click(button('Meine Küche'));
-  expect(within(screen.getByRole('region', { name: 'Produkte unter dem Küchenplan' })).getByLabelText('Produkt')).toBe(editor);
-  expect(within(screen.getByRole('region', { name: 'Schränke' })).queryByLabelText('Produkt')).toBeNull();
+  expect(within(screen.getByRole('region', { name: 'Produkte der Küche' })).getByLabelText('Produkt')).toBe(editor);
+  expect(screen.queryByRole('region', { name: 'Schränke' })).toBeNull();
+  expect(editor.closest('[hidden]')).toBeNull();
   expect(editor.value).toBe('Fictional unsaved name');
   click(button('Bestand'));
   expect(field('Produkt')).toBe(editor);

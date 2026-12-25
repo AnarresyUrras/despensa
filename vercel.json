@@ -2,6 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
+      "work/kitchen-selected-cabinet": false,
       "work/kitchen-products-under-plan": false,
       "work/cookmode-resume": false,
       "work/recipe-suggestion-confirm": false,

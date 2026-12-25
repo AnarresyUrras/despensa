@@ -19,7 +19,7 @@ const groups = [
 const button = name => screen.getByRole('button', { name, exact: true });
 const select = () => screen.getByRole('combobox', { name: 'Lagerort zuordnen' });
 const plan = (wall, name = 'Schrank') => screen.getByRole('button', { name: new RegExp('^' + wall + ' – ' + name + ':.*Plan') });
-const list = wall => screen.getByRole('button', { name: new RegExp('^' + wall + ' – Schrank:.*Liste') });
+const picker = () => screen.getByRole('combobox', { name: 'Möbel auswählen' });
 
 function Harness({ initial = layout, desktop = false, onSave, preview = false }) {
   const [snapshot, setSnapshot] = useState({ kitchenLayouts: [initial], stock: groups[0].items, categories: groups.map(group => group.cat) });
@@ -33,14 +33,13 @@ function Harness({ initial = layout, desktop = false, onSave, preview = false })
 }
 
 for (const desktop of [false, true]) {
-  test('direct assignment, change, unlink and cancel from plan and list; desktop=' + desktop, async () => {
+  test('direct assignment, change, unlink and cancel from plan and native selector; desktop=' + desktop, async () => {
     const before = structuredClone(layout), originalGroups = structuredClone(groups);
     const onSave = vi.fn();
     render(<Harness desktop={desktop} onSave={onSave}/>);
-    if (!desktop) fireEvent.click(screen.getByText('Möbel dieser Wand (2)'));
     expect(plan('Wand A')).toBeTruthy();
-    expect(list('Wand A')).toBeTruthy();
-    expect(screen.getByText('Wand A – Schrank', { selector: 'b' })).toBeTruthy();
+    expect(within(picker()).getByRole('option', { name: /^Wand A – Schrank/ })).toBeTruthy();
+    expect(within(picker()).queryByRole('option', { name: /Ofen/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Wand A – Ofen:.*Plan/ })).toBeNull();
     fireEvent.click(plan('Wand A'));
     fireEvent.click(button('Lagerort zuordnen'));
@@ -54,7 +53,8 @@ for (const desktop of [false, true]) {
     expect(onSave).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(plan('Wand A'));
 
-    fireEvent.click(list('Wand A'));
+    fireEvent.change(picker(), { target: { value: '' } });
+    fireEvent.change(picker(), { target: { value: 'a' } });
     fireEvent.click(button('Lagerort zuordnen'));
     fireEvent.change(select(), { target: { value: 'loc:a' } });
     fireEvent.click(button('Zuordnen'));
@@ -63,7 +63,7 @@ for (const desktop of [false, true]) {
     expect(onSave.mock.calls[0][1]).toEqual(before);
     expect(onSave.mock.calls[0][0].walls[0].furniture[0]).toEqual({ ...before.walls[0].furniture[0], locationId: 'loc:a' });
     expect(onSave.mock.calls[0][0].walls[1]).toEqual(before.walls[1]);
-    expect(document.activeElement).toBe(list('Wand A'));
+    expect(document.activeElement).toBe(picker());
 
     fireEvent.click(button('Zuordnung ändern'));
     fireEvent.change(select(), { target: { value: 'loc:b' } });

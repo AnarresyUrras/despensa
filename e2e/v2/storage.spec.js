@@ -187,13 +187,17 @@ test('kitchen plan: prefixed labels and direct assign, change, unlink, cancel, p
   await expect(page.getByRole('heading', { name: 'Fixture alternate location', exact: true })).toBeVisible();
   await button(page, 'Meine Küche').click();
   await cabinet(page, 'Fixture kitchen wall').click();
-  const productsBelowPlan = page.getByRole('region', { name: 'Produkte unter dem Küchenplan' });
+  const productsBelowPlan = page.getByRole('region', { name: 'Produkte der Küche' });
   await expect(productsBelowPlan.getByText('Fixture cupboard rice', { exact: true })).toBeVisible();
   await expect(productsBelowPlan.locator('.inventory-product')).toHaveCount(1);
   const stage = await page.locator('.kitchen-elevation-stage').boundingBox();
   const products = await productsBelowPlan.boundingBox();
-  expect(products.y).toBeGreaterThanOrEqual(stage.y + stage.height);
-  await expect(page.locator('.kitchen-side-panel .inventory-product')).toHaveCount(0);
+  if (page.viewportSize().width >= 768) {
+    const stagePanel = await page.locator('.kitchen-stage-panel').boundingBox();
+    expect(products.x).toBeGreaterThanOrEqual(stagePanel.x + stagePanel.width);
+    expect(Math.abs(products.y - stagePanel.y)).toBeLessThanOrEqual(2);
+  } else expect(products.y).toBeGreaterThanOrEqual(stage.y + stage.height);
+  await expect(page.locator('.kitchen-side-panel, details.kitchen-furniture-alternative')).toHaveCount(0);
   expect(await items(households, 'stock')).toEqual(originalStock);
   await button(page, 'Fixture second wall').click();
   await cabinet(page, 'Fixture second wall').click();
@@ -212,9 +216,10 @@ test('kitchen plan: prefixed labels and direct assign, change, unlink, cancel, p
     await openKitchen(peer);
     await button(peer, 'Fixture second wall').click();
     await expect(cabinet(peer, 'Fixture second wall')).toHaveAccessibleName(/Nicht zugeordnet/);
-    const disclosure = page.locator('details.kitchen-furniture-alternative');
-    if (await disclosure.isVisible() && !await disclosure.evaluate(el => el.open)) await disclosure.locator('summary').click();
-    await cabinet(page, 'Fixture second wall', 'Liste').click();
+    const picker = page.getByRole('combobox', { name: 'Möbel auswählen' });
+    const option = picker.getByRole('option', { name: /^Fixture second wall – Unterschrank ·/ });
+    await picker.selectOption('');
+    await picker.selectOption(await option.getAttribute('value'));
     await button(page, 'Lagerort zuordnen').click();
     await select.selectOption(second);
     await button(page, 'Zuordnen').click();
@@ -248,7 +253,8 @@ test('kitchen plan: prefixed labels and direct assign, change, unlink, cancel, p
     await button(page, 'Meine Küche').click();
     await button(page, 'Fixture second wall').click();
     await expect(cabinet(page, 'Fixture second wall')).toHaveAccessibleName(/Fixture alternate location/);
-    await expect(page.getByText('Fixture second wall – Unterschrank', { exact: true }).first()).toBeVisible();
+    await cabinet(page, 'Fixture second wall').click();
+    await expect(productsBelowPlan.getByRole('heading', { name: 'Fixture second wall – Unterschrank', exact: true })).toBeVisible();
     expect(await items(households, 'stock')).toEqual(originalStock);
     expect(await items(households, 'location')).toEqual(originalLocations);
     const outsider = await c.client.from('household_items').select('id').eq('household_id', shared.id).eq('kind', 'kitchen_layout');

@@ -83,12 +83,11 @@ describe('UX-05B: kitchen storage selection', () => {
     expect(plan('Reisschrank').getAttribute('aria-pressed')).toBe('false');
   });
 
-  test('allows selection through the full-size furniture-list alternative and shows empty locations', () => {
+  test('allows selection through the compact native alternative and shows empty locations', () => {
     openKitchen();
-    fireEvent.click(within(kitchen()).getByText('Möbel dieser Wand (5)'));
-    const alternative = within(kitchen()).getByRole('button', { name: /^Wand A – Leerer Schrank:.*Liste/ });
-    fireEvent.click(alternative);
-    expect(alternative.getAttribute('aria-pressed')).toBe('true');
+    const alternative = within(kitchen()).getByRole('combobox', { name: 'Möbel auswählen' });
+    fireEvent.change(alternative, { target: { value: 'f:c' } });
+    expect(alternative.value).toBe('f:c');
     expect(plan('Leerer Schrank').getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByText('Noch keine Produkte.')).toBeTruthy();
     expect(product('Fictional rice')).toBeNull();
@@ -98,7 +97,7 @@ describe('UX-05B: kitchen storage selection', () => {
     expect(product('Fictional rice')).toBeTruthy();
   });
 
-  test('unmapped and stale furniture never guess a location or hide inventory', () => {
+  test('unmapped and stale furniture never show unrelated products and all inventory remains accessible', () => {
     const { consumeStock, saveStock, deleteStock } = openKitchen();
     fireEvent.click(plan('Reisschrank'));
     expect(product('Fictional pasta')).toBeNull();
@@ -106,6 +105,8 @@ describe('UX-05B: kitchen storage selection', () => {
       fireEvent.click(plan(name));
       expect(plan(name).getAttribute('aria-pressed')).toBe('true');
       expect(within(kitchen()).getByText(/Es werden keine Produkte verschoben/)).toBeTruthy();
+      expect(within(kitchen()).queryByRole('button', { name: 'Lagerort Wand A – Schrank A' })).toBeNull();
+      showAll();
       for (const name of ['Wand A – Schrank A', 'Wand A – Schrank B', 'Wand A – Schrank C', 'Sonstige']) {
         openLocation(name);
       }
@@ -166,6 +167,7 @@ describe('UX-05B: kitchen search highlighting', () => {
     expect(within(kitchen()).getByText('0 Treffer', { selector: 'b' })).toBeTruthy();
     search('');
     expect(within(kitchen()).queryByText(/ohne Möbelzuordnung/)).toBeNull();
+    showAll();
     expect(locationToggle('Wand A – Schrank A').getAttribute('aria-expanded')).toBe('false');
     expect(locationToggle('Sonstige').getAttribute('aria-expanded')).toBe('false');
     openLocation('Wand A – Schrank A');
@@ -200,26 +202,44 @@ test('shows wall-qualified pantry headings, filters, and rename action without c
 });
 
 
-test('mapped cabinet uses the single inventory results region below the desktop plan and keeps the filters', () => {
+test('mapped cabinet uses one focused inventory region and preserves the filters', () => {
   vi.stubGlobal('matchMedia', query => ({ matches: query === '(min-width: 768px)',
     addEventListener() {}, removeEventListener() {} }));
   const { consumeStock, saveStock, deleteStock } = openKitchen();
-  const cupboards = within(kitchen()).getByRole('region', { name: 'Schränke' });
-  const results = within(kitchen()).getByRole('region', { name: 'Produkte unter dem Küchenplan' });
-  expect(cupboards.contains(results)).toBe(false);
-  expect(cupboards.compareDocumentPosition(results) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const picker = within(kitchen()).getByRole('combobox', { name: 'Möbel auswählen' });
+  const results = within(kitchen()).getByRole('region', { name: 'Produkte der Küche' });
+  expect(within(kitchen()).queryByRole('region', { name: 'Schränke' })).toBeNull();
+  expect(within(results).getByText(/Wähle ein Möbel im Küchenplan/)).toBeTruthy();
+  expect(within(results).queryByRole('button', { name: 'Lagerort Wand A – Schrank A' })).toBeNull();
   fireEvent.click(plan('Reisschrank'));
+  expect(within(results).getByRole('heading', { name: 'Wand A – Reisschrank' })).toBeTruthy();
+  expect(picker.value).toBe('f:a');
   expect(within(results).getByText('Fictional rice', { selector: 'b.sc-name' })).toBeTruthy();
-  expect(within(cupboards).queryByText('Fictional rice', { selector: 'b.sc-name' })).toBeNull();
+  expect(screen.getAllByRole('button', { name: 'Geschlossene Packung verbrauchen: Fictional rice' })).toHaveLength(1);
   expect(within(results).queryByText('Fictional pasta', { selector: 'b.sc-name' })).toBeNull();
   fireEvent.change(screen.getByLabelText('Produktstatus'), { target: { value: 'opened' } });
-  fireEvent.click(within(cupboards).getByRole('button', { name: /^Wand A – Nudelschrank:.*Liste/ }));
+  fireEvent.change(picker, { target: { value: 'f:b' } });
   expect(screen.getByLabelText('Produktstatus').value).toBe('opened');
   expect(within(results).queryByText('Fictional pasta', { selector: 'b.sc-name' })).toBeNull();
   fireEvent.change(screen.getByLabelText('Produktstatus'), { target: { value: 'all' } });
   expect(within(results).getByText('Fictional pasta', { selector: 'b.sc-name' })).toBeTruthy();
   fireEvent.click(plan('Leerer Schrank'));
   expect(within(results).getByText('Noch keine Produkte.')).toBeTruthy();
+  expect(consumeStock).not.toHaveBeenCalled();
+  expect(saveStock).not.toHaveBeenCalled();
+  expect(deleteStock).not.toHaveBeenCalled();
+});
+
+
+test('an empty wall provides useful guidance and all storage remains accessible', () => {
+  const emptyWall = { ...layout, walls: [{ ...layout.walls[0], furniture: [] }] };
+  const { consumeStock, saveStock, deleteStock } = openKitchen(emptyWall);
+  const results = within(kitchen()).getByRole('region', { name: 'Produkte der Küche' });
+  expect(within(kitchen()).queryByRole('combobox', { name: 'Möbel auswählen' })).toBeNull();
+  expect(within(results).getByText(/Diese Wand hat keine Aufbewahrungsmöbel/)).toBeTruthy();
+  showAll();
+  openLocation('Schrank A');
+  expect(product('Fictional rice')).toBeTruthy();
   expect(consumeStock).not.toHaveBeenCalled();
   expect(saveStock).not.toHaveBeenCalled();
   expect(deleteStock).not.toHaveBeenCalled();
