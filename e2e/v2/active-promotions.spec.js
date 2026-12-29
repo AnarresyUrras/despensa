@@ -25,7 +25,7 @@ test('authenticated V2 promotions remain scoped and date-bound, use explicit pac
   await expect(promotions.getByRole('button',{name:'Aktion erfassen'})).toBeEnabled();
   await promotions.getByRole('button',{name:'Aktion erfassen'}).click();
   const form=promotions.locator('form.promotion-form');
-  await form.getByLabel('Produkt',{exact:true}).selectOption(product.id);
+  await form.getByRole('combobox',{name:'Produkt',exact:true}).selectOption(product.id);
   await form.getByLabel('Markt',{exact:true}).fill('Aktionsmarkt');
   await form.getByLabel('Packungspreis (€)').fill('1,25');
   await form.getByLabel('Gültig bis').fill(day(4));
@@ -48,10 +48,10 @@ test('authenticated V2 promotions remain scoped and date-bound, use explicit pac
   await page.reload();
   await nav(page,'Angebote');
   await expect(promotions.locator('.promotion-card')).toHaveCount(1);
-  await promotions.getByLabel('Ansicht').selectOption('past');
+  await promotions.getByRole('combobox',{name:'Ansicht',exact:true}).selectOption('past');
   await expect(promotions.locator('.promotion-card').getByText('Alter Markt',{exact:true})).toBeVisible();
   await expect(promotions.getByRole('button',{name:'Auf die Einkaufsliste'})).toHaveCount(0);
-  await promotions.getByLabel('Ansicht').selectOption('current');
+  await promotions.getByRole('combobox',{name:'Ansicht',exact:true}).selectOption('current');
   await card.getByLabel('Packungen').fill('2');
   await card.getByRole('button',{name:'Auf die Einkaufsliste'}).click();
   await expect(card.getByText('Bereits auf der Einkaufsliste')).toBeVisible();
