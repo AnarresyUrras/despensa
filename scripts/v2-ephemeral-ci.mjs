@@ -119,6 +119,9 @@ try {
     if (!output.includes('PASS:')) throw new Error('SQL fixture failed: ' + name);
     console.log('PASS: ' + name);
   }
+  const kitchenResult = command('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', join(root, 'supabase/tests', 'kitchen_storage_objects.sql')], { env: pgEnv });
+  if (!kitchenResult.includes('PASS:')) throw new Error('Kitchen storage object SQL fixture failed.');
+  console.log('PASS: kitchen_storage_objects.sql');
   if (sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0') throw new Error('SQL regression left fixture rows behind.');
   const testEnv = {
     ...env, E2E_V2_TARGET: 'ephemeral-ci', E2E_V2_LOCAL_RUN_ID: runId,

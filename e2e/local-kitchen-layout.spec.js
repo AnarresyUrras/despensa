@@ -152,3 +152,28 @@ test('mapped cupboard expands the existing stock cards beside desktop and below 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
   expect(await page.evaluate(() => localStorage.getItem('vorratsmanager:v2:demo'))).toBe(before);
 });
+
+test('kitchen object can create a named storage location and remain selectable in the plan', async ({ page }) => {
+  await openKitchen(page);
+  await button(page, 'Küchenlayout bearbeiten').click();
+  await button(page, 'Wand bearbeiten').click();
+  await page.getByLabel('Name', { exact: true }).fill('Fixture countertop');
+  await button(page, 'Wand übernehmen').click();
+  await button(page, 'Obstschale hinzufügen').click();
+  await button(page, 'Küchenlayout speichern').click();
+  const bowl = kitchen(page).getByRole('button', { name: /^Fixture countertop – Obstschale:.*Plan/ });
+  await expect(bowl).toBeVisible();
+  await bowl.click();
+  await button(page, 'Lagerort zuordnen').click();
+  page.once('dialog', dialog => dialog.accept('Fictional bowl location'));
+  await button(page, 'Neuen Lagerort anlegen').click();
+  const select = page.getByRole('combobox', { name: 'Lagerort zuordnen', exact: true });
+  const opt = select.getByRole('option', { name: /Fictional bowl location/ });
+  await expect(opt).toHaveCount(1);
+  await select.selectOption(await opt.getAttribute('value'));
+  await button(page, 'Zuordnen').click();
+  await expect(bowl).toHaveAccessibleName(/Fictional bowl location/);
+  await expect(kitchen(page).getByRole('combobox', { name: 'Lagerobjekt auswählen' })).toBeVisible();
+  await expect(kitchen(page).getByRole('region', { name: 'Produkte der Küche' })
+    .getByRole('heading', { name: 'Fixture countertop – Fictional bowl location', exact: true })).toBeVisible();
+});

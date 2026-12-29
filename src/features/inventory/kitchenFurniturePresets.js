@@ -19,7 +19,9 @@ export const KITCHEN_PRESETS = Object.freeze([
   { type: 'sink', name: 'Spüle', width: 5, height: 3, color: '#E0EBF0' },
   { type: 'hood', name: 'Dunstabzug', width: 4, height: 3, color: '#E0EBF0' },
   { type: 'window', name: 'Fenster', width: 6, height: 4, color: '#E0EBF0' },
-  { type: 'countertop', name: 'Arbeitsplatte', width: 8, height: 1, color: '#F1E9D7' }
+  { type: 'countertop', name: 'Arbeitsplatte', width: 8, height: 1, color: '#F1E9D7' },
+  { type: 'fruit-bowl', name: 'Obstschale', width: 3, height: 2, color: '#F0E3DB' },
+  { type: 'storage-object', name: 'Aufbewahrungsobjekt', width: 3, height: 2, color: '#DCEBDD' }
 ]);
 
 export const kitchenFurnitureNames = Object.fromEntries(KITCHEN_PRESETS.map(({ type, name }) => [type, name]));
