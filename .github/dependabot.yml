@@ -52,6 +52,13 @@ updates:
           - "minor"
           - "patch"
 
+      # These dependencies ship verified, version-specific browser assets.
+      # Keep their upgrades separate until OCR compatibility is validated.
+      paddle-ocr-runtime:
+        patterns:
+          - "@paddleocr/paddleocr-js"
+          - "onnxruntime-web"
+
       production-dependencies:
         dependency-type: "production"
         update-types:
