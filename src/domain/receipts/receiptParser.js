@@ -4,14 +4,15 @@ import { detectRetailerParser, getRetailerParser } from './parsers/registry.js';
 const amountPattern = '-?(?:\\d{1,3}(?:\\.\\d{3})+|\\d+),\\d{2}-?';
 const pricedLine = new RegExp(`^(.*?)\\s+(${amountPattern})(?:\\s*(?:€|EUR))?(?:\\s+[A-Z])?$`, 'i');
 const totalLabel = /^(?:GESAMTSUMME|GESAMTBETRAG|ENDSUMME|SUMME|TOTAL|ZU ZAHLEN|BETRAG)(?=\s|:|$)/i;
-const totalLine = new RegExp(`^${totalLabel.source}\\s*:?\\s*(${amountPattern})(?:\\s*(?:€|EUR))?$`, 'i');
+const totalLine = new RegExp(`^${totalLabel.source}\\s*:?\\s*(?:(?:€|EUR)\\s+)?(${amountPattern})(?:\\s*(?:€|EUR))?$`, 'i');
 const quantityPattern = '(\\d+(?:,\\d{1,3})?)\\s*(kg|g|l|ml|stk\\.?)?';
 const quantityDetail = new RegExp(`^${quantityPattern}\\s*[x×*]\\s*(${amountPattern})(?:\\s*(?:€|EUR))?(?:\\s*\\/\\s*(?:kg|g|l|ml|stk\\.?))?$`, 'i');
 const multilineAmount = new RegExp(`^${quantityPattern}\\s*[x×*]\\s*(${amountPattern})(?:\\s*(?:€|EUR))?\\s+(${amountPattern})(?:\\s*(?:€|EUR))?(?:\\s+[A-Z])?$`, 'i');
 const numericQuantityLine = new RegExp(`^${quantityPattern}\\s*[x×*]\\s*[-\\d]`, 'i');
 const inlineAmount = new RegExp(`^(.+?)\\s+(${amountPattern})\\s*[x×*]\\s*(\\d+)\\s+(${amountPattern})(?:\\s*(?:€|EUR))?(?:\\s+[A-Z])?$`, 'i');
 const inlineAmountLike = /\s+[-\d.,]+\s*[x×*]\s*\d/i;
-const retailerPattern = /^(REWE|LIDL|ALDI(?:\s+(?:NORD|SÜD|SUED))?|EDEKA|KAUFLAND)\b/i;
+const leadingPrice = new RegExp(`^(\\d+)\\s*[x×*]\\s*(${amountPattern})\\s+(.+?)\\s+(${amountPattern})(?:\\s*(?:€|EUR))?$`, 'i');
+const retailerPattern = /^(REWE|LIDL|DM(?=\s|$|-)|ALDI(?:\s+(?:NORD|SÜD|SUED))?|EDEKA|KAUFLAND)\b/i;
 const metadata = /^(?:EINKAUFSWERT|ZWISCHENSUMME|NETTO|BRUTTO|MWST|UST|STEUER|BAR(?:ZAHLUNG)?|KARTENZAHLUNG|EC(?:-KARTE)?|GIROCARD|VISA|MASTERCARD|GEGEBEN|RÜCKGELD|WECHSELGELD|ZAHLART)\b/i;
 
 function cents(value) {
@@ -78,7 +79,7 @@ export function parseReceipt(text, { retailerOverride = null } = {}) {
     const precedingDescription = pendingDescription;
     pendingDescription = null;
     // A card slip or VAT summary is never a second purchase total.
-    if (parser?.stopAtFooter && parser.isFooter(line)) inFooter = true;
+    if ((parser?.stopAtFooter && parser.isFooter(line)) || /^(?:DEINE\s+PAYBACK|PAYBACK\s+KARTEN|PUNKTESTAND\s+VOR\s+EINKAUF|DIESER\s+PUNKTESTAND\s+ENTSPRICHT)\b/i.test(line)) inFooter = true;
     if (inFooter) continue;
     const isSubtotal = parser?.subtotalLabel?.test(line) ?? false;
     const amountLine = parser?.normalizeAmounts?.(line) ?? line;
@@ -122,6 +123,28 @@ export function parseReceipt(text, { retailerOverride = null } = {}) {
         previousItem = null;
         continue;
       }
+    }
+
+    if (parser?.leadingPriceAmounts && /^\d+\s*[x×*]\s*\d+[,.]\d{2}/u.test(amountLine)) {
+      const match = amountLine.match(leadingPrice);
+      if (match) {
+        const [, count, price, description, amount] = match;
+        const quantity = Number(count), unitPriceCents = cents(price), amountCents = cents(amount);
+        if (Number.isSafeInteger(quantity) && quantity > 0 && unitPriceCents !== null && amountCents !== null &&
+            unitPriceCents >= 0 && amountCents > 0 && /[\p{L}]/u.test(description)) {
+          const consistent = BigInt(quantity) * BigInt(unitPriceCents) === BigInt(amountCents);
+          if (!consistent) invalidItemAmount = true;
+          items.push({ description: description.trim(), kind: classify(description, amountCents), quantity, unit: null,
+            unitPriceCents: consistent ? unitPriceCents : null, amountCents,
+            ...(!consistent ? { quantityConflict: { quantity, unitPriceCents, amountCents } } : {}), rawLine: line });
+          previousItem = null;
+          continue;
+        }
+      }
+      invalidItemAmount = true;
+      unparsedLines.push(line);
+      previousItem = null;
+      continue;
     }
 
     if (parser?.inlineAmounts && (inlineAmountLike.test(amountLine) || parser.isDamagedInlineAmount?.(amountLine))) {

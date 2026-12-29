@@ -6,6 +6,7 @@ import { reconstructReceiptText } from './spatialOcr.js';
 import { planReceiptRegions } from './receiptOcrRegions.js';
 import { findNumericTotalRegion, numericTotalCandidate } from './numericOcr.js';
 import { planReceiptColumnRepair, repairReceiptColumn } from './receiptColumnRepair.js';
+import { planLongReceiptColumns, makeLongReceiptColumns, planLongReceiptRows, planLongReceiptPriceRepairs, recoverLongReceiptNamesFromBaseline, makeLongReceiptNameCell, assembleLongReceiptDraft, usableLongReceiptDescription } from './longReceiptColumns.js';
 import { needsReceiptOcrRetry, parseReceiptOcr, shouldPreferReceiptOcr } from '../../domain/receipts/receiptOcrSelection.js';
 
 // Provisional OCR heuristics, not proof that any recognized amount is correct.
@@ -163,6 +164,84 @@ async function recognizeStructuredReceipt(photo, input, signal, preprocess, diag
     }
 
     if (strategy === 'adaptive') {
+      // A clearly separated long receipt can be read as two independent
+      // columns. Accept only unique spatial matches with an exact printed
+      // total; never allocate a missing difference.
+      const columnPlan = planLongReceiptColumns(selected.data, selected.receipt, inputSize);
+      if (columnPlan) {
+        try {
+          const columns = await diagnostics.measure('preprocess', () => makeLongReceiptColumns(input, columnPlan, signal),
+            { source: 'long-receipt-columns' }, value => ({ hasImage: Boolean(value) }));
+          if (columns) {
+            const readColumn = async (image, source) => {
+              signal?.throwIfAborted();
+              const { data } = await diagnostics.measure('recognition', () => Promise.race([
+                worker.recognize(image, {}, { text: true, blocks: true }), aborted
+              ]), { mode: PSM.SINGLE_BLOCK, source }, summarizeOcrPass);
+              return data;
+            };
+            const right = await readColumn(columns.right, 'long-receipt-price-column');
+            const left = await readColumn(columns.left, 'long-receipt-description-column');
+            let rows = planLongReceiptRows(left, right, selected.receipt, columns);
+            if (!rows) {
+              const pricePlans = planLongReceiptPriceRepairs(right, columns);
+              if (pricePlans.length) {
+                await diagnostics.measure('configure', () => Promise.race([worker.setParameters({ tessedit_pageseg_mode: '7',
+                  tessedit_char_whitelist: '0123456789,.' }), aborted]), { mode: '7' });
+                const priceRepairs = [];
+                try {
+                  for (const plan of pricePlans) {
+                    signal?.throwIfAborted();
+                    const { data } = await diagnostics.measure('recognition', () => Promise.race([
+                      worker.recognize(columns.right, { rectangle: plan.rectangle }, { text: true }), aborted
+                    ]), { mode: '7', source: 'long-receipt-price-cell' }, summarizeOcrPass);
+                    const text = data.text.trim();
+                    if (/^\d{1,4}[,.]\s*\d{2}$/u.test(text)) priceRepairs.push({ y: plan.y, text });
+                  }
+                } finally {
+                  if (!signal?.aborted) await diagnostics.measure('configure', () => Promise.race([
+                    worker.setParameters({ tessedit_char_whitelist: '' }), aborted
+                  ]), { mode: '7' });
+                }
+                rows = planLongReceiptRows(left, right, selected.receipt, { ...columns, priceRepairs });
+              }
+            }
+            if (rows) {
+              recoverLongReceiptNamesFromBaseline(rows, selected.data, columnPlan, columns);
+              if (rows.some(row => !row.name)) {
+                await diagnostics.measure('configure', () => Promise.race([worker.setParameters({ tessedit_pageseg_mode: '7' }), aborted]), { mode: '7' });
+                for (const row of rows.filter(row => !row.name).slice(0,4)) {
+                  signal?.throwIfAborted();
+                  const next=rows[rows.indexOf(row)+1];
+                  const shifts=next&&next.expected-row.expected>row.h*1.4?[0,.45]:[0];
+                  for (const shift of shifts) {
+                    const cell=await makeLongReceiptNameCell(input,columnPlan,columns,row,shift,signal);
+                    if (!cell) continue;
+                    const { data }=await diagnostics.measure('recognition', () => Promise.race([
+                      worker.recognize(cell, {}, { text: true }), aborted
+                    ]), { mode: '7', source: 'long-receipt-description-line' }, summarizeOcrPass);
+                    if (Number.isFinite(data.confidence)&&data.confidence>=(shift===0?55:65)) {
+                      const name=usableLongReceiptDescription(data.text);
+                      if (name) { row.name=name; break; }
+                    }
+                  }
+                }
+              }
+              const draft = assembleLongReceiptDraft(rows, selected.receipt);
+              if (draft) {
+                const confidence = Math.min(left.confidence, right.confidence);
+                const result = { ...draft, confidence };
+                const verified = parseReceiptOcr(result);
+                if (verified.items.length===rows.length&&verified.subtotalCents===selected.receipt.totalCents&&
+                    verified.totalCents===selected.receipt.totalCents&&verified.unresolvedDescriptionCount>=0) {
+                  diagnostics.select(PSM.SINGLE_BLOCK, 'long-receipt-columns', confidence);
+                  return result;
+                }
+              }
+            }
+          }
+        } catch { signal?.throwIfAborted(); }
+      }
       selected = await repair(selected);
       result = selected.result;
       if (selected.receipt.reconciled && selected.receipt.retailer != null && selected.source === 'description-column') {
