@@ -158,6 +158,7 @@ function App({ localeCatalogs } = {}) {
 
   const {
     data,
+    confirmedData,
     dataRef,
     actionDataRef,
     canQueueOffline,
@@ -1586,6 +1587,8 @@ function App({ localeCatalogs } = {}) {
             addPurchaseFree={addPurchaseFree}
             deletePurchase={deletePurchase}
             voidedExpenses={expenseVoids.ids}
+            confirmedSpendingData={cloudReady && confirmedData?.storageVersion === 2 &&
+              confirmedData.householdId === household?.id ? confirmedData : null}
             budgetClient={cloudReady ? supabase : null} budgetScope={session?.user?.id && household?.id ? session.user.id + ":" + household.id : null}
             expensesConfirmed={expenseVoids.confirmed}
             onVoidExpense={data.storageVersion === 2 && expenseVoids.confirmed && cloudReady ? request =>

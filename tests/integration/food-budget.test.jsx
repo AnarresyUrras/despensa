@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import { createLocaleFormatters, i18n } from '../../src/i18n/index.js';
+import { SpendingView } from '../../src/features/spending/SpendingView.jsx';
 import { FoodBudget } from '../../src/features/spending/FoodBudget.jsx';
-import { EMPTY_BUDGET } from '../../src/features/spending/budgetAnalytics.js';
+import { EMPTY_BUDGET, expenseClassificationKey } from '../../src/features/spending/budgetAnalytics.js';
 
 function setup({ locale = 'de', failure = false, confirmed = true } = {}) {
   let stored = null;
@@ -34,11 +35,15 @@ test('loads only scoped settings, saves monthly amount and comparable meal, disp
     p_household_id: 'fictional-a', p_expected_revision: 0,
     p_settings: { ...EMPTY_BUDGET, monthly: { '2026-03': 420 }, mealCents: 800 }
   }));
+  expect(await within(region).findByText('Verbleibend')).toBeTruthy();
+  fireEvent.click(within(region).getByText('Ausgabenanalyse und Export'));
+  const breakdown = within(region).getByRole('region', { name: 'Aufschlüsselung' });
+  fireEvent.click(within(breakdown).getByRole('button', { name: /Nicht klassifiziert/ }));
+  fireEvent.change(within(breakdown).getByRole('combobox', { name: /Ausgabenzweck/ }), { target: { value: 'food' } });
   expect(await within(region).findByText('Budget überschritten um')).toBeTruthy();
   expect(within(region).getByText(/0,80/)).toBeTruthy();
-  fireEvent.click(within(region).getByText('Ausgabenanalyse und Export'));
   fireEvent.change(within(region).getByLabelText('Von'), { target: { value: '2026-03-02' } });
-  expect(within(region).getAllByText('Keine Ausgaben im ausgewählten Zeitraum.')).toHaveLength(2);
+  expect(within(region).getAllByText('Keine Ausgaben im ausgewählten Zeitraum.')).toHaveLength(1);
   fireEvent.change(within(region).getByLabelText('Bis'), { target: { value: '2026-02-01' } });
   expect(within(region).getByRole('alert').textContent).toContain('Bitte einen gültigen Zeitraum wählen.');
 });
@@ -51,4 +56,30 @@ test('Spanish settings use translated strings, failures and unconfirmed expense 
   setup({ confirmed: false });
   expect(screen.getByRole('status').textContent).toContain('Bestätigte Haushalts- und Ausgabendaten werden geladen');
   expect(screen.queryByRole('button', { name: 'Budget konfigurieren' })).toBeNull();
+});
+
+
+test('V2 spending report excludes optimistic purchases and wrong-scope snapshots, refreshes confirmed budget after focus', async () => {
+  const purchase = { id: 'real', description: 'Confirmed fictional expense', date: '2026-03-01', totalCents: 500, lines: [], store: 'Store' };
+  const pending = { id: 'pending', description: 'Optimistic pending expense', date: '2026-03-02', totalCents: 9900, lines: [], store: 'Store' };
+  const confirmedData = { storageVersion: 2, householdId: 'home-a', purchases: [purchase], products: [], stock: [], freezerMeals: [], categories: [], retailers: [] };
+  const projectedData = { ...confirmedData, purchases: [purchase, pending] };
+  let settings = { revision: 1, settings: { ...EMPTY_BUDGET, monthly: { '2026-03': 1000 },
+    classification: { categories: {}, expenses: { [expenseClassificationKey('real')]: 'food' } } } };
+  const client = { from: vi.fn(() => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: settings }) }) }) })) };
+  const props = { spendMonth: '2026-03', spendTotal: 104, saveTotal: 0, monthPurchases: [purchase, pending], purchases: [purchase, pending],
+    last6: [], maxMonth: 104, legendShops: [], spendByShop: [], purchaseForm: {}, normalizedData: projectedData,
+    confirmedSpendingData: confirmedData, expensesConfirmed: true, voidedExpenses: new Set(), budgetClient: client, budgetScope: 'user:home-a' };
+  const view = render(<SpendingView {...props}/>);
+  const region = await screen.findByRole('region', { name: 'Haushaltsbudget' });
+  expect(within(region).getByText('Diesen Monat ausgegeben').textContent).toContain('5,00');
+  const history = screen.getByRole('table', { name: 'Erfasste Einkäufe' });
+  expect(within(history).getByText(purchase.description)).toBeTruthy();
+  expect(within(history).queryByText(pending.description)).toBeNull();
+  settings = { ...settings, revision: 2, settings: { ...settings.settings, monthly: { '2026-03': 2000 } } };
+  fireEvent.focus(window);
+  await waitFor(() => expect(within(region).getByText('Verbleibend').textContent).toContain('15,00'));
+  view.rerender(<SpendingView {...props} confirmedSpendingData={{ ...confirmedData, householdId: 'home-b' }}/>);
+  expect(screen.queryByText('Diesen Monat ausgegeben')).toBeNull();
+  expect(screen.queryByRole('table', { name: 'Erfasste Einkäufe' })).toBeNull();
 });

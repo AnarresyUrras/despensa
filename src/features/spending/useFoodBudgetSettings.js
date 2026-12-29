@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { EMPTY_BUDGET } from './budgetAnalytics.js';
+import { EMPTY_BUDGET, EXPENSE_GROUPS } from './budgetAnalytics.js';
+
+const plain = value => Boolean(value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype);
+const validClassification = value => plain(value) && Object.keys(value).length === 2 &&
+  ['categories', 'expenses'].every(key => plain(value[key]) && Object.values(value[key]).every(group => EXPENSE_GROUPS.includes(group)));
 
 function validSnapshot(record) {
   const { revision, settings } = record ?? {};
   return Number.isSafeInteger(revision) && revision >= 0 && settings &&
     Object.getPrototypeOf(settings.monthly ?? {}) === Object.prototype &&
-    settings.monthly && Array.isArray(settings.basket) && Array.isArray(settings.waste);
+    settings.monthly && Array.isArray(settings.basket) && Array.isArray(settings.waste) &&
+    (!Object.hasOwn(settings, 'classification') || validClassification(settings.classification));
 }
 
 // Component is keyed by account + household in the app. A late server reply

@@ -134,6 +134,7 @@ export function usePersistence({
 
   return {
     data: projectedData ?? data,
+    confirmedData: data,
     dataRef,
     actionDataRef,
     canQueueOffline,

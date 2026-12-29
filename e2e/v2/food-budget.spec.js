@@ -52,8 +52,12 @@ test('shares the household food budget, reconciles and exports recorded expenses
   await expect.poll(async () => (await purchases()).map(row => row.data.totalCents)).toEqual([761]);
   const [booked] = await purchases();
   expect(booked.data.date.slice(0, 7)).toBe(Object.keys(settings.settings.monthly)[0]);
-  await expect(panel.locator('.budget-balance')).toHaveText(/Budget überschritten um\s*2,61\s*€/u, { timeout: 15000 });
+  await expect(panel.locator('.budget-balance')).toHaveText(/Verbleibend\s*5,00\s*€/u, { timeout: 15000 });
   await panel.getByText('Ausgabenanalyse und Export', { exact: true }).click();
+  const breakdown = panel.getByRole('region', { name: 'Aufschlüsselung' });
+  await breakdown.getByRole('button', { name: /Nicht klassifiziert/ }).click();
+  await breakdown.getByRole('combobox', { name: /Ausgabenzweck/ }).selectOption('food');
+  await expect(panel.locator('.budget-balance')).toHaveText(/Budget überschritten um\s*2,61\s*€/u, { timeout: 15000 });
   await expect(panel.getByText(/7,61\s*€/u).first()).toBeVisible();
   const downloadPromise = page.waitForEvent('download');
   await button(panel, 'CSV herunterladen').click();
@@ -133,8 +137,16 @@ test('mixed product and deposit purchase with a coupon reconciles, and estimates
   await expect.poll(async () => (await rows('purchase')).map(row => row.totalCents)).toEqual([375]);
   await expect(panel.locator('.budget-progress span').filter({ hasText: 'Diesen Monat ausgegeben' })).toHaveText(/Diesen Monat ausgegeben\s*3,75\s*€/u);
   await panel.getByText('Ausgabenanalyse und Export', { exact: true }).click();
-  const coupon = panel.locator('dl > div').filter({ hasText: 'Globale Gutscheine' });
+  const breakdown = panel.getByRole('region', { name: 'Aufschlüsselung' });
+  const coupon = breakdown.getByRole('button', { name: /Globale Gutscheine/u });
   await expect(coupon).toContainText(/-0,50\s*€/u);
+  await button(breakdown, 'Produkte').click();
+  await breakdown.getByRole('button', { name: new RegExp(productName, 'u') }).click();
+  const detail = breakdown.getByRole('region', { name: 'Positionen' });
+  await expect(detail).toContainText(productName);
+  await expect(detail).toContainText(/4,00\s*€/u);
+  await expect(detail).toContainText(/500\s*g/u);
+  await expect.poll(() => panel.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
   const before = await rows('stock');
 
   await button(panel, 'Budget konfigurieren').click();
