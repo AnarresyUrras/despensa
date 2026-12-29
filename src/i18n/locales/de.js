@@ -149,6 +149,19 @@ export const de = {
     "category.restock": "Verbrauchsprognose",
     "category.offer": "Zielpreis erreicht"
   },
+  recipeCost: {
+    "coverage": "Kosten nicht schätzbar · {priced}/{total} Zutaten",
+    "lessThanCent": "unter {amount}",
+    "estimateHint": "Schätzung aus bestätigten Einkaufspreisen der letzten 90 Tage, keine tatsächlich angefallenen Kosten.",
+    "perServing": "Geschätzt {amount} pro Portion",
+    "batch": "Geschätzt {amount} für {count} Portion(en)",
+    "unconfirmed": "Schätzung nach bestätigter Synchronisierung verfügbar",
+    "unavailable": "Kosten nicht schätzbar",
+    "missingServings": "Rezeptportionen fehlen oder sind ungültig.",
+    "missingIngredients": "Keine strukturierten Zutaten.",
+    "missingPrices": "Fehlende Preise, Mengen oder Produktzuordnungen: {ingredients}",
+    "stalePrices": "Veraltete Preise: {ingredients}",
+  },
   budget: {
     "compareYearToDate": "Laufendes Jahr gegenüber Vorjahr (gleicher Zeitraum)",
     "partialFoodBalance": "Restbudget berücksichtigt nur zugeordnete Lebensmittelbeträge; Zuordnung weiterer Ausgaben und Gutscheine ausstehend.",

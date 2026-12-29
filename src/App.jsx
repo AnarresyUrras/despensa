@@ -59,6 +59,7 @@ import { createPlanProcessor } from './features/meal-planning/planProcessor.js';
 import { createDurablePlanProcessor, readPlanAutomaticFrom } from './features/meal-planning/durablePlanProcessor.js';
 import { createCookingActions } from './features/meal-planning/cookingActions.js';
 import { createFreezerActions } from './features/freezer/freezerActions.js';
+import { createRecipeCostContext } from './features/recipes/recipeCost.js';
 import { RecipesView } from './features/recipes/RecipesView.jsx';
 import { createRecipeActions } from './features/recipes/recipeActions.js';
 import { isStructuredRecipeEditingEnabled } from './features/recipes/recipeDetails.js';
@@ -911,6 +912,11 @@ function App({ localeCatalogs } = {}) {
     todayStr, spendMonth, scanLocationId, expenseVoids: expenseVoids.ids
   });
 
+  const recipeCostContext = useMemo(() => data.storageVersion === 2 ? (createRecipeCostContext(confirmedData, {
+    householdId: household?.id, confirmed: cloudReady && expenseVoids.confirmed,
+    voided: expenseVoids.ids, cutoff: todayStr
+  }) ?? null) : undefined, [data.storageVersion, confirmedData, household?.id, cloudReady, expenseVoids.confirmed, expenseVoids.ids, todayStr]);
+
   const kitchenLayout = data.kitchenLayouts?.[0];
   const displayLocations = useMemo(() => withKitchenLocationNames(locations, kitchenLayout), [locations, kitchenLayout]);
   const displayStock = useMemo(() => withKitchenStockLocationNames(resolvedStock, displayLocations), [resolvedStock, displayLocations]);
@@ -1433,7 +1439,7 @@ function App({ localeCatalogs } = {}) {
             stockCount={data.stock.length} totalStockUnits={totalStockUnits} lowCount={lowCount}
             totalPortions={totalPortions} availableMealCount={preparedFreezerMeals.filter(m => m.portions > 0).length} mealCount={preparedFreezerMeals.length}
             catalogCount={(data.storageVersion === 2 ? data.products : data.catalog).length} shopping={shoppingItems.map(x => ({ ...x, done: isShoppingCompleted(x) }))} expiring={expiring}
-            days={days} todayDate={todayStr} planByDate={planByDate} meals={data.freezerMeals}
+            days={days} todayDate={todayStr} planByDate={planByDate} meals={data.freezerMeals} recipeCostContext={recipeCostContext}
             fileUrls={fileUrls} fillPlan={fillPlan} setPickerDay={day => { planningTriggerRef.current = document.activeElement; setPickerDay(day); }}
             reservationsOnly={data.storageVersion === 2}
             removePlan={date => removePlan(date, undefined, planByDate[date])} stock={displayStock} cookBySlot={cookBySlot} resolveIngredientStock={ing => resolveStock(resolvedStock, ing)}
@@ -1472,7 +1478,7 @@ function App({ localeCatalogs } = {}) {
           onOpen={() => openGuide()} onRestart={() => openGuide(true)}/>}
         {tab === 'recipes' && (
           <RecipesView key={JSON.stringify([session?.user?.id ?? 'local', household?.id ?? 'local', sessionVersion])}
-            data={data} stock={displayStock} fileUrls={fileUrls}
+            data={data} stock={displayStock} fileUrls={fileUrls} recipeCostContext={recipeCostContext}
             offers={offersForDisplay} day={todayStr} onAddRecommendedShortages={addRecommendedShortages}
             selectedId={selectedRecipeId} onSelect={setSelectedRecipeId}
             example={showRecipeDemo ? <OnboardingRecipeDemo disabled={guideDisabled}

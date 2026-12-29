@@ -1,0 +1,25 @@
+import { recordedPriceIndex, recipeEstimate } from '../spending/budgetAnalytics.js';
+import { productPriceTimeline } from '../../domain/productPriceTimeline.js';
+import { isFreezerIngredient } from '../../domain/freezerItemType.js';
+
+// Normalized purchase rows arrive through the confirmed server snapshot/RPC
+// changes, not pending outbox projections. Require a matching active scope and
+// confirmed void sidecar before any purchase-derived cost is exposed.
+export function createRecipeCostContext(data, { householdId, confirmed, voided, cutoff } = {}) {
+  if (data?.storageVersion !== 2) return undefined;
+  if (!confirmed || !householdId || data.householdId !== householdId || !(voided instanceof Set)) return null;
+  // The shared history reader validates receipt currency, header/line
+  // reconciliation, immutable product links, duplicate and void guards.
+  // Only actual paid prices are recipe cost evidence, not advertisements.
+  const history = productPriceTimeline({ data, pricing: new Map(), voided, today: cutoff });
+  if (!history) return null;
+  const purchases = history.filter(row => row.source === 'purchase' && row.amountCents > 0)
+    .map(row => ({ date: row.date, lines: [{ productId: row.productId, packUnit: row.packUnit,
+      packSize: row.packSize, packageCount: row.packageCount, amountCents: row.amountCents }] }));
+  return { data, cutoff, index: recordedPriceIndex(purchases) };
+}
+
+export function estimateRecipeCost(meal, context, servings) {
+  if (!context || !meal || isFreezerIngredient(meal)) return null;
+  return recipeEstimate(meal, context.data, context.index, context.cutoff, servings);
+}

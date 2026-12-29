@@ -1,3 +1,4 @@
+import { RecipeCost } from '../recipes/RecipeCost.jsx';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { Plus, Snowflake, Pencil, X } from 'lucide-react';
 import { Button } from '../../components/ui/Button.jsx';
@@ -5,7 +6,7 @@ import './meal-plan.css';
 
 export function MealPlanView({
   days, todayDate = days[0], planByDate, meals, fileUrls, fillPlan,
-  setPickerDay, removePlan, reservationsOnly = false, t: translator, formats: formatters
+  setPickerDay, removePlan, recipeCostContext, reservationsOnly = false, t: translator, formats: formatters
 }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const pastPending = reservationsOnly ? Object.entries(planByDate)
@@ -56,6 +57,7 @@ export function MealPlanView({
                     <div className="dashboard-plan-details">
                       <b className="plan-name">{meal?.name || e.mealName}</b>
                       <small>{t('mealPlan.portions', { count: e.portions, amount: formats.formatNumber(e.portions, { useGrouping: false }) })}</small>
+                      {meal && <RecipeCost meal={meal} context={recipeCostContext} servings={e.portions} showBatch t={t} formats={formats}/>}
                       {!meal && <small className="dashboard-plan-warning">{t('mealPlan.deleted')}</small>}
                       {e.done && <small>{t('mealPlan.done')}</small>}
                     </div>

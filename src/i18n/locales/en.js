@@ -147,6 +147,19 @@ export const en = {
     "category.restock": "Consumption forecast",
     "category.offer": "Target price reached"
   },
+  recipeCost: {
+    "coverage": "Cost not estimable · {priced}/{total} ingredients",
+    "lessThanCent": "under {amount}",
+    "estimateHint": "Estimate from confirmed purchase prices in the last 90 days, not actual recorded recipe cost.",
+    "perServing": "Estimated {amount} per serving",
+    "batch": "Estimated {amount} for {count} serving(s)",
+    "unconfirmed": "Estimate available after confirmed sync",
+    "unavailable": "Cost cannot be estimated",
+    "missingServings": "Recipe yield is missing or invalid.",
+    "missingIngredients": "No structured ingredients.",
+    "missingPrices": "Missing prices, quantities or product links: {ingredients}",
+    "stalePrices": "Outdated prices: {ingredients}",
+  },
   budget: {
     "compareYearToDate": "Year to date versus prior year (same period)",
     "partialFoodBalance": "Remaining budget reflects classified food amounts only; some expenses or coupons are still unallocated.",
