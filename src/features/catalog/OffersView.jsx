@@ -12,9 +12,10 @@ import { EditForm } from '../../components/ui/EditForm.jsx';
 import { Button, IconButton } from '../../components/ui/Button.jsx';
 import { NormalizedPurchaseForm } from '../spending/NormalizedPurchaseForm.jsx';
 import { normalizedOfferPurchaseDraft } from './normalizedOffers.js';
+import { ActivePromotions } from './ActivePromotions.jsx';
 import './offers.css';
 
-const filters = [
+const legacyFilters = [
   { id: 'all', label: 'catalog.filter.all' },
   { id: 'offer', label: 'catalog.filter.offer' },
   { id: 'target', label: 'catalog.filter.target' }
@@ -175,9 +176,10 @@ function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, 
 export function OffersView({ initialSelectedId, catalogForm, setCatalogForm, locations, addCatalog, onScan, catalogCount,
   searchBox, catalogView, isEditing, cancelEdit, saveCatalog, shopsOf, lastPrice, offerStock,
   addToStock, openHistory, setOpenHistory, startEdit, deleteCatalog, verdictFor, offerPrice, setOfferPrice,
-  savePrice, buyProduct, deletePrice, normalizedData, normalizedOffersReady = true, priceHistory, priceHistoryDate, onNormalizedPurchase, t: translator, formats: formatters }) {
+  savePrice, buyProduct, deletePrice, normalizedData, normalizedOffersReady = true, priceHistory, priceHistoryDate, onNormalizedPurchase, promotions, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const display = catalogPresentation(t, formats);
+  const filters = promotions ? [legacyFilters[0], { id: 'offer', label: 'promotions.historicalOffer' }, { id: 'target', label: 'promotions.historicalTarget' }] : legacyFilters;
   const ready = !normalizedData || normalizedOffersReady;
   const [formOpen, setFormOpen] = useState(() => Boolean(catalogForm.ean || catalogForm.name || catalogForm.usual || catalogForm.size || catalogForm.target));
   const [selectedId, setSelectedId] = useState(initialSelectedId ?? null);
@@ -218,6 +220,10 @@ export function OffersView({ initialSelectedId, catalogForm, setCatalogForm, loc
           setPurchaseDraft(null);
         }}/>}
       {formVisible && <CatalogForm catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={locations} addCatalog={addCatalog} ready={ready} t={t}/>}
+      {promotions && <ActivePromotions key={normalizedData.householdId} promotions={promotions.connection} rows={promotions.rows}
+        products={promotions.products} categories={normalizedData.categories} today={promotions.today} busy={promotions.busy}
+        onAdd={promotions.onAdd} initialProductId={selected?.product.id} t={t} formats={formats}/>}
+      {promotions && <p className="muted">{t('promotions.historicalHint')}</p>}
       <div className="ux07-offers-grid">
         <section className="card ux07-catalog" aria-label={t('catalog.list.label')}>
           <h2>{t('catalog.list.heading', { count: display.number(catalogCount) })}</h2>

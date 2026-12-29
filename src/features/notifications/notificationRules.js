@@ -1,5 +1,7 @@
 import { consumptionCalendarDate, stockConsumptionForecast, restockWarning } from '../../domain/inventory/consumptionRules.js';
 
+import { promotionAlerts } from '../catalog/activePromotions.js';
+
 export const notificationCategories = ['expiry', 'freezer', 'low', 'restock', 'offer'];
 export const defaultNotificationPreferences = Object.freeze({
   expiryDays: 14, freezerDays: 180, offerDays: 30,
@@ -28,7 +30,7 @@ export function notificationPreferences(value) {
   };
 }
 
-export function deriveNotifications({ stock = [], meals = [], offers = [], rules = new Map(), preferences, today = consumptionCalendarDate() }) {
+export function deriveNotifications({ stock = [], meals = [], offers = [], activePromotions, rules = new Map(), preferences, today = consumptionCalendarDate() }) {
   const p = notificationPreferences(preferences);
   const items = new Map();
   function add(category, entity, evidence, extra = {}) {
@@ -67,7 +69,15 @@ export function deriveNotifications({ stock = [], meals = [], offers = [], rules
     if (meal.portions > 0 && days !== null && -days >= p.freezerDays)
       add('freezer', meal, meal.date, { days: -days, date: meal.date, destination: 'freezer', location: meal.location });
   }
-  for (const product of offers) {
+  if (Array.isArray(activePromotions)) {
+    for (const row of promotionAlerts(activePromotions, today, p.offerDays)) {
+      add('offer', row.product, [row.id, row.amountCents, row.size, row.validFrom, row.validUntil, row.product.targetPrice], {
+        shop:row.shop, date:row.date, price:row.amountCents/100, size:row.size,
+        unit:row.unit === 'pieces' ? 'Stk' : row.unit, destination:'offers', promotionId:row.id,
+        validUntil:row.validUntil, promotion:true
+      });
+    }
+  } else for (const product of offers) {
     if (!(product.targetPrice > 0) || product.packSizeKnown === false) continue;
     // Observe the latest recorded compatible price in each shop. Never treat a
     // historical purchase as a live supermarket offer.

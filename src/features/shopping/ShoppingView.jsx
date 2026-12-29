@@ -142,7 +142,8 @@ export function ShoppingView({
               onRemove={() => optimizerContext?.onApply?.({ entries: [{ id: x.id, expected, expectedPlan: recommendation, plan: null }] },
                 recommendationRead.refresh)}/>}
             {x.recipeLink && <small>{x.recipeLink.recipeName} · {t(x.recipeLink.sourceId.startsWith('cook:') ? 'shopping.row.linkedCooking' : 'shopping.row.linkedRecommendation', {count:x.recipeLink.targetServings ?? '–'})}</small>}
-            {x.auto && x.note && <span className="shopping-reason">{x.note}</span>}
+             {x.auto && x.note && <span className="shopping-reason">{x.note}</span>}
+            {x.id.startsWith('offer-shopping:') && x.note && <span className="shopping-reason">{t('promotions.shoppingRetailer',{shop:x.note})}</span>}
             {completed && ((x.stockId && !x.done) || (registerReviewedShoppingPurchase && canReviewPurchase(x))) && (
               <small className="shopping-confirmation-hint">{t('shopping.row.notConfirmed')}</small>
             )}

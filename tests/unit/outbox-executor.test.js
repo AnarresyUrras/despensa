@@ -986,6 +986,25 @@ test('v2 manual shopping add accepts only the new shopping row, including replay
     .toThrow('Invalid manual shopping item payload');
 });
 
+test('v2 promotion proposal permits only exact shopping row with stable replay identity', async () => {
+  const { context, rpc } = setup();
+  const action = 'add_promotion_to_shopping';
+  const p_payload = { id:'00000000-0000-4000-8000-000000000001',revision:2,packages:3 };
+  const request = { p_household_id: HOUSEHOLD, p_operation_id: OPERATION, p_payload };
+  const record = processing(createInventoryOutboxDraft(scope, { confirmed:false, workflow:action, request }, NOW));
+  const shoppingId = 'offer-shopping:' + OPERATION;
+  const result = { action,replayed:false,shoppingId,records:[{id:shoppingId,kind:'shopping'}] };
+  rpc.mockResolvedValueOnce({data:result,error:null})
+    .mockResolvedValueOnce({data:{...result,replayed:true},error:null})
+    .mockResolvedValueOnce({data:{...result,records:[...result.records,{id:'unrelated',kind:'purchase'}]},error:null});
+  await expect(submitOutboxOperation(context,record)).resolves.toEqual(result);
+  expect(rpc).toHaveBeenNthCalledWith(1,action,request);
+  await expect(submitOutboxOperation(context,record)).resolves.toEqual({...result,replayed:true});
+  await expect(submitOutboxOperation(context,record)).rejects.toThrow('Receipt records do not match request');
+  expect(()=>createInventoryOutboxDraft(scope,{confirmed:false,workflow:action,
+    request:{...request,p_payload:{...p_payload,packages:0}}},NOW)).toThrow('Invalid promotion shopping payload');
+});
+
 test('v2 manual shopping checkbox validates the exact shopping row and requested status', async () => {
   const { context, rpc } = setup();
   const action = 'set_normalized_manual_shopping_checked';

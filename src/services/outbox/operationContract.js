@@ -9,6 +9,7 @@ import { isShoppingVisibilityPayload } from '../../domain/normalizedShoppingVisi
 import { isNormalizedShoppingCleanup } from '../../domain/normalizedShoppingCleanup.js';
 import { isManualShoppingEdit, isManualShoppingRemoval } from '../../domain/normalizedManualShoppingEdit.js';
 import { isManualShoppingCheck } from '../../domain/normalizedManualShoppingCheck.js';
+import { isPromotionShoppingAdd } from '../../domain/promotionShopping.js';
 import { isManualShoppingAdd } from '../../domain/normalizedManualShopping.js';
 import { isExistingStockPayload } from '../../domain/normalizedExistingStock.js';
 import { isPantryLocationMutation } from '../../domain/pantryLocationMutation.js';
@@ -55,6 +56,7 @@ const workflowActions = new Set([
   'transfer_normalized_freezer_portions',
   'add_normalized_recipe_shortages',
   'add_normalized_manual_shopping_item',
+  'add_promotion_to_shopping',
   'set_normalized_manual_shopping_checked',
   'edit_normalized_manual_shopping_item',
   'set_normalized_shopping_recommendations',
@@ -589,6 +591,10 @@ export function createInventoryOutboxDraft(
 
     if (operation.workflow === 'set_normalized_manual_shopping_checked' && !isManualShoppingCheck(request[payloadKey])) {
       throw new TypeError('Invalid manual shopping check payload');
+    }
+
+    if (operation.workflow === 'add_promotion_to_shopping' && !isPromotionShoppingAdd(request[payloadKey])) {
+      throw new TypeError('Invalid promotion shopping payload');
     }
 
     if (operation.workflow === 'add_normalized_manual_shopping_item' && !isManualShoppingAdd(request[payloadKey])) {

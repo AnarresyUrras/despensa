@@ -135,7 +135,7 @@ test('v2 notification center synchronizes personal state, isolates households, r
   } finally { await peerContext.close(); }
 });
 
-test('v2 freezer and historical target-price reminders navigate to the correct stocked entities without mutations', async ({ page, ownerHousehold }) => {
+test('v2 freezer and verified relevant promotion reminders navigate to exact entities without mutations', async ({ page, ownerHousehold }) => {
   const { a, shared } = ownerHousehold;
   const hid = shared.id;
   const locations = await rows(a.client.from('household_items').select('id,data').eq('household_id', hid).eq('kind', 'location'));
@@ -155,6 +155,12 @@ test('v2 freezer and historical target-price reminders navigate to the correct s
   ] };
   await rpc(a.client, 'mutate_normalized_catalog_offer', { p_household_id: hid, p_operation_id: randomUUID(),
     p_payload: { id: product.id, expectedProduct: null, expectedOffer: null, product, offer } });
+  await rpc(a.client,'add_normalized_manual_shopping_item',{p_household_id:hid,p_operation_id:randomUUID(),
+    p_payload:{name:product.name}});
+  const promotionId = randomUUID();
+  await rpc(a.client,'save_active_promotion',{p_household_id:hid,p_id:promotionId,p_expected_revision:0,
+    p_data:{productId:product.id,shop:'Rewe Aktionsmarkt',date:day(),validFrom:day(),validUntil:day(),source:'Fiktiver Prospekt',
+      amountCents:250,size:400,unit:'g',active:true}});
   const before = await rows(a.client.from('household_items').select('id,data').eq('household_id', hid).order('id'));
   await signIn(page, a);
   await nav(page, 'Benachrichtigungen');
@@ -164,9 +170,9 @@ test('v2 freezer and historical target-price reminders navigate to the correct s
   await expect(page.locator('[data-freezer-meal-id="' + mealId + '"]')).toBeFocused();
   await nav(page, 'Benachrichtigungen');
   await expect(notices(page, 'offer')).toHaveCount(1);
-  await expect(notices(page, 'offer').getByText(/Keine Live-Angebotsgarantie/u)).toBeVisible();
+  await expect(notices(page, 'offer').getByText(/Rewe Aktionsmarkt.*Verfügbarkeit im Markt prüfen/u)).toBeVisible();
   await button(notices(page, 'offer'), 'Öffnen').click();
-  await expect(page.locator('[data-notification-offer="' + encodeURIComponent(product.id) + '"]')).toBeFocused();
+  await expect(page.locator('[data-notification-promotion="' + encodeURIComponent(promotionId) + '"]')).toBeFocused();
   await expect(page.getByRole('region', { name: 'Details: ' + product.name })).toBeVisible();
   expect(await rows(a.client.from('household_items').select('id,data').eq('household_id', hid).order('id'))).toEqual(before);
 });

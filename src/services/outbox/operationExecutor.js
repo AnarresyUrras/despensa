@@ -2,6 +2,7 @@ import { normalizedRestockPurchaseRemaining } from '../../domain/normalizedResto
 import { rpcWithConsumptionReconciliation } from '../consumptionReconciliation.js';
 import { verifyFreezerBatchReceipt } from '../../features/freezer/freezerBatchReceipt.js';
 import { layoutMutationReceiptRecords } from '../../features/freezer/layoutMutationReceipt.js';
+import { promotionShoppingId } from '../../domain/promotionShopping.js';
 import { manualShoppingId } from '../../domain/normalizedManualShopping.js';
 import { isNormalizedLocationId } from '../../domain/normalizedManualStock.js';
 import { normalizedRecipePurchaseRemaining } from '../../domain/normalizedRecipePurchase.js';
@@ -487,8 +488,8 @@ function expectedReceiptRecords(record, operation, receipt) {
     return actual;
   }
 
-  if (operation.workflow === 'add_normalized_manual_shopping_item') {
-    const id = manualShoppingId(operation.request.p_operation_id);
+  if (['add_normalized_manual_shopping_item', 'add_promotion_to_shopping'].includes(operation.workflow)) {
+    const id = operation.workflow === 'add_promotion_to_shopping' ? promotionShoppingId(operation.request.p_operation_id) : manualShoppingId(operation.request.p_operation_id);
     if (typeof receipt.replayed !== 'boolean' || receipt.shoppingId !== id) {
       throw new Error('Invalid manual shopping item receipt');
     }

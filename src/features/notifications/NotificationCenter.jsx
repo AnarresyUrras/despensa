@@ -42,6 +42,7 @@ function NotificationDetails({ item, t, formats }) {
   if (item.category === 'freezer') return <p>{t('notificationCenter.freezerAge', { days: number(item.days), date })} {t('notificationCenter.freezerHint')}</p>;
   if (item.category === 'low') return <p>{t('notificationCenter.lowAmount', { total: number(item.total), minimum: number(item.minimum) })}</p>;
   if (item.category === 'restock') return <p>{t(item.warning === 'threshold' ? 'notificationCenter.restockThreshold' : 'notificationCenter.restockSoon', { date })}</p>;
+  if (item.promotion) return <p>{t('promotions.notice', { shop:item.shop, date, until:formats.formatDate(item.validUntil), price:formats.formatEur(item.price), size:number(item.size), unit:item.unit==='Stk'?t('shopping.row.pieces'):item.unit })}</p>;
   return <p>{t('notificationCenter.knownPrice', { shop: item.shop, date, price: formats.formatEur(item.price), size: number(item.size), unit: item.unit })}</p>;
 }
 
