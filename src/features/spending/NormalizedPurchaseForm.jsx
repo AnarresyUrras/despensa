@@ -1,6 +1,6 @@
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { receiptValidationMessage } from '../receipts/receiptValidationMessage.js';
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../../components/ui/Button.jsx';
 import { prepareNormalizedPurchase } from '../../domain/receipts/normalizedPurchaseInput.js';
 import { selectNormalizedLocationOptions } from '../../domain/normalizedHousehold.js';
@@ -47,7 +47,8 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
   const [advancedLines, setAdvancedLines] = useState(() => new Set((restored?.lines ?? initialDraft?.lines ?? []).filter(line => line.ean || line.onOffer || line.stockUnit !== 'packages').map(line => line.id)));
   const submitting = useRef(false);
   const [expectedTotal, setExpectedTotal] = useState(restored?.expectedTotal ?? initialDraft?.expectedTotal ?? '');
-  useEffect(() => {
+  // Propagate edits before paint so a phone lock cannot skip a passive effect.
+  useLayoutEffect(() => {
     onDraftChange?.({ id, date, store, retailerId, selectedRetailerId, allowDuplicate, confirmed, coupon,
       lines, discountTargets: [...discountTargets], expectedTotal });
   }, [onDraftChange, id, date, store, retailerId, selectedRetailerId, allowDuplicate, confirmed, coupon, lines, discountTargets, expectedTotal]);

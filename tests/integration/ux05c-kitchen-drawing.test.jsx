@@ -15,7 +15,7 @@ const groups = [{ cat: { id: 'cat:a', name: 'Fictional pantry' }, items: [{ id: 
 test('draws every catalog preset with its own type and only storage doors have handles', () => {
   const { container } = render(<svg>{KITCHEN_PRESETS.map(item =>
     <KitchenFurnitureDrawing key={item.type} item={item} showLabel={false}/>)}</svg>);
-  expect(container.querySelectorAll('[data-furniture-drawing]')).toHaveLength(11);
+  expect(container.querySelectorAll('[data-furniture-drawing]')).toHaveLength(13);
   for (const item of KITCHEN_PRESETS) {
     const drawing = container.querySelector(`[data-furniture-drawing="${item.type}"]`);
     expect(drawing.getAttribute('width')).toBe(String(item.width));
@@ -38,7 +38,7 @@ test('shares the cabinet and hood drawings between the plan, editor and catalog'
   const canvas = container.querySelector('.kitchen-gesture-canvas');
   expect(details(canvas.querySelector('[data-furniture-drawing="upper-cabinet"]'))).toBe(cabinetDetails);
   expect(details(canvas.querySelector('[data-furniture-drawing="hood"]'))).toBe(hoodDetails);
-  expect(container.querySelectorAll('.kitchen-catalog [data-furniture-drawing]')).toHaveLength(11);
+  expect(container.querySelectorAll('.kitchen-catalog [data-furniture-drawing]')).toHaveLength(13);
   expect(container.querySelector('.kitchen-catalog [data-furniture-drawing="hood"] path')).not.toBeNull();
 });
 

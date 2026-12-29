@@ -37,7 +37,7 @@ async function records(households, kind) {
   return data.map(row => row.data);
 }
 
-test('reads a receipt photo with real OCR and books the reviewed v2 purchase and stock', async ({ page, ownerHousehold: households }) => {
+test('reads a receipt photo with real OCR and books the reviewed v2 purchase and stock', async ({ page, context, ownerHousehold: households }) => {
   test.setTimeout(180000);
   await signIn(page, households.a);
   await nav(page, 'Ausgaben');
@@ -90,6 +90,25 @@ test('reads a receipt photo with real OCR and books the reviewed v2 purchase and
   }), JSON.stringify([households.a.id, households.shared.id]));
   await expect.poll(async () => (await stored())?.lines?.at(-1)?.packSize?.toString()).toBe('500');
   const purchaseId = (await stored()).id;
+  // A phone can drop connectivity while locked without actually reloading
+  // the app. Reconnecting re-verifies the household and resets its UI.
+  await context.setOffline(true);
+  try {
+    await expect(page.locator('[data-sync-state]')).toHaveAttribute('data-sync-state', 'offline');
+    expect((await stored()).id).toBe(purchaseId);
+  } finally { await context.setOffline(false); }
+  await expect(page.locator('[data-sync-state]')).toHaveAttribute('data-sync-state', 'success', { timeout: 30000 });
+  await expect(form).toBeVisible({ timeout: 25000 });
+  await expect(label(form, 'Datum')).toHaveValue(date);
+  const fields = line.locator('details.receipt-line-fields');
+  if (!await fields.evaluate(element => element.open)) await fields.locator('summary').click();
+  await expect(select(line, 'Zuordnung')).toHaveValue('new');
+  await expect(select(line, 'Lagerort')).toHaveValue(pantry.id);
+  await expect(label(line, 'Inhalt je Verpackung')).toHaveValue('500');
+  expect((await stored()).id).toBe(purchaseId);
+  expect(await records(households, 'purchase')).toEqual(purchasesBefore);
+  expect(await records(households, 'stock')).toEqual(stockBefore);
+  // A real process eviction is a separate recovery path.
   await page.reload();
   await expect(form).toBeVisible({ timeout: 25000 });
   await expect(label(form, 'Datum')).toHaveValue(date);
@@ -122,6 +141,10 @@ test('reads a receipt photo with real OCR and books the reviewed v2 purchase and
   await button(review, 'Foto verwerfen').click();
   await expect(review).toHaveCount(0);
   await expect.poll(stored).toBeNull();
+  await page.reload();
+  await expect(page.locator('[data-sync-state]')).toHaveAttribute('data-sync-state', 'success', { timeout: 30000 });
+  await expect(review).toHaveCount(0);
+  expect((await records(households, 'purchase')).filter(row => row.id === purchaseId)).toHaveLength(1);
 
 });
 

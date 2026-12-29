@@ -171,3 +171,39 @@ test('checking a shopping item does not change stock and confirming the purchase
   expect(restored.freezerLog).toEqual(completed.freezerLog);
   expect(restored.purchases).toEqual([]);
 });
+
+test('checking and unchecking distant shopping groups preserves the current viewport', async ({ page }) => {
+  const shopping = Array.from({ length: 60 }, (_, index) => ({
+    id: 'scroll-fixture-' + index, name: 'Fictional scroll item ' + String(index).padStart(2, '0'),
+    qty: 1, done: index >= 30
+  }));
+  await page.evaluate(({ key, shopping }) => {
+    const data = JSON.parse(localStorage.getItem(key));
+    localStorage.setItem(key, JSON.stringify({ ...data, shopping }));
+  }, { key: demoKey, shopping });
+  await page.reload();
+  await navigate(page, 'Einkaufsliste');
+
+  const target = button(page, 'Fictional scroll item 02 abhaken');
+  const next = button(page, 'Fictional scroll item 03 abhaken');
+  await target.scrollIntoViewIfNeeded();
+  await expect(target).toBeInViewport();
+  const before = await page.evaluate(() => window.scrollY);
+  await target.click();
+  const checked = button(page, 'Fictional scroll item 02 abhaken aufheben');
+  await expect(checked).toHaveAttribute('aria-pressed', 'true');
+  await expect(checked).toBeFocused();
+  await expect(next).toBeInViewport();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(before + 160);
+
+  await checked.scrollIntoViewIfNeeded();
+  await expect(checked).toBeInViewport();
+  const completedPosition = await page.evaluate(() => window.scrollY);
+  expect(completedPosition).toBeGreaterThan(before + 500);
+  await checked.click();
+  await expect(target).toHaveAttribute('aria-pressed', 'false');
+  await expect(target).toBeFocused();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(completedPosition - 160);
+  await assertStock(page, 1);
+  expect((await readDemo(page)).purchases).toEqual([]);
+});

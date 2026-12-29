@@ -131,6 +131,21 @@ function FurnitureDetails({ type, color }) {
         <rect x="5" y="84" width="90" height="8" fill="#505957" opacity=".65"/>
         {[42, 50, 58].map(x => <circle key={x} cx={x} cy="88" r="1.5" fill="#f4f2dc"/>)}
       </>;
+    case 'fruit-bowl':
+      return <>
+        <ellipse cx="50" cy="90" rx="33" ry="5" fill="#665b4b" opacity=".22"/>
+        <circle cx="31" cy="38" r="15" fill="#b8503f"/>
+        <circle cx="64" cy="34" r="17" fill="#d9a64a"/>
+        <circle cx="48" cy="28" r="14" fill="#8ca254"/>
+        <path d="M 12 48 Q 18 86 50 86 Q 82 86 88 48 Z" fill={color} stroke="#665b4b" strokeWidth="2"/>
+        <ellipse cx="50" cy="48" rx="38" ry="5" fill="#fff" opacity=".35"/>
+      </>;
+    case 'storage-object':
+      return <>
+        <path d="M 12 25 H 88 L 80 90 H 20 Z" fill={color} stroke="#665b4b" strokeWidth="2"/>
+        <rect x="8" y="18" width="84" height="13" rx="4" fill={color} stroke="#665b4b" strokeWidth="2"/>
+        <path d="M 24 40 H 76 M 26 54 H 74 M 28 68 H 72" stroke="#665b4b" strokeOpacity=".35" strokeWidth="2"/>
+      </>;
     case 'countertop':
       return <>
         <rect x="2" y="7" width="96" height="85" rx="1.5" fill={color}/>
@@ -146,7 +161,7 @@ function FurnitureDetails({ type, color }) {
   }
 }
 
-const plaqueTypes = new Set(['sink', 'window', 'hood', 'oven', 'countertop', 'shelf', 'drawer', 'refrigerator']);
+const plaqueTypes = new Set(['sink', 'window', 'hood', 'oven', 'countertop', 'shelf', 'drawer', 'refrigerator', 'fruit-bowl', 'storage-object']);
 const lowerLabel = new Set(['sink', 'window', 'hood', 'oven']);
 const productCount = count => `${count} ${count === 1 ? 'Produkt' : 'Produkte'}`;
 
@@ -172,7 +187,7 @@ export function KitchenFurnitureDrawing({ item, wallName, active = false, showLa
   const badgeWidth = Math.min(width * .94, countSize * (countText.length * .62 + 1.5));
   const outline = { fill: color, stroke: '#665b4b', strokeOpacity: .45, strokeWidth: .75, strokeLinejoin: 'round' };
   const hoodPath = 'M 34 3 H 66 V 41 L 98 67 V 97 H 2 V 67 L 34 41 Z';
-  const body = type !== 'hood';
+  const body = !['hood', 'fruit-bowl', 'storage-object'].includes(type);
   return <svg x={x} y={y} width={width} height={height} viewBox={`0 0 ${width} ${height}`}
     overflow="hidden" data-furniture-drawing={type} aria-hidden="true" focusable="false"
     style={{ '--kitchen-sheen': `url(#${id}-sheen)`, '--kitchen-metal': `url(#${id}-metal)`, '--kitchen-glass': `url(#${id}-glass)`,
@@ -214,7 +229,7 @@ export function KitchenFurnitureDrawing({ item, wallName, active = false, showLa
         <rect x="3" y="4" width="96" height="95" rx="3" fill="#36291c" opacity=".15"/>
         <rect x="1" y="1" width="96" height="96" rx="2.5" {...outline}/>
         <rect x="1" y="1" width="96" height="96" rx="2.5" fill="var(--kitchen-sheen)"/>
-      </> : <path d={hoodPath} {...outline}/>}
+      </> : type === 'hood' ? <path d={hoodPath} {...outline}/> : null}
       <FurnitureDetails type={type} color={color}/>
     </g>
     {active && <rect x={.04} y={.04} width={width - .08} height={height - .08} rx=".08" fill="none"

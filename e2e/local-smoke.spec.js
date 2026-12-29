@@ -37,7 +37,9 @@ test('opens an empty kitchen draft and cancels without changing demo inventory',
   await button(page, 'Küchenlayout bearbeiten').click();
   await expect(button(page, 'Küchenwand 1')).toHaveAttribute('aria-pressed', 'true');
   const catalog = page.getByRole('region', { name: 'Möbel hinzufügen' });
-  await expect(catalog.getByRole('button')).toHaveCount(11);
+  await expect(catalog.getByRole('button')).toHaveCount(13);
+  await expect(catalog.getByRole('button', { name: 'Obstschale hinzufügen', exact: true })).toBeVisible();
+  await expect(catalog.getByRole('button', { name: 'Aufbewahrungsobjekt hinzufügen', exact: true })).toBeVisible();
   await catalog.getByRole('button', { name: 'Unterschrank hinzufügen', exact: true }).click();
   await expect(button(page, 'Küchenwand 1 – Unterschrank bearbeiten')).toBeVisible();
   await button(page, 'Abbrechen').click();

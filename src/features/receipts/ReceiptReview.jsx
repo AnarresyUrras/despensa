@@ -1,6 +1,6 @@
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { receiptValidationMessage } from './receiptValidationMessage.js';
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { LocationSelect } from '../../components/ui/LocationSelect.jsx';
 import { legacyLocationId } from '../../domain/legacyLocationSelection.js';
 import { createReceiptReview, hasUnconfirmedQuantityConflicts, reviewAmount, reviewTotals } from '../../domain/receipts/receiptReview.js';
@@ -42,7 +42,8 @@ export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternati
   const paymentTotal = showPaymentSuggestion ? (paymentSuggestion / 100).toFixed(2).replace('.', ',') : '';
   const [validationError, setValidationError] = useState('');
 
-  useEffect(() => {
+  // Propagate edits before paint so a phone lock cannot skip a passive effect.
+  useLayoutEffect(() => {
     onDraftChange?.({ receipt, retailerOverride, selectedAlternative, review, nextId });
   }, [onDraftChange, receipt, retailerOverride, selectedAlternative, review, nextId]);
 

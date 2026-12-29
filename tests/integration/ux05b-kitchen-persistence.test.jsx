@@ -60,7 +60,7 @@ test('opens a new draft with one empty wall and the full catalog, and cancels wi
   expect(button('Küchenwand 1').getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByRole('img', { name: 'Entwurf Küchenwand 1' })).toBeTruthy();
   const catalog = screen.getByRole('region', { name: 'Möbel hinzufügen' });
-  expect(within(catalog).getAllByRole('button')).toHaveLength(11);
+  expect(within(catalog).getAllByRole('button')).toHaveLength(13);
   expect(screen.queryByRole('button', { name: 'Küchenwand 1 – Oberschrank bearbeiten' })).toBeNull();
   expect(state()).toEqual(before);
   fireEvent.click(within(catalog).getByRole('button', { name: 'Oberschrank hinzufügen' }));
@@ -89,4 +89,26 @@ test('preserves a previously saved layout with intentionally no walls', () => {
   expect(screen.queryByRole('region', { name: 'Möbel hinzufügen' })).toBeNull();
   fireEvent.click(button('Küchenlayout speichern'));
   expect(onApply).toHaveBeenCalledWith(initialLayout);
+});
+
+test('creates named non-furniture objects and maps an existing pantry location without touching stock', () => {
+  renderApp({}, 'Vorrat');
+  const before = state();
+  openDraft();
+  const objects = screen.getByRole('group', { name: 'Aufbewahrungsobjekte' });
+  fireEvent.click(within(objects).getByRole('button', { name: 'Obstschale hinzufügen' }));
+  fireEvent.click(within(objects).getByRole('button', { name: 'Aufbewahrungsobjekt hinzufügen' }));
+  fireEvent.click(button('Fictional wall – Aufbewahrungsobjekt bearbeiten'));
+  fireEvent.change(screen.getByLabelText('Name', { exact: true }), { target: { value: 'Fruit basket' } });
+  fireEvent.change(screen.getByLabelText('Lagerort zuordnen'), { target: { value: before.categories[0].id } });
+  fireEvent.click(button('Möbel übernehmen'));
+  fireEvent.click(button('Küchenlayout speichern'));
+  const after = state();
+  expect(after.kitchenLayouts[0].walls[0].furniture).toEqual([
+    expect.objectContaining({ type: 'fruit-bowl', name: 'Obstschale', locationId: null }),
+    expect.objectContaining({ type: 'storage-object', name: 'Fruit basket', locationId: before.categories[0].id })
+  ]);
+  expect({ ...after, kitchenLayouts: before.kitchenLayouts }).toEqual(before);
+  const picker = screen.getByRole('combobox', { name: 'Lagerobjekt auswählen' });
+  expect(within(picker).getByRole('option', { name: /^Fictional wall – Fruit basket/ })).toBeTruthy();
 });

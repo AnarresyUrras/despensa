@@ -2,20 +2,20 @@ import { colorLabel, furnitureLabel } from './kitchenLocale.js';
 import { useInventoryLocale } from './inventoryLocale.js';
 import { Check, Plus } from 'lucide-react';
 import { KitchenFurnitureDrawing } from './KitchenFurnitureDrawing.jsx';
-import { KITCHEN_STORAGE_TYPES } from './kitchenLayoutRules.js';
+import { KITCHEN_OBJECT_TYPES, KITCHEN_STORAGE_TYPES } from './kitchenLayoutRules.js';
 import { KITCHEN_PALETTE, KITCHEN_PRESETS } from './kitchenFurniturePresets.js';
 
 export function KitchenFurnitureCatalog({ disabled, onAdd }) {
   const { t } = useInventoryLocale();
   return <section className="kitchen-catalog" aria-label={t('inventory.kitchen.addFurniture')}>
-    {['storage', 'elements'].map(group => {
+    {['storage', 'objects', 'elements'].map(group => {
       const storage = group === 'storage';
-      const label = t(storage ? 'inventory.kitchen.storage' : 'inventory.kitchen.elements');
+      const label = t(storage ? 'inventory.kitchen.storage' : group === 'objects' ? 'inventory.kitchen.objects' : 'inventory.kitchen.elements');
       return (
         <div key={group}>
           <h3>{label}</h3>
           <div className="kitchen-preset-grid" role="group" aria-label={label}>
-            {KITCHEN_PRESETS.filter(item => KITCHEN_STORAGE_TYPES.includes(item.type) === storage).map(item => {
+            {KITCHEN_PRESETS.filter(item => group === 'objects' ? KITCHEN_OBJECT_TYPES.includes(item.type) : !KITCHEN_OBJECT_TYPES.includes(item.type) && KITCHEN_STORAGE_TYPES.includes(item.type) === storage).map(item => {
               const name = furnitureLabel(t, item.type);
               return (
                 <button key={item.type} type="button" className="secondary kitchen-preset" disabled={disabled}

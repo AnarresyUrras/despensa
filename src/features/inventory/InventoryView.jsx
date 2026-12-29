@@ -529,6 +529,7 @@ function InventoryContents({
                 onClose={() => setRenameDraft(null)}/>}
               <KitchenLayoutView active={kitchenActive} desktop={desktopKitchen}
                 layout={currentKitchen} isPreview={!kitchenDraft && !kitchenLayout}
+                onCreateLocation={addCategory}
                 onApplyLayout={onSaveKitchenLayout ?? (next => { setKitchenDraft(next); return true; })}
                 temporary={Boolean(kitchenDraft)} persistent={Boolean(onSaveKitchenLayout)}
                 groups={displayGroups} search={search} revealInventory={statusFilter !== 'all'}

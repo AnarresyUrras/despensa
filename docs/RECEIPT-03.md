@@ -164,9 +164,12 @@ current device in a separate IndexedDB database with 24-hour inactivity
 expiry (cleaned on subsequent receipt-storage access). Demo has its own key.
 It includes the original file, phase, OCR result/diagnostics/comparison
 reports, manual review inputs and the same normalized purchase/operation ID.
-The scanner checks the local draft after initial account/household readiness,
-restoring the captured image or review rather than opening a new camera or
-rerunning successful OCR. An interrupted unfinished OCR can run again on the
+The scanner checks the local draft after initial account/household readiness
+and after a verified reconnect resets the household UI. It restores the
+captured image or review rather than opening a new camera or rerunning
+successful OCR. Review edits queue their complete snapshot before paint; there
+is no delayed debounce. A failed local write is retried on backgrounding.
+Malformed or obsolete drafts are discarded only in their own scope. An interrupted unfinished OCR can run again on the
 same original. Explicit discard and confirmed sign-out remove the local
 draft. User-selected retake clears the old preparation when starting over.
 No receipt image or diagnostic is uploaded; outbox data still contains only
@@ -175,6 +178,7 @@ remain authoritative, and a restored draft never submits automatically.
 
 Real-browser reload tests cover the captured preview, completed OCR and edits
 with fictional data; the authenticated v2 receipt regression also checks the
-same purchase ID and reviewed input after reopening. Physical Android
+same purchase ID and reviewed input after an offline/online reconnect and
+reopening. Physical Android
 backgrounding/app eviction must still be verified, and browser storage
 eviction/quota/private-mode failures cannot be prevented by a web app.

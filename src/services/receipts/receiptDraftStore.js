@@ -48,13 +48,34 @@ async function transaction(factory, action) {
   } finally { db.close(); }
 }
 
+const record = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
+
+function usableDraft(draft) {
+  if (!record(draft) || !['capture', 'preparing'].includes(draft.phase)) return false;
+  const snapshot = draft.snapshot;
+  if (snapshot === undefined || snapshot === null) return true;
+  if (!record(snapshot)) return false;
+  if (snapshot.result != null && (!record(snapshot.result) || typeof snapshot.result.text !== 'string')) return false;
+  if (snapshot.normalizedDraft != null && (!record(snapshot.normalizedDraft) ||
+      typeof snapshot.normalizedDraft.id !== 'string' || !Array.isArray(snapshot.normalizedDraft.lines))) return false;
+  if (snapshot.formDraft != null && (!record(snapshot.formDraft) ||
+      (snapshot.normalizedDraft && (snapshot.formDraft.id !== snapshot.normalizedDraft.id ||
+        !Array.isArray(snapshot.formDraft.lines) || !Array.isArray(snapshot.formDraft.discountTargets))))) return false;
+  return true;
+}
+
 export function readReceiptDraft(scope, factory = globalThis.indexedDB) {
   if (!scope) return Promise.resolve(null);
   return queue(scope, () => transaction(factory, (store, setResult) => {
     const req = store.get(scope);
     req.onsuccess = () => {
       const value = req.result;
-      if (!value || value.updatedAt <= Date.now() - TTL || !value.photo?.size) return setResult(null);
+      if (!value) return setResult(null);
+      if (!Number.isFinite(value.updatedAt) || value.updatedAt <= Date.now() - TTL ||
+          !value.photo?.size || !usableDraft(value.draft)) {
+        store.delete(scope);
+        return setResult(null);
+      }
       const photo = new File([value.photo], value.name, { type: value.photo.type, lastModified: value.lastModified });
       setResult({ ...value.draft, photo });
     };

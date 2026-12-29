@@ -2,11 +2,12 @@
 // Coordinates are integer grid units, not CSS pixels.
 export const KITCHEN_FURNITURE_TYPES = Object.freeze([
   'upper-cabinet', 'lower-cabinet', 'tall-cabinet', 'drawer', 'shelf',
-  'refrigerator', 'oven', 'sink', 'window', 'hood', 'countertop'
+  'refrigerator', 'oven', 'sink', 'window', 'hood', 'countertop', 'fruit-bowl', 'storage-object'
 ]);
 export const KITCHEN_STORAGE_TYPES = Object.freeze([
-  'upper-cabinet', 'lower-cabinet', 'tall-cabinet', 'drawer', 'shelf', 'refrigerator'
+  'upper-cabinet', 'lower-cabinet', 'tall-cabinet', 'drawer', 'shelf', 'refrigerator', 'fruit-bowl', 'storage-object'
 ]);
+export const KITCHEN_OBJECT_TYPES = Object.freeze(['fruit-bowl', 'storage-object']);
 
 const MAX_WALL_SIZE = 100;
 const newId = () => crypto.randomUUID();

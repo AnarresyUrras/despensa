@@ -2,7 +2,7 @@ import { inventoryQuantity, useInventoryLocale } from './inventoryLocale.js';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { KitchenLayoutEditor } from './KitchenLayoutEditor.jsx';
-import { KITCHEN_STORAGE_TYPES, projectKitchenInventory, updateKitchenFurniture } from './kitchenLayoutRules.js';
+import { KITCHEN_OBJECT_TYPES, KITCHEN_STORAGE_TYPES, projectKitchenInventory, updateKitchenFurniture } from './kitchenLayoutRules.js';
 import { KitchenFurnitureDrawing } from './KitchenFurnitureDrawing.jsx';
 import { kitchenFurnitureName } from './kitchenPresentation.js';
 import { KitchenLocationAssignment } from './KitchenLocationAssignment.jsx';
@@ -12,7 +12,7 @@ import './kitchenLayout.css';
 const isStorage = item => KITCHEN_STORAGE_TYPES.includes(item.type);
 
 export function KitchenLayoutView({ layout: savedLayout, isPreview = true, groups = [],
-  selectedLocationId = null, onSelectLocation, onApplyLayout, temporary = false, persistent = false, search = '', revealInventory = false, preserveInventoryEditor = false, visibleLocationIds = [], active = true, desktop = false, children }) {
+  selectedLocationId = null, onSelectLocation, onApplyLayout, onCreateLocation, temporary = false, persistent = false, search = '', revealInventory = false, preserveInventoryEditor = false, visibleLocationIds = [], active = true, desktop = false, children }) {
   const { t, formats } = useInventoryLocale();
   const layout = savedLayout ?? createKitchenPreview(t);
   const quantity = value => inventoryQuantity(formats, value);
@@ -92,7 +92,7 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
     if (isPreview || !onApplyLayout || assignmentSaving || !selectedFurniture || !isStorage(selectedFurniture)) return;
     const session = {
       expected: structuredClone(layout), wallId: wall.id, furnitureId: selectedFurniture.id,
-      originalId: selectedFurniture.locationId, name: kitchenFurnitureName(wall.name, selectedFurniture.name), unlink
+      originalId: selectedFurniture.locationId, name: kitchenFurnitureName(wall.name, selectedFurniture.name), isObject: KITCHEN_OBJECT_TYPES.includes(selectedFurniture.type), unlink
     };
     activeAssignmentRef.current = session;
     setAssignment(session);
@@ -252,15 +252,17 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
   // The drawing is the primary interaction. A compact native selector offers
   // the same choices for touch and keyboard use without a redundant list.
   const storageFurniture = wall?.furniture.filter(isStorage) ?? [];
+  const hasObjects = storageFurniture.some(item => KITCHEN_OBJECT_TYPES.includes(item.type));
+  const pickerLabel = t(hasObjects ? 'inventory.kitchen.selectStorageObject' : 'inventory.kitchen.selectCabinet');
   const cabinetPicker = storageFurniture.length > 0 && (
     <div className="kitchen-cabinet-picker">
-      <select aria-label={t('inventory.kitchen.selectCabinet')} aria-controls={resultsId}
+      <select aria-label={pickerLabel} aria-controls={resultsId}
         value={selectedFurniture?.id ?? ''} disabled={assignmentSaving} onChange={event => {
           const item = storageFurniture.find(candidate => candidate.id === event.target.value);
           if (item) selectFurniture(item, event);
           else clearSelection();
         }}>
-        <option value="">{t('inventory.kitchen.selectCabinet')}</option>
+        <option value="">{pickerLabel}</option>
         {storageFurniture.map(item => <option key={item.id} value={item.id}>
           {kitchenFurnitureName(wall.name, item.name)} · {locationLabel(item)}{matchLabel(item)}
         </option>)}
@@ -272,7 +274,7 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
         <p className="kitchen-selection-note">{t('inventory.kitchen.unassignedNote')}</p>
       )}
       {assignment ? <KitchenLocationAssignment session={assignment} layout={layout} groups={groups}
-          saving={assignmentSaving} error={assignmentError} onConfirm={saveAssignment} onCancel={() => closeAssignment(true)}/>
+          saving={assignmentSaving} error={assignmentError} onCreateLocation={onCreateLocation} onConfirm={saveAssignment} onCancel={() => closeAssignment(true)}/>
           : selectedFurniture && isStorage(selectedFurniture) && !isPreview && onApplyLayout &&
           <div className="kitchen-assignment-actions kitchen-editor-actions">
             <button type="button" className="secondary" onClick={() => openAssignment()}>
@@ -297,7 +299,7 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
   const selectionContext = active && !editing && (
     <div className="card kitchen-selected-context">
       {!mappedSelection && <h2>{selectedName ?? t('inventory.kitchen.productsTitle')}</h2>}
-      {!selectedFurniture && !selectedGroup && !displayInventory && <p className="muted">{t(storageFurniture.length ? 'inventory.kitchen.selectCabinetHelp' : 'inventory.kitchen.noStorageCabinets')}</p>}
+      {!selectedFurniture && !selectedGroup && !displayInventory && <p className="muted">{t(storageFurniture.length ? (hasObjects ? 'inventory.kitchen.selectStorageObjectHelp' : 'inventory.kitchen.selectCabinetHelp') : 'inventory.kitchen.noStorageCabinets')}</p>}
       {selectionActions}
       {(!showAllLocations || selectedGroup || selectedFurniture) && <button type="button" className="secondary" disabled={assignmentSaving}
         onClick={() => clearSelection(true)}>{t('inventory.kitchen.showAll')}</button>}

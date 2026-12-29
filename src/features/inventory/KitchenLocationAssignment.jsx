@@ -4,7 +4,7 @@ import { kitchenFurnitureName } from './kitchenPresentation.js';
 
 // Existing mapping rules allow several cabinets to reference one Lagerort.
 // Present shared assignments explicitly and change only the selected binding.
-export function KitchenLocationAssignment({ session, layout, groups, onConfirm, onCancel, saving, error }) {
+export function KitchenLocationAssignment({ session, layout, groups, onConfirm, onCancel, onCreateLocation, saving, error }) {
   const { t, formats } = useInventoryLocale();
   const [locationId, setLocationId] = useState('');
   const inputRef = useRef(null);
@@ -53,6 +53,10 @@ export function KitchenLocationAssignment({ session, layout, groups, onConfirm, 
             {!!mapped.length && <optgroup label={t('inventory.location.mapped')}>{mapped.map(option)}</optgroup>}
           </select>
         </label>
+        {session.isObject && onCreateLocation && <div>
+          <button type="button" className="secondary" onClick={() => onCreateLocation()}>{t('inventory.kitchen.createObjectLocation')}</button>
+          <p className="muted">{t('inventory.kitchen.createObjectLocationHint')}</p>
+        </div>}
         {!options.length && <p>{t('inventory.kitchen.noAssignableLocations')}</p>}
         {references.has(locationId) && <p>{t('inventory.kitchen.sharedAssignmentHint')}</p>}
       </>}
