@@ -139,10 +139,10 @@ BEGIN
       'unit',CASE WHEN promo.data->>'unit'='pieces' THEN 'Stk' ELSE promo.data->>'unit' END,
       'note',promo.data->>'shop','done',false),NULL);
   SET CONSTRAINTS ALL IMMEDIATE;
-  DELETE FROM public.household_storage_v2_transactions WHERE household_id=p_household_id;
   receipt:=jsonb_build_object('action',action_name,'replayed',false,'shoppingId',sid,
     'records',jsonb_build_array(jsonb_build_object('id',sid,'kind','shopping')));
   UPDATE public.inventory_operations SET result=receipt WHERE household_id=p_household_id AND operation_id=p_operation_id;
+  DELETE FROM public.household_storage_v2_transactions WHERE household_id=p_household_id;
   RETURN receipt;
 END $$;
 REVOKE ALL ON FUNCTION public.save_active_promotion(uuid,uuid,integer,jsonb) FROM PUBLIC,anon,authenticated,service_role;
