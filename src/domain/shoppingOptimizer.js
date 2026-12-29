@@ -74,7 +74,7 @@ function retailerInfo(retailers, name) {
 
 // At most the latest observation of each product/retailer/actual package
 // size contributes. A same-day price conflict is resolved conservatively.
-export function collectShoppingObservations(data, pricing, voided, today) {
+export function collectShoppingObservations(data, pricing, voided, today, promotions = []) {
   const now = day(today);
   const latest = new Map();
   function append(raw) {
@@ -85,9 +85,9 @@ export function collectShoppingObservations(data, pricing, voided, today) {
         !cents(raw.amountCents) || raw.amountCents === 0 || !Number.isSafeInteger(raw.packageCount) || raw.packageCount <= 0 ||
         !raw.productId || !raw.referenceId) return;
     const ageDays = (now - observed) / DAY_MS;
-    const entry = { ...raw, size: measure.qty, unit: measure.unit, retailer, ageDays, fresh: ageDays <= FRESH_DAYS,
+    const entry = { ...raw, size: measure.qty, unit: measure.unit, retailer, ageDays, fresh: raw.source === 'promotion' || ageDays <= FRESH_DAYS,
       unitCents: raw.amountCents / raw.packageCount / measure.qty * (measure.unit === 'pieces' ? 1 : 1000) };
-    const key = JSON.stringify([raw.productId, retailer.key, measure.unit, measure.qty]);
+    const key = JSON.stringify([raw.productId, retailer.key, measure.unit, measure.qty, raw.source === 'promotion']);
     const old = latest.get(key);
     const currentPrice = old ? BigInt(entry.amountCents) * BigInt(old.packageCount) : 0n;
     const pastPrice = old ? BigInt(old.amountCents) * BigInt(entry.packageCount) : 0n;
@@ -112,7 +112,23 @@ export function collectShoppingObservations(data, pricing, voided, today) {
       }
     }
   }
-  return [...latest.values()].sort((a, b) => sortText(a.productId, b.productId) ||
+  // Explicitly valid deals are distinct from dated price observations.
+  // Read-only forecasts may supply them; the persisted recommendation contract
+  // intentionally still accepts historical catalog/purchase sources only.
+  for (const offer of Array.isArray(promotions) ? promotions : []) {
+    const from = day(offer?.validFrom), until = day(offer?.validUntil);
+    if (offer?.active !== true || from === null || until === null || now === null ||
+        from > now || until < now || !data.products?.some(product => product.id === offer.productId)) continue;
+    append({ productId: offer.productId, referenceId: offer.id, source: 'promotion',
+      date: offer.date, shop: offer.shop, amountCents: offer.amountCents,
+      size: offer.size, unit: offer.unit, packageCount: 1, validUntil: offer.validUntil });
+  }
+  // A verified, currently dated promotion is stronger evidence than an
+  // older price for the exact same product, retailer and package size.
+  const comparable = row => JSON.stringify([row.productId, row.retailer.key, row.unit, row.size]);
+  const active = new Set([...latest.values()].filter(row => row.source === 'promotion').map(comparable));
+  return [...latest.values()].filter(row => row.source === 'promotion' || !active.has(comparable(row)))
+    .sort((a, b) => sortText(a.productId, b.productId) ||
     sortText(a.retailer.key, b.retailer.key) || a.size - b.size || sortText(a.referenceId, b.referenceId));
 }
 
@@ -231,8 +247,8 @@ function compareBasket(a, b) {
 }
 
 export function optimizeShopping({ data, items, pricing, voided, today, maxStores = 2,
-  extraTripCents = 0, allowedStores = null, limits = new Map(), forecastRules = null }) {
-  const observations = collectShoppingObservations(data, pricing, voided, today);
+  extraTripCents = 0, allowedStores = null, limits = new Map(), forecastRules = null, promotions = [] }) {
+  const observations = collectShoppingObservations(data, pricing, voided, today, promotions);
   const requirements = shoppingRequirementsForOptimizer(data, items);
   const storeMap = new Map(observations.filter(entry => requirements.some(r => r.product?.id === entry.productId))
     .map(entry => [entry.retailer.key, entry.retailer.label]));
@@ -301,7 +317,7 @@ export function planShoppingRecommendation(line, previous = null) {
   if (line.item.auto || line.item.checked || line.item.done || !line.expected ||
       (!isManualShoppingCheckable(line.expected) && !line.expected.stockId && !line.expected.id.startsWith('physical-manual:'))) return null;
   const { observation, packages, amount, excess, total, product, expected, required, assumedPackages } = line;
-  if (!observation.fresh || line.bulk === 'blocked') return null;
+  if (!observation.fresh || line.bulk === 'blocked' || observation.source === 'promotion') return null;
   return { id: expected.id, expected, expectedPlan: previous,
     plan: { shopping: expected, productId: product.id, productName: product.name, shop: observation.shop,
       referenceId: observation.referenceId, purchaseId: observation.purchaseId ?? null, observedOn: observation.date,

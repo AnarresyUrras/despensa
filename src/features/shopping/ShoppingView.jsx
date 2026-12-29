@@ -1,5 +1,6 @@
 import { useShoppingRecommendations } from './useShoppingRecommendations.js';
 import { ShoppingOptimizer, ShoppingRecommendationNote } from './ShoppingOptimizer.jsx';
+import { ShoppingForecast } from './ShoppingForecast.jsx';
 import { visibleShoppingRecommendation } from '../../domain/shoppingOptimizer.js';
 import { isNormalizedRestockItem, normalizedRestockTarget, normalizedRestockUnit } from '../../domain/normalizedRestockShopping.js';
 import { clearableShoppingBatch, isClearableShoppingItem } from '../../domain/normalizedShoppingCleanup.js';
@@ -26,7 +27,7 @@ export function ShoppingView({
   clearDone, isEditing, cancelEdit, saveShopping, toggleShopping,
   changeQty, startEdit, deleteItem, dismissedItems = [], restoreItem,
   onScanReceipt, receiptDisabled, physicalShortages = [], stock = [], locations = [], purchaseData,
-  registerReviewedShoppingPurchase, reviewDisabled = false, optimizerContext,
+  registerReviewedShoppingPurchase, reviewDisabled = false, optimizerContext, forecastData, forecastContext, forecastItems, forecastPurchases, onNavigateSpending,
   t: translator, formats: formatters
 }) {
   const { t, formats } = useAppLocale(translator, formatters);
@@ -231,6 +232,8 @@ export function ShoppingView({
             </button>
           </form>
           <div className="shopping-list-panel">
+            {normalized && forecastContext && <ShoppingForecast key={forecastContext.userId + ":" + forecastContext.householdId + ":" + forecastContext.enabled} data={forecastData} items={forecastItems}
+              context={forecastContext} purchases={forecastPurchases} onNavigate={onNavigateSpending} t={t} formats={formats}/>}
             {normalized && optimizerContext && <ShoppingOptimizer data={purchaseData} items={items}
               context={optimizerContext} recommendationRead={recommendationRead}
               disabled={mutationBusy || reviewDisabled || !!reviewItem} t={t} formats={formats}/>}

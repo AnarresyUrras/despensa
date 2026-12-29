@@ -1,0 +1,9 @@
+.shopping-forecast { min-width: 0; margin-bottom: var(--space-3); overflow-wrap: anywhere; }
+.shopping-forecast h2,.shopping-forecast h3 { margin-bottom: var(--space-2); }
+.shopping-forecast-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
+.shopping-forecast-total strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.shopping-forecast-comparison { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: var(--space-2); margin: var(--space-2) 0; }
+.shopping-forecast-comparison > div { display: flex; flex-direction: column; border: 1px solid var(--color-divider); border-radius: var(--radius-control); padding: var(--space-2); }
+.shopping-forecast details { margin: var(--space-3) 0; }
+.shopping-forecast-details small { display: block; color: var(--color-muted); }
+.shopping-forecast-budget { border-top: 1px solid var(--color-divider); margin-top: var(--space-3); padding-top: var(--space-3); }

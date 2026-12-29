@@ -960,6 +960,22 @@ function App({ localeCatalogs } = {}) {
       )
     }));
   const doneCount = shoppingItems.filter(isShoppingCompleted).length;
+  // The estimate and the confirmed ledger share the same committed snapshot.
+  // Never subtract optimistic purchases from a confirmed budget.
+  const forecastData = confirmedPromotionData && expenseVoids.confirmed && promotionRead.ready
+    ? confirmedPromotionData : null;
+  const forecastContext = data.storageVersion === 2 && supabase && household?.id ? {
+    client: supabase, householdId: household.id, userId: session?.user?.id,
+    enabled: Boolean(forecastData), pricingReady: normalizedOfferRead.ready,
+    voidsReady: expenseVoids.confirmed, promotionReady: promotionRead.ready,
+    pricing: normalizedOfferRead.pricing, voided: expenseVoids.ids,
+    promotions: forecastData ? promotionRead.items : []
+  } : null;
+  const forecastItems = forecastData ? selectShoppingItems(projectShoppingState({
+    ...forecastData, stock: selectResolvedStock(forecastData)
+  }, shoppingNow)) : [];
+  const forecastPurchases = forecastData ? forecastData.purchases.filter(p => !expenseVoids.ids.has(p.id)) : null;
+
 
   const {
     reservedFor,
@@ -1620,6 +1636,8 @@ function App({ localeCatalogs } = {}) {
             budgetClient={cloudReady ? supabase : null} budgetScope={session?.user?.id && household?.id ? session.user.id + ":" + household.id : null}
             expensesConfirmed={expenseVoids.confirmed}
             priceHistory={priceHistory}
+            forecastData={forecastData} forecastContext={forecastContext} forecastItems={forecastItems}
+            forecastPurchases={forecastPurchases} onNavigateShopping={() => navigateTo('shopping')}
             onVoidExpense={data.storageVersion === 2 && expenseVoids.confirmed && cloudReady ? request =>
               runInventoryWorkflow('void_normalized_expense', request, () => expenseVoids.retry()) : undefined}
           />
@@ -1638,6 +1656,8 @@ function App({ localeCatalogs } = {}) {
             toggleShopping={toggleShopping} changeQty={changeQty}
             registerReviewedShoppingPurchase={registerReviewedShoppingPurchase}
             stock={displayStock} locations={displayLocations} purchaseData={data}
+            forecastData={forecastData} forecastContext={forecastContext} forecastItems={forecastItems}
+            forecastPurchases={forecastPurchases} onNavigateSpending={() => navigateTo('spending')}
             optimizerContext={data.storageVersion === 2 && supabase && household?.id ? {
               client: supabase, householdId: household.id, userId: session?.user?.id, enabled: cloudReady,
               pricing: normalizedOfferRead.pricing, pricingReady: normalizedOfferRead.ready,

@@ -9,6 +9,7 @@ import { createSpendingPresentation } from './spendingPresentation.js';
 import { shopKeys, shopColor } from '../../utils/shops.js';
 import { badgeStyle } from '../../components/ui/presentation.js';
 import { Button, IconButton } from '../../components/ui/Button.jsx';
+import { ShoppingForecast } from '../shopping/ShoppingForecast.jsx';
 import { FoodBudget } from './FoodBudget.jsx';
 import { SpendingPriceTrends } from '../pricing/PriceAnalysis.jsx';
 import { budgetMonthRange } from './budgetAnalytics.js';
@@ -131,7 +132,7 @@ function PurchaseHistory({ monthPurchases, spendMonth, deletePurchase, onVoidExp
 export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal, monthPurchases, purchases,
   last6, maxMonth, legendShops, spendByShop, purchaseForm, setPurchaseForm,
   addPurchaseFree, deletePurchase, onScanReceipt, receiptDisabled, retailers = [], onNormalizedPurchase, normalizedData, onVoidExpense, voidedExpenses,
-  budgetClient, budgetScope, expensesConfirmed, confirmedSpendingData, priceHistory, t: translator, formats: formatters }) {
+  budgetClient, budgetScope, expensesConfirmed, confirmedSpendingData, priceHistory, forecastData, forecastContext, forecastItems, forecastPurchases, onNavigateShopping, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const display = createSpendingPresentation(formats);
   const normalized = normalizedData?.storageVersion === 2 || Boolean(onNormalizedPurchase) || purchases.some(purchase => Number.isSafeInteger(purchase.totalCents));
@@ -172,6 +173,9 @@ export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal,
       </div>
       {normalizedData?.storageVersion === 2 && budgetClient && budgetScope && <FoodBudget key={budgetScope} client={budgetClient}
         data={confirmedLedger?.data ?? normalizedData} purchases={purchases} month={spendMonth} confirmed={confirmedView ? Boolean(confirmedLedger) : expensesConfirmed} t={t} formats={formats}/>}
+      {normalizedData?.storageVersion === 2 && forecastContext && budgetScope && <ShoppingForecast key={budgetScope + ":" + forecastContext.enabled}
+        data={forecastData} items={forecastItems} context={forecastContext} purchases={forecastPurchases}
+        budgetMonth={spendMonth} destination="shopping" onNavigate={onNavigateShopping} t={t} formats={formats}/>}
       {normalizedData?.storageVersion === 2 && priceHistory !== undefined && <SpendingPriceTrends
         observations={priceHistory} products={confirmedSpendingData?.products ?? []}
         end={spendMonth >= today().slice(0, 7) ? today() : budgetMonthRange(spendMonth).to} t={t} formats={formats}/>}
