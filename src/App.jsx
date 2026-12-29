@@ -84,6 +84,7 @@ import { SpendingView } from './features/spending/SpendingView.jsx';
 import { useNormalizedExpenseVoids } from './features/spending/useNormalizedExpenseVoids.js';
 import { useNormalizedOffers } from './features/catalog/useNormalizedOffers.js';
 import { projectNormalizedOffers } from './features/catalog/normalizedOffers.js';
+import { productPriceTimeline } from './domain/productPriceTimeline.js';
 import { selectNormalizedLocationOptions } from './domain/normalizedHousehold.js';
 import { CookPicker } from './features/meal-planning/CookPicker.jsx';
 import { PlanPicker } from './features/meal-planning/PlanPicker.jsx';
@@ -914,6 +915,12 @@ function App({ localeCatalogs } = {}) {
   const offersForDisplay = data.storageVersion === 2
     ? projectNormalizedOffers(catalogView, normalizedOfferRead.pricing) : catalogView;
 
+  const priceHistory = useMemo(() => cloudReady && confirmedData?.householdId === household?.id &&
+    normalizedOfferRead.ready && expenseVoids.confirmed ? productPriceTimeline({
+      data: confirmedData, pricing: normalizedOfferRead.pricing, voided: expenseVoids.ids, today: todayStr
+    }) : null, [cloudReady, confirmedData, household?.id, normalizedOfferRead.ready, normalizedOfferRead.pricing,
+      expenseVoids.confirmed, expenseVoids.ids, todayStr]);
+
   const center = useNotificationCenter({
     client: supabase, householdId: household?.id, userId: session?.user?.id, ready: cloudReady,
     enabled: tab === 'notifications', stock: displayStock, inventoryVersion: data.stock, meals: data.freezerMeals,
@@ -1566,6 +1573,7 @@ function App({ localeCatalogs } = {}) {
               ? startNormalizedCatalogEdit(offersForDisplay.find(product => product.id === id)) : startEdit('catalog', id)}
             normalizedData={data.storageVersion === 2 ? data : undefined}
             normalizedOffersReady={data.storageVersion !== 2 || normalizedOfferRead.ready}
+            priceHistory={priceHistory} priceHistoryDate={todayStr}
             onNormalizedPurchase={data.storageVersion === 2 && cloudReady ? coordinator.registerNormalizedPurchase : undefined}
             deleteCatalog={deleteCatalog}
             verdictFor={verdictFor} offerPrice={offerPrice} setOfferPrice={setOfferPrice}
@@ -1591,6 +1599,7 @@ function App({ localeCatalogs } = {}) {
               confirmedData.householdId === household?.id ? confirmedData : null}
             budgetClient={cloudReady ? supabase : null} budgetScope={session?.user?.id && household?.id ? session.user.id + ":" + household.id : null}
             expensesConfirmed={expenseVoids.confirmed}
+            priceHistory={priceHistory}
             onVoidExpense={data.storageVersion === 2 && expenseVoids.confirmed && cloudReady ? request =>
               runInventoryWorkflow('void_normalized_expense', request, () => expenseVoids.retry()) : undefined}
           />

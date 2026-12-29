@@ -10,6 +10,8 @@ import { shopKeys, shopColor } from '../../utils/shops.js';
 import { badgeStyle } from '../../components/ui/presentation.js';
 import { Button, IconButton } from '../../components/ui/Button.jsx';
 import { FoodBudget } from './FoodBudget.jsx';
+import { SpendingPriceTrends } from '../pricing/PriceAnalysis.jsx';
+import { budgetMonthRange } from './budgetAnalytics.js';
 import { confirmedSpendingSnapshot } from './spendingSelectors.js';
 import { spendingOverview } from './spendingOverview.js';
 import './spending.css';
@@ -129,7 +131,7 @@ function PurchaseHistory({ monthPurchases, spendMonth, deletePurchase, onVoidExp
 export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal, monthPurchases, purchases,
   last6, maxMonth, legendShops, spendByShop, purchaseForm, setPurchaseForm,
   addPurchaseFree, deletePurchase, onScanReceipt, receiptDisabled, retailers = [], onNormalizedPurchase, normalizedData, onVoidExpense, voidedExpenses,
-  budgetClient, budgetScope, expensesConfirmed, confirmedSpendingData, t: translator, formats: formatters }) {
+  budgetClient, budgetScope, expensesConfirmed, confirmedSpendingData, priceHistory, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const display = createSpendingPresentation(formats);
   const normalized = normalizedData?.storageVersion === 2 || Boolean(onNormalizedPurchase) || purchases.some(purchase => Number.isSafeInteger(purchase.totalCents));
@@ -170,6 +172,9 @@ export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal,
       </div>
       {normalizedData?.storageVersion === 2 && budgetClient && budgetScope && <FoodBudget key={budgetScope} client={budgetClient}
         data={confirmedLedger?.data ?? normalizedData} purchases={purchases} month={spendMonth} confirmed={confirmedView ? Boolean(confirmedLedger) : expensesConfirmed} t={t} formats={formats}/>}
+      {normalizedData?.storageVersion === 2 && priceHistory !== undefined && <SpendingPriceTrends
+        observations={priceHistory} products={confirmedSpendingData?.products ?? []}
+        end={spendMonth >= today().slice(0, 7) ? today() : budgetMonthRange(spendMonth).to} t={t} formats={formats}/>}
       {(!confirmedView || confirmedLedger) && <details className="budget-detail spending-secondary" open={!(normalizedData?.storageVersion === 2 && budgetClient && budgetScope)}>
         <summary>{t('budget.moreStats')}</summary>
       <div className="stats ux07-spending-stats">
