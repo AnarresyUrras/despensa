@@ -54,7 +54,7 @@ function InventoryContents({
   effectiveScanLocationId, setScanLocationId, locations, freezerLayouts = [], scanned, saveScanned, scanQty, setScanQty, setScanned,
   stockForm, setStockForm, addStock, existingPantryStock, stockCount, search = '', searchBox, addCategory,
   stockGroups, deleteCategory, renameLocation, isEditing, fields, cancelEdit, saveStock, normalizedStockEdit, normalizedFreezerLayouts = [], onMoveStockToFreezer,
-  consumeStock, startEdit, deleteStock, stockLog, kitchenLayout, onSaveKitchenLayout, consumptionConnection: rawConsumptionConnection, isRestockListed, onAddRestock
+  consumeStock, startEdit, deleteStock, stockLog, kitchenLayout, onSaveKitchenLayout, autoKitchenLocations, consumptionConnection: rawConsumptionConnection, isRestockListed, onAddRestock
 }) {
   const { t, formats } = useInventoryLocale();
   const quantity = value => inventoryQuantity(formats, value);
@@ -527,7 +527,7 @@ function InventoryContents({
               {renameDraft && <LocationRenameForm key={renameDraft.id} draft={renameDraft} locations={locations}
                 legacy={!onMoveStockToFreezer} onSave={renameLocation}
                 onClose={() => setRenameDraft(null)}/>}
-              <KitchenLayoutView active={kitchenActive} desktop={desktopKitchen}
+              <KitchenLayoutView autoLocations={autoKitchenLocations} active={kitchenActive} desktop={desktopKitchen}
                 layout={currentKitchen} isPreview={!kitchenDraft && !kitchenLayout}
                 onCreateLocation={addCategory}
                 onApplyLayout={onSaveKitchenLayout ?? (next => { setKitchenDraft(next); return true; })}

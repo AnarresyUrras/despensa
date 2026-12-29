@@ -6,6 +6,7 @@ import {
   readConfirmedSnapshot
 } from '../../services/outbox/confirmedRows.js';
 import { DEMO_CACHE_KEY, readCache, writeCache } from '../../services/localCache.js';
+import { retireLocalKitchenProvenance } from '../inventory/kitchenAutoLocations.js';
 import { syncAutoShopping } from '../shopping/shoppingRequirements.js';
 
 export function usePersistence({
@@ -80,6 +81,7 @@ export function usePersistence({
   const [cacheWarning, setCacheWarning] = useState(false);
 
   function commit(next, confirmedChange) {
+    if (!client) next = retireLocalKitchenProvenance(dataRef.current, next);
     if (!client && !writeCache(DEMO_CACHE_KEY, next)) {
       setCacheWarning(true);
       setMessage('Lokale Speicherung fehlgeschlagen. Bitte erneut versuchen.');

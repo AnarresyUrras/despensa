@@ -15,6 +15,7 @@ import { isPantryLocationMutation } from '../../domain/pantryLocationMutation.js
 import { isLocationRenamePayload } from '../../domain/pantryLocationRename.js';
 import { isNormalizedStockDeletion, isNormalizedStockEdit } from '../../domain/normalizedStockEdit.js';
 import { isManualStockPayload } from '../../domain/normalizedManualStock.js';
+import { newKitchenLocationItems } from '../../features/inventory/kitchenAutoLocations.js';
 import { COOK_SLOTS } from '../../constants/mealPlanning.js';
 
 export const OUTBOX_SCHEMA_VERSION = 1;
@@ -74,6 +75,7 @@ const workflowActions = new Set([
   'transfer_meal_portions',
   'save_kitchen_layout',
   'save_normalized_kitchen_layout',
+  'save_normalized_kitchen_layout_with_locations',
   'mutate_normalized_freezer_layout',
   'add_restock_shopping_item',
   'add_normalized_restock_shopping_item',
@@ -453,12 +455,29 @@ export function createInventoryOutboxDraft(
       else if (!Number.isSafeInteger(payload.expected.portions) || payload.expected.portions < 1) throw new TypeError('Invalid freezer quantity');
     }
 
-    if (operation.workflow === 'save_normalized_kitchen_layout') {
+    if (['save_normalized_kitchen_layout', 'save_normalized_kitchen_layout_with_locations'].includes(operation.workflow)) {
       const payload = request[payloadKey];
-      requireExactKeys(payload, ['expected', 'next']);
+      const automatic = operation.workflow === 'save_normalized_kitchen_layout_with_locations';
+      requireExactKeys(payload, automatic ? ['expected', 'next', 'autoLocations'] : ['expected', 'next']);
       if (payload.next?.id !== 'kitchen-layout:household' || !Array.isArray(payload.next.walls) ||
           (payload.expected !== null && payload.expected?.id !== 'kitchen-layout:household')) {
         throw new TypeError('Invalid normalized kitchen layout');
+      }
+      if (automatic) {
+        const ids = newKitchenLocationItems(payload.expected, payload.next).map(({ item }) => item.id);
+        const creations = payload.autoLocations;
+        if (!Array.isArray(creations) || creations.length !== ids.length ||
+            new Set(creations.map(entry => entry.itemId)).size !== ids.length ||
+            new Set(creations.map(entry => entry.locationId)).size !== ids.length) {
+          throw new TypeError('Invalid automatic kitchen locations');
+        }
+        creations.forEach(entry => {
+          requireExactKeys(entry, ['itemId', 'locationId']);
+          if (!ids.includes(entry.itemId) || typeof entry.locationId !== 'string' || !entry.locationId.startsWith('loc-')) {
+            throw new TypeError('Invalid automatic kitchen location');
+          }
+          requireUuid(entry.locationId.slice(4), 'automatic kitchen location ID');
+        });
       }
     }
     if (operation.workflow === 'mutate_normalized_freezer_layout') {

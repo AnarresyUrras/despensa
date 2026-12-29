@@ -696,6 +696,8 @@ export const en = {
     'kitchen.name': 'Name',
     'kitchen.noFurniture': 'No furniture yet.',
     'kitchen.noWalls': 'No kitchen walls set up yet.',
+    'kitchen.autoLocationDraft': 'Draft – saving creates storage locations for new unassigned storage furniture and objects. Existing products stay unchanged.',
+    'kitchen.autoLocationReplacement': 'Only the assignment changes. An automatically created location is removed only if it is empty and has never been used.',
     'kitchen.persistentDraft': 'Draft: changes only apply when you save. Products and locations won\'t change.',
     'kitchen.planItem': '{name}: {location}{matches} (plan, {x}, {y})',
     'kitchen.preview': 'Example layout. Your kitchen isn\'t set up and your locations aren\'t assigned yet.',

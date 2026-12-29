@@ -451,6 +451,8 @@ export const de = {
     'kitchen.name': 'Name',
     'kitchen.noFurniture': 'Noch keine Möbel.',
     'kitchen.noWalls': 'Noch keine Küchenwände eingerichtet.',
+    'kitchen.autoLocationDraft': 'Entwurf – erst beim Speichern erhalten neue Aufbewahrungsmöbel und -objekte ohne Zuordnung automatisch eigene Lagerorte. Bestehende Produkte bleiben unverändert.',
+    'kitchen.autoLocationReplacement': 'Nur die Zuordnung wird geändert. Ein automatisch erzeugter Lagerort wird nur entfernt, wenn er leer und bisher ungenutzt ist.',
     'kitchen.persistentDraft': 'Entwurf – Änderungen werden erst beim Speichern übernommen. Produkte und Lagerorte bleiben unverändert.',
     'kitchen.planItem': '{name}: {location}{matches} (Plan, {x}, {y})',
     'kitchen.preview': 'Beispielansicht – noch nicht eingerichtet. Deine Lagerorte sind noch nicht zugeordnet.',

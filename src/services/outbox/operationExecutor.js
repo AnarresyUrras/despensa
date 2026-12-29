@@ -218,7 +218,7 @@ function expectedReceiptRecords(record, operation, receipt) {
   if (['create_normalized_freezer_batch','clear_normalized_freezer_batch','edit_normalized_freezer_ingredient'].includes(operation.workflow)) {
     return verifyFreezerBatchReceipt(operation.workflow, operation.request, receipt, actual);
   }
-  if (['save_normalized_kitchen_layout', 'mutate_normalized_freezer_layout'].includes(operation.workflow)) {
+  if (['save_normalized_kitchen_layout', 'save_normalized_kitchen_layout_with_locations', 'mutate_normalized_freezer_layout'].includes(operation.workflow)) {
     requireExactRecords(actual, layoutMutationReceiptRecords(operation.workflow, operation.request.p_payload, receipt));
     return actual;
   }

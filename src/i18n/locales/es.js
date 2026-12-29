@@ -449,6 +449,8 @@ export const es = {
     'kitchen.name': 'Nombre',
     'kitchen.noFurniture': 'Aún no hay muebles.',
     'kitchen.noWalls': 'Aún no se han configurado paredes de cocina.',
+    'kitchen.autoLocationDraft': 'Borrador: al guardar, los muebles y objetos de almacenamiento nuevos sin asignación reciben su propia ubicación. Los productos existentes no cambian.',
+    'kitchen.autoLocationReplacement': 'Solo cambia la asignación. Una ubicación creada automáticamente se elimina únicamente si está vacía y no se ha utilizado.',
     'kitchen.persistentDraft': 'Borrador: los cambios no se aplican hasta que guardes. Los productos y las ubicaciones no cambian.',
     'kitchen.planItem': '{name}: {location}{matches} (plano, {x}, {y})',
     'kitchen.preview': 'Vista de ejemplo: la cocina aún no está configurada. Todavía no has asignado tus ubicaciones.',

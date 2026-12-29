@@ -69,6 +69,7 @@ import { ShoppingView } from './features/shopping/ShoppingView.jsx';
 import { unlistedRecipeShortages } from './features/shopping/recipeShortageShopping.js';
 import { OffersView } from './features/catalog/OffersView.jsx';
 import { InventoryView } from './features/inventory/InventoryView.jsx';
+import { applyLocalKitchenAutoLocations, kitchenAutoLocationRequest } from './features/inventory/kitchenAutoLocations.js';
 import { replaceKitchenLayout } from './features/inventory/kitchenLayoutPersistence.js';
 import { FreezerView } from './features/freezer/FreezerView.jsx';
 import { CookingCompletionDialog } from './features/cooking-mode/CookingCompletionDialog.jsx';
@@ -576,15 +577,15 @@ function App({ localeCatalogs } = {}) {
     try {
       const next = replaceKitchenLayout(dataRef.current, expectedLayout, nextLayout);
       if (!supabase) {
-        return commit(next);
+        return commit(applyLocalKitchenAutoLocations(dataRef.current, expectedLayout, next.kitchenLayouts[0]));
       }
       if (!cloudReady || navigator.onLine === false || adjustmentPending || mutationBusy || outboxStarting) {
         setMessage(translateShell('inventory.kitchen.cloudRequired'));
         return false;
       }
-      return runInventoryWorkflow(dataRef.current.storageVersion === 2 ? 'save_normalized_kitchen_layout' : 'save_kitchen_layout', {
-        expected: expectedLayout ?? null, next: next.kitchenLayouts[0]
-      }, onSaved);
+      return dataRef.current.storageVersion === 2
+        ? runInventoryWorkflow('save_normalized_kitchen_layout_with_locations', kitchenAutoLocationRequest(expectedLayout, next.kitchenLayouts[0]), onSaved)
+        : runInventoryWorkflow('save_kitchen_layout', { expected: expectedLayout ?? null, next: next.kitchenLayouts[0] }, onSaved);
     } catch {
       setMessage(translateShell('inventory.kitchen.saveCheckDraft'));
       return false;
@@ -1506,6 +1507,7 @@ function App({ localeCatalogs } = {}) {
             cancelEdit={cancelEdit} saveStock={saveStock} consumeStock={consumeStock}
             startEdit={id => startEdit('stock', id)} deleteStock={deleteStock} stockLog={stockLog}
             kitchenLayout={data.kitchenLayouts?.[0]} onSaveKitchenLayout={saveKitchenLayout}
+            autoKitchenLocations={!supabase || data.storageVersion === 2}
             isRestockListed={product => hasRestockShoppingItem(shoppingItems, product)}
             onAddRestock={(product, rule) => runInventoryWorkflow(
               data.storageVersion === 2 ? 'add_normalized_restock_shopping_item' : 'add_restock_shopping_item',
