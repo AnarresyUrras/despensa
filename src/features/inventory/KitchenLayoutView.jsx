@@ -12,7 +12,7 @@ import './kitchenLayout.css';
 const isStorage = item => KITCHEN_STORAGE_TYPES.includes(item.type);
 
 export function KitchenLayoutView({ layout: savedLayout, isPreview = true, groups = [],
-  selectedLocationId = null, onSelectLocation, onApplyLayout, onCreateLocation, temporary = false, persistent = false, search = '', revealInventory = false, preserveInventoryEditor = false, visibleLocationIds = [], active = true, desktop = false, children }) {
+  selectedLocationId = null, onSelectLocation, onApplyLayout, onCreateLocation, autoLocations = false, temporary = false, persistent = false, search = '', revealInventory = false, preserveInventoryEditor = false, visibleLocationIds = [], active = true, desktop = false, children }) {
   const { t, formats } = useInventoryLocale();
   const layout = savedLayout ?? createKitchenPreview(t);
   const quantity = value => inventoryQuantity(formats, value);
@@ -182,7 +182,7 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
     };
   }, [desktopPlan, wall?.id]);
 
-  const editor = editing && <KitchenLayoutEditor initialLayout={editing.initial} persistent={persistent}
+  const editor = editing && <KitchenLayoutEditor initialLayout={editing.initial} persistent={persistent} autoLocations={autoLocations}
     categories={groups.filter(group => !group.virtual).map(group => group.cat)}
     onCancel={cancelEditor} onApply={next => {
       const onSaved = () => {
@@ -274,7 +274,7 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
         <p className="kitchen-selection-note">{t('inventory.kitchen.unassignedNote')}</p>
       )}
       {assignment ? <KitchenLocationAssignment session={assignment} layout={layout} groups={groups}
-          saving={assignmentSaving} error={assignmentError} onCreateLocation={onCreateLocation} onConfirm={saveAssignment} onCancel={() => closeAssignment(true)}/>
+          saving={assignmentSaving} error={assignmentError} onCreateLocation={onCreateLocation} autoLocations={autoLocations} onConfirm={saveAssignment} onCancel={() => closeAssignment(true)}/>
           : selectedFurniture && isStorage(selectedFurniture) && !isPreview && onApplyLayout &&
           <div className="kitchen-assignment-actions kitchen-editor-actions">
             <button type="button" className="secondary" onClick={() => openAssignment()}>

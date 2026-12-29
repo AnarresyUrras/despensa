@@ -29,14 +29,35 @@ export function parseBudgetCents(raw) {
 // Header is the cash ledger. Expense-only and migrated totals are not repeated
 // as lines. Global coupons are a separate adjustment, not fictional reductions
 // of product observations; category names are today's classification.
-export function aggregateBudgetPurchases(data, purchases, from, to) {
+export const EXPENSE_GROUPS = Object.freeze(['food', 'pets', 'household', 'other']);
+export const expenseClassificationKey = (purchaseId, lineId = null) => JSON.stringify([purchaseId, lineId]);
+const explicitGroup = (map, id) => Object.hasOwn(map ?? {}, id) && EXPENSE_GROUPS.includes(map[id]) ? map[id] : 'unclassified';
+export const productExpenseGroup = (product, classification) => product?.categoryId == null
+  ? 'unclassified' : explicitGroup(classification?.categories, product.categoryId);
+
+export function aggregateBudgetPurchases(data, purchases, from, to, classification) {
   if (!validRange(from, to)) return null;
   const categoryById = new Map((data.categories ?? []).map(x => [x.id, x.name]));
   const productById = new Map((data.products ?? []).map(x => [x.id, x]));
   const retailerById = new Map((data.retailers ?? []).map(x => [x.id, x.name]));
   const categories = new Map();
   const shops = new Map();
-  const rows = [];
+  const rows = [], detailRows = [];
+  const groupTotals = new Map(), products = new Map();
+  function detail(purchase, shop, { lineId = null, name, categoryId = null, productId = null, amountCents, coupon = false, isLine = false, ...rest }) {
+    const key = expenseClassificationKey(purchase.id, lineId);
+    const identifiable = typeof purchase.id === 'string' && purchase.id.trim() !== '' &&
+      (!isLine || (typeof lineId === 'string' && lineId.trim() !== ''));
+    const group = coupon ? 'coupon' : categoryId ? explicitGroup(classification?.categories, categoryId)
+      : identifiable ? explicitGroup(classification?.expenses, key) : 'unclassified';
+    const category = coupon ? 'coupon' : categoryId ?? 'unclassified';
+    const productKey = productId ?? (coupon ? 'coupon' : 'unclassified');
+    const productName = productById.get(productId)?.name ?? '';
+    detailRows.push({ key, purchaseId: purchase.id, lineId, date: purchase.date, shop, name, categoryId: category,
+      productId: productKey, group, amountCents, canClassifyExpense: !coupon && !categoryId && identifiable, ...rest });
+    add(groupTotals, group, '', amountCents);
+    add(products, productKey, productName, amountCents);
+  }
   let totalCents = 0, savingsCents = 0, incomplete = 0;
   function add(map, id, label, amount) {
     const current = map.get(id) ?? { id, label, amountCents: 0 };
@@ -60,11 +81,18 @@ export function aggregateBudgetPurchases(data, purchases, from, to) {
         const id = productById.get(line.productId)?.categoryId;
         const knownCategory = id != null && categoryById.has(id);
         add(categories, knownCategory ? id : 'unclassified', knownCategory ? categoryById.get(id) : '', line.amountCents);
+        detail(purchase, shopName, { isLine: true, lineId: line.id ?? null, name: line.description || productById.get(line.productId)?.name || '',
+          categoryId: knownCategory ? id : null, productId: productById.has(line.productId) ? line.productId : null,
+          amountCents: line.amountCents, packageCount: line.packageCount, packSize: line.packSize, packUnit: line.packUnit });
         if (safe(line.savingsCents) && line.savingsCents > 0) savingsCents += line.savingsCents;
       }
-      if (coupon) add(categories, 'coupon', '', -coupon);
+      if (coupon) {
+        add(categories, 'coupon', '', -coupon);
+        detail(purchase, shopName, { name: '', amountCents: -coupon, coupon: true });
+      }
     } else {
       add(categories, 'unclassified', '', total);
+      detail(purchase, shopName, { name: purchase.description || purchase.name || '', amountCents: total });
       if (lines.length > 0) incomplete++;
       if (!safe(purchase.totalCents) && Number.isFinite(purchase.saving) && purchase.saving > 0) {
         savingsCents += money(purchase.saving * 100) ?? 0;
@@ -73,9 +101,12 @@ export function aggregateBudgetPurchases(data, purchases, from, to) {
     rows.push({ id: purchase.id, date: purchase.date, shop: shopName, description: purchase.description || purchase.name || lines.map(line => line.description).filter(Boolean).join('; '),
       totalCents: total, itemized });
   }
-  if (![totalCents, savingsCents, ...[...categories.values(), ...shops.values()].map(x => x.amountCents)].every(safe)) return null;
+  if (![totalCents, savingsCents, ...[...categories.values(), ...shops.values(), ...groupTotals.values(), ...products.values()].map(x => x.amountCents)].every(safe)) return null;
   const order = map => [...map.values()].sort((a, b) => b.amountCents - a.amountCents);
-  return { totalCents, savingsCents, incomplete, categories: order(categories), shops: order(shops), rows };
+  return { totalCents, savingsCents, incomplete, categories: order(categories), shops: order(shops), products: order(products),
+    rows, detailRows, groups: order(groupTotals), foodTotalCents: groupTotals.get('food')?.amountCents ?? 0,
+    unclassifiedCents: groupTotals.get('unclassified')?.amountCents ?? 0,
+    unallocatedCouponCents: groupTotals.get('coupon')?.amountCents ?? 0 };
 }
 
 export function budgetProgress(totalCents, budgetCents) {
@@ -83,6 +114,17 @@ export function budgetProgress(totalCents, budgetCents) {
   const over = totalCents > budgetCents;
   return { remainingCents: budgetCents - totalCents, over,
     fraction: budgetCents === 0 ? (over ? 1 : 0) : Math.max(0, totalCents / budgetCents) };
+}
+
+// Extrapolate confirmed current-month spend only after at least a week of
+// elapsed calendar days and at least two recorded purchase days.
+export function spendingProjection(report, month, now, field = 'totalCents') {
+  if (!report || report.incomplete || !validDate(now) || month !== now.slice(0, 7)) return null;
+  const lastDay = Number(budgetMonthRange(month).to.slice(-2));
+  const elapsed = Number(now.slice(-2));
+  if (elapsed < 7 || new Set(report.rows.filter(row => row.date <= now).map(row => row.date)).size < 2 ||
+      report.rows.some(row => row.date > now) || !safe(report[field]) || report[field] < 0) return null;
+  return money(report[field] / elapsed * lastDay);
 }
 
 // Same-day observations weighted by purchased quantity, latest eligible date.

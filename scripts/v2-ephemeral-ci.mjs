@@ -114,7 +114,7 @@ try {
 
   // SQL regression scripts are destructive only to their own rolled-back
   // fixtures. Run before parallel browser workers while database is empty.
-  for (const name of ['normalized_due_meal_plan.sql', 'normalized_consumption_daily_job.sql', 'normalized_shopping_recommendations.sql', 'normalized_linked_recipe_shopping.sql', 'normalized_measured_cooking.sql', 'normalized_recipe_labels.sql']) {
+  for (const name of ['normalized_due_meal_plan.sql', 'normalized_consumption_daily_job.sql', 'normalized_shopping_recommendations.sql', 'normalized_linked_recipe_shopping.sql', 'normalized_measured_cooking.sql', 'normalized_recipe_labels.sql', 'budget_classification.sql', 'active_promotions.sql']) {
     const output = command('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', join(root, 'supabase/tests', name)], { env: pgEnv });
     if (!output.includes('PASS:')) throw new Error('SQL fixture failed: ' + name);
     console.log('PASS: ' + name);
@@ -122,6 +122,9 @@ try {
   const kitchenResult = command('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', join(root, 'supabase/tests', 'kitchen_storage_objects.sql')], { env: pgEnv });
   if (!kitchenResult.includes('PASS:')) throw new Error('Kitchen storage object SQL fixture failed.');
   console.log('PASS: kitchen_storage_objects.sql');
+  const kitchenAutoResult = command('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', join(root, 'supabase/tests', 'kitchen_auto_locations.sql')], { env: pgEnv });
+  if (!kitchenAutoResult.includes('PASS:')) throw new Error('Kitchen auto location SQL fixture failed.');
+  console.log('PASS: kitchen_auto_locations.sql');
   if (sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0') throw new Error('SQL regression left fixture rows behind.');
   const testEnv = {
     ...env, E2E_V2_TARGET: 'ephemeral-ci', E2E_V2_LOCAL_RUN_ID: runId,

@@ -76,9 +76,11 @@ test('opens a new draft with one empty wall and the full catalog, and cancels wi
   const after = state();
   expect(after.kitchenLayouts[0].walls).toEqual([expect.objectContaining({
     name: 'Küchenwand 1', width: 24, height: 14,
-    furniture: [expect.objectContaining({ type: 'lower-cabinet', locationId: null })]
+    furniture: [expect.objectContaining({ type: 'lower-cabinet', locationId: expect.any(String) })]
   })]);
-  expect({ ...after, kitchenLayouts: before.kitchenLayouts }).toEqual(before);
+  const generated = after.categories.find(location => location.id === after.kitchenLayouts[0].walls[0].furniture[0].locationId);
+  expect(generated.name).toBe('Küchenwand 1 – Unterschrank');
+  expect({ ...after, kitchenLayouts: before.kitchenLayouts, categories: before.categories }).toEqual(before);
 });
 
 test('preserves a previously saved layout with intentionally no walls', () => {
@@ -105,10 +107,12 @@ test('creates named non-furniture objects and maps an existing pantry location w
   fireEvent.click(button('Küchenlayout speichern'));
   const after = state();
   expect(after.kitchenLayouts[0].walls[0].furniture).toEqual([
-    expect.objectContaining({ type: 'fruit-bowl', name: 'Obstschale', locationId: null }),
+    expect.objectContaining({ type: 'fruit-bowl', name: 'Obstschale', locationId: expect.any(String) }),
     expect.objectContaining({ type: 'storage-object', name: 'Fruit basket', locationId: before.categories[0].id })
   ]);
-  expect({ ...after, kitchenLayouts: before.kitchenLayouts }).toEqual(before);
+  const autoLocation = after.categories.find(location => location.id === after.kitchenLayouts[0].walls[0].furniture[0].locationId);
+  expect(autoLocation.name).toBe('Fictional wall – Obstschale');
+  expect({ ...after, kitchenLayouts: before.kitchenLayouts, categories: before.categories }).toEqual(before);
   const picker = screen.getByRole('combobox', { name: 'Lagerobjekt auswählen' });
   expect(within(picker).getByRole('option', { name: /^Fictional wall – Fruit basket/ })).toBeTruthy();
 });

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   aggregateBudgetPurchases, basketComparison, basketEstimate, budgetCsv, budgetMonthRange, budgetProgress,
   csvCell, estimatedLine, hypotheticalAvoidedCost, inventoryEstimate, parseBudgetCents,
-  recipeEstimate, recordedPriceIndex, validRange, wasteEstimate
+  recipeEstimate, recordedPriceIndex, validRange, wasteEstimate, expenseClassificationKey, spendingProjection
 } from '../../src/features/spending/budgetAnalytics.js';
 
 const product = { id: 'p', name: 'Rice', categoryId: 'c', packSize: 500, packUnit: 'g' };
@@ -37,6 +37,29 @@ describe('food budget accounting', () => {
     const result = aggregateBudgetPurchases(data, [buy('2026-03-01', { totalCents: 5 })], '2026-03-01', '2026-03-01');
     expect(result).toMatchObject({ totalCents: 5, savingsCents: 0, incomplete: 1 });
     expect(result.categories).toEqual([{ id: 'unclassified', label: '', amountCents: 5 }]);
+  });
+  test('explicit purpose groups, coupon and unknown expenses reconcile to cash', () => {
+    const purchases = [
+      buy('2026-03-01', { totalCents: 520, couponCents: 30, lines: [line({ id: 'rice' }), { id: 'deposit', productId: null, amountCents: 50 }] }),
+      buy('2026-03-02', { totalCents: 300, lines: [] }),
+      buy('2026-03-03', { totalCents: 120, lines: [] })
+    ];
+    const classification = { categories: { c: 'food' }, expenses: {
+      [expenseClassificationKey('2026-03-02')]: 'pets',
+      [expenseClassificationKey('2026-03-01', 'deposit')]: 'household'
+    } };
+    const report = aggregateBudgetPurchases(data, purchases, '2026-03-01', '2026-03-31', classification);
+    expect(report.foodTotalCents).toBe(500);
+    expect(report.unclassifiedCents).toBe(120);
+    expect(report.unallocatedCouponCents).toBe(-30);
+    expect(report.groups.reduce((sum, group) => sum + group.amountCents, 0)).toBe(report.totalCents);
+    expect(report.detailRows.reduce((sum, row) => sum + row.amountCents, 0)).toBe(report.totalCents);
+    expect(report.products.reduce((sum, row) => sum + row.amountCents, 0)).toBe(report.totalCents);
+    expect(report.detailRows.find(row => row.lineId === 'deposit')).toMatchObject({ group: 'household', canClassifyExpense: true });
+    expect(report.detailRows.find(row => row.lineId === 'rice')).toMatchObject({ group: 'food', canClassifyExpense: false });
+    expect(spendingProjection(report, '2026-03', '2026-03-10')).toBe(2914);
+    expect(spendingProjection(report, '2026-03', '2026-03-05')).toBeNull();
+    expect(spendingProjection(report, '2026-03', '2026-04-10')).toBeNull();
   });
   test('accurate monthly bounds, empty, zero budget, over budget, negative refund', () => {
     expect(budgetMonthRange('2024-02')).toEqual({ from: '2024-02-01', to: '2024-02-29' });

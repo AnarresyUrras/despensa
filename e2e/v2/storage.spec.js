@@ -177,9 +177,11 @@ test('kitchen plan: prefixed labels and direct assign, change, unlink, cancel, p
   await expect(button(page, 'Fixture kitchen wall')).toBeVisible();
   await persisted(async () => (await readLayout())?.walls).toEqual([
     expect.objectContaining({ name: 'Fixture kitchen wall', furniture: [expect.objectContaining({ name: 'Unterschrank', locationId: first })] }),
-    expect.objectContaining({ name: 'Fixture second wall', furniture: [expect.objectContaining({ name: 'Unterschrank', locationId: null })] })
+    expect.objectContaining({ name: 'Fixture second wall', furniture: [expect.objectContaining({ name: 'Unterschrank', locationId: expect.any(String) })] })
   ]);
   const initialLayout = await readLayout();
+  const autoLocationId = initialLayout.walls[1].furniture[0].locationId;
+  expect((await items(households, 'location')).find(location => location.id === autoLocationId).customName).toBe('Fixture second wall – Unterschrank');
   await page.reload();
   await nav(page, 'Vorrat');
   await expect(page.getByRole('heading', { name: 'Fixture kitchen wall – Fixture cabinet location', exact: true })).toBeVisible();
@@ -201,7 +203,7 @@ test('kitchen plan: prefixed labels and direct assign, change, unlink, cancel, p
   expect(await items(households, 'stock')).toEqual(originalStock);
   await button(page, 'Fixture second wall').click();
   await cabinet(page, 'Fixture second wall').click();
-  await button(page, 'Lagerort zuordnen').click();
+  await button(page, 'Zuordnung ändern').click();
   const select = page.getByRole('combobox', { name: 'Lagerort zuordnen', exact: true });
   await expect(select.locator('option[value="' + second + '"]')).toHaveText(/Fixture alternate location/);
   await expect(select.locator('option[value="' + first + '"]')).toHaveText(/Fixture cabinet location.*Fixture kitchen wall – Unterschrank/);
@@ -215,17 +217,18 @@ test('kitchen plan: prefixed labels and direct assign, change, unlink, cancel, p
     await signIn(peer, b);
     await openKitchen(peer);
     await button(peer, 'Fixture second wall').click();
-    await expect(cabinet(peer, 'Fixture second wall')).toHaveAccessibleName(/Nicht zugeordnet/);
+    await expect(cabinet(peer, 'Fixture second wall')).toHaveAccessibleName(/Fixture second wall – Unterschrank.*Fixture second wall – Unterschrank/);
     const picker = page.getByRole('combobox', { name: 'Möbel auswählen' });
     const option = picker.getByRole('option', { name: /^Fixture second wall – Unterschrank ·/ });
     await picker.selectOption('');
     await picker.selectOption(await option.getAttribute('value'));
-    await button(page, 'Lagerort zuordnen').click();
+    await button(page, 'Zuordnung ändern').click();
     await select.selectOption(second);
     await button(page, 'Zuordnen').click();
     await expect(cabinet(page, 'Fixture second wall')).toHaveAccessibleName(/Fixture alternate location/);
     await expect(cabinet(peer, 'Fixture second wall')).toHaveAccessibleName(/Fixture alternate location/, { timeout: 10000 });
     await expect(button(page, 'Fixture second wall')).toHaveAttribute('aria-pressed', 'true');
+    await persisted(async () => (await items(households, 'location')).some(location => location.id === autoLocationId)).toBe(false);
     await button(page, 'Zuordnung ändern').click();
     await select.selectOption(first);
     await expect(page.getByText(/bleibt auch den anderen Möbeln/)).toBeVisible();
@@ -236,7 +239,9 @@ test('kitchen plan: prefixed labels and direct assign, change, unlink, cancel, p
     const unlink = page.getByRole('form', { name: 'Zuordnung: Fixture second wall – Unterschrank' });
     await button(unlink, 'Zuordnung aufheben').click();
     await expect(cabinet(peer, 'Fixture second wall')).toHaveAccessibleName(/Nicht zugeordnet/, { timeout: 10000 });
-    await persisted(readLayout).toEqual(initialLayout);
+    const unlinked = structuredClone(initialLayout);
+    unlinked.walls[1].furniture[0].locationId = null;
+    await persisted(readLayout).toEqual(unlinked);
     await button(page, 'Lagerort zuordnen').click();
     await select.selectOption(second);
     await button(page, 'Zuordnen').click();
@@ -280,9 +285,12 @@ test('kitchen storage objects create and link a pantry location, show contents, 
   await button(page, 'Möbel übernehmen').click();
   await button(page, 'Küchenlayout speichern').click();
   const bowl = page.getByRole('button', { name: /^Fixture object wall – Obstschale:.*Plan/ });
-  await expect(bowl).toBeVisible();
+  await expect(bowl).toHaveAccessibleName(/Fixture object wall – Obstschale.*Fixture object wall – Obstschale/);
+  const autoLayout = await readLayout();
+  const bowlAuto = autoLayout.walls[0].furniture[0].locationId;
+  const basketAuto = autoLayout.walls[0].furniture[1].locationId;
   await bowl.click();
-  await button(page, 'Lagerort zuordnen').click();
+  await button(page, 'Zuordnung ändern').click();
   page.once('dialog', dialog => dialog.accept('Fixture fruit storage'));
   await button(page, 'Neuen Lagerort anlegen').click();
   const select = page.getByRole('combobox', { name: 'Lagerort zuordnen', exact: true });
@@ -292,6 +300,7 @@ test('kitchen storage objects create and link a pantry location, show contents, 
   await select.selectOption(loc);
   await button(page, 'Zuordnen').click();
   await expect(bowl).toHaveAccessibleName(/Fixture fruit storage/);
+  await persisted(async () => (await items(households, 'location')).some(location => location.id === bowlAuto)).toBe(false);
   const { error } = await a.client.rpc('create_normalized_manual_stock', {
     p_household_id: shared.id, p_operation_id: randomUUID(), p_payload: {
       name: 'Fixture pear', ean: '', locationId: loc, freezerLayoutId: null, freezerBoxId: null,
@@ -313,8 +322,37 @@ test('kitchen storage objects create and link a pantry location, show contents, 
   await button(page, 'Fixture object wall – Obstschale entfernen').click();
   await button(page, 'Küchenlayout speichern').click();
   await persisted(async () => (await readLayout())?.walls[0].furniture).toEqual([
-    expect.objectContaining({ type: 'storage-object', name: 'Fixture basket', locationId: null })
+    expect.objectContaining({ type: 'storage-object', name: 'Fixture basket', locationId: basketAuto })
   ]);
   expect(await items(households, 'stock')).toEqual(originalStock);
   expect(await items(households, 'location')).toEqual(originalLocations);
+});
+
+test('two authenticated kitchen writers cannot create orphan automatic locations from the same layout', async ({ households }) => {
+  const { a, b, shared } = households;
+  const before = await items(households, 'location');
+  const build = label => {
+    const itemId = 'kitchen-furniture:' + randomUUID();
+    const locationId = 'loc-' + randomUUID();
+    const next = { id: 'kitchen-layout:household', walls: [{
+      id: 'kitchen-wall:' + randomUUID(), name: 'Concurrent wall', width: 10, height: 10,
+      furniture: [{ id: itemId, name: label, type: 'fruit-bowl', x: 0, y: 0, width: 3, height: 2,
+        color: '#F1E9D7', locationId: null }]
+    }] };
+    return { locationId, args: { p_household_id: shared.id, p_operation_id: randomUUID(),
+      p_payload: { expected: null, next, autoLocations: [{ itemId, locationId }] } } };
+  };
+  const first = build('First'), second = build('Second');
+  const results = await Promise.all([a.client.rpc('save_normalized_kitchen_layout_with_locations', first.args),
+    b.client.rpc('save_normalized_kitchen_layout_with_locations', second.args)]);
+  const winner = results[0].error ? 1 : 0;
+  expect(results[winner].error).toBeNull();
+  expect(results[1 - winner].error?.code).toBe('PT409');
+  const [stored] = await items(households, 'kitchen_layout');
+  const expectedId = [first, second][winner].locationId;
+  expect(stored.walls[0].furniture[0].locationId).toBe(expectedId);
+  const newLocations = (await items(households, 'location')).filter(location => !before.some(old => old.id === location.id));
+  expect(newLocations.map(location => location.id)).toEqual([expectedId]);
+  expect(await items(households, 'purchase')).toEqual([]);
+  expect(await items(households, 'stock')).toEqual([]);
 });

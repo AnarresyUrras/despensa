@@ -1,9 +1,10 @@
+import { RecipeCost } from '../recipes/RecipeCost.jsx';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { CalendarDays, Pencil, Plus, Utensils } from 'lucide-react';
 import { Button } from '../../components/ui/Button.jsx';
 import { dashboardAmount } from './dashboardFormatting.js';
 
-export function TodayMeal({ date, entry, meals, fileUrls, disabled, onPlan, t: translator, formats: formatters }) {
+export function TodayMeal({ date, entry, meals, recipeCostContext, fileUrls, disabled, onPlan, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   if (!date) return null;
 
@@ -23,6 +24,7 @@ export function TodayMeal({ date, entry, meals, fileUrls, disabled, onPlan, t: t
           <>
             <h3>{name}</h3>
             <p>{t('dashboard.today.portions', { count: dashboardAmount(formats, entry.portions) })}</p>
+            {meal && <RecipeCost meal={meal} context={recipeCostContext} servings={entry.portions} showBatch t={t} formats={formats}/>}
             {!meal && <p className="dashboard-today-warning">{t('dashboard.today.unavailableWarning')}</p>}
             {entry.done && <p>{t('dashboard.today.done')}</p>}
           </>

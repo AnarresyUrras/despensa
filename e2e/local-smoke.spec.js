@@ -59,14 +59,22 @@ test('saves a kitchen wall and restores it after reloading the browser', async (
   await expect(button(page, 'Fictional browser wall')).toBeVisible();
   const after = await readDemo(page);
   expect(after.kitchenLayouts).toHaveLength(1);
+  const cupboard = after.kitchenLayouts[0].walls[0].furniture[0];
+  expect(cupboard.locationId).toMatch(/^loc-.+/);
   expect(after.kitchenLayouts[0].walls).toEqual([expect.objectContaining({
     name: 'Fictional browser wall', width: 24, height: 14,
-    furniture: [expect.objectContaining({ type: 'lower-cabinet', locationId: null })]
+    furniture: [expect.objectContaining({ type: 'lower-cabinet', locationId: cupboard.locationId })]
   })]);
-  expect({ ...after, kitchenLayouts: before.kitchenLayouts }).toEqual(before);
+  expect(after.categories).toEqual([...before.categories, expect.objectContaining({
+    id: cupboard.locationId, name: 'Fictional browser wall – Unterschrank',
+    autoKitchen: { itemId: cupboard.id, name: 'Fictional browser wall – Unterschrank' }
+  })]);
+  expect({ ...after, kitchenLayouts: before.kitchenLayouts, categories: before.categories }).toEqual(before);
   await page.reload();
   await expect(page.getByText('Lokaler Modus', { exact: true })).toBeVisible();
   await openKitchen(page);
   await expect(button(page, 'Fictional browser wall')).toBeVisible();
-  expect((await readDemo(page)).kitchenLayouts).toEqual(after.kitchenLayouts);
+  const restored = await readDemo(page);
+  expect(restored.kitchenLayouts).toEqual(after.kitchenLayouts);
+  expect(restored.categories).toEqual(after.categories);
 });

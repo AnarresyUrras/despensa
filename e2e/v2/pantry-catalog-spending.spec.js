@@ -207,3 +207,82 @@ test('price history removal preserves stock, referenced catalog products are pro
   expect(await items(households, 'stock')).toEqual(before);
   expect(await items(households, 'purchase')).toEqual(expenses);
 });
+
+test('confirmed paid prices enter product timelines, regular trends use comparable periods, voids remove only paid observations', async ({ page, ownerHousehold: households }) => {
+  test.setTimeout(120000);
+  const { a, shared } = households;
+  const name = 'Fixture price analysis rice';
+  const location = (await items(households, 'location')).find(row => row.type === 'cabinet');
+  const rpc = async (action, payload) => {
+    const { data, error } = await a.client.rpc(action, { p_household_id: shared.id, p_operation_id: randomUUID(), p_payload: payload });
+    expect(error).toBeNull();
+    return data;
+  };
+  const existing = await rpc('create_normalized_manual_stock', {
+    name, ean: '', locationId: location.id, freezerLayoutId: null, freezerBoxId: null,
+    stockUnit: 'packages', packSize: 500, packUnit: 'g', closed: 1, opened: 0,
+    openedRemaining: null, remainingEstimated: false, min: 0, expiry: ''
+  });
+  const product = (await items(households, 'product')).find(row => row.id === existing.productId);
+  const localDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
+  const ago = days => new Date(Date.parse(localDay + 'T00:00:00Z') - days * 86400000).toISOString().slice(0, 10);
+  await rpc('mutate_normalized_catalog_offer', { id: product.id, expectedProduct: product, expectedOffer: null, product,
+    offer: { usualCents: 320, targetCents: 200, observations: [
+      { id: randomUUID(), date: localDay, shop: 'Fixture Preis Markt', size: 500, unit: 'g', amountCents: 210 }
+    ] } });
+  await signIn(page, a);
+  await nav(page, 'Ausgaben');
+  const book = async (days, amount, offerStatus, quantity = '1', coupon = '') => {
+    await button(page, 'Einkauf erfassen').click();
+    const form = page.locator('form').filter({ has: button(page, 'Einkauf speichern') });
+    await label(form, 'Datum').fill(ago(days));
+    await label(form, 'Geschäft').fill('Fixture Preis Markt');
+    await label(form, 'Neues Geschäft oder abweichenden Namen bestätigen').check();
+    await label(form, 'Beschreibung').fill(name);
+    await label(form, 'Betrag (€)').fill(amount);
+    await select(form, 'Zuordnung').selectOption('existing');
+    await select(form, 'Produkt').selectOption(product.id);
+    await select(form, 'Lagerort').selectOption(location.id);
+    await label(form, 'Anzahl').fill(quantity);
+    await select(form, 'Angebot').selectOption(offerStatus);
+    if (coupon) await label(form, 'Gesamtgutschein (€)').fill(coupon);
+    await button(form, 'Einkauf speichern').click();
+    await expect(form).toHaveCount(0, { timeout: 25000 });
+  };
+  // Baseline €2/kg, recent regular €4/kg for two packs and unallocated coupon.
+  await book(40, '1.00', 'no');
+  await book(0, '4.00', 'no', '2', '0.50');
+  await book(0, '0.90', 'yes');
+  await book(0, '1.30', '');
+  const purchases = await items(households, 'purchase');
+  expect(purchases).toHaveLength(4);
+  const regular = purchases.find(row => row.totalCents === 350);
+  expect(regular.lines[0]).toMatchObject({ amountCents: 400, packSize: 500, packageCount: 2, onOffer: false });
+  await page.getByText('Produktpreisentwicklung', { exact: true }).click();
+  const trends = page.locator('.price-analysis').filter({ has: page.getByText('Produktpreisentwicklung', { exact: true }) });
+  await expect(trends.getByText('+100%', { exact: true })).toBeVisible();
+  await expect(trends.getByText(/Preisbeobachtungen: 1 → 1/u)).toBeVisible();
+  await nav(page, 'Angebote');
+  await page.getByRole('button', { name: new RegExp(name, 'u') }).click();
+  const history = page.getByRole('region', { name: 'Erfasste Produktpreise' });
+  await history.getByText('Erfasste Produktpreise', { exact: true }).click();
+  await expect(history.getByText('5 erfasste Preise', { exact: true })).toBeVisible();
+  await expect(history.getByText(/Bezahlt · Regulär · 2 × 500 g · 4,00\s*€/u)).toBeVisible();
+  await expect(history.getByText(/Angebot beim Kauf/u)).toBeVisible();
+  await expect(history.getByText(/Angebotsstatus unbekannt/u)).toBeVisible();
+  await expect(history.getByText(/Manuell beobachtet · 1 × 500 g/u)).toBeVisible();
+  await expect.poll(() => history.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+  expect(await items(households, 'purchase')).toEqual(purchases);
+  await nav(page, 'Ausgaben');
+  const expense = page.getByRole('table', { name: 'Erfasste Einkäufe' }).getByRole('row').filter({ hasText: /1,30\s*€/u });
+  await button(expense, 'Fehlerhaften Einkauf stornieren').click();
+  await button(page.getByRole('form', { name: 'Fehlerhaften Einkauf stornieren' }), 'Nur Ausgabe stornieren').click();
+  await expect(expense.getByRole('status')).toHaveText('Storniert');
+  await nav(page, 'Angebote');
+  await page.getByRole('button', { name: new RegExp(name, 'u') }).click();
+  await history.getByText('Erfasste Produktpreise', { exact: true }).click();
+  await expect(history.getByText('4 erfasste Preise', { exact: true })).toBeVisible();
+  await expect(history.getByText(/Angebotsstatus unbekannt/u)).toHaveCount(0);
+  await expect(history.getByText(/Manuell beobachtet · 1 × 500 g/u)).toBeVisible();
+  expect(await items(households, 'purchase')).toEqual(purchases);
+});

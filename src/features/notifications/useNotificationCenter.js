@@ -7,7 +7,7 @@ import {
   writeNotificationPreferences, writeNotificationState
 } from './notificationPersistence.js';
 
-export function useNotificationCenter({ client, householdId, userId, ready, enabled, stock, inventoryVersion, meals, offers }) {
+export function useNotificationCenter({ client, householdId, userId, ready, enabled, stock, inventoryVersion, meals, offers, activePromotions }) {
   const scope = client ? (householdId && userId ? JSON.stringify([userId, householdId]) : null) : 'local';
   const [local, setLocal] = useState(readLocalNotifications);
   const [remote, setRemote] = useState(null);
@@ -67,7 +67,7 @@ export function useNotificationCenter({ client, householdId, userId, ready, enab
 
   const personal = client ? (scope && remote?.scope === scope && remote?.data) || null : local;
   const items = personal && enabled ? deriveNotifications({
-    stock, meals, offers, rules: consumption.confirmed ? consumption.rules : undefined,
+    stock, meals, offers, activePromotions, rules: consumption.confirmed ? consumption.rules : undefined,
     preferences: personal.preferences, today: consumptionCalendarDate(new Date(time))
   }).map(item => ({ ...item, status: notificationStatus(item, personal.states, time) })) : [];
   const canWrite = Boolean(personal && (!client || ready && navigator.onLine !== false) && savingScope !== scope);
