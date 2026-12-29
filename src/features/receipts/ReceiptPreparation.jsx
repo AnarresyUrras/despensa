@@ -1,6 +1,7 @@
 import { paddleReaderCompatible, paddleReaderAvailable, readPaddleReceipt } from '../../services/receipts/paddleReceiptReader.js';
 import { supportedReceiptParsers } from '../../domain/receipts/parsers/registry.js';
 import { useAppLocale } from '../../i18n/appLocale.js';
+import { needsAlternateReceiptReader, preferAlternateReceiptReader } from '../../services/receipts/receiptReaderRecovery.js';
 import { receiptValidationMessage } from './receiptValidationMessage.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { recognizeReceipt } from '../../services/receipts/ocrService.js';
@@ -113,7 +114,7 @@ export function ReceiptPreparation({
 
   const incomplete = Boolean(error || (receipt && (missing.length || !receipt.reconciled)));
   const showReaderOptions = !confirmed && operationId === null && !paddlePrevious && Boolean(result || error);
-  const showPaddle = showReaderOptions && incomplete && result?.engine !== 'paddle-tiny';
+  const showPaddle = showReaderOptions && (incomplete || Boolean(primaryFallback)) && result?.engine !== 'paddle-tiny';
   const showTesseract = showReaderOptions && result?.engine === 'paddle-tiny';
   const paddleParsed = paddleCandidate ? parseReceiptOcr(paddleCandidate, normalized ? { retailerOverride: retailerOverride || null } : undefined) : null;
 
@@ -286,7 +287,22 @@ export function ReceiptPreparation({
             try {
               const value=await readPaddleReceipt(photo,{signal:controller.signal});
               if(controller.signal.aborted)return;
-              if(value?.text?.trim()){setResult(value);return;}
+              if(value?.text?.trim()){
+                if(needsAlternateReceiptReader(value)){
+                  try{
+                    const alternate=await recognizeReceipt(photo,{signal:controller.signal,strategy:'adaptive',prepare,
+                      onDiagnostics:report=>{if(!controller.signal.aborted)setDiagnostics(report);}});
+                    if(controller.signal.aborted)return;
+                    const candidate={...alternate,engine:'tesseract',stage:'tesseract'};
+                    if(preferAlternateReceiptReader(value,candidate)){
+                      setPrimaryFallback('quality');setPrimaryReader('tesseract');
+                      setPaddleCandidate(value);setResult(candidate);return;
+                    }
+                    setPaddleCandidate(candidate);
+                  }catch{if(controller.signal.aborted)return;}
+                }
+                setResult(value);return;
+              }
             }catch{if(controller.signal.aborted)return;}
           }
         }else setPaddleAvailability(false);
@@ -433,7 +449,7 @@ export function ReceiptPreparation({
         <h2 ref={headingRef} tabIndex={-1}>{t('receipts.prepare.heading')}</h2>
         <p>{t('receipts.prepare.onePhoto')}</p>
         {!result && !error && <><p role="status">{t('receipts.prepare.recognizing')}</p><p>{t(primaryReader==='paddle'?'receipts.paddle.primaryRunning':'receipts.paddle.fallbackRunning')}</p></>}
-        {primaryFallback && result?.engine!=='paddle-tiny' && <p className="notice">{t('receipts.paddle.fallbackNotice')}</p>}
+        {primaryFallback && result?.engine!=='paddle-tiny' && <p className="notice">{t(primaryFallback==='quality'?'receipts.paddle.qualityFallbackNotice':'receipts.paddle.fallbackNotice')}</p>}
         {result && !confirmed && <p>{t(result.engine==='paddle-tiny'?'receipts.paddle.primaryLabel':'receipts.paddle.tesseractLabel')}</p>}
         {error && (
           <>
@@ -456,7 +472,7 @@ export function ReceiptPreparation({
             {supportedReceiptParsers.map(retailer => <option key={retailer} value={retailer}>{retailer}</option>)}
           </select>
         </label>}
-        {receipt && !receipt.reconciled && <p className="notice" role="status">{t('receipts.prepare.checkAmounts')}</p>}
+        {receipt && !receipt.reconciled && <p className="notice" role="status">{receipt.unresolvedDescriptionCount>0?t('receipts.prepare.unresolvedDescriptions',{count:formats.formatNumber(receipt.unresolvedDescriptionCount)}):t('receipts.prepare.checkAmounts')}</p>}
         {missing.length > 0 && <p className="notice" role="status">{t('receipts.prepare.missingFields', { fields: missing.join(', ') })}</p>}
         {result && !confirmed && <OriginalReceipt photo={photo} t={t}/>}
         {showReaderOptions && <>
