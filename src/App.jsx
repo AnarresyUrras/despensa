@@ -59,6 +59,7 @@ import { createPlanProcessor } from './features/meal-planning/planProcessor.js';
 import { createDurablePlanProcessor, readPlanAutomaticFrom } from './features/meal-planning/durablePlanProcessor.js';
 import { createCookingActions } from './features/meal-planning/cookingActions.js';
 import { createFreezerActions } from './features/freezer/freezerActions.js';
+import { createRecipeCostContext } from './features/recipes/recipeCost.js';
 import { RecipesView } from './features/recipes/RecipesView.jsx';
 import { createRecipeActions } from './features/recipes/recipeActions.js';
 import { isStructuredRecipeEditingEnabled } from './features/recipes/recipeDetails.js';
@@ -67,8 +68,12 @@ import { usePlanScheduler } from './features/meal-planning/usePlanScheduler.js';
 
 import { ShoppingView } from './features/shopping/ShoppingView.jsx';
 import { unlistedRecipeShortages } from './features/shopping/recipeShortageShopping.js';
+import { useActivePromotions } from './features/catalog/useActivePromotions.js';
+import { promotionRows } from './features/catalog/activePromotions.js';
+import { consumptionCalendarDate } from './domain/inventory/consumptionRules.js';
 import { OffersView } from './features/catalog/OffersView.jsx';
 import { InventoryView } from './features/inventory/InventoryView.jsx';
+import { applyLocalKitchenAutoLocations, kitchenAutoLocationRequest } from './features/inventory/kitchenAutoLocations.js';
 import { replaceKitchenLayout } from './features/inventory/kitchenLayoutPersistence.js';
 import { FreezerView } from './features/freezer/FreezerView.jsx';
 import { CookingCompletionDialog } from './features/cooking-mode/CookingCompletionDialog.jsx';
@@ -84,7 +89,8 @@ import { SpendingView } from './features/spending/SpendingView.jsx';
 import { useNormalizedExpenseVoids } from './features/spending/useNormalizedExpenseVoids.js';
 import { useNormalizedOffers } from './features/catalog/useNormalizedOffers.js';
 import { projectNormalizedOffers } from './features/catalog/normalizedOffers.js';
-import { selectNormalizedLocationOptions } from './domain/normalizedHousehold.js';
+import { productPriceTimeline } from './domain/productPriceTimeline.js';
+import { selectResolvedStock, selectNormalizedLocationOptions } from './domain/normalizedHousehold.js';
 import { CookPicker } from './features/meal-planning/CookPicker.jsx';
 import { PlanPicker } from './features/meal-planning/PlanPicker.jsx';
 import { BarcodeScanner } from './features/inventory/BarcodeScanner.jsx';
@@ -158,6 +164,7 @@ function App({ localeCatalogs } = {}) {
 
   const {
     data,
+    confirmedData,
     dataRef,
     actionDataRef,
     canQueueOffline,
@@ -576,15 +583,15 @@ function App({ localeCatalogs } = {}) {
     try {
       const next = replaceKitchenLayout(dataRef.current, expectedLayout, nextLayout);
       if (!supabase) {
-        return commit(next);
+        return commit(applyLocalKitchenAutoLocations(dataRef.current, expectedLayout, next.kitchenLayouts[0]));
       }
       if (!cloudReady || navigator.onLine === false || adjustmentPending || mutationBusy || outboxStarting) {
         setMessage(translateShell('inventory.kitchen.cloudRequired'));
         return false;
       }
-      return runInventoryWorkflow(dataRef.current.storageVersion === 2 ? 'save_normalized_kitchen_layout' : 'save_kitchen_layout', {
-        expected: expectedLayout ?? null, next: next.kitchenLayouts[0]
-      }, onSaved);
+      return dataRef.current.storageVersion === 2
+        ? runInventoryWorkflow('save_normalized_kitchen_layout_with_locations', kitchenAutoLocationRequest(expectedLayout, next.kitchenLayouts[0]), onSaved)
+        : runInventoryWorkflow('save_kitchen_layout', { expected: expectedLayout ?? null, next: next.kitchenLayouts[0] }, onSaved);
     } catch {
       setMessage(translateShell('inventory.kitchen.saveCheckDraft'));
       return false;
@@ -909,6 +916,11 @@ function App({ localeCatalogs } = {}) {
     todayStr, spendMonth, scanLocationId, expenseVoids: expenseVoids.ids
   });
 
+  const recipeCostContext = useMemo(() => data.storageVersion === 2 ? (createRecipeCostContext(confirmedData, {
+    householdId: household?.id, confirmed: cloudReady && expenseVoids.confirmed,
+    voided: expenseVoids.ids, cutoff: todayStr
+  }) ?? null) : undefined, [data.storageVersion, confirmedData, household?.id, cloudReady, expenseVoids.confirmed, expenseVoids.ids, todayStr]);
+
   const kitchenLayout = data.kitchenLayouts?.[0];
   const displayLocations = useMemo(() => withKitchenLocationNames(locations, kitchenLayout), [locations, kitchenLayout]);
   const displayStock = useMemo(() => withKitchenStockLocationNames(resolvedStock, displayLocations), [resolvedStock, displayLocations]);
@@ -916,9 +928,25 @@ function App({ localeCatalogs } = {}) {
   const offersForDisplay = data.storageVersion === 2
     ? projectNormalizedOffers(catalogView, normalizedOfferRead.pricing) : catalogView;
 
+  const priceHistory = useMemo(() => cloudReady && confirmedData?.householdId === household?.id &&
+    normalizedOfferRead.ready && expenseVoids.confirmed ? productPriceTimeline({
+      data: confirmedData, pricing: normalizedOfferRead.pricing, voided: expenseVoids.ids, today: todayStr
+    }) : null, [cloudReady, confirmedData, household?.id, normalizedOfferRead.ready, normalizedOfferRead.pricing,
+      expenseVoids.confirmed, expenseVoids.ids, todayStr]);
+
+  const promotionRead = useActivePromotions(supabase, household?.id, session?.user?.id, data.storageVersion === 2 && cloudReady);
+  const confirmedPromotionData = cloudReady && confirmedData?.householdId === household?.id && confirmedData?.storageVersion === 2 && normalizedOfferRead.ready ? confirmedData : null;
+  const promotionProducts = confirmedPromotionData ? projectNormalizedOffers(confirmedPromotionData.products, normalizedOfferRead.pricing) : [];
+  const promotionStock = confirmedPromotionData ? selectResolvedStock(confirmedPromotionData) : [];
+  const promotionShopping = confirmedPromotionData ? selectShoppingItems(projectShoppingState({ ...confirmedPromotionData, stock:promotionStock })) : [];
+  // Match server and notification date checks, including around midnight abroad.
+  const promotionToday = consumptionCalendarDate();
+  const currentPromotions = promotionRead.ready && confirmedPromotionData
+    ? promotionRows(promotionRead.items, promotionProducts, promotionStock, promotionShopping, promotionToday) : [];
   const center = useNotificationCenter({
     client: supabase, householdId: household?.id, userId: session?.user?.id, ready: cloudReady,
     enabled: tab === 'notifications', stock: displayStock, inventoryVersion: data.stock, meals: data.freezerMeals,
+    activePromotions: data.storageVersion === 2 ? currentPromotions : undefined,
     offers: data.storageVersion === 2 ? (normalizedOfferRead.ready ? projectNormalizedOffers(data.products, normalizedOfferRead.pricing) : []) : data.catalog
   });
   const shoppingNow = useShoppingClock(data.shopping);
@@ -942,6 +970,22 @@ function App({ localeCatalogs } = {}) {
       )
     }));
   const doneCount = shoppingItems.filter(isShoppingCompleted).length;
+  // The estimate and the confirmed ledger share the same committed snapshot.
+  // Never subtract optimistic purchases from a confirmed budget.
+  const forecastData = confirmedPromotionData && expenseVoids.confirmed && promotionRead.ready
+    ? confirmedPromotionData : null;
+  const forecastContext = data.storageVersion === 2 && supabase && household?.id ? {
+    client: supabase, householdId: household.id, userId: session?.user?.id,
+    enabled: Boolean(forecastData), pricingReady: normalizedOfferRead.ready,
+    voidsReady: expenseVoids.confirmed, promotionReady: promotionRead.ready,
+    pricing: normalizedOfferRead.pricing, voided: expenseVoids.ids,
+    promotions: forecastData ? promotionRead.items : []
+  } : null;
+  const forecastItems = forecastData ? selectShoppingItems(projectShoppingState({
+    ...forecastData, stock: selectResolvedStock(forecastData)
+  }, shoppingNow)) : [];
+  const forecastPurchases = forecastData ? forecastData.purchases.filter(p => !expenseVoids.ids.has(p.id)) : null;
+
 
   const {
     reservedFor,
@@ -1214,7 +1258,8 @@ function App({ localeCatalogs } = {}) {
       setSearch(item.name);
       focusGuide('[data-freezer-meal-id=' + JSON.stringify(item.entityId) + ']');
     } else if (item.destination === 'offers') {
-      focusGuide('[data-notification-offer=' + JSON.stringify(encodeURIComponent(item.entityId)) + ']');
+      focusGuide(item.promotionId ? '[data-notification-promotion=' + JSON.stringify(encodeURIComponent(item.promotionId)) + ']' :
+        '[data-notification-offer=' + JSON.stringify(encodeURIComponent(item.entityId)) + ']');
     }
   }
 
@@ -1398,7 +1443,7 @@ function App({ localeCatalogs } = {}) {
             stockCount={data.stock.length} totalStockUnits={totalStockUnits} lowCount={lowCount}
             totalPortions={totalPortions} availableMealCount={preparedFreezerMeals.filter(m => m.portions > 0).length} mealCount={preparedFreezerMeals.length}
             catalogCount={(data.storageVersion === 2 ? data.products : data.catalog).length} shopping={shoppingItems.map(x => ({ ...x, done: isShoppingCompleted(x) }))} expiring={expiring}
-            days={days} todayDate={todayStr} planByDate={planByDate} meals={data.freezerMeals}
+            days={days} todayDate={todayStr} planByDate={planByDate} meals={data.freezerMeals} recipeCostContext={recipeCostContext}
             fileUrls={fileUrls} fillPlan={fillPlan} setPickerDay={day => { planningTriggerRef.current = document.activeElement; setPickerDay(day); }}
             reservationsOnly={data.storageVersion === 2}
             removePlan={date => removePlan(date, undefined, planByDate[date])} stock={displayStock} cookBySlot={cookBySlot} resolveIngredientStock={ing => resolveStock(resolvedStock, ing)}
@@ -1437,7 +1482,7 @@ function App({ localeCatalogs } = {}) {
           onOpen={() => openGuide()} onRestart={() => openGuide(true)}/>}
         {tab === 'recipes' && (
           <RecipesView key={JSON.stringify([session?.user?.id ?? 'local', household?.id ?? 'local', sessionVersion])}
-            data={data} stock={displayStock} fileUrls={fileUrls}
+            data={data} stock={displayStock} fileUrls={fileUrls} recipeCostContext={recipeCostContext}
             offers={offersForDisplay} day={todayStr} onAddRecommendedShortages={addRecommendedShortages}
             selectedId={selectedRecipeId} onSelect={setSelectedRecipeId}
             example={showRecipeDemo ? <OnboardingRecipeDemo disabled={guideDisabled}
@@ -1506,6 +1551,7 @@ function App({ localeCatalogs } = {}) {
             cancelEdit={cancelEdit} saveStock={saveStock} consumeStock={consumeStock}
             startEdit={id => startEdit('stock', id)} deleteStock={deleteStock} stockLog={stockLog}
             kitchenLayout={data.kitchenLayouts?.[0]} onSaveKitchenLayout={saveKitchenLayout}
+            autoKitchenLocations={!supabase || data.storageVersion === 2}
             isRestockListed={product => hasRestockShoppingItem(shoppingItems, product)}
             onAddRestock={(product, rule) => runInventoryWorkflow(
               data.storageVersion === 2 ? 'add_normalized_restock_shopping_item' : 'add_restock_shopping_item',
@@ -1568,6 +1614,13 @@ function App({ localeCatalogs } = {}) {
               ? startNormalizedCatalogEdit(offersForDisplay.find(product => product.id === id)) : startEdit('catalog', id)}
             normalizedData={data.storageVersion === 2 ? data : undefined}
             normalizedOffersReady={data.storageVersion !== 2 || normalizedOfferRead.ready}
+            priceHistory={priceHistory} priceHistoryDate={todayStr}
+            promotions={data.storageVersion === 2 ? {
+              connection: { ...promotionRead, ready: Boolean(promotionRead.ready && confirmedPromotionData) },
+              rows: currentPromotions, products: promotionProducts, today: promotionToday,
+              busy: editingDisabled || navigationDisabled || adjustmentPending,
+              onAdd: payload => runInventoryWorkflow('add_promotion_to_shopping', payload)
+            } : undefined}
             onNormalizedPurchase={data.storageVersion === 2 && cloudReady ? coordinator.registerNormalizedPurchase : undefined}
             deleteCatalog={deleteCatalog}
             verdictFor={verdictFor} offerPrice={offerPrice} setOfferPrice={setOfferPrice}
@@ -1589,8 +1642,13 @@ function App({ localeCatalogs } = {}) {
             addPurchaseFree={addPurchaseFree}
             deletePurchase={deletePurchase}
             voidedExpenses={expenseVoids.ids}
+            confirmedSpendingData={cloudReady && confirmedData?.storageVersion === 2 &&
+              confirmedData.householdId === household?.id ? confirmedData : null}
             budgetClient={cloudReady ? supabase : null} budgetScope={session?.user?.id && household?.id ? session.user.id + ":" + household.id : null}
             expensesConfirmed={expenseVoids.confirmed}
+            priceHistory={priceHistory}
+            forecastData={forecastData} forecastContext={forecastContext} forecastItems={forecastItems}
+            forecastPurchases={forecastPurchases} onNavigateShopping={() => navigateTo('shopping')}
             onVoidExpense={data.storageVersion === 2 && expenseVoids.confirmed && cloudReady ? request =>
               runInventoryWorkflow('void_normalized_expense', request, () => expenseVoids.retry()) : undefined}
           />
@@ -1609,6 +1667,8 @@ function App({ localeCatalogs } = {}) {
             toggleShopping={toggleShopping} changeQty={changeQty}
             registerReviewedShoppingPurchase={registerReviewedShoppingPurchase}
             stock={displayStock} locations={displayLocations} purchaseData={data}
+            forecastData={forecastData} forecastContext={forecastContext} forecastItems={forecastItems}
+            forecastPurchases={forecastPurchases} onNavigateSpending={() => navigateTo('spending')}
             optimizerContext={data.storageVersion === 2 && supabase && household?.id ? {
               client: supabase, householdId: household.id, userId: session?.user?.id, enabled: cloudReady,
               pricing: normalizedOfferRead.pricing, pricingReady: normalizedOfferRead.ready,

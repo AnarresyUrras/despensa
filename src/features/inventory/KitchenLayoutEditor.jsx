@@ -28,7 +28,7 @@ function NumberField({ label, value, onChange, min = 0 }) {
 }
 
 // Edit a private draft until the owner confirms the save.
-export function KitchenLayoutEditor({ initialLayout, categories, onApply, onCancel, persistent = false }) {
+export function KitchenLayoutEditor({ initialLayout, categories, onApply, onCancel, persistent = false, autoLocations = false }) {
   const { t, formats } = useInventoryLocale();
   // Seed only a new, unsaved draft; never recreate a previously saved layout.
   const [draft, setDraft] = useState(() => initialLayout
@@ -109,7 +109,7 @@ export function KitchenLayoutEditor({ initialLayout, categories, onApply, onCanc
   return (
     <section className="card kitchen-layout kitchen-editor" aria-label={t('inventory.kitchen.editLayout')}>
       <h2 ref={headingRef} tabIndex={-1}>{t('inventory.kitchen.editLayout')}</h2>
-      <p className="muted">{t(persistent ? 'inventory.kitchen.persistentDraft' : 'inventory.kitchen.temporaryDraft')}</p>
+      <p className="muted">{t(autoLocations && persistent ? 'inventory.kitchen.autoLocationDraft' : persistent ? 'inventory.kitchen.persistentDraft' : 'inventory.kitchen.temporaryDraft')}</p>
       <fieldset className="kitchen-editor-body" disabled={saving} aria-busy={saving}>
       <div className="kitchen-wall-selector" role="group" aria-label={t('inventory.kitchen.editorChooseWall')}>
         {draft.walls.map(item => <button key={item.id} type="button" className="secondary" disabled={!!form}

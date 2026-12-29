@@ -2,11 +2,12 @@ import { useMemo, useState } from 'react';
 import { Button } from '../../components/ui/Button.jsx';
 import { shiftMonth, today } from '../../utils/dates.js';
 import { isFreezerIngredient } from '../../domain/freezerItemType.js';
+import { CategoryClassificationEditor, ExpenseBreakdown } from './ExpenseBreakdown.jsx';
 import { useFoodBudgetSettings } from './useFoodBudgetSettings.js';
 import {
   aggregateBudgetPurchases, basketComparison, basketEstimate, budgetCsv, budgetMonthRange,
   budgetProgress, hypotheticalAvoidedCost, inventoryEstimate, parseBudgetCents,
-  recipeEstimate, recordedPriceIndex, validRange, wasteEstimate
+  recipeEstimate, recordedPriceIndex, validRange, wasteEstimate, spendingProjection
 } from './budgetAnalytics.js';
 import './foodBudget.css';
 
@@ -26,15 +27,6 @@ function CostSummary({ result, t, formats }) {
       </ul>
     </details>}
   </div>;
-}
-
-function KeyValueList({ title, entries, formats, t }) {
-  return <section>
-    <h3>{title}</h3>
-    {entries.length === 0 ? <p className="muted">{t('budget.noExpenses')}</p> : <dl className="budget-values">
-      {entries.map(row => <div key={row.id}><dt>{row.label || t('budget.' + (row.id === 'coupon' ? 'coupon' : 'unclassified'))}</dt><dd>{costValue(formats, row.amountCents)}</dd></div>)}
-    </dl>}
-  </section>;
 }
 
 function ProductEntry({ products, t, onAdd, waste, disabled }) {
@@ -64,11 +56,12 @@ function ProductEntry({ products, t, onAdd, waste, disabled }) {
   </div>;
 }
 
-function BudgetEditor({ snapshot, currentRevision, month, products, saving, save, cancel, t, formats }) {
+function BudgetEditor({ snapshot, currentRevision, month, products, categories, saving, save, cancel, t, formats }) {
   const [monthly, setMonthly] = useState(() => Object.hasOwn(snapshot.settings.monthly, month) ? String(snapshot.settings.monthly[month] / 100) : '');
   const [meal, setMeal] = useState(() => snapshot.settings.mealCents === null ? '' : String(snapshot.settings.mealCents / 100));
   const [basket, setBasket] = useState(() => [...snapshot.settings.basket]);
   const [waste, setWaste] = useState(() => [...snapshot.settings.waste]);
+  const [classification, setClassification] = useState(() => snapshot.settings.classification ?? { categories: {}, expenses: {} });
   const [error, setError] = useState('');
   const eligible = products.filter(x => ['g', 'ml', 'pieces'].includes(x.packUnit) && x.packSize > 0);
   const latest = currentRevision === snapshot.revision;
@@ -80,7 +73,8 @@ function BudgetEditor({ snapshot, currentRevision, month, products, saving, save
       const months = { ...snapshot.settings.monthly };
       if (amount === null) delete months[month];
       else months[month] = amount;
-      next = { monthly: months, mealCents: parseBudgetCents(meal), basket, waste };
+      next = { monthly: months, mealCents: parseBudgetCents(meal), basket, waste,
+        ...((snapshot.settings.classification || Object.keys(classification.categories).length || Object.keys(classification.expenses).length) ? { classification } : {}) };
     } catch { setError('invalidMoney'); return; }
     const result = await save(next, snapshot.revision);
     if (result === 'saved') cancel();
@@ -92,6 +86,7 @@ function BudgetEditor({ snapshot, currentRevision, month, products, saving, save
       <p className="muted">{t('budget.settingsHint')}</p>
       <label>{t('budget.monthlyAmount')}<input inputMode="decimal" value={monthly} onChange={event => setMonthly(event.target.value)}/></label>
       <label>{t('budget.comparableAmount')}<input inputMode="decimal" value={meal} onChange={event => setMeal(event.target.value)}/></label>
+      <CategoryClassificationEditor categories={categories ?? []} classification={classification} setClassification={setClassification} t={t}/>
       <h3>{t('budget.basket')}</h3>
       <p className="muted">{t('budget.basketHint')}</p>
       <ul className="budget-list">
@@ -126,6 +121,8 @@ function exportReport({ range, report, waste, formats, t }) {
     [t('budget.recordedSavings'), '', '', '', money(report.savingsCents)],
     ...report.rows.map(row => [t(row.itemized ? 'budget.itemized' : 'budget.unclassified'), row.date, row.shop, row.description, money(row.totalCents)]),
     ...report.categories.map(row => [t('budget.categories'), '', '', row.label || t(row.id === 'coupon' ? 'budget.coupon' : 'budget.unclassified'), money(row.amountCents)]),
+    ...report.groups.map(row => [t('budget.groups'), '', '', t('budget.group.' + row.id), money(row.amountCents)]),
+    ...report.products.map(row => [t('budget.products'), '', '', row.label || t('budget.' + (row.id === 'coupon' ? 'coupon' : 'unclassified')), money(row.amountCents)]),
     ...report.shops.map(row => [t('budget.shops'), '', row.label || t('budget.unclassified'), '', money(row.amountCents)]),
     ...waste.lines.map(row => [t('budget.waste'), row.date, '', row.name, row.amountCents === null ? t('budget.noPrice') : money(row.amountCents)])];
   const url = URL.createObjectURL(new Blob([budgetCsv(rows, formats.locale)], { type: 'text/csv;charset=utf-8' }));
@@ -156,15 +153,29 @@ export function FoodBudget({ client, data, purchases, month, confirmed, t, forma
   const settings = snapshot.settings;
   const defaultRange = budgetMonthRange(month);
   const range = customRange ?? defaultRange;
-  const monthlyReport = aggregateBudgetPurchases(data, purchases, defaultRange.from, defaultRange.to);
+  const monthlyReport = aggregateBudgetPurchases(data, purchases, defaultRange.from, defaultRange.to, settings.classification);
   const budget = settings.monthly[month] ?? null;
-  const progress = budgetProgress(monthlyReport?.totalCents, budget);
-  const report = aggregateBudgetPurchases(data, purchases, range.from, range.to);
+  const progress = budgetProgress(monthlyReport?.foodTotalCents, budget);
+  const report = aggregateBudgetPurchases(data, purchases, range.from, range.to, settings.classification);
   const monthFormat = new Intl.DateTimeFormat(formats.locale, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const projection = spendingProjection(monthlyReport, month, now);
+  const comparisonTo = now.slice(0, 7) === month ? now : defaultRange.to;
+  const previousMonth = budgetMonthRange(shiftMonth(month, -1));
+  const previousYear = budgetMonthRange(shiftMonth(month, -12));
+  const sameDay = period => month < now.slice(0, 7) ? period.to : period.from.slice(0, 7) + '-' + String(Math.min(Number(comparisonTo.slice(-2)), Number(period.to.slice(-2)))).padStart(2, '0');
+  const comparable = aggregateBudgetPurchases(data, purchases, defaultRange.from, comparisonTo, settings.classification);
+  const previousComparable = aggregateBudgetPurchases(data, purchases, previousMonth.from, sameDay(previousMonth), settings.classification);
+  const yearComparable = aggregateBudgetPurchases(data, purchases, previousYear.from, sameDay(previousYear), settings.classification);
+  const yearStart = month.slice(0, 4) + '-01-01';
+  const prevYearStart = previousYear.from.slice(0, 4) + '-01-01';
+  const annual = aggregateBudgetPurchases(data, purchases, yearStart, comparisonTo, settings.classification);
+  const previousAnnual = aggregateBudgetPurchases(data, purchases, prevYearStart, sameDay(previousYear), settings.classification);
+  const diff = (a, b) => month <= now.slice(0, 7) && a && b && !a.incomplete && !b.incomplete &&
+    a.rows.length && b.rows.length && Number.isSafeInteger(a.totalCents - b.totalCents) ? a.totalCents - b.totalCents : null;
   const historical = Array.from({ length: 6 }, (_, index) => {
     const ym = shiftMonth(month, index - 5);
     const dates = budgetMonthRange(ym);
-    return { ym, total: aggregateBudgetPurchases(data, purchases, dates.from, dates.to)?.totalCents,
+    return { ym, total: aggregateBudgetPurchases(data, purchases, dates.from, dates.to, settings.classification)?.foodTotalCents,
       budget: settings.monthly[ym] ?? null };
   });
   const inventory = inventoryEstimate(data, index, now);
@@ -181,18 +192,32 @@ export function FoodBudget({ client, data, purchases, month, confirmed, t, forma
       <Button variant="outline" onClick={() => setEditing(editing ? null : snapshot)} aria-expanded={Boolean(editing)} disabled={saving}>{t('budget.configure')}</Button>
     </div>
     {editing && <BudgetEditor key={month} snapshot={editing} currentRevision={snapshot.revision} month={month}
-      products={data.products} saving={saving} t={t} formats={formats} save={save} cancel={() => setEditing(null)}/>}
+      products={data.products} categories={data.categories} saving={saving} t={t} formats={formats} save={save} cancel={() => setEditing(null)}/>}
     <p className="muted">{t('budget.allExpensesHint')}</p>
     <div className="budget-progress" data-over={Boolean(progress?.over)}>
       <span>{t('budget.monthlySpent')} <strong>{costValue(formats, monthlyReport?.totalCents)}</strong></span>
+      <span>{t('budget.group.food')} <strong>{costValue(formats, monthlyReport?.foodTotalCents)}</strong></span>
+      <span>{t('budget.group.unclassified')} <strong>{costValue(formats, monthlyReport?.unclassifiedCents)}</strong></span>
+      {['pets', 'household', 'other'].map(group => <span key={group}>{t('budget.group.' + group)}
+        <strong>{costValue(formats, monthlyReport && (monthlyReport.groups.find(row => row.id === group)?.amountCents ?? 0))}</strong></span>)}
+      {month === now.slice(0, 7) && <span>{t('budget.projectedTotal')} <strong>{costValue(formats, projection)}</strong>
+        <small>{t(projection === null ? 'budget.projectionUnavailable' : 'budget.projectionHint')}</small></span>}
       <span>{t('budget.monthlyBudget')} <strong>{costValue(formats, budget)}</strong></span>
       {progress ? <>
         <span className="budget-balance">{t(progress.over ? 'budget.over' : 'budget.remaining')} <strong>{costValue(formats, Math.abs(progress.remainingCents))}</strong></span>
         <progress value={Math.min(1, progress.fraction)} max="1" aria-label={t('budget.progress')}/>
       </> : <p className="muted">{t('budget.noBudget')}</p>}
     </div>
+    {monthlyReport?.incomplete > 0 && <p role="alert">{t('budget.partialLedger')}</p>}
+    {monthlyReport?.detailRows.some(row => row.group === 'unclassified' || row.group === 'coupon') &&
+      <p className="muted" role="status">{t('budget.partialFoodBalance')}</p>}
     <details className="budget-detail">
       <summary>{t('budget.history')}</summary>
+      <dl className="budget-values">
+        <div><dt>{t('budget.compareMonth')}</dt><dd>{costValue(formats, diff(comparable, previousComparable))}</dd></div>
+        <div><dt>{t('budget.compareYear')}</dt><dd>{costValue(formats, diff(comparable, yearComparable))}</dd></div>
+        <div><dt>{t('budget.compareYearToDate')}</dt><dd>{costValue(formats, diff(annual, previousAnnual))}</dd></div>
+      </dl>
       <dl className="budget-values">
         {historical.map(row => <div key={row.ym}><dt>{monthFormat.format(new Date(row.ym + '-01T00:00:00Z'))}</dt>
           <dd>{costValue(formats, row.total)} / {costValue(formats, row.budget)}</dd></div>)}
@@ -203,6 +228,8 @@ export function FoodBudget({ client, data, purchases, month, confirmed, t, forma
       <div className="budget-fields">
         <label>{t('budget.from')}<input type="date" value={range.from} onChange={event => setCustomRange({ ...range, from: event.target.value })}/></label>
         <label>{t('budget.to')}<input type="date" value={range.to} onChange={event => setCustomRange({ ...range, to: event.target.value })}/></label>
+        <Button type="button" variant="outline" onClick={() => setCustomRange({ from: month.slice(0, 4) + '-01-01', to: month.slice(0, 4) + '-12-31' })}>{t('budget.selectedYear')}</Button>
+        <Button type="button" variant="outline" onClick={() => setCustomRange(budgetMonthRange(shiftMonth(month, -1)))}>{t('budget.previousMonth')}</Button>
         <Button type="button" variant="ghost" onClick={() => setCustomRange(null)}>{t('budget.resetRange')}</Button>
       </div>
       {report ? <>
@@ -212,10 +239,8 @@ export function FoodBudget({ client, data, purchases, month, confirmed, t, forma
         </dl>
         {report.incomplete > 0 && <p role="alert">{t('budget.partialLedger')}</p>}
         <p className="muted">{t('budget.accountingHint')}</p>
-        <div className="budget-columns">
-          <KeyValueList title={t('budget.categories')} entries={report.categories} formats={formats} t={t}/>
-          <KeyValueList title={t('budget.shops')} entries={report.shops} formats={formats} t={t}/>
-        </div>
+        <ExpenseBreakdown key={range.from + ':' + range.to} report={report} snapshot={snapshot}
+          save={save} saving={saving} t={t} formats={formats}/>
         <h3>{t('budget.waste')}</h3><CostSummary result={waste} t={t} formats={formats}/>
         <Button type="button" variant="outline" onClick={() => exportReport({ range, report, waste, formats, t })}>{t('budget.csv')}</Button>
       </> : <p role="alert">{t('budget.rangeError')}</p>}

@@ -55,3 +55,14 @@ export function summarizeSpending(monthPurchases, purchases, spendMonth, retaile
     legendShops
   };
 }
+
+
+// Read only the committed V2 snapshot, never the projected outbox view.
+export function confirmedSpendingSnapshot(confirmedData, activeHouseholdId, voidedExpenses, confirmed, month) {
+  if (!confirmed || confirmedData?.storageVersion !== 2 || !activeHouseholdId ||
+      confirmedData.householdId !== activeHouseholdId || !(voidedExpenses instanceof Set)) return null;
+  const purchases = confirmedData.purchases.filter(purchase => !voidedExpenses.has(purchase.id));
+  const monthPurchases = selectMonthPurchases(confirmedData.purchases, month);
+  return { data: confirmedData, purchases, monthPurchases,
+    ...summarizeSpending(monthPurchases.filter(purchase => !voidedExpenses.has(purchase.id)), purchases, month, confirmedData.retailers) };
+}

@@ -46,7 +46,9 @@ export function renameLegacyPantryLocation(data, request) {
     // Do not silently adopt previously orphaned stock or product defaults.
     return false;
   }
-  data.categories.find(location => location.id === locationId).name = name;
+  const category = data.categories.find(location => location.id === locationId);
+  category.name = name;
+  delete category.autoKitchen;
   for (const item of data.stock) if (item.location === expectedName) item.location = name;
   for (const item of data.catalog) if (item.defaultLocation === expectedName) item.defaultLocation = name;
   return true;

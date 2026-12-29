@@ -182,3 +182,29 @@ same purchase ID and reviewed input after an offline/online reconnect and
 reopening. Physical Android
 backgrounding/app eviction must still be verified, and browser storage
 eviction/quota/private-mode failures cannot be prevented by a web app.
+
+### Long receipts and store-specific OCR parsing
+
+The default Paddle reader is preserved for ordinary receipts. A substantially
+incomplete long receipt may automatically be compared with the local adaptive
+Tesseract reader; a contradictory retailer, date or total is never silently
+substituted. The original reading remains available for comparison. An engine
+loading failure still permits the user to retry Paddle on the same captured
+photo, without repeating capture.
+
+For a tall, unfinished receipt with an independently recognized printed total
+and a stable right-hand price column, the adaptive reader can reread separate
+description and price columns using observed geometry. A bounded number of
+ambiguous cells may be reread, but an amount is never inferred from the
+difference to the receipt total. The candidate must contain an exact sum of
+independently read prices. Names are associated spatially; quantity and
+unit-price details are used only when their arithmetic independently agrees
+with the printed amount. Remaining uncertain names are blank, editable rows
+marked for review, not invented products or a reconciled purchase. Neither
+engine writes household data automatically.
+
+The DM adapter recognizes the currency-before-total format and numeric VAT
+suffixes only in its store-specific context, while PAYBACK loyalty summaries
+are excluded from merchandise. Synthetic browser regressions cover long
+receipts and numeric VAT on mobile and desktop. No real household receipt,
+photo or recognized private data is included in source or fixtures.

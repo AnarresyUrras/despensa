@@ -85,3 +85,37 @@ test('compares real v2 historical prices, confirms selected proposals, preserves
   expect(await list(a,shared,'purchase')).toEqual(purchases);
   expect(await plans(a,shared)).toHaveLength(1);
 });
+
+test('forecasts the next confirmed shop from an active promotion without booking expenditure',async({page,ownerHousehold:{a,shared}})=>{
+  const id='product-'+randomUUID();
+  const product={id,name:'Fixture forecast rice',ean:'',categoryId:null,defaultLocationId:null,stockUnit:'packages',packSize:500,packUnit:'g'};
+  const offer={usualCents:500,targetCents:200,observations:[{id:randomUUID(),date:today(),shop:'Fixture market',amountCents:100,size:500,unit:'g'}]};
+  expect((await rpc(a,shared,'mutate_normalized_catalog_offer',{id,expectedProduct:null,expectedOffer:null,product,offer})).error).toBeNull();
+  const promoId=randomUUID();
+  const promo={productId:id,date:today(),validFrom:today(),validUntil:today(),active:true,source:'Fixture flyer',
+    shop:'Fixture market',amountCents:125,size:500,unit:'g'};
+  expect((await a.client.rpc('save_active_promotion',{p_household_id:shared.id,p_id:promoId,p_expected_revision:0,p_data:promo})).error).toBeNull();
+  expect((await rpc(a,shared,'add_promotion_to_shopping',{id:promoId,revision:1,packages:2})).error).toBeNull();
+  const budget={monthly:{[today().slice(0,7)]:1000},mealCents:null,basket:[],waste:[],classification:{categories:{},expenses:{}}};
+  expect((await a.client.rpc('save_household_food_budget',{p_household_id:shared.id,p_expected_revision:0,p_settings:budget})).error).toBeNull();
+  await signIn(page,a);
+  await nav(page,'Einkaufsliste');
+  const panel=page.getByRole('region',{name:'Nächster Einkauf',exact:true});
+  await expect(panel.locator('.shopping-forecast-total')).toContainText(/2,50\s*€/u);
+  await expect(panel).toContainText('Keine vollständige Prognose');
+  await panel.getByText('Geschäfte und Preisquellen',{exact:true}).click();
+  await expect(panel).toContainText(/Gültiges Angebot bis/u);
+  await expect(panel).toContainText('2 × 500 g');
+  await expect.poll(()=>panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await button(panel,'Zu den Ausgaben').click();
+  await expect(panel.locator('.shopping-forecast-total')).toContainText(/2,50\s*€/u);
+  await button(panel,'Zur Einkaufsliste').click();
+  await button(page,product.name+' abhaken').click();
+  await expect(panel).toContainText('Keine offenen bestätigten Einkaufsartikel.');
+  await expect(panel).toContainText(/Voraussichtlich verbleibend:\s*10,00\s*€/u);
+  expect(await list(a,shared,'purchase')).toEqual([]);
+  expect(await list(a,shared,'stock')).toEqual([]);
+  await button(panel,'Zu den Ausgaben').click();
+  await button(page,'Vorheriger Monat').click();
+  await expect(panel).toContainText('Eine Budgetprognose ist nur für den laufenden Monat verfügbar.');
+});

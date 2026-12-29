@@ -1,10 +1,11 @@
 import { normaParser } from './norma.js';
 import { reweParser } from './rewe.js';
 import { lidlParser } from './lidl.js';
+import { dmParser } from './dm.js';
 
 // Unknown retailers continue to use the generic parser. Add new retailer
 // strategies here once their layouts are covered by regression fixtures.
-const retailerParsers = [normaParser, reweParser, lidlParser];
+const retailerParsers = [normaParser, reweParser, lidlParser, dmParser];
 
 export function detectRetailerParser(header, lines, knownRetailer) {
   const matches = retailerParsers.filter(parser => parser.matches(header));

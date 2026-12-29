@@ -32,8 +32,47 @@ function parseSpatialReceipt({ text, spatialText }, options) {
   return { ...candidate, rawText: original.rawText, spatialText };
 }
 
+// An independent receipt column pass may have observed a printed amount but
+// no readable description at the same row. Keep that real amount editable
+// without inventing a product name or marking the review complete. Require
+// the complete observed prices to sum to a separately read printed total.
+function parseColumnDraft(input, options) {
+  const rows=input.columnRows;
+  if (!Array.isArray(rows)||rows.length<12||rows.length>100) return null;
+  const original=parseReceipt(input.text,options);
+  if (!Number.isSafeInteger(original.totalCents)||original.totalCents<=0||original.totalEvidenceConflict) return null;
+  const items=[];
+  for(const row of rows){
+    if (!row||typeof row.money!=='string'||!/^\d{1,4},\d{2}$/u.test(row.money)||
+        !(row.name===null||typeof row.name==='string')||!(row.detail===null||typeof row.detail==='string')) return null;
+    const amountCents=Math.round(Number(row.money.replace(',','.'))*100);
+    if (!Number.isSafeInteger(amountCents)||amountCents<=0) return null;
+    if (row.name===null) {
+      if(row.detail!==null) return null;
+      items.push({description:'',kind:'product',quantity:null,unit:null,unitPriceCents:null,amountCents,
+        rawLine:row.money,unresolvedDescription:true});
+      continue;
+    }
+    const candidate=parseReceipt(row.name+' '+row.money+(row.detail?'\n'+row.detail:''),options);
+    if (candidate.items.length!==1||candidate.items[0].amountCents!==amountCents||
+        (row.detail&&(candidate.items[0].quantity===null||candidate.items[0].unitPriceCents===null)))return null;
+    items.push(candidate.items[0]);
+  }
+  const expectedLines=rows.flatMap(row=>[row.name?row.name+' '+row.money:row.money,...(row.detail?[row.detail]:[])]);
+  const rawLines=input.text.split(/\r?\n/u).map(line=>line.trim()).filter(Boolean);
+  const body=rawLines.slice(-1-expectedLines.length,-1);
+  if(body.length!==expectedLines.length||body.some((line,index)=>line!==expectedLines[index]))return null;
+  const subtotalCents=items.reduce((sum,item)=>sum+item.amountCents,0);
+  if(subtotalCents!==original.totalCents) return null;
+  const unresolvedDescriptionCount=items.filter(item=>item.unresolvedDescription).length;
+  return {...original,items,subtotalCents,differenceCents:0,
+    unresolvedDescriptionCount,reconciled:unresolvedDescriptionCount===0&&original.reconciled};
+}
+
 // A numeric retry is independent evidence, not an accepted correction.
 export function parseReceiptOcr(input, options) {
+  const columnDraft=parseColumnDraft(input,options);
+  if(columnDraft)return columnDraft;
   const original = parseSpatialReceipt(input, options);
   if (original.totalEvidenceConflict || original.totalCents !== null || !input.numericTotalText || original.taxTotalSuggestionCents != null || original.paymentTotalSuggestionCents != null) return original;
   const candidate = parseReceipt(input.numericTotalText, options);

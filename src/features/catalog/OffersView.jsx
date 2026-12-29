@@ -1,5 +1,6 @@
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { useState } from 'react';
+import { ProductPriceHistory } from '../pricing/PriceAnalysis.jsx';
 import { LocationSelect } from '../../components/ui/LocationSelect.jsx';
 import { effectiveLocationId, legacyLocationId } from '../../domain/legacyLocationSelection.js';
 import { Plus, ScanLine, History, Pencil, Trash2, Check, ShoppingCart, Package, ChevronRight, Tag, Info } from 'lucide-react';
@@ -11,9 +12,10 @@ import { EditForm } from '../../components/ui/EditForm.jsx';
 import { Button, IconButton } from '../../components/ui/Button.jsx';
 import { NormalizedPurchaseForm } from '../spending/NormalizedPurchaseForm.jsx';
 import { normalizedOfferPurchaseDraft } from './normalizedOffers.js';
+import { ActivePromotions } from './ActivePromotions.jsx';
 import './offers.css';
 
-const filters = [
+const legacyFilters = [
   { id: 'all', label: 'catalog.filter.all' },
   { id: 'offer', label: 'catalog.filter.offer' },
   { id: 'target', label: 'catalog.filter.target' }
@@ -88,7 +90,7 @@ function PriceBadge({ verdict, best, t }) {
 }
 
 function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, setOpenHistory,
-  startEdit, deleteCatalog, verdictFor, offerPrice, setOfferPrice, savePrice, buyProduct, deletePrice, canBookPurchase = true, ready = true, t, formats, display }) {
+  startEdit, deleteCatalog, verdictFor, offerPrice, setOfferPrice, savePrice, buyProduct, deletePrice, canBookPurchase = true, ready = true, t, formats, display, priceHistory, priceHistoryDate }) {
   const [priceShop, setPriceShop] = useState(() => rows.find(r => offerPrice[p.id + '|' + r.shop])?.shop ?? null);
   const [purchaseShop, setPurchaseShop] = useState(null);
   const availablePurchases = rows.filter(row => row.last);
@@ -155,8 +157,10 @@ function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, 
           <Button variant="ghost" onClick={() => setPriceShop(null)}>{t('catalog.price.close')}</Button>
         </div>
       )}
+      {p.normalizedProduct && priceHistory !== undefined && <ProductPriceHistory key={p.id} product={p} observations={priceHistory} end={priceHistoryDate} t={t} formats={formats}/>}
       {openHistory[p.id] && <section className="ux07-history">
         <h3>{t('catalog.history.heading')}</h3>
+        {p.normalizedProduct && <p className="muted">{t('priceAnalysis.manualHistoryHint')}</p>}
         {!history.length && <p className="muted">{t('catalog.history.empty')}</p>}
         {history.map((h, i) => <div key={i} className="ux07-retailer">
           <div className="ux07-grow"><b>{h.shop || '–'}</b><small>{t('catalog.history.dateAndUnitPrice', { date: formats.formatDate(h.date), price: display.unitPrice(h.price, h.size || p.packSize || 1, h.unit === 'pieces' ? 'Stk' : h.unit ?? p.unit) })}</small>
@@ -172,9 +176,10 @@ function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, 
 export function OffersView({ initialSelectedId, catalogForm, setCatalogForm, locations, addCatalog, onScan, catalogCount,
   searchBox, catalogView, isEditing, cancelEdit, saveCatalog, shopsOf, lastPrice, offerStock,
   addToStock, openHistory, setOpenHistory, startEdit, deleteCatalog, verdictFor, offerPrice, setOfferPrice,
-  savePrice, buyProduct, deletePrice, normalizedData, normalizedOffersReady = true, onNormalizedPurchase, t: translator, formats: formatters }) {
+  savePrice, buyProduct, deletePrice, normalizedData, normalizedOffersReady = true, priceHistory, priceHistoryDate, onNormalizedPurchase, promotions, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const display = catalogPresentation(t, formats);
+  const filters = promotions ? [legacyFilters[0], { id: 'offer', label: 'promotions.historicalOffer' }, { id: 'target', label: 'promotions.historicalTarget' }] : legacyFilters;
   const ready = !normalizedData || normalizedOffersReady;
   const [formOpen, setFormOpen] = useState(() => Boolean(catalogForm.ean || catalogForm.name || catalogForm.usual || catalogForm.size || catalogForm.target));
   const [selectedId, setSelectedId] = useState(initialSelectedId ?? null);
@@ -215,6 +220,10 @@ export function OffersView({ initialSelectedId, catalogForm, setCatalogForm, loc
           setPurchaseDraft(null);
         }}/>}
       {formVisible && <CatalogForm catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={locations} addCatalog={addCatalog} ready={ready} t={t}/>}
+      {promotions && <ActivePromotions key={normalizedData.householdId} promotions={promotions.connection} rows={promotions.rows}
+        products={promotions.products} categories={normalizedData.categories} today={promotions.today} busy={promotions.busy}
+        onAdd={promotions.onAdd} initialProductId={selected?.product.id} t={t} formats={formats}/>}
+      {promotions && <p className="muted">{t('promotions.historicalHint')}</p>}
       <div className="ux07-offers-grid">
         <section className="card ux07-catalog" aria-label={t('catalog.list.label')}>
           <h2>{t('catalog.list.heading', { count: display.number(catalogCount) })}</h2>
@@ -232,7 +241,7 @@ export function OffersView({ initialSelectedId, catalogForm, setCatalogForm, loc
           </div>
         </section>
         {selected && (isEditing(selected.product.id) ? <EditForm key={selected.product.id} fields={catalogFields(locations, t).filter(([field]) => !normalizedData || field !== 'bestPrice')} t={t} initial={{ ...selected.product, defaultLocationId: normalizedData ? selected.product.defaultLocationId ?? '' : legacyLocationId(locations, selected.product.defaultLocation), packSize: selected.product.packSizeKnown === false ? '' : selected.product.packSize }} busy={!ready} onCancel={cancelEdit} onSave={f => saveCatalog(selected.product.id, f)}/> :
-          <ProductDetail key={selected.product.id} product={selected.product} rows={selected.rows} offerStock={offerStock} addToStock={addToStock} openHistory={openHistory} setOpenHistory={setOpenHistory} startEdit={startEdit} deleteCatalog={deleteCatalog} verdictFor={verdictFor} offerPrice={offerPrice} setOfferPrice={setOfferPrice} savePrice={savePrice} buyProduct={startPurchase} canBookPurchase={!normalizedData || Boolean(onNormalizedPurchase)} ready={ready} deletePrice={deletePrice} t={t} formats={formats} display={display}/>)}
+          <ProductDetail key={selected.product.id} product={selected.product} rows={selected.rows} offerStock={offerStock} addToStock={addToStock} openHistory={openHistory} setOpenHistory={setOpenHistory} startEdit={startEdit} deleteCatalog={deleteCatalog} verdictFor={verdictFor} offerPrice={offerPrice} setOfferPrice={setOfferPrice} savePrice={savePrice} buyProduct={startPurchase} canBookPurchase={!normalizedData || Boolean(onNormalizedPurchase)} ready={ready} deletePrice={deletePrice} t={t} formats={formats} display={display} priceHistory={priceHistory} priceHistoryDate={priceHistoryDate}/>)}
       </div>
     </div>
   );
