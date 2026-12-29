@@ -5,10 +5,14 @@ DECLARE
   owner_id uuid:=gen_random_uuid();
   peer_id uuid:=gen_random_uuid();
   outsider_id uuid:=gen_random_uuid();
-  hid uuid:=gen_random_uuid();
-  pid text:='product-'||gen_random_uuid();
-  loc text:='loc-'||gen_random_uuid();
-  stock_id text:='stock-'||gen_random_uuid();
+  hid uuid;
+  invite text;
+  pid text;
+  loc text;
+  stock_id text;
+  stock_result jsonb;
+  stock_before jsonb;
+  ledger_before jsonb;
   promo_id uuid:=gen_random_uuid();
   op uuid:=gen_random_uuid();
   today date:=(now() AT TIME ZONE 'Europe/Berlin')::date;
@@ -23,22 +27,20 @@ BEGIN
   INSERT INTO auth.users(id,aud,role,email)
     SELECT u,'authenticated','authenticated',u||'@example.invalid'
     FROM unnest(ARRAY[owner_id,peer_id,outsider_id]) u;
-  INSERT INTO public.households(id,name,join_code,created_by)
-    VALUES(hid,'Fictional promotion',upper(substr(replace(hid::text,'-',''),1,10)),owner_id);
-  INSERT INTO public.household_members(household_id,user_id,role) VALUES(hid,owner_id,'owner'),(hid,peer_id,'member');
-  UPDATE public.household_storage_contracts SET version=2 WHERE household_id=hid;
-  product:=jsonb_build_object('id',pid,'name','Fixture rice','ean','','categoryId',NULL,
-    'defaultLocationId',NULL,'stockUnit','packages','packSize',500,'packUnit','g');
-  INSERT INTO public.household_storage_v2_transactions VALUES(hid,pg_current_xact_id());
-  INSERT INTO public.household_items(household_id,id,kind,data,client) VALUES
-    (hid,pid,'product',product,NULL),
-    (hid,loc,'location',jsonb_build_object('id',loc,'type','cabinet','number',1,'customName',NULL),NULL),
-    (hid,stock_id,'stock',jsonb_build_object('id',stock_id,'productId',pid,'locationId',loc,
-      'closed',1,'opened',0,'openedRemaining',NULL,'remainingEstimated',false,'min',2,'expiry','','notes',''),NULL);
-  SET CONSTRAINTS ALL IMMEDIATE;
-  DELETE FROM public.household_storage_v2_transactions WHERE household_id=hid;
   PERFORM set_config('request.jwt.claim.sub',owner_id::text,true);
   SET LOCAL ROLE authenticated;
+  hid:=public.create_normalized_household('Fictional promotion');
+  SELECT join_code INTO STRICT invite FROM public.households WHERE id=hid;
+  PERFORM set_config('request.jwt.claim.sub',peer_id::text,true);
+  PERFORM public.join_household(invite);
+  PERFORM set_config('request.jwt.claim.sub',owner_id::text,true);
+  SELECT id INTO STRICT loc FROM public.household_items WHERE household_id=hid AND kind='location' AND data->>'type'='cabinet';
+  stock_result:=public.create_normalized_manual_stock(hid,gen_random_uuid(),jsonb_build_object(
+    'name','Fixture rice','ean','','locationId',loc,'freezerLayoutId',NULL,'freezerBoxId',NULL,
+    'stockUnit','packages','packSize',500,'packUnit','g','closed',1,'opened',0,
+    'openedRemaining',NULL,'remainingEstimated',false,'min',2,'expiry',''));
+  pid:=stock_result->>'productId'; stock_id:=stock_result->>'stockId';
+  SELECT data INTO STRICT stock_before FROM public.household_items WHERE household_id=hid AND id=stock_id;
   promotion:=jsonb_build_object('productId',pid,'shop','Fixture market','date',today,'amountCents',100,'size',500,
     'unit','g','validFrom',today,'validUntil',today+5,'source','Fictional flyer','active',true);
   IF public.save_active_promotion(hid,promo_id,0,promotion)<>1 THEN RAISE EXCEPTION 'Promotion save failed'; END IF;
@@ -62,12 +64,20 @@ BEGIN
     PERFORM public.add_promotion_to_shopping(hid,op,payload);
     RAISE EXCEPTION 'Low-stock automatic need duplicated';
   EXCEPTION WHEN SQLSTATE 'PT409' THEN NULL; END;
-  RESET ROLE;
-  INSERT INTO public.household_storage_v2_transactions VALUES(hid,pg_current_xact_id());
-  UPDATE public.household_items SET data=jsonb_set(data,'{min}','0'::jsonb) WHERE household_id=hid AND id=stock_id;
-  SET CONSTRAINTS ALL IMMEDIATE;
-  DELETE FROM public.household_storage_v2_transactions WHERE household_id=hid;
-  SET LOCAL ROLE authenticated;
+  -- Use a different existing catalog product for the no-overlap path
+  -- rather than bypassing normalized storage guards to change stock.
+  pid:='product-'||gen_random_uuid();
+  product:=jsonb_build_object('id',pid,'name','Fixture beans','ean','','categoryId',NULL,
+    'defaultLocationId',NULL,'stockUnit','packages','packSize',500,'packUnit','g');
+  PERFORM public.mutate_normalized_catalog_offer(hid,gen_random_uuid(),jsonb_build_object(
+    'id',pid,'expectedProduct',NULL,'expectedOffer',NULL,'product',product,
+    'offer','{"usualCents":300,"targetCents":150,"observations":[]}'::jsonb));
+  promo_id:=gen_random_uuid();
+  promotion:=promotion||jsonb_build_object('productId',pid);
+  IF public.save_active_promotion(hid,promo_id,0,promotion)<>1 THEN RAISE EXCEPTION 'Second promotion save failed'; END IF;
+  payload:=jsonb_build_object('id',promo_id,'revision',1,'packages',2);
+  SELECT coalesce(jsonb_agg(data ORDER BY id),'[]'::jsonb) INTO ledger_before
+    FROM public.household_items WHERE household_id=hid AND kind IN ('purchase','log');
   PERFORM set_config('request.jwt.claim.sub',peer_id::text,true);
   IF NOT EXISTS(SELECT 1 FROM public.active_promotions WHERE household_id=hid AND id=promo_id) THEN RAISE EXCEPTION 'Peer read denied'; END IF;
   changed:=promotion||jsonb_build_object('amountCents',90);
@@ -94,10 +104,11 @@ BEGIN
   payload:=payload||'{"revision":2}';
   receipt:=public.add_promotion_to_shopping(hid,op,payload);
   SELECT data INTO STRICT item FROM public.household_items WHERE household_id=hid AND id=receipt->>'shoppingId';
-  IF item IS DISTINCT FROM jsonb_build_object('id','offer-shopping:'||op,'name','Fixture rice','qty',1000,'unit','g','note','Fixture market','done',false)
+  IF item IS DISTINCT FROM jsonb_build_object('id','offer-shopping:'||op,'name','Fixture beans','qty',1000,'unit','g','note','Fixture market','done',false)
     OR public.add_promotion_to_shopping(hid,op,payload) IS DISTINCT FROM receipt||'{"replayed":true}'::jsonb
-    OR EXISTS(SELECT 1 FROM public.household_items WHERE household_id=hid AND kind IN ('purchase','log'))
-    OR (SELECT data->>'closed' FROM public.household_items WHERE household_id=hid AND id=stock_id)<>'1' THEN
+    OR (SELECT coalesce(jsonb_agg(data ORDER BY id),'[]'::jsonb) FROM public.household_items
+      WHERE household_id=hid AND kind IN ('purchase','log')) IS DISTINCT FROM ledger_before
+    OR (SELECT data FROM public.household_items WHERE household_id=hid AND id=stock_id) IS DISTINCT FROM stock_before THEN
     RAISE EXCEPTION 'Shopping proposal made incorrect mutations'; END IF;
   BEGIN
     PERFORM public.add_promotion_to_shopping(hid,gen_random_uuid(),payload);
