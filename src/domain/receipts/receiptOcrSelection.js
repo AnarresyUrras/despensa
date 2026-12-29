@@ -1,7 +1,7 @@
 import { parseReceipt } from './receiptParser.js';
 
 const itemKey = item => JSON.stringify([item.description, item.kind, item.amountCents,
-  item.quantity, item.unit, item.unitPriceCents]);
+  item.quantity, item.unit, item.unitPriceCents, item.unitPriceUnit ?? item.unit]);
 
 function retainsItems(original, candidate) {
   const counts = new Map();

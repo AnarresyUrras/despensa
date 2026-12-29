@@ -1,4 +1,5 @@
 import { receiptValidationError } from './receiptValidationError.js';
+import { canonicalPackageMeasure, receiptQuantityMatches } from '../packageMeasure.js';
 // OCR is evidence, not an inventory mutation. Every product association
 // and package quantity must be explicitly reviewed in the shared form.
 const money = cents => Number.isSafeInteger(cents) ? (cents / 100).toFixed(2) : '';
@@ -22,14 +23,17 @@ export function createNormalizedReceiptDraft(receipt, createId = () => crypto.ra
     if (item.kind === 'return' || item.amountCents < 0) {
       throw receiptValidationError('unsupportedReturn', 'Retouren oder nicht zugeordnete Rabatte müssen separat geprüft werden.');
     }
-    const reliableQuantity = item.kind === 'product' && !item.quantityConflict && !item.unit &&
-      Number.isSafeInteger(item.quantity) && item.quantity > 0 && Number.isSafeInteger(item.unitPriceCents) &&
-      item.unitPriceCents * item.quantity === item.amountCents ? String(item.quantity) : '';
+    const reliable = item.kind === 'product' && !item.quantityConflict && receiptQuantityMatches(item);
+    const measured = reliable && ['kg', 'g', 'l', 'ml'].includes(item.unit) ? canonicalPackageMeasure(item.quantity, item.unit) : null;
+    const reliableQuantity = reliable && (!item.unit || item.unit === 'stk') && Number.isSafeInteger(item.quantity) ? String(item.quantity) : '';
+    const receiptMeasured = measured ? { size: String(measured.size), unit: measured.unit } : null;
     lines.push({
       id: createId(), description: item.description ?? '', amount: money(item.amountCents),
       destination: item.kind === 'product' ? '' : 'expense',
       ...(item.kind === 'deposit' ? { receiptKind: 'deposit' } : {}),
-      productId: '', locationId: '', packageCount: reliableQuantity, ...(reliableQuantity ? { receiptQuantity: reliableQuantity } : {}), packSize: '', packUnit: '',
+      productId: '', locationId: '', packageCount: measured ? '1' : reliableQuantity, ...(reliableQuantity ? { receiptQuantity: reliableQuantity } : {}),
+      packSize: receiptMeasured?.size ?? '', packUnit: receiptMeasured?.unit ?? '',
+      ...(receiptMeasured ? { receiptMeasured, packMetadataSource: 'receipt' } : {}),
       stockUnit: 'packages', ean: '', onOffer: ''
     });
   }

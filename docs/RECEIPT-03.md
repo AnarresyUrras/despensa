@@ -208,3 +208,15 @@ suffixes only in its store-specific context, while PAYBACK loyalty summaries
 are excluded from merchandise. Synthetic browser regressions cover long
 receipts and numeric VAT on mobile and desktop. No real household receipt,
 photo or recognized private data is included in source or fixtures.
+
+### Measured purchase lines (#305)
+
+When a measured quantity and its explicit rate unit reconcile to the printed
+line price, normalized receipt review proposes one package with the actual
+weight/volume in grams/millilitres. Conflicting or absent OCR measurements
+remain unfilled and editable. Linking a catalog product never replaces an
+explicit or edited measurement with its package default. Review and promotion
+entry accept kg/l as well as g/ml/pieces, normalize the decimal at the write
+boundary, and preview the comparable price per kg/l/piece. A restored, edited
+receipt draft retains the unit the user entered; no confirmed historical lines
+are automatically altered. Global basket coupons are not allocated to products.

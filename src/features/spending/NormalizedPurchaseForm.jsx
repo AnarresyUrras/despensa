@@ -3,6 +3,7 @@ import { receiptValidationMessage } from '../receipts/receiptValidationMessage.j
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../../components/ui/Button.jsx';
 import { prepareNormalizedPurchase } from '../../domain/receipts/normalizedPurchaseInput.js';
+import { canonicalPackageMeasure, comparablePackagePrice } from '../../domain/packageMeasure.js';
 import { selectNormalizedLocationOptions } from '../../domain/normalizedHousehold.js';
 import { withKitchenLocationNames } from '../../domain/kitchenLocationPresentation.js';
 import { isGenericRetailerName, resolveRetailer } from '../../domain/retailerAliases.js';
@@ -19,6 +20,13 @@ const packageLabels = {
 };
 
 const newLine = () => ({ id: crypto.randomUUID(), description: '', amount: '', destination: 'expense', productId: '', locationId: '', packageCount: '1', packSize: '', packUnit: '', stockUnit: 'packages', ean: '', onOffer: '' });
+// A purchased weight belongs to the receipt line, not the mutable catalog
+// default. Preserve recognized/explicit values (including old resumed drafts).
+function existingPackageMetadata(line, product) {
+  const explicit = line.packMetadataSource && line.packMetadataSource !== 'product-default';
+  if (explicit || (!line.packMetadataSource && ((line.packSize !== '' && line.packSize != null) || line.packUnit))) return {};
+  return { packSize: product?.packSize ?? '', packUnit: product?.packUnit ?? '', packMetadataSource: 'product-default' };
+}
 function cents(value, t) {
   const text = String(value).trim().replace(',', '.');
   if (!/^\d+(\.\d{1,2})?$/.test(text)) throw new Error(t('spending.validation.invalidAmount'));
@@ -63,16 +71,18 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
   }
   const change = (id, patch) => setLines(previous => previous.map(line => line.id === id ? { ...line, ...patch } : line));
   function assign(line, destination, origin) {
-    const suggestion = compactReceipt && destination === 'new' && !line.packSize && !line.packUnit
+    const clearDefault = destination === 'new' && line.packMetadataSource === 'product-default';
+    const suggestion = compactReceipt && destination === 'new' && (clearDefault || (!line.packSize && !line.packUnit))
       ? receiptPackageSuggestion(line.description) : {};
-    change(line.id, { destination, allowNewVariant: false, productId: '', locationId: compactReceipt && destination === 'new' && locations.length === 1 ? locations[0].id : '', ...suggestion });
+    const resetDefault = clearDefault ? { packSize: '', packUnit: '', packMetadataSource: null } : {};
+    change(line.id, { destination, allowNewVariant: false, productId: '', locationId: compactReceipt && destination === 'new' && locations.length === 1 ? locations[0].id : '', ...resetDefault, ...suggestion, ...(suggestion.packSize ? { packMetadataSource: 'receipt-name' } : {}) });
     if (compactReceipt && ['existing','new'].includes(destination)) {
       const details = origin.closest('fieldset')?.querySelector('details');
       if (details) details.open = true;
     }
   }
   function linkExisting(line, product) {
-    change(line.id, { destination: 'existing', productId: product.id, locationId: product.defaultLocationId ?? '', packSize: product.packSize ?? '', packUnit: product.packUnit ?? '' });
+    change(line.id, { destination: 'existing', productId: product.id, locationId: product.defaultLocationId ?? '', ...existingPackageMetadata(line, product) });
   }
   async function submit(event) {
     event.preventDefault();
@@ -93,7 +103,9 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
         // The line UUID also gives the new master record a stable identity across retries.
         const productId = line.destination === 'new' ? `product-${line.id}` : line.productId;
         if (line.destination === 'new') newProducts.push({ id: productId, name: line.description.trim(), ean: line.ean.trim(), categoryId: null, stockUnit: line.stockUnit });
-        return { ...base, productId, locationId: line.locationId || null, packageCount: Number(line.packageCount), packSize: line.packSize ? Number(line.packSize) : null, packUnit: line.packUnit || null, onOffer: line.onOffer === '' ? null : line.onOffer === 'yes' };
+        const measure = canonicalPackageMeasure(line.packSize, line.packUnit);
+        if (!measure) throw new Error(t('spending.validation.invalidPackageMeasure'));
+        return { ...base, productId, locationId: line.locationId || null, packageCount: Number(line.packageCount), packSize: measure.size, packUnit: measure.unit, onOffer: line.onOffer === '' ? null : line.onOffer === 'yes' };
       });
       let couponCents = cents(coupon, t);
       const positions = new Map(prepared.map(line => [`line:${line.id}`, line]));
@@ -140,12 +152,17 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
         }}><option value="">{t('spending.form.select')}</option><option value="expense">{t('spending.form.expenseOnly')}</option><option value="existing">{t('spending.form.existingProduct')}</option><option value="new">{t('spending.form.newProduct')}</option></select></label>
         );
         const packageSuggestion = compactReceipt && line.destination === 'new' ? receiptPackageSuggestion(line.description) : {};
+        let priceRate = null;
+        try {
+          const netCents = cents(line.amount, t) - discounts.filter(discount => discountTargets.get(discount.id) === `line:${line.id}`).reduce((sum, discount) => sum + cents(discount.amount, t), 0);
+          priceRate = comparablePackagePrice(netCents, line.packSize, line.packUnit, Number(line.packageCount));
+        } catch { /* Do not show a price while the amount is incomplete. */ }
         const lineFields = <>
         <label>{t('spending.field.description')}<input required value={line.description} onChange={event => change(line.id, { description: event.target.value, allowNewVariant: false })}/></label>
         <label>{t('spending.field.amount')}<input required inputMode="decimal" value={line.amount} onChange={event => change(line.id, { amount: event.target.value })}/></label>
         {line.destination === 'existing' && <label>{t('spending.field.product')}<select required value={line.productId} onChange={event => {
           const product = data.products.find(record => record.id === event.target.value);
-          change(line.id, { productId: event.target.value, locationId: product?.defaultLocationId ?? '', packSize: product?.packSize ?? '', packUnit: product?.packUnit ?? '' });
+          change(line.id, { productId: event.target.value, locationId: product?.defaultLocationId ?? '', ...existingPackageMetadata(line, product) });
         }}><option value="">{t('spending.form.select')}</option>{data.products.map(product => <option key={product.id} value={product.id}>{product.name}</option>)}</select></label>}
         {line.destination === 'new' && compactReceipt && matchingReceiptProducts(line, data.products).length > 0 &&
           <div className="notice"><p>{t('spending.quick.possibleDuplicate')}</p>
@@ -157,8 +174,10 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
           <label>{t('spending.field.quantity')}<input required type="number" min="1" step="1" value={line.packageCount} onChange={event => change(line.id, { packageCount: event.target.value })}/></label>
           {compactReceipt && !line.packageCount && <Button type="button" variant="outline" onClick={() => change(line.id, { packageCount: '1' })}>{t('spending.quick.onePackage')}</Button>}
           {packageSuggestion.packSize && String(line.packSize) === packageSuggestion.packSize && line.packUnit === packageSuggestion.packUnit && <small className="muted">{t('spending.quick.sizeHint')}</small>}
-          <label>{t('spending.field.packSize')}<input required type="number" min="0.001" step="any" value={line.packSize} onChange={event => change(line.id, { packSize: event.target.value })}/></label>
-          <label>{t('spending.field.packUnit')}<select required value={line.packUnit} onChange={event => change(line.id, { packUnit: event.target.value })}><option value="">{t('spending.form.select')}</option><option value="g">g</option><option value="ml">ml</option><option value="pieces">{t('spending.form.pieces')}</option></select></label>
+          <label>{t('spending.field.packSize')}<input required type="number" min="0.001" step="any" value={line.packSize} onChange={event => change(line.id, { packSize: event.target.value, packMetadataSource: 'manual' })}/></label>
+          <label>{t('spending.field.packUnit')}<select required value={line.packUnit} onChange={event => change(line.id, { packUnit: event.target.value, packMetadataSource: 'manual' })}><option value="">{t('spending.form.select')}</option><option value="g">g</option><option value="kg">kg</option><option value="ml">ml</option><option value="l">l</option><option value="pieces">{t('spending.form.pieces')}</option></select></label>
+          {line.receiptMeasured && <small className="muted">{t('receipts.prepare.measuredHint', { amount: formats.formatNumber(Number(line.receiptMeasured.size)), unit: line.receiptMeasured.unit })}</small>}
+          {priceRate && <p className="muted">{t('spending.quick.rateHint', { rate: t('priceAnalysis.rate', { amount: formats.formatEur(priceRate.unitCents / 100), unit: t('priceAnalysis.' + priceRate.unit) }) })}</p>}
           {compactReceipt && <Button type="button" variant="ghost" aria-expanded={advancedLines.has(line.id)} onClick={() => setAdvancedLines(previous => {
             const next = new Set(previous);
             if (next.has(line.id)) next.delete(line.id); else next.add(line.id);

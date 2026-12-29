@@ -38,9 +38,13 @@ test('Spanish form captures date, validity and source for exact product without 
   const controls=within(form);
   fireEvent.change(controls.getByLabelText('Comercio'),{target:{value:'Prueba'}});
   fireEvent.change(controls.getByLabelText('Precio del paquete (€)'),{target:{value:'1,25'}});
+  const size=controls.getByRole('spinbutton');
+  fireEvent.change(size,{target:{value:'0.5'}});
+  fireEvent.change(controls.getByLabelText('Unidad'),{target:{value:'kg'}});
+  expect(controls.getByText(/Precio comparable: 2,50\s*€\/kg/u)).toBeTruthy();
   fireEvent.change(controls.getByLabelText('Válida hasta'),{target:{value:'2026-03-31'}});
   fireEvent.change(controls.getByLabelText('Fuente (p. ej. folleto o estantería)'),{target:{value:'Folleto ficticio'}});
   fireEvent.submit(form);
-  await waitFor(()=>expect(promotions.save).toHaveBeenCalledWith(expect.objectContaining({productId:product.id,shop:'Prueba',size:500,amountCents:125,validUntil:'2026-03-31',source:'Folleto ficticio',revision:0})));
+  await waitFor(()=>expect(promotions.save).toHaveBeenCalledWith(expect.objectContaining({productId:product.id,shop:'Prueba',size:500,unit:'g',amountCents:125,validUntil:'2026-03-31',source:'Folleto ficticio',revision:0})));
   await waitFor(()=>expect(screen.queryByRole('heading',{name:'Registrar promoción'})).toBeNull());
 });

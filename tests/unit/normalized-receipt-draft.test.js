@@ -40,3 +40,22 @@ it('retains reviewed quantity evidence without assigning products or inventing a
   expect(draft.lines[1]).toMatchObject({destination:'expense',receiptKind:'deposit',packageCount:''});
   expect(draft.lines[2].packageCount).toBe('');
 });
+
+it('prepares a single weighed package only for consistent explicitly measured OCR evidence', () => {
+  const items = [
+    {kind:'product',description:'Fixture vegetables',quantity:0.375,unit:'kg',unitPriceCents:400,amountCents:150},
+    {kind:'product',description:'Fixture drink',quantity:0.625,unit:'l',unitPriceCents:240,amountCents:150},
+    {kind:'product',description:'Fixture spice',quantity:25,unit:'g',unitPriceCents:2,amountCents:50},
+    {kind:'product',description:'Fixture extract',quantity:50,unit:'ml',unitPriceCents:3,amountCents:150},
+    {kind:'product',description:'Fixture mixed rate',quantity:250,unit:'g',unitPriceUnit:'kg',unitPriceCents:600,amountCents:150},
+    {kind:'product',description:'Fixture inconsistent',quantity:0.25,unit:'kg',unitPriceCents:400,amountCents:120},
+    {kind:'product',description:'Fixture conflict',quantity:0.25,unit:'kg',unitPriceCents:400,amountCents:100, quantityConflict:{quantity:0.25}},
+    {kind:'product',description:'Fixture wrong dimension',quantity:0.25,unit:'kg',unitPriceUnit:'l',unitPriceCents:400,amountCents:100}
+  ];
+  const lines=createNormalizedReceiptDraft({retailer:'REWE',date:'2026-03-16',totalCents:970,items}).lines;
+  expect(lines.map(l=>[l.packageCount,l.packSize,l.packUnit])).toEqual([
+    ['1','375','g'],['1','625','ml'],['1','25','g'],['1','50','ml'],['1','250','g'],['','',''],['','',''],['','','']
+  ]);
+  expect(lines.every(l=>l.destination===''&&l.productId==='')).toBe(true);
+  expect(lines[0].receiptMeasured).toEqual({size:'375',unit:'g'});
+});

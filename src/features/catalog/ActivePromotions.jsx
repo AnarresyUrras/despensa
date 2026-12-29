@@ -3,6 +3,7 @@ import { Button } from '../../components/ui/Button.jsx';
 import { catalogCents } from './normalizedOffers.js';
 import { catalogPresentation } from './catalogPresentation.js';
 import { validPromotion, promotionUnitPrice } from './activePromotions.js';
+import { canonicalPackageMeasure, comparablePackagePrice } from '../../domain/packageMeasure.js';
 import './activePromotions.css';
 
 const blank = (date, productId) => ({ id:crypto.randomUUID(), revision:0, productId, shop:'', price:'', size:'', unit:'g', date, validFrom:date, validUntil:'', source:'', active:true });
@@ -10,16 +11,19 @@ const unitLabel = (unit,t) => unit === 'pieces' ? t('shopping.row.pieces') : uni
 const rateLabel = (row,t,formats) => t('priceAnalysis.rate',{amount:formats.formatEur(promotionUnitPrice(row)/100),unit:t('priceAnalysis.'+ (row.unit==='g'?'kg':row.unit==='ml'?'l':'piece'))});
 const fromRow = row => ({ ...row, price: String(row.amountCents / 100), size: String(row.size) });
 
-function PromotionForm({ draft, setDraft, products, today, save, busy, onCancel, t }) {
+function PromotionForm({ draft, setDraft, products, today, save, busy, onCancel, t, formats }) {
   const [error,setError] = useState(false);
   const set = key => event => setDraft(previous => ({ ...previous, [key]:event.target.value }));
   const submit = async event => {
     event.preventDefault();
+    const measure = canonicalPackageMeasure(draft.size, draft.unit);
+    if (!measure) { setError(true); return; }
     const value = { ...draft, shop:draft.shop.trim(), source:draft.source.trim(),
-      amountCents:catalogCents(draft.price), size:Number(draft.size) };
+      amountCents:catalogCents(draft.price), ...measure };
     if (!validPromotion(value) || value.date > today) { setError(true); return; }
     setError(!(await save(value)));
   };
+  const priceRate = comparablePackagePrice(catalogCents(draft.price), draft.size, draft.unit);
   return <form className="promotion-form" onSubmit={submit}>
     <h3>{t(draft.revision ? 'promotions.edit' : 'promotions.create')}</h3>
     <div className="promotion-fields">
@@ -31,12 +35,13 @@ function PromotionForm({ draft, setDraft, products, today, save, busy, onCancel,
       <label>{t('promotions.retailer')}<input required maxLength={120} value={draft.shop} onChange={set('shop')}/></label>
       <label>{t('promotions.packPrice')}<input required inputMode="decimal" value={draft.price} onChange={set('price')}/></label>
       <label>{t('promotions.packSize')}<input required type="number" min="0.000001" step="any" value={draft.size} onChange={set('size')}/></label>
-      <label>{t('promotions.unit')}<select value={draft.unit} onChange={set('unit')}><option>g</option><option>ml</option><option value="pieces">{t('shopping.row.pieces')}</option></select></label>
+      <label>{t('promotions.unit')}<select value={draft.unit} onChange={set('unit')}><option>g</option><option>kg</option><option>ml</option><option>l</option><option value="pieces">{t('shopping.row.pieces')}</option></select></label>
       <label>{t('promotions.observed')}<input required type="date" max={today} value={draft.date} onChange={set('date')}/></label>
       <label>{t('promotions.validFrom')}<input required type="date" value={draft.validFrom} onChange={set('validFrom')}/></label>
       <label>{t('promotions.validUntil')}<input required type="date" min={draft.validFrom} value={draft.validUntil} onChange={set('validUntil')}/></label>
       <label>{t('promotions.source')}<input required maxLength={300} value={draft.source} onChange={set('source')}/></label>
     </div>
+    {priceRate && <p className="muted">{t('spending.quick.rateHint', { rate: t('priceAnalysis.rate', { amount: formats.formatEur(priceRate.unitCents / 100), unit: t('priceAnalysis.' + priceRate.unit) }) })}</p>}
     <p className="muted">{t('promotions.sourceHint')}</p>
     {error && <p role="alert">{t('promotions.saveFailed')}</p>}
     <div className="promotion-actions"><Button type="submit" disabled={busy}>{t('promotions.save')}</Button><Button type="button" variant="outline" onClick={onCancel}>{t('promotions.cancel')}</Button></div>
@@ -108,7 +113,7 @@ export function ActivePromotions({ promotions, rows, products, categories, today
     <div className="promotion-card-title"><h2>{t('promotions.heading')}</h2><Button disabled={!promotions.ready || busy || promotions.saving || !products.length} onClick={openNew}>{t('promotions.create')}</Button></div>
     <p className="muted">{t('promotions.hint')}</p>
     {!promotions.ready && <p role="status">{t('promotions.unavailable')} <Button variant="outline" onClick={promotions.retry}>{t('promotions.retry')}</Button></p>}
-    {draft && <PromotionForm key={draft.id??'new'} draft={draft} setDraft={setDraft} products={sorted} today={today} save={save} busy={busy||promotions.saving||!promotions.ready} onCancel={()=>setDraft(null)} t={t}/>}
+    {draft && <PromotionForm key={draft.id??'new'} draft={draft} setDraft={setDraft} products={sorted} today={today} save={save} busy={busy||promotions.saving||!promotions.ready} onCancel={()=>setDraft(null)} t={t} formats={formats}/>}
     <div className="promotion-fields">
       <label>{t('promotions.filter')}<select value={filter} onChange={e=>setFilter(e.target.value)}>
         {['current','needed','target','past'].map(value=><option key={value} value={value}>{t('promotions.filters.'+value)}</option>)}
