@@ -10,6 +10,8 @@ const furnitureKeys = Object.freeze({
   'sink': 'inventory.kitchen.furniture.sink',
   'hood': 'inventory.kitchen.furniture.hood',
   'window': 'inventory.kitchen.furniture.window',
+  'fruit-bowl': 'inventory.kitchen.furniture.fruitBowl',
+  'storage-object': 'inventory.kitchen.furniture.storageObject',
   'countertop': 'inventory.kitchen.furniture.countertop',
 });
 const colorKeys = Object.freeze({

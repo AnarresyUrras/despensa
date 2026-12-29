@@ -35,3 +35,15 @@ test('serializes overlapping draft writes and discard, expiring older temporary 
   finally { vi.restoreAllMocks(); }
   expect(await readReceiptDraft(scope, factory)).toBeNull();
 });
+
+test('rejects malformed or obsolete review records without disturbing another scope', async () => {
+  await writeReceiptDraft(other, { photo: photo(), phase: 'capture' }, factory);
+  await writeReceiptDraft(scope, { photo: photo(), phase: 'unknown' }, factory);
+  expect(await readReceiptDraft(scope, factory)).toBeNull();
+  await writeReceiptDraft(scope, { photo: photo(), phase: 'preparing', snapshot: {
+    result: { text: 'FICTIONAL' }, normalizedDraft: { id: 'stable-purchase', lines: [] },
+    formDraft: { id: 'different-purchase', lines: [], discountTargets: [] }
+  } }, factory);
+  expect(await readReceiptDraft(scope, factory)).toBeNull();
+  expect((await readReceiptDraft(other, factory)).phase).toBe('capture');
+});

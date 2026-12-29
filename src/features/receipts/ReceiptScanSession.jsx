@@ -20,7 +20,11 @@ export function ReceiptScanSession({ draftScope = null, ...props }) {
   }, [draftScope]);
   if (loaded === null) return <div role="dialog" aria-modal="true" aria-label={t('receipts.capture.heading')} className="card">
     <p role="status">{t('receipts.draft.restoring')}</p>
-    <button type="button" className="secondary" onClick={props.onClose}>{t('common.actions.cancel')}</button>
+    <button type="button" className="secondary" onClick={() => {
+      // Cancel while restoring must discard the queued scoped draft too.
+      if (draftScope) void clearReceiptDraft(draftScope).catch(() => {});
+      props.onClose();
+    }}>{t('common.actions.cancel')}</button>
   </div>;
   return <ReceiptSessionContent {...props} initial={loaded} draftScope={draftScope} loadWarning={loadWarning}/>;
 }
@@ -54,6 +58,22 @@ function ReceiptSessionContent({ initial, draftScope, loadWarning, onClose, cata
   }, [draftScope]);
 
   const saveSnapshot = useCallback(next => persist({ snapshot: next }), [persist]);
+
+  // Edits are queued synchronously in layout effects, with no debounce to
+  // flush. Retry a failed save when the app is about to be suspended.
+  useEffect(() => {
+    if (!draftScope || !draftWarning) return undefined;
+    const retry = () => {
+      if (draft.current.photo) persist({});
+    };
+    const hidden = () => { if (document.visibilityState === 'hidden') retry(); };
+    document.addEventListener('visibilitychange', hidden);
+    window.addEventListener('pagehide', retry);
+    return () => {
+      document.removeEventListener('visibilitychange', hidden);
+      window.removeEventListener('pagehide', retry);
+    };
+  }, [draftScope, draftWarning, persist]);
 
   function updateCapture(file) {
     setCapturePhoto(file);

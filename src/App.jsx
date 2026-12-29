@@ -272,6 +272,9 @@ function App({ localeCatalogs } = {}) {
     setFileUrls({});
     setMealBusy(false);
     receiptTriggerRef.current = null;
+    // A verified household reconnect also resets this UI. Allow its scoped
+    // receipt to be restored again once the storage contract is ready.
+    receiptResumeCheckedRef.current = null;
     setReceiptOpen(false);
     cookingReturnFocus.current = null;
     cookingYields.current.clear();

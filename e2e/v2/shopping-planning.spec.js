@@ -192,3 +192,43 @@ test('v2 meal calendar creates, changes and removes a reservation without spendi
   await expect.poll(() => get('plan:' + day), { timeout: 15000 }).toBeNull();
   expect((await get(mealId)).data.portions).toBe(5);
 });
+
+test('v2 shopping checkoffs keep the current viewport while rows change groups', async ({ page, ownerHousehold: { a, shared } }) => {
+  for (let index = 0; index < 24; index++) {
+    await rpc(a.client, 'add_normalized_manual_shopping_item', {
+      p_household_id: shared.id, p_operation_id: randomUUID(),
+      p_payload: { name: 'Fictional scroll item ' + String(index).padStart(2, '0') }
+    });
+  }
+  await signIn(page, a);
+  await nav(page, 'Einkaufsliste');
+  const pending = page.locator('.shopping-row:not(.completed) .check');
+  await expect(pending).toHaveCount(24);
+  const label = await pending.nth(1).getAttribute('aria-label');
+  const nextLabel = await pending.nth(2).getAttribute('aria-label');
+  const target = button(page, label);
+  const next = button(page, nextLabel);
+  const checked = button(page, label + ' aufheben');
+  const scrollY = () => page.evaluate(() => window.scrollY);
+
+  await target.scrollIntoViewIfNeeded();
+  await expect(target).toBeInViewport();
+  const before = await scrollY();
+  await target.click();
+  await expect(checked).toBeEnabled();
+  await expect(checked).toHaveAttribute('aria-pressed', 'true');
+  await expect(next).toBeInViewport();
+  await expect.poll(scrollY).toBeLessThan(before + 160);
+  await expect.poll(async () => (await rows(shopping(a.client, shared.id))).filter(row => row.data.done).length).toBe(1);
+
+  await checked.scrollIntoViewIfNeeded();
+  const completedPosition = await scrollY();
+  expect(completedPosition).toBeGreaterThan(before + 500);
+  await checked.click();
+  await expect(target).toBeEnabled();
+  await expect(target).toHaveAttribute('aria-pressed', 'false');
+  // The last completed group disappears; a small bottom clamp is natural.
+  await expect.poll(scrollY).toBeGreaterThan(before + 500);
+  await expect.poll(async () => (await rows(shopping(a.client, shared.id))).filter(row => row.data.done).length).toBe(0);
+  expect(await rows(a.client.from('household_items').select('id').eq('household_id', shared.id).in('kind', ['purchase', 'stock']))).toEqual([]);
+});

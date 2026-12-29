@@ -262,3 +262,59 @@ test('kitchen plan: prefixed labels and direct assign, change, unlink, cancel, p
     expect(outsider.data).toEqual([]);
   } finally { await peerContext.close(); }
 });
+
+test('kitchen storage objects create and link a pantry location, show contents, and preserve stock on removal', async ({ page, ownerHousehold: households }) => {
+  const { a, shared } = households;
+  const readLayout = async () => (await items(households, 'kitchen_layout'))[0];
+  await signIn(page, a);
+  await nav(page, 'Vorrat');
+  await button(page, 'Meine Küche').click();
+  await button(page, 'Küchenlayout bearbeiten').click();
+  await button(page, 'Wand bearbeiten').click();
+  await page.getByLabel('Name', { exact: true }).fill('Fixture object wall');
+  await button(page, 'Wand übernehmen').click();
+  await button(page, 'Obstschale hinzufügen').click();
+  await button(page, 'Aufbewahrungsobjekt hinzufügen').click();
+  await button(page, 'Fixture object wall – Aufbewahrungsobjekt bearbeiten').click();
+  await page.getByLabel('Name', { exact: true }).fill('Fixture basket');
+  await button(page, 'Möbel übernehmen').click();
+  await button(page, 'Küchenlayout speichern').click();
+  const bowl = page.getByRole('button', { name: /^Fixture object wall – Obstschale:.*Plan/ });
+  await expect(bowl).toBeVisible();
+  await bowl.click();
+  await button(page, 'Lagerort zuordnen').click();
+  page.once('dialog', dialog => dialog.accept('Fixture fruit storage'));
+  await button(page, 'Neuen Lagerort anlegen').click();
+  const select = page.getByRole('combobox', { name: 'Lagerort zuordnen', exact: true });
+  const opt = select.getByRole('option', { name: /Fixture fruit storage/ });
+  await expect(opt).toHaveCount(1);
+  const loc = await opt.getAttribute('value');
+  await select.selectOption(loc);
+  await button(page, 'Zuordnen').click();
+  await expect(bowl).toHaveAccessibleName(/Fixture fruit storage/);
+  const { error } = await a.client.rpc('create_normalized_manual_stock', {
+    p_household_id: shared.id, p_operation_id: randomUUID(), p_payload: {
+      name: 'Fixture pear', ean: '', locationId: loc, freezerLayoutId: null, freezerBoxId: null,
+      stockUnit: 'packages', packSize: 400, packUnit: 'g', closed: 3, opened: 0,
+      openedRemaining: null, remainingEstimated: false, min: 0, expiry: ''
+    }
+  });
+  expect(error).toBeNull();
+  const originalStock = await items(households, 'stock');
+  const originalLocations = await items(households, 'location');
+  await page.reload();
+  await nav(page, 'Vorrat');
+  await button(page, 'Meine Küche').click();
+  const picker = page.getByRole('combobox', { name: 'Lagerobjekt auswählen' });
+  const bowlOption = picker.getByRole('option', { name: /^Fixture object wall – Obstschale/ });
+  await picker.selectOption(await bowlOption.getAttribute('value'));
+  await expect(page.getByRole('region', { name: 'Produkte der Küche' }).getByText('Fixture pear', { exact: true })).toBeVisible();
+  await button(page, 'Küchenlayout bearbeiten').click();
+  await button(page, 'Fixture object wall – Obstschale entfernen').click();
+  await button(page, 'Küchenlayout speichern').click();
+  await persisted(async () => (await readLayout())?.walls[0].furniture).toEqual([
+    expect.objectContaining({ type: 'storage-object', name: 'Fixture basket', locationId: null })
+  ]);
+  expect(await items(households, 'stock')).toEqual(originalStock);
+  expect(await items(households, 'location')).toEqual(originalLocations);
+});
