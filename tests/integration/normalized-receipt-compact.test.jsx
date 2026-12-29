@@ -83,3 +83,44 @@ it('suggests linking an existing exact name explicitly, without creating or chan
   expect(changes.mock.calls.at(-1)[0].lines[0]).toMatchObject({destination:'existing',productId:product.id,packSize:500,packUnit:'g'});
   expect(submit).not.toHaveBeenCalled();
 });
+
+it('retains the recorded weight on existing-product assignment and saves canonical units with the actual paid price', async () => {
+  const draft=createNormalizedReceiptDraft({retailer:'Fixture Market',date:'2026-03-16',totalCents:150,items:[
+    {kind:'product',description:'Fixture vegetables',quantity:0.375,unit:'kg',unitPriceCents:400,amountCents:150}
+  ]});
+  const location={id:'loc-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',type:'custom',customName:'Shelf'};
+  const product={id:'product-00000000-0000-4000-8000-000000000001',name:'Fixture vegetables',packSize:1000,packUnit:'g',defaultLocationId:location.id};
+  const retailer={id:'retailer-bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',name:'Fixture Market',aliases:[]};
+  const submit=vi.fn();
+  render(<NormalizedPurchaseForm compactReceipt initialDraft={draft} data={{retailers:[retailer],locations:[location],products:[product]}} onSubmit={submit}/>);
+  fireEvent.change(screen.getByLabelText('Zuordnung'),{target:{value:'existing'}});
+  fireEvent.change(screen.getByLabelText('Produkt'),{target:{value:product.id}});
+  expect(screen.getByLabelText('Anzahl').value).toBe('1');
+  expect(screen.getByLabelText('Inhalt je Verpackung').value).toBe('375');
+  expect(screen.getByLabelText('Einheit').value).toBe('g');
+  expect(screen.getByText(/Vergleichspreis: 4,00\s*€\/kg/u)).toBeTruthy();
+  fireEvent.submit(screen.getByRole('button',{name:'Einkauf speichern'}).closest('form'));
+  await vi.waitFor(()=>expect(submit).toHaveBeenCalledWith(expect.objectContaining({totalCents:150,lines:[expect.objectContaining({productId:product.id,packageCount:1,packSize:375,packUnit:'g',amountCents:150})]})));
+});
+
+it('preserves explicit decimal litre edits through a resumed draft and converts exactly once at submit', async () => {
+  const draft=createNormalizedReceiptDraft({retailer:'Fixture Market',date:'2026-03-16',totalCents:360,items:[{kind:'product',description:'Fixture juice',amountCents:360}]});
+  const location={id:'loc-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',type:'custom',customName:'Shelf'};
+  const retailer={id:'retailer-bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',name:'Fixture Market',aliases:[]};
+  const submit=vi.fn(), changes=vi.fn();
+  const props={compactReceipt:true,initialDraft:draft,data:{retailers:[retailer],locations:[location],products:[]},onSubmit:submit,onDraftChange:changes};
+  const view=render(<NormalizedPurchaseForm {...props}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Neues Produkt',exact:true}));
+  fireEvent.change(screen.getByLabelText('Anzahl'),{target:{value:'2'}});
+  fireEvent.change(screen.getByLabelText('Inhalt je Verpackung'),{target:{value:'0.75'}});
+  fireEvent.change(screen.getByLabelText('Einheit'),{target:{value:'l'}});
+  expect(screen.getByText(/Vergleichspreis: 2,40\s*€\/l/u)).toBeTruthy();
+  const resume=changes.mock.calls.at(-1)[0];
+  expect(resume.lines[0]).toMatchObject({packSize:'0.75',packUnit:'l',packageCount:'2'});
+  view.unmount();
+  render(<NormalizedPurchaseForm {...props} resumeDraft={resume}/>);
+  expect(screen.getByLabelText('Inhalt je Verpackung').value).toBe('0.75');
+  expect(screen.getByLabelText('Einheit').value).toBe('l');
+  fireEvent.submit(screen.getByRole('button',{name:'Einkauf speichern'}).closest('form'));
+  await vi.waitFor(()=>expect(submit).toHaveBeenCalledWith(expect.objectContaining({totalCents:360,lines:[expect.objectContaining({packageCount:2,packSize:750,packUnit:'ml',amountCents:360})]})));
+});

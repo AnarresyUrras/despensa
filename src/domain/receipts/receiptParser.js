@@ -1,13 +1,14 @@
 import { detectRetailerParser, getRetailerParser } from './parsers/registry.js';
+import { receiptQuantityMatches } from '../packageMeasure.js';
 
 // Amounts are represented in integer cents. Unknown values stay unknown.
 const amountPattern = '-?(?:\\d{1,3}(?:\\.\\d{3})+|\\d+),\\d{2}-?';
 const pricedLine = new RegExp(`^(.*?)\\s+(${amountPattern})(?:\\s*(?:€|EUR))?(?:\\s+[A-Z])?$`, 'i');
 const totalLabel = /^(?:GESAMTSUMME|GESAMTBETRAG|ENDSUMME|SUMME|TOTAL|ZU ZAHLEN|BETRAG)(?=\s|:|$)/i;
 const totalLine = new RegExp(`^${totalLabel.source}\\s*:?\\s*(?:(?:€|EUR)\\s+)?(${amountPattern})(?:\\s*(?:€|EUR))?$`, 'i');
-const quantityPattern = '(\\d+(?:,\\d{1,3})?)\\s*(kg|g|l|ml|stk\\.?)?';
-const quantityDetail = new RegExp(`^${quantityPattern}\\s*[x×*]\\s*(${amountPattern})(?:\\s*(?:€|EUR))?(?:\\s*\\/\\s*(?:kg|g|l|ml|stk\\.?))?$`, 'i');
-const multilineAmount = new RegExp(`^${quantityPattern}\\s*[x×*]\\s*(${amountPattern})(?:\\s*(?:€|EUR))?\\s+(${amountPattern})(?:\\s*(?:€|EUR))?(?:\\s+[A-Z])?$`, 'i');
+const quantityPattern = '(\\d+(?:[,.]\\d{1,3})?)\\s*(kg|g|l|ml|stk\\.?)?';
+const quantityDetail = new RegExp(`^${quantityPattern}\\s*[x×*]\\s*(${amountPattern})(?:\\s*(?:€|EUR))?(?:\\s*\\/\\s*(kg|g|l|ml|stk\\.?))?$`, 'i');
+const multilineAmount = new RegExp(`^${quantityPattern}\\s*[x×*]\\s*(${amountPattern})(?:\\s*(?:€|EUR))?(?:\\s*\\/\\s*(kg|g|l|ml|stk\\.?))?\\s+(${amountPattern})(?:\\s*(?:€|EUR))?(?:\\s+[A-Z])?$`, 'i');
 const numericQuantityLine = new RegExp(`^${quantityPattern}\\s*[x×*]\\s*[-\\d]`, 'i');
 const inlineAmount = new RegExp(`^(.+?)\\s+(${amountPattern})\\s*[x×*]\\s*(\\d+)\\s+(${amountPattern})(?:\\s*(?:€|EUR))?(?:\\s+[A-Z])?$`, 'i');
 const inlineAmountLike = /\s+[-\d.,]+\s*[x×*]\s*\d/i;
@@ -173,13 +174,15 @@ export function parseReceipt(text, { retailerOverride = null } = {}) {
     if (multi) {
       const quantity = Number(multi[1].replace(',', '.'));
       const unitPriceCents = cents(multi[3]);
-      const amountCents = cents(multi[4]);
+      const unit = multi[2]?.toLowerCase().replace('.', '') ?? null;
+      const unitPriceUnit = multi[4]?.toLowerCase().replace('.', '') ?? unit;
+      const amountCents = cents(multi[5]);
       const valid = precedingDescription && Number.isFinite(quantity) && quantity > 0 &&
           unitPriceCents !== null && unitPriceCents >= 0 && amountCents !== null;
-      const consistent = valid && Math.round(quantity * unitPriceCents) === amountCents;
+      const consistent = valid && receiptQuantityMatches({quantity, unit, unitPriceUnit, unitPriceCents, amountCents});
       // Preserve a syntactically complete product draft when OCR digits disagree.
       // Neither the printed line amount nor the quantity is trusted until reviewed.
-      const recoverable = valid && Number.isSafeInteger(quantity) && amountCents > 0 &&
+      const recoverable = valid && (Number.isSafeInteger(quantity) || ['kg', 'g', 'l', 'ml'].includes(unit)) && amountCents > 0 &&
           classify(precedingDescription, amountCents) === 'product';
       if (consistent || recoverable) {
         if (!consistent) invalidItemAmount = true;
@@ -188,7 +191,8 @@ export function parseReceipt(text, { retailerOverride = null } = {}) {
           description: precedingDescription,
           kind: classify(precedingDescription, amountCents),
           quantity,
-          unit: multi[2]?.toLowerCase().replace('.', '') ?? null,
+          unit,
+          ...(unitPriceUnit !== unit ? { unitPriceUnit } : {}),
           unitPriceCents: consistent ? unitPriceCents : null,
           amountCents,
           ...(!consistent ? { quantityConflict: { quantity, unitPriceCents, amountCents } } : {}),
@@ -206,12 +210,14 @@ export function parseReceipt(text, { retailerOverride = null } = {}) {
     if (detail) {
       const quantity = Number(detail[1].replace(',', '.'));
       const unitPriceCents = cents(detail[3]);
+      const unit = detail[2]?.toLowerCase().replace('.', '') ?? null;
+      const unitPriceUnit = detail[4]?.toLowerCase().replace('.', '') ?? unit;
       if ((previousItem?.kind === 'product' || previousItem?.kind === 'deposit') && previousItem.quantity === null &&
-          Number.isFinite(quantity) && quantity > 0 && unitPriceCents !== null && unitPriceCents >= 0 &&
-          Math.round(quantity * unitPriceCents) === previousItem.amountCents) {
+          receiptQuantityMatches({quantity, unit, unitPriceUnit, unitPriceCents, amountCents: previousItem.amountCents})) {
         previousItem.quantity = quantity;
-        previousItem.unit = detail[2]?.toLowerCase().replace('.', '') ?? null;
+        previousItem.unit = unit;
         previousItem.unitPriceCents = unitPriceCents;
+        if (unitPriceUnit !== unit) previousItem.unitPriceUnit = unitPriceUnit;
       } else {
         invalidItemAmount = true;
         unparsedLines.push(line);

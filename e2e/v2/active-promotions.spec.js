@@ -28,6 +28,9 @@ test('authenticated V2 promotions remain scoped and date-bound, use explicit pac
   await form.getByRole('combobox',{name:'Produkt',exact:true}).selectOption(product.id);
   await form.getByLabel('Markt',{exact:true}).fill('Aktionsmarkt');
   await form.getByLabel('Packungspreis (€)').fill('1,25');
+  await form.getByLabel('Packungsmenge').fill('0.5');
+  await form.getByRole('combobox',{name:'Einheit',exact:true}).selectOption('kg');
+  await expect(form.getByText(/Vergleichspreis: 2,50\s*€\/kg/u)).toBeVisible();
   await form.getByLabel('Gültig bis').fill(day(4));
   await form.getByLabel('Quelle (z. B. Prospekt oder Regal)').fill('Fiktiver Prospekt');
   await form.getByRole('button',{name:'Aktion speichern'}).click();

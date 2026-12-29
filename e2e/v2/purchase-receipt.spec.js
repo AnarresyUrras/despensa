@@ -73,8 +73,8 @@ test('reads a receipt photo with real OCR and books the reviewed v2 purchase and
   await expect(select(line, 'Zuordnung')).toHaveValue('new');
   await select(line, 'Lagerort').selectOption(pantry.id);
   await label(line, 'Anzahl').fill('1');
-  await label(line, 'Inhalt je Verpackung').fill('500');
-  await select(line, 'Einheit').selectOption('g');
+  await label(line, 'Inhalt je Verpackung').fill('0.5');
+  await select(line, 'Einheit').selectOption('kg');
   // The actual authenticated purchase draft survives a PWA/page eviction.
   const stored = () => page.evaluate(scope => new Promise((resolve, reject) => {
     const open = indexedDB.open('squiroo-receipt-drafts-v1', 1);
@@ -88,7 +88,7 @@ test('reads a receipt photo with real OCR and books the reviewed v2 purchase and
       tx.oncomplete = () => db.close();
     };
   }), JSON.stringify([households.a.id, households.shared.id]));
-  await expect.poll(async () => (await stored())?.lines?.at(-1)?.packSize?.toString()).toBe('500');
+  await expect.poll(async () => (await stored())?.lines?.at(-1)?.packSize?.toString()).toBe('0.5');
   const purchaseId = (await stored()).id;
   // A phone can drop connectivity while locked without actually reloading
   // the app. Reconnecting re-verifies the household and resets its UI.
@@ -104,7 +104,8 @@ test('reads a receipt photo with real OCR and books the reviewed v2 purchase and
   if (!await fields.evaluate(element => element.open)) await fields.locator('summary').click();
   await expect(select(line, 'Zuordnung')).toHaveValue('new');
   await expect(select(line, 'Lagerort')).toHaveValue(pantry.id);
-  await expect(label(line, 'Inhalt je Verpackung')).toHaveValue('500');
+  await expect(label(line, 'Inhalt je Verpackung')).toHaveValue('0.5');
+  await expect(select(line, 'Einheit')).toHaveValue('kg');
   expect((await stored()).id).toBe(purchaseId);
   expect(await records(households, 'purchase')).toEqual(purchasesBefore);
   expect(await records(households, 'stock')).toEqual(stockBefore);
@@ -115,7 +116,8 @@ test('reads a receipt photo with real OCR and books the reviewed v2 purchase and
   await expect(label(line, 'Beschreibung')).toHaveValue(new RegExp(product, 'iu'));
   await line.locator('summary').click();
   await expect(label(line, 'Inhalt je Verpackung')).toBeVisible();
-  await expect(label(line, 'Inhalt je Verpackung')).toHaveValue('500');
+  await expect(label(line, 'Inhalt je Verpackung')).toHaveValue('0.5');
+  await expect(select(line, 'Einheit')).toHaveValue('kg');
   expect((await stored()).id).toBe(purchaseId);
   expect(await records(households, 'purchase')).toEqual(purchasesBefore);
   expect(await records(households, 'stock')).toEqual(stockBefore);

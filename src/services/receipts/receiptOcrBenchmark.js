@@ -9,7 +9,7 @@ function draftSignature(receipt) {
     receipt.taxTotalSuggestionCents, receipt.paymentTotalSuggestionCents,
     receipt.numericTotalSuggestionCents, receipt.reconciled,
     receipt.items.map(item => [item.description, item.kind, item.amountCents,
-      item.quantity, item.unit, item.unitPriceCents])]);
+      item.quantity, item.unit, item.unitPriceCents, item.unitPriceUnit ?? item.unit])]);
 }
 
 function metrics(report) {

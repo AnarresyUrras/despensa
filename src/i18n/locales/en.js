@@ -1562,6 +1562,7 @@ export const en = {
     'diagnostics.percent': '{amount} %',
     'prepare.depositLine': "Deposit · expense only unless reassigned",
     'prepare.quantityHint': "Detected quantity: {count} (check it)",
+    'prepare.measuredHint': 'Detected measure: {amount} {unit} (please check)',
     'prepare.checkAmounts': "The OCR amounts do not reliably reconcile. Compare lines and total with the original.",
     'prepare.unresolvedDescriptions': "The printed amounts balance. {count} item descriptions could not be read reliably; fill them in and check every line.",
     'prepare.editLine': "Edit line",
@@ -2074,6 +2075,7 @@ export const en = {
   spending: {
     'quick.confirmVariant': 'Create a new product (different variant)',
     'quick.sizeHint': 'Size suggested from the product name. Please check it.',
+    'quick.rateHint': 'Comparable price: {rate}',
     'quick.possibleDuplicate': 'This product may already exist. Check the match before creating it.',
     'quick.useExisting': 'Use existing product: {name}',
     'quick.onePackage': '1 package',
@@ -2179,6 +2181,7 @@ export const en = {
     'validation.discountExceedsLine': 'The discount exceeds the line amount.',
     'validation.failed': 'Couldn\'t save the purchase.',
     'validation.invalidAmount': 'Invalid amount',
+    'validation.invalidPackageMeasure': 'Invalid package size or unit.',
     'validation.lineDestination': 'Assign each purchase line.',
     'validation.totalMismatch': 'The line amounts don\'t add up to the receipt total.'
   }

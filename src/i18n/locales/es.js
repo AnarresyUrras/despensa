@@ -1111,6 +1111,7 @@ export const es = {
     'diagnostics.percent': '{amount} %',
     'prepare.depositLine': "Depósito · solo gasto, salvo que cambies la asignación",
     'prepare.quantityHint': "Cantidad detectada: {count} (revísala)",
+    'prepare.measuredHint': 'Medida detectada: {amount} {unit} (revísala)',
     'prepare.checkAmounts': "Los importes del OCR no coinciden con seguridad. Compara los artículos y el total con el original.",
     'prepare.unresolvedDescriptions': "Los importes impresos cuadran. Faltan {count} nombres de productos fiables; complétalos y revisa todas las líneas.",
     'prepare.editLine': "Editar artículo",
@@ -1330,6 +1331,7 @@ export const es = {
   spending: {
     'quick.confirmVariant': 'Crear como producto nuevo (variante distinta)',
     'quick.sizeHint': 'Tamaño sugerido a partir del nombre. Revísalo.',
+    'quick.rateHint': 'Precio comparable: {rate}',
     'quick.possibleDuplicate': 'Puede que este producto ya exista. Comprueba la asignación antes de crearlo.',
     'quick.useExisting': 'Usar producto existente: {name}',
     'quick.onePackage': '1 envase',
@@ -1435,6 +1437,7 @@ export const es = {
     'validation.discountExceedsLine': 'El descuento supera el importe de la línea.',
     'validation.failed': 'No se ha podido guardar la compra.',
     'validation.invalidAmount': 'Importe no válido',
+    'validation.invalidPackageMeasure': 'Contenido o unidad no válidos.',
     'validation.lineDestination': 'Asigna cada línea de la compra.',
     'validation.totalMismatch': 'La suma de las líneas no coincide con el total del ticket.'
   },

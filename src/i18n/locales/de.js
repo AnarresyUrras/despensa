@@ -1113,6 +1113,7 @@ export const de = {
     'diagnostics.percent': '{amount} %',
     'prepare.depositLine': "Pfand · nur Ausgabe, sofern nicht anders zugeordnet",
     'prepare.quantityHint': "Erkannte Anzahl: {count} (bitte prüfen)",
+    'prepare.measuredHint': 'Erkannte Menge: {amount} {unit} (bitte prüfen)',
     'prepare.checkAmounts': "Die OCR-Beträge stimmen nicht sicher überein. Vergleiche die Positionen und Summe mit dem Original.",
     'prepare.unresolvedDescriptions': "Die gedruckten Beträge stimmen überein. Bei {count} Positionen fehlt eine sichere Bezeichnung; bitte ergänzen und alles prüfen.",
     'prepare.editLine': "Position bearbeiten",
@@ -1332,6 +1333,7 @@ export const de = {
   spending: {
     'quick.confirmVariant': 'Als neues Produkt anlegen (andere Variante)',
     'quick.sizeHint': 'Größe aus der Bezeichnung übernommen. Bitte prüfen.',
+    'quick.rateHint': 'Vergleichspreis: {rate}',
     'quick.possibleDuplicate': 'Möglicherweise ist dieses Produkt schon vorhanden. Prüfe die Zuordnung vor dem Anlegen.',
     'quick.useExisting': 'Vorhandenes Produkt verwenden: {name}',
     'quick.onePackage': '1 Verpackung',
@@ -1437,6 +1439,7 @@ export const de = {
     'validation.discountExceedsLine': 'Der Rabatt übersteigt den Betrag der Position.',
     'validation.failed': 'Einkauf konnte nicht gespeichert werden.',
     'validation.invalidAmount': 'Ungültiger Betrag',
+    'validation.invalidPackageMeasure': 'Ungültiger Inhalt oder ungültige Einheit.',
     'validation.lineDestination': 'Bitte jede Position zuordnen.',
     'validation.totalMismatch': 'Die Positionen stimmen nicht mit dem Kassenbon-Gesamtbetrag überein.'
   },

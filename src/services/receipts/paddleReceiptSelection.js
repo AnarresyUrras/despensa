@@ -10,6 +10,6 @@ export function preferPaddleCandidate(previous,candidate){
  if(['retailer','date','totalCents'].some(k=>known(before[k])&&before[k]!==after[k]))return false;
  if(['paymentTotalSuggestionCents','taxTotalSuggestionCents'].some(k=>known(before[k])&&before[k]!==after.totalCents))return false;
  const remaining=[...after.items];
- for(const item of before.items){const index=remaining.findIndex(other=>other.amountCents===item.amountCents&&other.kind===item.kind&&normalize(other.description)===normalize(item.description)&&['quantity','unit','unitPriceCents'].every(k=>!known(item[k])||item[k]===other[k]));if(index<0)return false;remaining.splice(index,1);}
+ for(const item of before.items){const index=remaining.findIndex(other=>other.amountCents===item.amountCents&&other.kind===item.kind&&normalize(other.description)===normalize(item.description)&&['quantity','unit','unitPriceCents','unitPriceUnit'].every(k=>!known(item[k])||item[k]===other[k]));if(index<0)return false;remaining.splice(index,1);}
  return after.items.length>0;
 }
