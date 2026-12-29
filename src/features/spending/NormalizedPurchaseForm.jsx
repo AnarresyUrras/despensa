@@ -5,7 +5,7 @@ import { Button } from '../../components/ui/Button.jsx';
 import { prepareNormalizedPurchase } from '../../domain/receipts/normalizedPurchaseInput.js';
 import { canonicalPackageMeasure, comparablePackagePrice } from '../../domain/packageMeasure.js';
 import { selectNormalizedLocationOptions } from '../../domain/normalizedHousehold.js';
-import { withKitchenLocationNames } from '../../domain/kitchenLocationPresentation.js';
+import { groupKitchenLocationOptions } from '../../domain/kitchenLocationPresentation.js';
 import { isGenericRetailerName, resolveRetailer } from '../../domain/retailerAliases.js';
 
 import { matchingReceiptProducts, receiptPackageSuggestion } from './receiptProductQuickEntry.js';
@@ -60,7 +60,8 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
     onDraftChange?.({ id, date, store, retailerId, selectedRetailerId, allowDuplicate, confirmed, coupon,
       lines, discountTargets: [...discountTargets], expectedTotal });
   }, [onDraftChange, id, date, store, retailerId, selectedRetailerId, allowDuplicate, confirmed, coupon, lines, discountTargets, expectedTotal]);
-  const locations = withKitchenLocationNames(selectNormalizedLocationOptions(data), data.kitchenLayouts?.[0]);
+  const locationGroups = groupKitchenLocationOptions(selectNormalizedLocationOptions(data), data.kitchenLayouts?.[0], t('inventory.location.other'), formats.locale);
+  const locations = locationGroups.flatMap(group => group.options);
   let balance = null;
   if (initialDraft) {
     try {
@@ -170,7 +171,9 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
             <label><input type="checkbox" required checked={Boolean(line.allowNewVariant)} onChange={event => change(line.id, { allowNewVariant: event.target.checked })}/>{t('spending.quick.confirmVariant')}</label>
           </div>}
         {['new','existing'].includes(line.destination) && <>
-          <label>{t('spending.field.location')}<select required value={line.locationId} onChange={event => change(line.id, { locationId: event.target.value })}><option value="">{t('spending.form.select')}</option>{locations.map(location => <option key={location.id} value={location.id}>{location.displayName ?? location.name}</option>)}</select></label>
+          <label>{t('spending.field.location')}<select required value={line.locationId} onChange={event => change(line.id, { locationId: event.target.value })}><option value="">{t('spending.form.select')}</option>{locationGroups.map(group => <optgroup key={group.id} label={group.label}>
+            {group.options.map(location => <option key={location.id} value={location.id}>{location.displayName ?? location.name}</option>)}
+          </optgroup>)}</select></label>
           <label>{t('spending.field.quantity')}<input required type="number" min="1" step="1" value={line.packageCount} onChange={event => change(line.id, { packageCount: event.target.value })}/></label>
           {compactReceipt && !line.packageCount && <Button type="button" variant="outline" onClick={() => change(line.id, { packageCount: '1' })}>{t('spending.quick.onePackage')}</Button>}
           {packageSuggestion.packSize && String(line.packSize) === packageSuggestion.packSize && line.packUnit === packageSuggestion.packUnit && <small className="muted">{t('spending.quick.sizeHint')}</small>}

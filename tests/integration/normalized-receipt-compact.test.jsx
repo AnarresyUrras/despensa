@@ -124,3 +124,30 @@ it('preserves explicit decimal litre edits through a resumed draft and converts 
   fireEvent.submit(screen.getByRole('button',{name:'Einkauf speichern'}).closest('form'));
   await vi.waitFor(()=>expect(submit).toHaveBeenCalledWith(expect.objectContaining({totalCents:360,lines:[expect.objectContaining({packageCount:2,packSize:750,packUnit:'ml',amountCents:360})]})));
 });
+
+it('groups receipt storage choices by wall, orders each group naturally, and preserves location IDs', () => {
+  const draft = createNormalizedReceiptDraft({ retailer: 'Fixture Market', date: '2026-03-16', totalCents: 320,
+    items: [{ kind: 'product', description: 'Fixture rice', amountCents: 320 }] });
+  const fixtures = [
+    ['z', 'Shelf 10'], ['y', 'Freezer'], ['x', 'Shelf 2'], ['w', 'Basket'], ['v', 'Cooler'], ['u', 'Drawer']
+  ].map(([_key, customName], index) => ({ id: 'loc-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa' + index, type: 'custom', customName }));
+  const [z, y, x, w, v, u] = fixtures;
+  const kitchenLayouts = [{ walls: [
+    { name: 'West wall', furniture: [{ locationId: z.id }, { locationId: x.id }, { locationId: w.id }] },
+    { name: 'East wall', furniture: [{ locationId: u.id }, { locationId: u.id }] }
+  ] }];
+  const changes = vi.fn();
+  const data = { retailers: [], products: [], locations: fixtures, kitchenLayouts };
+  render(<NormalizedPurchaseForm compactReceipt initialDraft={draft} data={data} onDraftChange={changes} onSubmit={vi.fn()}/>);
+  fireEvent.click(screen.getByRole('button', { name: 'Neues Produkt', exact: true }));
+  const select = screen.getByLabelText('Lagerort');
+  expect([...select.querySelectorAll('optgroup')].map(group => [group.label, [...group.querySelectorAll('option')].map(option => option.value)])).toEqual([
+    ['East wall', [u.id]], ['West wall', [w.id, x.id, z.id]], ['Sonstige', [v.id, y.id]]
+  ]);
+  expect([...select.options].map(option => option.textContent)).toEqual([
+    'Auswählen', 'East wall – Drawer', 'West wall – Basket', 'West wall – Shelf 2', 'West wall – Shelf 10', 'Cooler', 'Freezer'
+  ]);
+  fireEvent.change(select, { target: { value: x.id } });
+  expect(changes.mock.calls.at(-1)[0].lines[0].locationId).toBe(x.id);
+  expect(data.locations).toEqual(fixtures);
+});

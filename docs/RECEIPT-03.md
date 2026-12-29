@@ -220,3 +220,11 @@ entry accept kg/l as well as g/ml/pieces, normalize the decimal at the write
 boundary, and preview the comparable price per kg/l/piece. A restored, edited
 receipt draft retains the unit the user entered; no confirmed historical lines
 are automatically altered. Global basket coupons are not allocated to products.
+
+### Location selection (#307)
+
+Storage options in purchase review are grouped by their explicit kitchen wall
+assignments. Groups and displayed names within each group use locale-aware
+natural alphabetical ordering; locations outside the plan remain available in
+a final sorted group. Shared locations appear once under their combined walls.
+This is presentation-only; the option values remain canonical location IDs.
