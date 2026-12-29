@@ -222,7 +222,8 @@ test('shows confirmed per-serving and planned portion costs in recipe library an
   expect(await rows('purchase')).toEqual(purchases);
   expect((await rows('meal')).find(m=>m.id===mealId).portions).toBe(5);
   await nav(page,'Ausgaben');
-  const row=page.getByRole('table',{name:'Erfasste Einkäufe'}).getByRole('row').filter({hasText:ingredient});
+  const row=page.getByRole('table',{name:'Erfasste Einkäufe'}).getByRole('row').filter({hasText:/4,00\s*€/u});
+  await expect(row).toHaveCount(1);
   await button(row,'Fehlerhaften Einkauf stornieren').click();
   await button(page.getByRole('form',{name:'Fehlerhaften Einkauf stornieren'}),'Nur Ausgabe stornieren').click();
   await expect(row.getByRole('status')).toHaveText('Storniert');
