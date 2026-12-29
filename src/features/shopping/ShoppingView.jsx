@@ -67,7 +67,8 @@ export function ShoppingView({
     if (isShoppingCompleted(item) !== pending.completed) {
       if (mutationBusy && pending.element.matches(':disabled')) return;
       if (active === document.body && pending.element.isConnected && !pending.element.matches(':disabled')) {
-        pending.element.focus();
+        // Restoring keyboard focus must not scroll to the distant completion group.
+        pending.element.focus({ preventScroll: true });
       }
       focusedToggle.current = null;
     } else if (!mutationBusy) {

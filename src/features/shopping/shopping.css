@@ -193,7 +193,8 @@
 .shopping-progress-summary { font-size: var(--text-supporting); color: inherit; }
 
 /* Completion groups follow the actual shopping projection and its existing order. */
-.shopping-list-groups { min-width: 0; margin-top: var(--space-4); }
+/* A checked row changes groups; it must not become the browser's scroll anchor. */
+.shopping-list-groups { min-width: 0; margin-top: var(--space-4); overflow-anchor: none; }
 .shopping-group-heading {
   display: flex;
   flex-wrap: wrap;
