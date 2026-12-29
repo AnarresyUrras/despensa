@@ -2,7 +2,7 @@ import { paddleReaderCompatible, paddleReaderAvailable, readPaddleReceipt } from
 import { supportedReceiptParsers } from '../../domain/receipts/parsers/registry.js';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { receiptValidationMessage } from './receiptValidationMessage.js';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { recognizeReceipt } from '../../services/receipts/ocrService.js';
 import { createReceiptOcrPreparation } from '../../services/receipts/receiptImagePreprocessing.js';
 import { runReceiptBenchmark } from '../../services/receipts/receiptOcrBenchmark.js';
@@ -306,7 +306,8 @@ export function ReceiptPreparation({
     return () => controller.abort();
   }, [photo, attempt, prepare]);
 
-  useEffect(() => {
+  // Queue the complete snapshot before the browser paints the edited review.
+  useLayoutEffect(() => {
     onSnapshot?.({ result, error, diagnostics, benchmarkReports,
       comparisonAlternatives: comparison?.alternatives ?? null,
       normalizedDraft, retailerOverride, formDraft, legacyReviewDraft, operationId, paddleCandidate, paddleCandidateReview, paddlePrevious, primaryFallback });
