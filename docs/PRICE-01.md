@@ -36,3 +36,30 @@ different units, provenance, period selection and void filtering. The dedicated
 V2 scenario registers real fictional household purchases, checks both screens,
 voids a purchase without deleting its record, and checks that the price history
 updates while the manual observation remains.
+
+## Tracked references (#311)
+
+The tracked products list (including its dashboard count) excludes products
+without a positive manual or compatible confirmed paid price. This does not
+remove the product from pantry or other inventory views. The Product form can
+assign a manual reference directly to an existing, unpriced product; its
+stable ID and existing stock are retained.
+
+A confirmed purchase immediately contributes its actual paid total, number
+of packages, package size and calculated price per kg/litre/piece. The latest
+paid observation and the historical retailer comparison use those details.
+Voiding a purchase removes its reference from confirmed price history; no
+duplicate manual price observation is written. Explicit usual and target
+prices retain priority. When compatible explicitly regular purchases exist,
+their quantity-weighted price can provide a labelled, estimated usual price.
+Unknown promotion status does not establish a usual price. Missing values are
+displayed as a dash; V2 manual target input is optional and a missing target
+does not generate a 20% discount target. A manually recorded quote for a
+receipt-only reference first requires a user-entered usual price because the
+existing sidecar requires a positive usual price. Manual deletion continues
+to operate on manual observations only.
+
+The historical comparison is not the active promotions list. A historical
+price is only rated favorably against a known compatible reference or an
+explicit target. No SQL, historical backfill or production configuration
+change is needed.
