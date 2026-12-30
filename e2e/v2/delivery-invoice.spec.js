@@ -2,6 +2,7 @@ import { test,expect,signIn,nav } from './fixture.mjs';
 import { deliveryInvoicePdf } from '../fixtures/delivery-invoice.mjs';
 const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
 const label=(scope,name)=>scope.getByLabel(name,{exact:true});
+const select=(scope,name)=>scope.getByRole('combobox',{name,exact:true});
 async function records(households,kind){const {data,error}=await households.a.client.from('household_items').select('data').eq('household_id',households.shared.id).eq('kind',kind);if(error)throw error;return data.map(row=>row.data);}
 
 test('imports a signed, multipage PDF invoice privately, resumes review and prevents duplicate stock',async({page,ownerHousehold:households})=>{
@@ -20,17 +21,20 @@ test('imports a signed, multipage PDF invoice privately, resumes review and prev
   await label(review,'Neues Geschäft oder abweichenden Namen bestätigen').check();
   const lines=review.locator('.receipt-review-line');await expect(lines).toHaveCount(4);
   for(const [i,count,size] of [[0,'3','500'],[1,'1','250']]){
-    const line=lines.nth(i);await button(line,'Neues Produkt').click();await label(line,'Lagerort').selectOption(location.id);
-    await expect(label(line,'Anzahl')).toHaveValue(count);await expect(label(line,'Inhalt je Verpackung')).toHaveValue(size);await expect(label(line,'Einheit')).toHaveValue('g');
+    const line=lines.nth(i);await button(line,'Neues Produkt').click();
+    await expect(select(line,'Zuordnung')).toHaveValue('new');
+    await expect(line.locator('details.receipt-line-fields')).toHaveJSProperty('open',true);
+    await select(line,'Lagerort').selectOption(location.id);
+    await expect(label(line,'Anzahl')).toHaveValue(count);await expect(label(line,'Inhalt je Verpackung')).toHaveValue(size);await expect(select(line,'Einheit')).toHaveValue('g');
   }
   await expect(lines.nth(2)).toContainText(/-0,50\s*€/u);
-  await expect(lines.nth(2).getByLabel('Zuordnung',{exact:true})).toHaveCount(0);
+  await expect(select(lines.nth(2),'Zuordnung')).toHaveCount(0);
   const stored=()=>page.evaluate(scope=>new Promise((resolve,reject)=>{
     const open=indexedDB.open('squiroo-receipt-drafts-v1',1);open.onerror=()=>reject(open.error);open.onsuccess=()=>{const db=open.result;
       const tx=db.transaction('drafts','readonly');const read=tx.objectStore('drafts').get(scope);read.onsuccess=()=>resolve(read.result??null);tx.oncomplete=()=>db.close();};
   }),JSON.stringify([households.a.id,households.shared.id]));
   await expect.poll(async()=> (await stored())?.draft?.invoiceForm?.lines?.[1]?.locationId).toBe(location.id);
-  const savedDraft=await stored();expect(savedDraft.photo).toBeUndefined();expect(JSON.stringify(savedDraft)).not.toMatch(/PRIVATE FIXTURE|FIXTURE-TEST-1|fictional-delivery-invoice/);
+  const savedDraft=await stored();expect(savedDraft.draft.photo).toBeUndefined();expect(JSON.stringify(savedDraft)).not.toMatch(/PRIVATE FIXTURE|FIXTURE-TEST-1|fictional-delivery-invoice/);
   const id=savedDraft.draft.invoiceDraft.id;
   await page.reload();await expect(review.getByText(/2 Produkte erkannt/u)).toBeVisible({timeout:30000});
   await button(review,'Einkauf speichern').click();await expect(review.getByText('Diese Rechnung ist bereits gespeichert. Sie wird nicht erneut importiert.',{exact:true})).toBeVisible({timeout:30000});
