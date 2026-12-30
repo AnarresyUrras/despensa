@@ -8,7 +8,7 @@ test('a new household can invite a second account and share a v2 list without a 
     await page.goto('/');
     await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', 'noindex,follow');
     await page.getByRole('link', { name: 'Mehr über Squiroo' }).click();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Wissen, was da ist. Besser planen.');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Vorratsmanager für deine Küche und deinen Gefrierschrank.');
     await page.getByRole('link', { name: 'App öffnen' }).first().click();
     await expect(page.getByLabel('E-Mail-Adresse', { exact: true })).toBeVisible();
     await authenticate(page, a);
@@ -89,7 +89,7 @@ test('a new household can invite a second account and share a v2 list without a 
     // without leaking its private list or invitation and can return unchanged.
     const committed = await readItems();
     await other.goto('/welcome/es.html');
-    await expect(other.getByRole('heading', { level: 1 })).toHaveText('Saber qué tienes. Planificar mejor.');
+    await expect(other.getByRole('heading', { level: 1 })).toHaveText('Organiza tu despensa y congelador en una sola app.');
     await expect(other.getByText(sharedItemName, { exact: true })).toHaveCount(0);
     expect(await other.locator('html').innerText()).not.toContain(home.join_code);
     await other.getByRole('link', { name: 'Abrir la app' }).first().click();
