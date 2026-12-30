@@ -160,6 +160,8 @@ test('reads a receipt photo with real OCR and books the reviewed v2 purchase and
   await reviewButton.click();
   await expect(select(line, 'Zuordnung')).toHaveValue('existing');
   await expect(line.getByText(/Erkannt:/u)).toBeVisible();
+  await expect(line.locator('details.receipt-line-fields')).toHaveJSProperty('open', false);
+  await line.locator('details.receipt-line-fields > summary').click();
   await expect(select(line, 'Produkt')).toHaveValue(purchasedLine.productId);
   await expect(select(line, 'Lagerort')).toHaveValue(pantry.id);
   await expect(label(line, 'Inhalt je Verpackung')).toHaveValue('500');
