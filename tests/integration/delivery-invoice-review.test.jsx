@@ -34,3 +34,23 @@ test('rejects encrypted PDF visibly and never saves',async()=>{
   const parsed=vi.fn();const submit=vi.fn();render(<ReceiptInvoicePreparation file={new File(['fixture'],'private.pdf')} purchaseData={data} canConfirm onParsed={parsed} onNormalizedPurchase={submit} onClose={vi.fn()} onRetake={vi.fn()}/>);
   expect(await screen.findByText('Die PDF ist passwortgeschützt.')).toBeTruthy();expect(parsed).not.toHaveBeenCalled();expect(submit).not.toHaveBeenCalled();
 });
+test.each([0,1])('closes invoice from either end without saving (%i)',index=>{
+  const close=vi.fn();const submit=vi.fn();
+  render(<ReceiptInvoicePreparation draft={draft} purchaseData={data} canConfirm onNormalizedPurchase={submit} onClose={close}/>);
+  const buttons=screen.getAllByRole('button',{name:'Rechnung schließen',exact:true});
+  expect(buttons).toHaveLength(2);
+  const summary=screen.getByText(/1 Produkte erkannt/u);
+  expect(buttons[0].compareDocumentPosition(summary)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(summary.compareDocumentPosition(buttons[1])&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  fireEvent.click(buttons[index]);
+  expect(close).toHaveBeenCalledTimes(1);expect(submit).not.toHaveBeenCalled();
+});
+test.each([{pending:true},{busy:true}])('both close buttons and Escape respect a locked review (%j)',props=>{
+  const close=vi.fn();
+  render(<ReceiptInvoicePreparation draft={draft} purchaseData={data} canConfirm onNormalizedPurchase={vi.fn()} onClose={close} {...props}/>);
+  const buttons=screen.getAllByRole('button',{name:'Rechnung schließen',exact:true});
+  expect(buttons).toHaveLength(2);
+  for(const button of buttons){expect(button.disabled).toBe(true);fireEvent.click(button);}
+  fireEvent.keyDown(screen.getByRole('dialog'),{key:'Escape'});
+  expect(close).not.toHaveBeenCalled();
+});

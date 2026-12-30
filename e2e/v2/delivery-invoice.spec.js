@@ -15,7 +15,10 @@ test('imports a signed, multipage PDF invoice privately, resumes review and prev
   await open();await expect(review.getByText(/2 Produkte erkannt/u)).toBeVisible({timeout:30000});
   await expect(review.getByText(/REWE Bonus.*1,00.*Kreditkarte.*3,00/u)).toBeVisible();
   expect(await records(households,'purchase')).toEqual(before);expect(await records(households,'stock')).toEqual(stockBefore);
-  await button(review,'Rechnung schließen').click();await expect(review).toHaveCount(0);
+  const closeButtons=button(review,'Rechnung schließen');
+  await expect(closeButtons).toHaveCount(2);
+  await expect(closeButtons.first()).toBeInViewport();
+  await closeButtons.first().click();await expect(review).toHaveCount(0);
   expect(await records(households,'purchase')).toEqual(before);
   await open();await expect(review.getByText(/2 Produkte erkannt/u)).toBeVisible({timeout:30000});
   await label(review,'Neues Geschäft oder abweichenden Namen bestätigen').check();
@@ -44,7 +47,8 @@ test('imports a signed, multipage PDF invoice privately, resumes review and prev
   expect(receipt.lines[2]).toMatchObject({productId:null,amountCents:-50,invoiceAdjustment:'deposit-return'});
   const stockAfter=await records(households,'stock');expect(stockAfter.find(row=>row.productId===receipt.lines[0].productId)).toMatchObject({closed:3});expect(stockAfter.find(row=>row.productId===receipt.lines[1].productId)).toMatchObject({closed:1});
   expect(JSON.stringify(receipt)).not.toMatch(/PRIVATE FIXTURE|FIXTURE-TEST-1/);
-  await button(review,'Rechnung schließen').click();
+  await expect(closeButtons).toHaveCount(2);
+  await closeButtons.last().click();
   await expect(review).toHaveCount(0);
   // Reload restores the private invoice over the default app view. Navigate
   // to expenses again after dismissing it before repeating the import.
