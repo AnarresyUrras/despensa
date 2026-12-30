@@ -1,3 +1,4 @@
+import { parseReceipt } from '../../src/domain/receipts/receiptParser.js';
 import { ReceiptPreparation } from '../../src/features/receipts/ReceiptPreparation.jsx';
 import { i18n, createLocaleFormatters } from '../../src/i18n/index.js';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -123,4 +124,16 @@ it('preserves explicit decimal litre edits through a resumed draft and converts 
   expect(screen.getByLabelText('Einheit').value).toBe('l');
   fireEvent.submit(screen.getByRole('button',{name:'Einkauf speichern'}).closest('form'));
   await vi.waitFor(()=>expect(submit).toHaveBeenCalledWith(expect.objectContaining({totalCents:360,lines:[expect.objectContaining({packageCount:2,packSize:750,packUnit:'ml',amountCents:360})]})));
+});
+
+it('assigns a new product without losing an explicitly measured dot-decimal OCR rate', async () => {
+  const draft = createNormalizedReceiptDraft(parseReceipt('TESTWARE 1,80\n0,750 l x 2.40 EUR/l\nSUMME 1,80'));
+  const location={id:'loc-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',type:'custom',customName:'Shelf'};
+  const changes = vi.fn();
+  render(<NormalizedPurchaseForm compactReceipt initialDraft={draft} data={{retailers:[],locations:[location],products:[]}} onDraftChange={changes} onSubmit={vi.fn()}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Neues Produkt',exact:true}));
+  expect(screen.getByLabelText('Anzahl').value).toBe('1');
+  expect(screen.getByLabelText('Inhalt je Verpackung').value).toBe('750');
+  expect(screen.getByLabelText('Einheit').value).toBe('ml');
+  expect(changes.mock.calls.at(-1)[0].lines[0]).toMatchObject({destination:'new',packageCount:'1',packSize:'750',packUnit:'ml'});
 });

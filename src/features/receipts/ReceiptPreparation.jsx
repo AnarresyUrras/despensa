@@ -1,7 +1,7 @@
 import { paddleReaderCompatible, paddleReaderAvailable, readPaddleReceipt } from '../../services/receipts/paddleReceiptReader.js';
 import { supportedReceiptParsers } from '../../domain/receipts/parsers/registry.js';
 import { useAppLocale } from '../../i18n/appLocale.js';
-import { needsAlternateReceiptReader, preferAlternateReceiptReader } from '../../services/receipts/receiptReaderRecovery.js';
+import { needsAlternateReceiptReader, preferAlternateReceiptReader, recoverAlternateReceiptReader } from '../../services/receipts/receiptReaderRecovery.js';
 import { receiptValidationMessage } from './receiptValidationMessage.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { recognizeReceipt } from '../../services/receipts/ocrService.js';
@@ -116,6 +116,7 @@ export function ReceiptPreparation({
   const showReaderOptions = !confirmed && operationId === null && !paddlePrevious && Boolean(result || error);
   const showPaddle = showReaderOptions && (incomplete || Boolean(primaryFallback)) && result?.engine !== 'paddle-tiny';
   const showTesseract = showReaderOptions && result?.engine === 'paddle-tiny';
+  const retryTesseract = showTesseract && paddleCandidate?.engine === 'tesseract' && needsAlternateReceiptReader(paddleCandidate);
   const paddleParsed = paddleCandidate ? parseReceiptOcr(paddleCandidate, normalized ? { retailerOverride: retailerOverride || null } : undefined) : null;
 
   useEffect(() => {
@@ -128,10 +129,10 @@ export function ReceiptPreparation({
   }, [showPaddle, paddleAvailability]);
   useEffect(() => () => { const controller = paddleRef.current; paddleRef.current = null; controller?.abort(); }, [photo]);
 
-  async function tryReader(engine) {
-    if (locked || paddleRef.current || !showReaderOptions || (paddleCandidate?.engine===(engine==='paddle'?'paddle-tiny':'tesseract')) || (engine==='paddle' && !paddleAvailability) || (engine==='tesseract' && !showTesseract)) return;
+  async function tryReader(engine, retry = false) {
+    if (locked || paddleRef.current || !showReaderOptions || (retry && !retryTesseract) || (!retry && paddleCandidate?.engine===(engine==='paddle'?'paddle-tiny':'tesseract')) || (engine==='paddle' && !paddleAvailability) || (engine==='tesseract' && !showTesseract)) return;
     const cached=paddleCandidate?.alternatives?.find(entry=>entry.engine===(engine==='paddle'?'paddle-tiny':'tesseract'));
-    if(cached){previewPaddleAlternative(cached);return;}
+    if(cached && !retry){previewPaddleAlternative(cached);return;}
     const controller = new AbortController();
     paddleRef.current = controller;
     setAlternateReader(engine);setPaddleRunning(true);setPaddleMessage('');
@@ -140,7 +141,15 @@ export function ReceiptPreparation({
       const candidate = engine==='paddle' ? await readPaddleReceipt(photo,{signal:controller.signal}) :
         {...await recognizeReceipt(photo,{signal:controller.signal,strategy:'adaptive',prepare,onDiagnostics:value=>{report=value;}}),engine:'tesseract',stage:'tesseract',tesseractDiagnostics:report};
       if(!controller.signal.aborted && paddleRef.current===controller){
-        setPaddleCandidate(candidate);setPaddleCandidateReview(previous=>{const next={...previous};delete next[candidate.stage??'legacy'];return next;});
+        if (retry) {
+          // A manual retry is a new preview: retain the primary review and
+          // never replace a stronger alternate with a weaker one.
+          if (preferAlternateReceiptReader(paddleCandidate, candidate)) {
+            setPaddleCandidate({ ...candidate, stage: 'tesseract-retry-' + crypto.randomUUID() });
+          } else setPaddleMessage('receipts.paddle.noImprovement');
+        } else {
+          setPaddleCandidate(candidate);setPaddleCandidateReview(previous=>{const next={...previous};delete next[candidate.stage??'legacy'];return next;});
+        }
       }
     } catch (failure) {
       if(paddleRef.current===controller) setPaddleMessage(controller.signal.aborted
@@ -290,15 +299,20 @@ export function ReceiptPreparation({
               if(value?.text?.trim()){
                 if(needsAlternateReceiptReader(value)){
                   try{
-                    const alternate=await recognizeReceipt(photo,{signal:controller.signal,strategy:'adaptive',prepare,
-                      onDiagnostics:report=>{if(!controller.signal.aborted)setDiagnostics(report);}});
+                    const recovered=await recoverAlternateReceiptReader(value, async () => {
+                      let diagnosticsReport;
+                      const alternate=await recognizeReceipt(photo,{signal:controller.signal,strategy:'adaptive',prepare,
+                        onDiagnostics:report=>{diagnosticsReport=report;}});
+                      return {...alternate,engine:'tesseract',stage:'tesseract',tesseractDiagnostics:diagnosticsReport};
+                    },controller.signal);
                     if(controller.signal.aborted)return;
-                    const candidate={...alternate,engine:'tesseract',stage:'tesseract'};
-                    if(preferAlternateReceiptReader(value,candidate)){
+                    const candidate=recovered.candidate;
+                    if(candidate?.tesseractDiagnostics)setDiagnostics(candidate.tesseractDiagnostics);
+                    if(recovered.preferred){
                       setPrimaryFallback('quality');setPrimaryReader('tesseract');
                       setPaddleCandidate(value);setResult(candidate);return;
                     }
-                    setPaddleCandidate(candidate);
+                    if(candidate)setPaddleCandidate(candidate);
                   }catch{if(controller.signal.aborted)return;}
                 }
                 setResult(value);return;
@@ -481,7 +495,7 @@ export function ReceiptPreparation({
               onClick={() => void tryReader('paddle')}>{t('receipts.paddle.try')}</button>
             <small>{t('receipts.paddle.local')}</small>
           </>)}
-          {showTesseract && <button type="button" className="secondary receipt-review-primary" disabled={locked||paddleCandidate?.engine==='tesseract'} onClick={()=>void tryReader('tesseract')}>{t('receipts.paddle.tryTesseract')}</button>}
+          {showTesseract && <button type="button" className="secondary receipt-review-primary" disabled={locked||(!retryTesseract&&paddleCandidate?.engine==='tesseract')} onClick={()=>void tryReader('tesseract', retryTesseract)}>{t(retryTesseract?'receipts.paddle.retryTesseract':'receipts.paddle.tryTesseract')}</button>}
           {showTesseract && result.alternatives?.some(entry=>entry.text!==result.text) && <button type="button" className="secondary" disabled={locked} onClick={previewPrimaryAlternatives}>{t('receipts.paddle.comparePrimary')}</button>}
           {paddleRunning && <div className="notice" role="status">{t(alternateReader==='tesseract'?'receipts.paddle.tesseractRunning':'receipts.paddle.running')}
             <button type="button" className="secondary" onClick={()=>paddleRef.current?.abort()}>{t('common.actions.cancel')}</button>

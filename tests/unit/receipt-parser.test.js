@@ -73,3 +73,38 @@ describe('universal German receipt parser', () => {
     expect(() => parseReceipt(null)).toThrow(TypeError);
   });
 });
+
+describe('explicit measured rate decimal punctuation', () => {
+  it.each([
+    ['0,375 kg x 4.00 EUR/kg', 150, 0.375, 'kg', 400],
+    ['250 g x 6.00 EUR/kg', 150, 250, 'g', 600],
+    ['0.750 l × 2.40 EUR/l', 180, 0.75, 'l', 240],
+    ['125 ml x 8.00 €/l', 100, 125, 'ml', 800]
+  ])('accepts an explicit compatible rate: %s', (detail, amount, quantity, unit, unitPriceCents) => {
+    const cost = (amount / 100).toFixed(2).replace('.', ',');
+    const result = parseReceipt(receipt('TESTWARE ' + cost, detail, 'SUMME ' + cost));
+    expect(result.items[0]).toMatchObject({ quantity, unit, unitPriceCents, amountCents: amount });
+    expect(result.reconciled).toBe(true);
+  });
+
+  it.each(['0,375 kg x 4.01 EUR/l', '0,375 kg x 8.00 EUR/kg',
+    '0,375 kg x 4.00', 'OTHER ITEM 0,375 kg x 4.00 EUR/kg',
+    '0,375 kg x 4.000 EUR/kg', '2 Stk x 0.75 EUR/Stk'])('leaves conflicting or ambiguous rates unassigned: %s', detail => {
+    const result = parseReceipt(receipt('TESTWARE 1,50', detail, 'SUMME 1,50'));
+    expect(result.items[0]).toMatchObject({ quantity: null, unitPriceCents: null });
+    expect(result.unparsedLines).toContain(detail);
+  });
+
+  it('does not interpret dot-separated line prices or totals as monetary evidence', () => {
+    expect(parseReceipt('TESTWARE 1.50\nSUMME 1.50')).toMatchObject({items: [], totalCents: null});
+  });
+});
+
+it('accepts a tax suffix with missing whitespace only when a following explicit measured detail verifies it', () => {
+  expect(parseReceipt('TEST PRODUCE 1,50B\n0,375 kg x 4.00 EUR/kg\nSUMME 1,50').items[0]).toMatchObject({
+    description:'TEST PRODUCE',amountCents:150,quantity:0.375,unit:'kg',unitPriceCents:400
+  });
+  for (const following of ['', '0,375 kg x 4.00 EUR/l', '0,375 kg x 8.00 EUR/kg', '2 Stk x 0,75']) {
+    expect(parseReceipt('TEST PRODUCE 1,50B\n'+following+'\nSUMME 1,50').items).toHaveLength(0);
+  }
+});

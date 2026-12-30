@@ -4,11 +4,13 @@ import { receiptQuantityMatches } from '../packageMeasure.js';
 // Amounts are represented in integer cents. Unknown values stay unknown.
 const amountPattern = '-?(?:\\d{1,3}(?:\\.\\d{3})+|\\d+),\\d{2}-?';
 const pricedLine = new RegExp(`^(.*?)\\s+(${amountPattern})(?:\\s*(?:€|EUR))?(?:\\s+[A-Z])?$`, 'i');
+const attachedTaxPrice = new RegExp(`^(.*?)\\s+(${amountPattern})[A-Z]$`, 'i');
 const totalLabel = /^(?:GESAMTSUMME|GESAMTBETRAG|ENDSUMME|SUMME|TOTAL|ZU ZAHLEN|BETRAG)(?=\s|:|$)/i;
 const totalLine = new RegExp(`^${totalLabel.source}\\s*:?\\s*(?:(?:€|EUR)\\s+)?(${amountPattern})(?:\\s*(?:€|EUR))?$`, 'i');
 const quantityPattern = '(\\d+(?:[,.]\\d{1,3})?)\\s*(kg|g|l|ml|stk\\.?)?';
-const quantityDetail = new RegExp(`^${quantityPattern}\\s*[x×*]\\s*(${amountPattern})(?:\\s*(?:€|EUR))?(?:\\s*\\/\\s*(kg|g|l|ml|stk\\.?))?$`, 'i');
-const multilineAmount = new RegExp(`^${quantityPattern}\\s*[x×*]\\s*(${amountPattern})(?:\\s*(?:€|EUR))?(?:\\s*\\/\\s*(kg|g|l|ml|stk\\.?))?\\s+(${amountPattern})(?:\\s*(?:€|EUR))?(?:\\s+[A-Z])?$`, 'i');
+const ratePattern = '(?:'+amountPattern+'|\\d+\\.\\d{2})';
+const quantityDetail = new RegExp(`^${quantityPattern}\\s*[x×*]\\s*(${ratePattern})(?:\\s*(?:€|EUR))?(?:\\s*\\/\\s*(kg|g|l|ml|stk\\.?))?$`, 'i');
+const multilineAmount = new RegExp(`^${quantityPattern}\\s*[x×*]\\s*(${ratePattern})(?:\\s*(?:€|EUR))?(?:\\s*\\/\\s*(kg|g|l|ml|stk\\.?))?\\s+(${amountPattern})(?:\\s*(?:€|EUR))?(?:\\s+[A-Z])?$`, 'i');
 const numericQuantityLine = new RegExp(`^${quantityPattern}\\s*[x×*]\\s*[-\\d]`, 'i');
 const inlineAmount = new RegExp(`^(.+?)\\s+(${amountPattern})\\s*[x×*]\\s*(\\d+)\\s+(${amountPattern})(?:\\s*(?:€|EUR))?(?:\\s+[A-Z])?$`, 'i');
 const inlineAmountLike = /\s+[-\d.,]+\s*[x×*]\s*\d/i;
@@ -21,6 +23,34 @@ function cents(value) {
   const negative = value.startsWith('-') || value.endsWith('-');
   const parsed = Number(value.replace(/[-.]/g, '').replace(',', ''));
   return Number.isSafeInteger(parsed) ? (negative ? -parsed : parsed) : null;
+}
+
+// OCR can use a decimal point in an explicit measured rate even when the
+// printed line amount uses German punctuation. Require both material units;
+// the caller still checks dimensions and exact cent-rounded arithmetic.
+function rateCents(value, unit, explicitRateUnit) {
+  if (/^\d+\.\d{2}$/u.test(value)) {
+    if (!['kg', 'g', 'l', 'ml'].includes(unit) || !['kg', 'g', 'l', 'ml'].includes(explicitRateUnit)) return null;
+    return cents(value.replace('.', ','));
+  }
+  return cents(value);
+}
+
+// Missing OCR whitespace before a tax suffix is admissible only when
+// the following standalone measured detail independently verifies the price.
+function measuredPriceWithAttachedTax(line, following) {
+  const match = line.match(attachedTaxPrice);
+  const detail = following?.match(quantityDetail);
+  if (!match || !detail || !/\p{L}/u.test(match[1])) return null;
+  const quantity = Number(detail[1].replace(',', '.'));
+  const unit = detail[2]?.toLowerCase().replace('.', '') ?? null;
+  const unitPriceUnit = detail[4]?.toLowerCase().replace('.', '') ?? null;
+  const amountCents = cents(match[2]);
+  if (!['kg', 'g', 'l', 'ml'].includes(unit) || !['kg', 'g', 'l', 'ml'].includes(unitPriceUnit) ||
+      classify(match[1], amountCents) !== 'product' || amountCents <= 0 ||
+      !receiptQuantityMatches({ quantity, unit, unitPriceUnit,
+        unitPriceCents: rateCents(detail[3], unit, unitPriceUnit), amountCents })) return null;
+  return match;
 }
 
 function receiptDate(lines) {
@@ -76,7 +106,7 @@ export function parseReceipt(text, { retailerOverride = null } = {}) {
   let previousItem = null;
   let pendingDescription = null;
 
-  for (const line of lines) {
+  for (const [index, line] of lines.entries()) {
     const precedingDescription = pendingDescription;
     pendingDescription = null;
     // A card slip or VAT summary is never a second purchase total.
@@ -173,9 +203,10 @@ export function parseReceipt(text, { retailerOverride = null } = {}) {
     const multi = supportsMultiline ? amountLine.match(multilineAmount) : null;
     if (multi) {
       const quantity = Number(multi[1].replace(',', '.'));
-      const unitPriceCents = cents(multi[3]);
       const unit = multi[2]?.toLowerCase().replace('.', '') ?? null;
-      const unitPriceUnit = multi[4]?.toLowerCase().replace('.', '') ?? unit;
+      const explicitRateUnit = multi[4]?.toLowerCase().replace('.', '') ?? null;
+      const unitPriceUnit = explicitRateUnit ?? unit;
+      const unitPriceCents = rateCents(multi[3], unit, explicitRateUnit);
       const amountCents = cents(multi[5]);
       const valid = precedingDescription && Number.isFinite(quantity) && quantity > 0 &&
           unitPriceCents !== null && unitPriceCents >= 0 && amountCents !== null;
@@ -209,9 +240,10 @@ export function parseReceipt(text, { retailerOverride = null } = {}) {
     const detail = amountLine.match(quantityDetail);
     if (detail) {
       const quantity = Number(detail[1].replace(',', '.'));
-      const unitPriceCents = cents(detail[3]);
       const unit = detail[2]?.toLowerCase().replace('.', '') ?? null;
-      const unitPriceUnit = detail[4]?.toLowerCase().replace('.', '') ?? unit;
+      const explicitRateUnit = detail[4]?.toLowerCase().replace('.', '') ?? null;
+      const unitPriceUnit = explicitRateUnit ?? unit;
+      const unitPriceCents = rateCents(detail[3], unit, explicitRateUnit);
       if ((previousItem?.kind === 'product' || previousItem?.kind === 'deposit') && previousItem.quantity === null &&
           receiptQuantityMatches({quantity, unit, unitPriceUnit, unitPriceCents, amountCents: previousItem.amountCents})) {
         previousItem.quantity = quantity;
@@ -234,7 +266,7 @@ export function parseReceipt(text, { retailerOverride = null } = {}) {
       previousItem = null;
       continue;
     }
-    const match = amountLine.match(pricedLine);
+    const match = amountLine.match(pricedLine) ?? measuredPriceWithAttachedTax(amountLine, lines[index + 1]);
     previousItem = null;
     if (!match || !match[1] || !/[\p{L}]/u.test(match[1])) {
       // Preserve unrecognized content for review rather than inventing fields.
