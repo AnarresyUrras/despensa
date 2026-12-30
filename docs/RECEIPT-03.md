@@ -220,3 +220,15 @@ entry accept kg/l as well as g/ml/pieces, normalize the decimal at the write
 boundary, and preview the comparable price per kg/l/piece. A restored, edited
 receipt draft retains the unit the user entered; no confirmed historical lines
 are automatically altered. Global basket coupons are not allocated to products.
+
+### Reuse confirmed purchase metadata (#313)
+
+New receipt reviews recognize unique normalized exact names and confirmed
+retailer-specific descriptions from existing linked purchase lines. A conflicting
+association (including a removed product) remains unassigned. The existing
+product, valid default location and stable package size are suggested, while
+explicit current receipt measurements and resumed/manual edits take precedence.
+Different historically purchased sizes require new evidence instead of assuming
+an old weight. Missing counts still require explicit confirmation. A deliberate
+package barcode scan reuses an existing product or requests package metadata
+from the existing barcode lookup; it never creates or saves a purchase itself.

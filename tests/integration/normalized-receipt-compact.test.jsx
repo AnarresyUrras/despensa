@@ -70,7 +70,7 @@ it('opens new product inline, suggests only explicitly printed package size and 
   expect(submit).not.toHaveBeenCalled();
 });
 
-it('suggests linking an existing exact name explicitly, without creating or changing any product', () => {
+it('prefills an existing exact name and keeps an explicit alternative without creating or changing any product', () => {
   const draft=createNormalizedReceiptDraft({retailer:'NORMA',date:'2026-03-16',totalCents:349,items:[
     {kind:'product',description:'Reis',amountCents:349}
   ]});
@@ -78,7 +78,10 @@ it('suggests linking an existing exact name explicitly, without creating or chan
   const changes=vi.fn();
   const submit=vi.fn();
   render(<NormalizedPurchaseForm compactReceipt initialDraft={draft} data={{retailers:[],locations:[],products:[product]}} onDraftChange={changes} onSubmit={submit}/>);
-  fireEvent.click(screen.getByRole('button',{name:'Neues Produkt',exact:true}));
+  expect(screen.getByLabelText('Zuordnung').value).toBe('existing');
+  expect(screen.getByText('Erkannt: Reis')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'1 Verpackung'}));
+  fireEvent.change(screen.getByLabelText('Zuordnung'), {target:{value:'new'}});
   fireEvent.click(screen.getByRole('button',{name:'Vorhandenes Produkt verwenden: Reis'}));
   expect(changes.mock.calls.at(-1)[0].lines[0]).toMatchObject({destination:'existing',productId:product.id,packSize:500,packUnit:'g'});
   expect(submit).not.toHaveBeenCalled();

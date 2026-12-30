@@ -148,6 +148,23 @@ test('reads a receipt photo with real OCR and books the reviewed v2 purchase and
   await expect(review).toHaveCount(0);
   expect((await records(households, 'purchase')).filter(row => row.id === purchaseId)).toHaveLength(1);
 
+  // A fresh scan of the same receipt reuses the actual committed product data.
+  // Merely opening review must not write a second purchase or increase stock.
+  await nav(page, 'Ausgaben');
+  const stockAfter = await records(households, 'stock');
+  const purchaseAfter = await records(households, 'purchase');
+  await button(page, 'Kassenbon scannen').click();
+  await label(capture, 'Kassenbon aus Galerie auswählen').setInputFiles(await fixturePhoto(page));
+  await button(capture, 'Foto übernehmen').click();
+  await expect(reviewButton).toBeEnabled({ timeout: 90000 });
+  await reviewButton.click();
+  await expect(select(line, 'Zuordnung')).toHaveValue('existing');
+  await expect(line.getByText(/Erkannt:/u)).toBeVisible();
+  await expect(select(line, 'Produkt')).toHaveValue(purchasedLine.productId);
+  await expect(select(line, 'Lagerort')).toHaveValue(pantry.id);
+  await expect(label(line, 'Inhalt je Verpackung')).toHaveValue('500');
+  expect(await records(households, 'purchase')).toEqual(purchaseAfter);
+  expect(await records(households, 'stock')).toEqual(stockAfter);
 });
 
 // A synthetic multi-line NORMA receipt, without real customer or payment data.
