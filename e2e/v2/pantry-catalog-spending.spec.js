@@ -56,6 +56,20 @@ test('creates a pantry location, saves and edits stock, then deletes both in the
   await label(region, 'Geschlossene Packungen').fill('3');
   await button(region, 'Speichern').click();
   await persisted(households, 'stock', row => row.id === stock.id && row.closed === 3);
+  // Inventory-only products are not offer references and can be registered
+  // manually without creating a duplicate master or modifying stock.
+  await nav(page, 'Angebote');
+  await expect(page.locator('.ux07-product-list').getByRole('button', { name: new RegExp(productName) })).toHaveCount(0);
+  await button(page, 'Produkt').click();
+  await select(page, 'Vorhandenem Produkt einen Referenzpreis geben').selectOption(product.id);
+  await expect(label(page, 'Name')).toHaveValue(productName);
+  await label(page, 'Üblicher Preis (€)').fill('2.50');
+  await button(page, 'Speichern').click();
+  await expect(page.locator('.ux07-product-list').getByRole('button', { name: new RegExp(productName) })).toBeVisible({ timeout: 15000 });
+  expect((await items(households, 'product')).filter(row => row.name === productName)).toHaveLength(1);
+  await persisted(households, 'stock', row => row.id === stock.id && row.closed === 3);
+  await nav(page, 'Vorrat');
+  await showLocation(page, 'Schrank '+stockLocation.number);
   const removeStock = await action(region, productName + ' Aktionen', productName + ' löschen');
   page.once('dialog', dialog => dialog.accept());
   await removeStock.click();

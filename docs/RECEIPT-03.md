@@ -243,3 +243,15 @@ Paddle produced few text lines. A recoverable failure or severely incomplete
 alternate gets at most one automatic fresh attempt. Balanced receipts skip
 unnecessary alternate OCR; incomplete previews remain available for a deliberate
 same-photo retry, without replacing the user's primary draft or stronger evidence.
+
+### Reuse confirmed purchase metadata (#313)
+
+New receipt reviews recognize unique normalized exact names and confirmed
+retailer-specific descriptions from existing linked purchase lines. A conflicting
+association (including a removed product) remains unassigned. The existing
+product, valid default location and stable package size are suggested, while
+explicit current receipt measurements and resumed/manual edits take precedence.
+Different historically purchased sizes require new evidence instead of assuming
+an old weight. Missing counts still require explicit confirmation. A deliberate
+package barcode scan reuses an existing product or requests package metadata
+from the existing barcode lookup; it never creates or saves a purchase itself.

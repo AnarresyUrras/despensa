@@ -7,22 +7,25 @@ export const verdictFor = (p, v, size) => {
   const usualU = p.usualPrice / ps;
   const targetU = p.targetPrice / ps;
 
-  if (offerU <= targetU) return { kind: 'good', rating: 'top' };
+  if (p.hasReferencePrice !== undefined && (p.packSizeKnown === false || !(offerU > 0))) return null;
+  if (p.hasReferencePrice !== undefined && !(targetU > 0) && !(usualU > 0)) return null;
+  if (offerU <= targetU && (p.hasReferencePrice === undefined || targetU > 0)) return { kind: 'good', rating: 'top' };
   if (offerU <= usualU * 0.92) return { kind: 'mid', rating: 'good' };
   if (offerU < usualU) return { kind: 'mid', rating: 'smallDiscount' };
+  if (p.hasReferencePrice !== undefined && !(usualU > 0)) return null;
   return { kind: 'bad', rating: 'notAnOffer' };
 };
 
 // Letzter bekannter Preis pro Geschäft
 export const lastPrice = (p, shop) =>
-  [...(p.priceHistory || [])]
+  [...(p.comparisonHistory ?? p.priceHistory ?? [])]
     .reverse()
     .find(h => (h.shop || '').toLowerCase() === shop.toLowerCase() &&
       (!p.normalizedProduct || h.unit === (p.normalizedProduct.packUnit ?? 'pieces')));
 
 export const shopsOf = p => {
   const extra = [...new Set(
-    (p.priceHistory || []).map(h => (h.shop || '').trim()).filter(Boolean)
+    (p.comparisonHistory ?? p.priceHistory ?? []).map(h => (h.shop || '').trim()).filter(Boolean)
   )].filter(n => !SHOPS.some(x => x.toLowerCase() === n.toLowerCase()));
   return [...SHOPS, ...extra];
 };
