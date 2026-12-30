@@ -11,7 +11,7 @@ const priceOnly = /^(\d{1,4})[,.]\s*(\d{2})(?:\s*[A-Z#.,/'"„”|()\s]+|\s+[0-9
 const totalLabel = /^(?:SUMME|GESAMTSUMME|TOTAL|GESAMTBETRAG|ZU ZAHLEN)\b/i;
 const description = s => /^[\p{L}]/u.test(s) && /\p{L}{3}/u.test(s) && !/\bEUR\s*\/\s*(?:kg|g|l|ml)\b/i.test(s) &&
   !/^(?:SUMME|GESAMTSUMME|TOTAL|GEG\.|KUNDENBELEG|EUR\b|UST\b|DATUM\b|TELEFON\b|ARTIKEL\b|KASSE\b)/i.test(s);
-const detail = /^\d+(?:,\d{1,3})?\s*(?:kg|g|l|ml|stk\.?)?\s*[x×*]\s*\d+[,.]\s*\d{2}(?:\s*EUR)?(?:\s*\/\s*(?:kg|g|l|ml|stk\.?))?$/i;
+const detail = /^\d+(?:[,.]\d{1,3})?\s*(?:kg|g|l|ml|stk\.?)?\s*[x×*]\s*\d+[,.]\s*\d{2}(?:\s*(?:EUR|€))?(?:\s*\/\s*(?:kg|g|l|ml|stk\.?))?$/i;
 
 function lines(blocks) {
   return (Array.isArray(blocks)?blocks:[]).flatMap(b=>(b.paragraphs??[]).flatMap(p=>p.lines??[]))
@@ -177,12 +177,41 @@ export function planLongReceiptRows(leftData,rightData,receipt,columns={}) {
       (!Number.isFinite(best.l.confidence)||best.l.confidence>=40)?best.l:null;
     if(name)used.add(name);
     const next=name?left.find(l=>center(l.bbox)>center(name.bbox)&&center(l.bbox)-center(name.bbox)<h*2.5):null;
-    const normalizedDetail=next?.text.replace(/(\d)[,.]\s*(\d{2})(?=\s|$)/u,'$1,$2');
+    const normalizedDetail=next?.text.replace(/([x×*]\s*\d+)[,.]\s*(\d{2})(?=\s|$)/iu,'$1,$2');
     const parsed=next&&detail.test(next.text)?parseReceipt(name.text+' '+v.money+'\n'+normalizedDetail):null;
     return {expected,h,name:name?.text??null,money:v.money,amount:v.amount,
       detail:parsed?.items.length===1&&parsed.items[0].quantity!==null&&parsed.items[0].unitPriceCents!==null?normalizedDetail:null};
   });
   return rows;
+}
+
+// Only reuse a missing measured detail when the original full-frame OCR
+// independently recognized the same name AND price on the same spatial row,
+// followed immediately by a compatible, cent-checked rate. Never infer a
+// weight from a price or borrow metadata across rows.
+export function recoverLongReceiptMeasuresFromBaseline(rows, data, plan, columns) {
+  const scale = columns.height / (plan.bottom - plan.top);
+  const baseline = lines(data?.blocks);
+  const normalized = value => String(value ?? '').normalize('NFKC').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('de');
+  for (const row of rows.filter(row => row.name && !row.detail)) {
+    const matches = [];
+    for (let i = 0; i < baseline.length - 1; i++) {
+      const current = baseline[i], next = baseline[i + 1];
+      const y = (center(current.bbox) - plan.top) * scale;
+      const gap = (center(next.bbox) - center(current.bbox)) * scale;
+      if (Math.abs(y - row.expected) > row.h * .55 || gap <= 0 || gap > row.h * 2.5 ||
+          !Number.isFinite(current.confidence) || current.confidence < 50 ||
+          !Number.isFinite(next.confidence) || next.confidence < 50 || !detail.test(next.text)) continue;
+      const parsed = parseReceipt(current.text + '\n' + next.text);
+      const item = parsed.items[0];
+      if (parsed.items.length !== 1 || item.kind !== 'product' || normalized(item.description) !== normalized(row.name) ||
+          item.amountCents !== row.amount || !['kg', 'g', 'l', 'ml'].includes(item.unit) || item.unitPriceCents === null ||
+          !Number.isFinite(item.quantity) || item.quantity <= 0) continue;
+      if (rows.some(other => other !== row && Math.abs(y - other.expected) <= Math.abs(y - row.expected))) continue;
+      matches.push(next.text);
+    }
+    if (matches.length === 1) row.detail = matches[0];
+  }
 }
 
 // A second independent rendition of the same left-column text already

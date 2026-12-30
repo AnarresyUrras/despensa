@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { withKitchenLocationNames, withKitchenStockLocationNames } from '../../src/domain/kitchenLocationPresentation.js';
+import { groupKitchenLocationOptions, withKitchenLocationNames, withKitchenStockLocationNames } from '../../src/domain/kitchenLocationPresentation.js';
 
 const locations = [{ id: 'a', name: 'Armario 1' }, { id: 'b', name: 'Armario 2' }, { id: 'c', name: 'Haustiere' }];
 const kitchen = { walls: [{ name: 'Puzzle wand', furniture: [{ locationId: 'a' }, { locationId: 'a' }] },
@@ -34,4 +34,13 @@ describe('kitchen location labels', () => {
     ]);
     expect(stock).toEqual(before);
   });
+});
+
+it('groups shared locations once, does not infer a wall from name punctuation, and sorts standalone choices', () => {
+  const standalone = { id: 'd', name: 'Window – Shelf' };
+  const shared = groupKitchenLocationOptions([locations[2], locations[1], standalone, locations[0]], kitchen, 'Other', 'en');
+  expect(shared.map(group => [group.label, group.options.map(location => location.id)])).toEqual([
+    ['Puzzle wand / Window', ['a']], ['Window', ['b']], ['Other', ['c', 'd']]
+  ]);
+  expect(groupKitchenLocationOptions([standalone, locations[2]], null, 'Other', 'en')[0].options.map(location => location.id)).toEqual(['c', 'd']);
 });
