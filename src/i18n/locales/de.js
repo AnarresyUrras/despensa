@@ -1207,6 +1207,8 @@ export const de = {
     'paddle.primaryLabel': "Hauptleser: PaddleOCR",
     'paddle.tesseractLabel': "Leser: Tesseract",
     'paddle.tryTesseract': "Tesseract ausprobieren",
+    'paddle.retryTesseract': 'Tesseract erneut versuchen',
+    'paddle.noImprovement': 'Der erneute Versuch hat keine verlässlichere Lesung ergeben.',
     'paddle.tesseractRunning': "Tesseract verarbeitet das Original…",
     'paddle.tesseractPreview': "Vorschau des alternativen Lesers (Tesseract)",
     'paddle.comparePrimary': "Andere PaddleOCR-Lesungen vergleichen",

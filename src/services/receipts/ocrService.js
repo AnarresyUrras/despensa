@@ -6,7 +6,7 @@ import { reconstructReceiptText } from './spatialOcr.js';
 import { planReceiptRegions } from './receiptOcrRegions.js';
 import { findNumericTotalRegion, numericTotalCandidate } from './numericOcr.js';
 import { planReceiptColumnRepair, repairReceiptColumn } from './receiptColumnRepair.js';
-import { planLongReceiptColumns, makeLongReceiptColumns, planLongReceiptRows, planLongReceiptPriceRepairs, recoverLongReceiptNamesFromBaseline, makeLongReceiptNameCell, assembleLongReceiptDraft, usableLongReceiptDescription } from './longReceiptColumns.js';
+import { planLongReceiptColumns, makeLongReceiptColumns, planLongReceiptRows, planLongReceiptPriceRepairs, recoverLongReceiptNamesFromBaseline, recoverLongReceiptMeasuresFromBaseline, makeLongReceiptNameCell, assembleLongReceiptDraft, usableLongReceiptDescription } from './longReceiptColumns.js';
 import { needsReceiptOcrRetry, parseReceiptOcr, shouldPreferReceiptOcr } from '../../domain/receipts/receiptOcrSelection.js';
 
 // Provisional OCR heuristics, not proof that any recognized amount is correct.
@@ -227,6 +227,7 @@ async function recognizeStructuredReceipt(photo, input, signal, preprocess, diag
                   }
                 }
               }
+              recoverLongReceiptMeasuresFromBaseline(rows, selected.data, columnPlan, columns);
               const draft = assembleLongReceiptDraft(rows, selected.receipt);
               if (draft) {
                 const confidence = Math.min(left.confidence, right.confidence);
