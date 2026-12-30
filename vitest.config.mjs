@@ -103,6 +103,7 @@ const nodeTests = [
   'recipe-text-import',
   'recipe-freezer-actions',
   'shared-utilities',
+  'self-hosted-fonts',
   'shopping-decision-invalidation',
   'shopping-sync',
   'supabase-client',

@@ -62,8 +62,10 @@ the Supabase URL and public key for that build, even if a developer's usual
 environment files contain real credentials. It does not reuse an existing
 server. Tests must verify local mode and use fresh, isolated browser contexts.
 The shared network guard blocks unexpected outbound HTTP and WebSocket traffic.
-The exact external Google Fonts stylesheet is fulfilled with empty CSS locally
-instead of contacting Google's servers. Service workers are blocked.
+Branded fonts are served from Squiroo's own static assets, with no external
+font-service exception in the network guard. The local font test checks actual
+font loading, same-origin font requests and responsive layout. Service workers
+are blocked.
 
 The maintained local journeys run in desktop and mobile Chromium. Use
 `npm run test:e2e -- --list` for current discovery and read the actual run to
