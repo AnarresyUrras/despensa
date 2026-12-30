@@ -1916,3 +1916,28 @@ edit; an assigned box cannot be removed before its stock is reassigned or
 removed. The database validates ownership and compartment existence under
 the household lock. Install the stock freezer compartment migration before
 deploying this UI. It needs no production inventory backfill.
+
+### Normalized catalog package corrections (#337)
+
+Product metadata and manually configured prices remain independent. Existing
+products without a pricing sidecar may be edited with both price fields blank;
+new catalog products still require a positive usual price. An estimated usual
+price derived from purchases is displayed in the detail view, not copied into
+the manual price input. Existing pricing records cannot be deleted by omitting
+the price fields.
+
+A package correction changes the product master, hence the capacity of every
+current stock placement. The editor asks for explicit confirmation for existing
+stock and sends the exact reviewed stock rows. The normalized catalog RPC keeps
+its membership, storage-contract, household-lock, compare-and-set and replay
+checks, verifies that reviewed stock still matches, and refuses overflow or
+changes to the physical unit of a measured open remainder. It also refuses a
+new package capacity smaller than an existing measured remainder. It does not
+write stock, purchase, or movement rows. Recorded purchase and observation
+package sizes, units and costs are historical snapshots; a corrected master
+does not retroactively fill in missing or incompatible historical quantities.
+A positive recorded purchase in another physical unit remains visible in Offers
+with its historical quantity and amount per package, explicitly labelled as
+non-comparable. It does not become a current unit-price, a usual price, a
+target price, or a recommendation; only compatible evidence contributes to
+those calculations.

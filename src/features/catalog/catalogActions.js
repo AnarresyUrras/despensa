@@ -4,7 +4,7 @@ import { defaultTranslator } from '../../i18n/index.js';
 import { num } from '../../utils/numbers.js';
 import { parsePrice } from '../../utils/prices.js';
 import { today } from '../../utils/dates.js';
-import { normalizedOfferEdit, normalizedOfferObservation, normalizedOfferStockCommand, observeNormalizedOffer } from './normalizedOffers.js';
+import { inspectCatalogPackageCorrection, normalizedOfferEdit, normalizedOfferObservation, normalizedOfferStockCommand, observeNormalizedOffer } from './normalizedOffers.js';
 import { addCatalogProductToStock, catalogPackageMetadata } from '../inventory/catalogStockRules.js';
 
 function catalogPackageFields(size, unit) {
@@ -96,8 +96,15 @@ export function createCatalogActions({
   const saveCatalog = (id, f) => {
     if (currentNormalized()) {
       if (editing?.id !== id || !editing.observed) return fail('catalog.validation.normalizedOffer');
-      return dispatchNormalized(normalizedOfferEdit(editing.observed, f, id, normalizedOffers?.locations ?? []),
-        () => setEditing(null));
+      const payload = normalizedOfferEdit(editing.observed, f, id, normalizedOffers?.locations ?? []);
+      if (!payload) return { validationError: t('catalog.validation.normalizedOffer') };
+      const correction = inspectCatalogPackageCorrection(dataRef.current, payload);
+      if (correction?.error) return { validationError: t(correction.error) };
+      if (correction) {
+        if (correction.expectedStocks.length && !confirm(t('catalog.action.confirmPackageCorrection'))) return;
+        payload.expectedStocks = correction.expectedStocks;
+      }
+      return dispatchNormalized(payload, () => setEditing(null));
     }
     let defaultLocation;
     try {

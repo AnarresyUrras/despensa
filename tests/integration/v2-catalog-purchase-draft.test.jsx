@@ -69,3 +69,24 @@ test('confirmed paid prices appear with unit reference, no invented targets, and
   rerender(<OffersView {...props} isEditing={id => id === hidden.id}/>);
   expect(screen.getByDisplayValue(hidden.name)).toBeTruthy();
 });
+
+
+test('shows the real past purchase after package-unit correction without fabricating a current litre price', () => {
+  const product = { id: 'product-paid', name: 'Fictional beverage', packSize: 500, packUnit: 'ml', stockUnit: 'packages' };
+  const paid = { key: 'paid-pieces', productId: product.id, date: '2026-03-16', retailer: { label: 'Fixture shop' },
+    source: 'purchase', kind: 'unknown', amountCents: 396, packSize: 1, packUnit: 'pieces', packageCount: 4 };
+  const rows = projectNormalizedOffers([product], new Map(), [paid]);
+  const props = { catalogForm: {name: ''}, locations: [], catalogCount: 1, catalogView: rows.filter(row => row.hasReferencePrice),
+    searchBox: () => null, isEditing: () => false, shopsOf, lastPrice, offerStock: () => 4,
+    openHistory: {}, verdictFor, offerPrice: {}, startEdit: vi.fn(), normalizedData: { storageVersion: 2, householdId: 'fixture-household' } };
+  render(<OffersView {...props}/>);
+  expect(screen.getByRole('group', { name: 'Produkte', exact: true }).textContent).toContain('Fictional beverage');
+  const detail = screen.getByRole('region', { name: 'Details: Fictional beverage' });
+  expect(detail.textContent).toContain('500 ml');
+  expect(detail.textContent).toContain('3,96');
+  expect(detail.textContent).toContain('0,99');
+  expect(detail.textContent).toContain('Einheit nicht vergleichbar');
+  expect(detail.textContent).not.toContain(' / l');
+  expect(detail.querySelector('.ux07-price-summary').textContent).toBe('Üblicher Preis–Zielpreis–Bester Preis–');
+  expect(screen.getByRole('button', { name: 'Gekauft', exact: true }).disabled).toBe(true);
+});

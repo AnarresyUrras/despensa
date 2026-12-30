@@ -1687,6 +1687,10 @@ export const es = {
   },
   catalog: {
     'validation.normalizedUnavailable': 'Los precios aún no están confirmados. Vuelve a intentarlo.',
+    'action.confirmPackageCorrection': 'Confirma la corrección del contenido o de la unidad para todas las existencias actuales de este producto. Se conservan el número de envases y los precios ya registrados. Corrígelo solo si los envases existentes tienen realmente ese contenido.',
+    'validation.packageRemainder': 'No se puede hacer esta corrección: una cantidad restante registrada no es compatible con el nuevo contenido o unidad. Revisa antes los envases abiertos en existencias.',
+    'validation.packageCapacity': 'El nuevo contenido supera la cantidad total permitida de las existencias.',
+    'form.metadataWithoutPrice': 'Puedes modificar los datos del producto sin introducir un precio. Para indicar un precio objetivo o registrar observaciones manuales, establece primero un precio habitual.',
     'validation.normalizedOffer': 'Revisa el producto, el tamaño del envase y el precio.',
     'action.remove': '¿Dejar de seguir «{name}»?',
     'comparison.actions': 'Acciones',
@@ -1720,6 +1724,7 @@ export const es = {
     'detail.estimatedUsual': 'Habitual estimado',
     'detail.estimatedUsualShort': 'Habitual estimado: {price}',
     'form.setUsualFirst': 'Establece un precio habitual para registrar observaciones manuales. El precio objetivo es opcional.',
+    'detail.lastPaidOtherUnit': 'Última compra (entonces {quantity}): {price} ({packPrice} por envase). Unidad no comparable.',
     'detail.lastPaid': 'Última compra: {quantity}: {price} ({unitPrice})',
     'detail.confirmedPurchase': 'Compra confirmada',
     'form.existingProduct': 'Asignar precio de referencia a producto existente',
