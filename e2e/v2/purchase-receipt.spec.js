@@ -147,6 +147,16 @@ test('reads a receipt photo with real OCR and books the reviewed v2 purchase and
   await expect(page.locator('[data-sync-state]')).toHaveAttribute('data-sync-state', 'success', { timeout: 30000 });
   await expect(review).toHaveCount(0);
   expect((await records(households, 'purchase')).filter(row => row.id === purchaseId)).toHaveLength(1);
+  await nav(page, 'Angebote');
+  const tracked = page.locator('.ux07-product-list');
+  const paidProduct = tracked.getByRole('button', { name: new RegExp(product, 'iu') });
+  await expect(paidProduct).toBeVisible({ timeout: 20000 });
+  await expect(paidProduct).toContainText(/6,98\s*€/u);
+  await paidProduct.click();
+  const detail = page.getByRole('region', { name: new RegExp('Details: ' + product, 'iu') });
+  await expect(detail.getByText('Bestätigter Einkauf', { exact: true })).toBeVisible();
+  await expect(detail.locator('.ux07-price-summary')).toContainText('–');
+
 
 });
 

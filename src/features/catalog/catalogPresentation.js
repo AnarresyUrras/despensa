@@ -10,6 +10,7 @@ export function catalogPresentation(t, formats) {
   return {
     number,
     eur,
+    reference: value => value == null ? '–' : eur(value),
     pack: product => product.packSizeKnown === false
       ? t('catalog.detail.unknownPack')
       : t('catalog.detail.packSize', { size: number(product.packSize), unit: product.unit ?? '' }),
