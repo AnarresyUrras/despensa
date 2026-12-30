@@ -43,3 +43,29 @@ test('v2 catalog waits for confirmed offer data and opens purchase review withou
   expect(buyProduct).not.toHaveBeenCalled();
   expect(onNormalizedPurchase).not.toHaveBeenCalled();
 });
+
+test('confirmed paid prices appear with unit reference, no invented targets, and hidden inventory can receive manual reference', () => {
+  const paid = { id: 'product-paid', name: 'Paid beans', packSize: 500, packUnit: 'g', stockUnit: 'cans' };
+  const hidden = { ...paid, id: 'product-hidden', name: 'Unpriced carrots' };
+  const timeline = [{ key: 'paid', productId: paid.id, date: '2026-03-16', retailer: { label: 'Fixture shop' },
+    source: 'purchase', kind: 'unknown', amountCents: 199, packSize: 500, packUnit: 'g', packageCount: 1 }];
+  const rows = projectNormalizedOffers([paid, hidden], new Map(), timeline);
+  const startEdit = vi.fn();
+  const props = { catalogForm: {name: ''}, locations: [], catalogCount: 1,
+    catalogView: rows.filter(row => row.hasReferencePrice), untrackedProducts: rows.filter(row => !row.hasReferencePrice),
+    searchBox: () => null, isEditing: () => false, shopsOf, lastPrice, offerStock: () => 1,
+    openHistory: {}, verdictFor, offerPrice: {}, startEdit, cancelEdit: vi.fn(),
+    setCatalogForm: vi.fn(), normalizedData: { storageVersion: 2, householdId: 'fixture-household' } };
+  const { rerender } = render(<OffersView {...props}/>);
+  const list = screen.getByRole('group', { name: /Produkte/iu });
+  expect(list.textContent).toContain('Paid beans');
+  expect(list.textContent).not.toContain('Unpriced carrots');
+  expect(screen.getAllByText(/3,98/).length).toBeGreaterThan(0);
+  expect(screen.queryByText(/0,00/)).toBeNull();
+  expect(screen.getByText('Bestätigter Einkauf')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Produkt', exact: true }));
+  fireEvent.change(screen.getByLabelText('Vorhandenem Produkt einen Referenzpreis geben'), { target: { value: hidden.id } });
+  expect(startEdit).toHaveBeenCalledWith(hidden.id);
+  rerender(<OffersView {...props} isEditing={id => id === hidden.id}/>);
+  expect(screen.getByDisplayValue(hidden.name)).toBeTruthy();
+});

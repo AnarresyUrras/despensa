@@ -60,3 +60,71 @@ describe('Paddle default receipt reader',()=>{
   let signal;readPaddleReceipt.mockImplementation((_photo,options)=>{signal=options.signal;return new Promise((_res,reject)=>signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true}));});const view=open();await waitFor(()=>expect(signal).toBeTruthy());view.unmount();expect(signal.aborted).toBe(true);await Promise.resolve();expect(recognizeReceipt).not.toHaveBeenCalled();
  });
 });
+
+describe('bounded low-coverage reader recovery', () => {
+  const severelyIncomplete = { ...paddle, text: 'NORMA\nBrot 1,00 € A\nSumme 12,00 €' };
+  const full = { ...tesseract, text: 'NORMA\nBrot 1,00 € A\nMilch 2,00 € A\nReis 3,00 € A\nKaffee 6,00 € A\nSumme 12,00 €' };
+  it('recovers short OCR text with a very large difference, with one retry for a transient failure', async () => {
+    readPaddleReceipt.mockResolvedValue(severelyIncomplete);
+    recognizeReceipt.mockRejectedValueOnce(Object.assign(new Error('transient'), { code: 'OCR_READ' })).mockResolvedValueOnce(full);
+    const {submit} = open();
+    await screen.findByText('Leser: Tesseract');
+    expect(screen.getByText(/Positionen: 4.*12,00/u)).toBeTruthy();
+    expect(recognizeReceipt).toHaveBeenCalledTimes(2);
+    expect(submit).not.toHaveBeenCalled();
+  });
+  it('retries one very incomplete independent reading but never loops', async () => {
+    readPaddleReceipt.mockResolvedValue(severelyIncomplete);
+    recognizeReceipt.mockResolvedValueOnce({ text: 'NORMA\nBrot 1,00 € A\nSumme 12,00 €' }).mockResolvedValueOnce(full);
+    open(); await screen.findByText('Leser: Tesseract');
+    expect(recognizeReceipt).toHaveBeenCalledTimes(2);
+  });
+  it('keeps the original and allows a deliberate same-photo retry without edits being discarded', async () => {
+    readPaddleReceipt.mockResolvedValue(severelyIncomplete);
+    recognizeReceipt.mockResolvedValue({ text: 'NORMA\nBrot 1,00 € A\nSumme 12,00 €' });
+    const {submit} = open();
+    await screen.findByText('Hauptleser: PaddleOCR');
+    expect(recognizeReceipt).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', {name:'Einkauf prüfen'}));
+    fireEvent.change(screen.getByLabelText('Datum'), {target:{value:'2026-03-16'}});
+    recognizeReceipt.mockResolvedValueOnce(full);
+    fireEvent.click(screen.getByRole('button', {name:'Tesseract erneut versuchen'}));
+    const preview = await screen.findByRole('region', {name:'Vorschau des alternativen Lesers (Tesseract)'});
+    await waitFor(() => expect(within(preview).getAllByRole('listitem')).toHaveLength(4));
+    expect(screen.getByLabelText('Datum').value).toBe('2026-03-16');
+    expect(recognizeReceipt).toHaveBeenCalledTimes(3);
+    expect(submit).not.toHaveBeenCalled();
+  });
+  it('never retries or starts Tesseract for a small balanced scan', async () => {
+    readPaddleReceipt.mockResolvedValue({ ...paddle, text: 'NORMA\nReis 1,00 € A\nSumme 1,00 €' });
+    open(); await screen.findByText('Hauptleser: PaddleOCR');
+    expect(recognizeReceipt).not.toHaveBeenCalled();
+  });
+});
+
+it('stops automatic recovery after cancellation during the alternate and never starts another pass', async () => {
+  readPaddleReceipt.mockResolvedValue({ ...paddle, text: 'NORMA\nBrot 1,00 € A\nSumme 12,00 €' });
+  let signal;
+  recognizeReceipt.mockImplementationOnce((_photo, options) => {
+    signal = options.signal;
+    return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), {code:'OCR_READ'})), {once:true}));
+  });
+  const view = open();
+  await waitFor(() => expect(signal).toBeTruthy());
+  view.unmount();
+  expect(signal.aborted).toBe(true);
+  await Promise.resolve();
+  expect(recognizeReceipt).toHaveBeenCalledTimes(1);
+});
+
+it('stops after two recoverable alternate failures and keeps the original editable', async () => {
+  readPaddleReceipt.mockResolvedValue({ ...paddle, text: 'NORMA\nBrot 1,00 € A\nSumme 12,00 €' });
+  recognizeReceipt.mockRejectedValue(Object.assign(new Error('temporary device error'), {code:'OCR_INIT'}));
+  const {submit} = open();
+  await screen.findByText('Hauptleser: PaddleOCR');
+  expect(recognizeReceipt).toHaveBeenCalledTimes(2);
+  expect(screen.getByText(/Positionen: 1.*12,00/u)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Einkauf prüfen'}));
+  expect(screen.getByLabelText('Beschreibung').value).toBe('Brot');
+  expect(submit).not.toHaveBeenCalled();
+});

@@ -926,14 +926,21 @@ function App({ localeCatalogs } = {}) {
   const displayLocations = useMemo(() => withKitchenLocationNames(locations, kitchenLayout), [locations, kitchenLayout]);
   const displayStock = useMemo(() => withKitchenStockLocationNames(resolvedStock, displayLocations), [resolvedStock, displayLocations]);
 
-  const offersForDisplay = data.storageVersion === 2
-    ? projectNormalizedOffers(catalogView, normalizedOfferRead.pricing) : catalogView;
-
   const priceHistory = useMemo(() => cloudReady && confirmedData?.householdId === household?.id &&
     normalizedOfferRead.ready && expenseVoids.confirmed ? productPriceTimeline({
       data: confirmedData, pricing: normalizedOfferRead.pricing, voided: expenseVoids.ids, today: todayStr
     }) : null, [cloudReady, confirmedData, household?.id, normalizedOfferRead.ready, normalizedOfferRead.pricing,
       expenseVoids.confirmed, expenseVoids.ids, todayStr]);
+
+  const allProjectedOffers = data.storageVersion === 2
+    ? projectNormalizedOffers(data.products, normalizedOfferRead.pricing, priceHistory) : data.catalog;
+  const trackedOffers = data.storageVersion === 2
+    ? allProjectedOffers.filter(product => product.hasReferencePrice) : allProjectedOffers;
+  const untrackedOffers = data.storageVersion === 2
+    ? allProjectedOffers.filter(product => !product.hasReferencePrice) : [];
+  const projectedOffersById = new Map(trackedOffers.map(product => [product.id, product]));
+  const offersForDisplay = data.storageVersion === 2
+    ? catalogView.map(product => projectedOffersById.get(product.id)).filter(Boolean) : catalogView;
 
   const promotionRead = useActivePromotions(supabase, household?.id, session?.user?.id, data.storageVersion === 2 && cloudReady);
   const confirmedPromotionData = cloudReady && confirmedData?.householdId === household?.id && confirmedData?.storageVersion === 2 && normalizedOfferRead.ready ? confirmedData : null;
@@ -1443,7 +1450,7 @@ function App({ localeCatalogs } = {}) {
             quickActionsDisabled={dashboardActionsDisabled}
             stockCount={data.stock.length} totalStockUnits={totalStockUnits} lowCount={lowCount}
             totalPortions={totalPortions} availableMealCount={preparedFreezerMeals.filter(m => m.portions > 0).length} mealCount={preparedFreezerMeals.length}
-            catalogCount={(data.storageVersion === 2 ? data.products : data.catalog).length} shopping={shoppingItems.map(x => ({ ...x, done: isShoppingCompleted(x) }))} expiring={expiring}
+            catalogCount={trackedOffers.length} shopping={shoppingItems.map(x => ({ ...x, done: isShoppingCompleted(x) }))} expiring={expiring}
             days={days} todayDate={todayStr} planByDate={planByDate} meals={data.freezerMeals} recipeCostContext={recipeCostContext}
             fileUrls={fileUrls} fillPlan={fillPlan} setPickerDay={day => { planningTriggerRef.current = document.activeElement; setPickerDay(day); }}
             reservationsOnly={data.storageVersion === 2}
@@ -1484,7 +1491,7 @@ function App({ localeCatalogs } = {}) {
         {tab === 'recipes' && (
           <RecipesView key={JSON.stringify([session?.user?.id ?? 'local', household?.id ?? 'local', sessionVersion])}
             data={data} stock={displayStock} fileUrls={fileUrls} recipeCostContext={recipeCostContext}
-            offers={offersForDisplay} day={todayStr} onAddRecommendedShortages={addRecommendedShortages}
+            offers={data.storageVersion === 2 ? projectNormalizedOffers(catalogView, normalizedOfferRead.pricing) : offersForDisplay} day={todayStr} onAddRecommendedShortages={addRecommendedShortages}
             selectedId={selectedRecipeId} onSelect={setSelectedRecipeId}
             example={showRecipeDemo ? <OnboardingRecipeDemo disabled={guideDisabled}
               onStart={() => setDemoCookingScope(onboarding.key)}/> : null}
@@ -1611,13 +1618,13 @@ function App({ localeCatalogs } = {}) {
             initialSelectedId={notificationTarget?.destination === 'offers' ? notificationTarget.entityId : undefined}
             catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={displayLocations}
             addCatalog={addCatalog} onScan={() => setScanTarget('catalog')}
-            catalogCount={(data.storageVersion === 2 ? data.products : data.catalog).length} searchBox={searchBox} catalogView={offersForDisplay}
+            catalogCount={trackedOffers.length} searchBox={searchBox} catalogView={offersForDisplay} untrackedProducts={untrackedOffers}
             isEditing={id => isEditing('catalog', id)}
             cancelEdit={cancelEdit} saveCatalog={saveCatalog}
             shopsOf={shopsOf} lastPrice={lastPrice} offerStock={getOfferStock} addToStock={addToStock}
             openHistory={openHistory} setOpenHistory={setOpenHistory}
             startEdit={id => data.storageVersion === 2
-              ? startNormalizedCatalogEdit(offersForDisplay.find(product => product.id === id)) : startEdit('catalog', id)}
+              ? startNormalizedCatalogEdit(allProjectedOffers.find(product => product.id === id)) : startEdit('catalog', id)}
             normalizedData={data.storageVersion === 2 ? data : undefined}
             normalizedOffersReady={data.storageVersion !== 2 || normalizedOfferRead.ready}
             priceHistory={priceHistory} priceHistoryDate={todayStr}

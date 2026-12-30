@@ -220,3 +220,38 @@ entry accept kg/l as well as g/ml/pieces, normalize the decimal at the write
 boundary, and preview the comparable price per kg/l/piece. A restored, edited
 receipt draft retains the unit the user entered; no confirmed historical lines
 are automatically altered. Global basket coupons are not allocated to products.
+
+### Location selection (#307)
+
+Storage options in purchase review are grouped by their explicit kitchen wall
+assignments. Groups and displayed names within each group use locale-aware
+natural alphabetical ordering; locations outside the plan remain available in
+a final sorted group. Shared locations appear once under their combined walls.
+This is presentation-only; the option values remain canonical location IDs.
+
+### Measured-rate punctuation and repeatable recovery (#308)
+
+Measured detail rates with explicit mass or volume units accept either decimal
+separator, provided both dimensions and the independently printed line amount
+agree to the cent. This does not broaden the general line-price or total grammar.
+A column draft may reuse a missing measured detail only from a confident
+same-row full-frame name, price and adjacent compatible rate; otherwise leave
+it unset for review.
+
+An extremely low subtotal/printed-total ratio can trigger Tesseract even when
+Paddle produced few text lines. A recoverable failure or severely incomplete
+alternate gets at most one automatic fresh attempt. Balanced receipts skip
+unnecessary alternate OCR; incomplete previews remain available for a deliberate
+same-photo retry, without replacing the user's primary draft or stronger evidence.
+
+### Reuse confirmed purchase metadata (#313)
+
+New receipt reviews recognize unique normalized exact names and confirmed
+retailer-specific descriptions from existing linked purchase lines. A conflicting
+association (including a removed product) remains unassigned. The existing
+product, valid default location and stable package size are suggested, while
+explicit current receipt measurements and resumed/manual edits take precedence.
+Different historically purchased sizes require new evidence instead of assuming
+an old weight. Missing counts still require explicit confirmation. A deliberate
+package barcode scan reuses an existing product or requests package metadata
+from the existing barcode lookup; it never creates or saves a purchase itself.

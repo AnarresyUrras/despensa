@@ -1,3 +1,4 @@
+import { parseReceipt } from '../../src/domain/receipts/receiptParser.js';
 import { ReceiptPreparation } from '../../src/features/receipts/ReceiptPreparation.jsx';
 import { i18n, createLocaleFormatters } from '../../src/i18n/index.js';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -70,7 +71,7 @@ it('opens new product inline, suggests only explicitly printed package size and 
   expect(submit).not.toHaveBeenCalled();
 });
 
-it('suggests linking an existing exact name explicitly, without creating or changing any product', () => {
+it('prefills an existing exact name and keeps an explicit alternative without creating or changing any product', () => {
   const draft=createNormalizedReceiptDraft({retailer:'NORMA',date:'2026-03-16',totalCents:349,items:[
     {kind:'product',description:'Reis',amountCents:349}
   ]});
@@ -78,7 +79,10 @@ it('suggests linking an existing exact name explicitly, without creating or chan
   const changes=vi.fn();
   const submit=vi.fn();
   render(<NormalizedPurchaseForm compactReceipt initialDraft={draft} data={{retailers:[],locations:[],products:[product]}} onDraftChange={changes} onSubmit={submit}/>);
-  fireEvent.click(screen.getByRole('button',{name:'Neues Produkt',exact:true}));
+  expect(screen.getByLabelText('Zuordnung').value).toBe('existing');
+  expect(screen.getByText('Erkannt: Reis')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'1 Verpackung'}));
+  fireEvent.change(screen.getByLabelText('Zuordnung'), {target:{value:'new'}});
   fireEvent.click(screen.getByRole('button',{name:'Vorhandenes Produkt verwenden: Reis'}));
   expect(changes.mock.calls.at(-1)[0].lines[0]).toMatchObject({destination:'existing',productId:product.id,packSize:500,packUnit:'g'});
   expect(submit).not.toHaveBeenCalled();
@@ -123,4 +127,43 @@ it('preserves explicit decimal litre edits through a resumed draft and converts 
   expect(screen.getByLabelText('Einheit').value).toBe('l');
   fireEvent.submit(screen.getByRole('button',{name:'Einkauf speichern'}).closest('form'));
   await vi.waitFor(()=>expect(submit).toHaveBeenCalledWith(expect.objectContaining({totalCents:360,lines:[expect.objectContaining({packageCount:2,packSize:750,packUnit:'ml',amountCents:360})]})));
+});
+
+it('groups receipt storage choices by wall, orders each group naturally, and preserves location IDs', () => {
+  const draft = createNormalizedReceiptDraft({ retailer: 'Fixture Market', date: '2026-03-16', totalCents: 320,
+    items: [{ kind: 'product', description: 'Fixture rice', amountCents: 320 }] });
+  const fixtures = [
+    ['z', 'Shelf 10'], ['y', 'Freezer'], ['x', 'Shelf 2'], ['w', 'Basket'], ['v', 'Cooler'], ['u', 'Drawer']
+  ].map(([_key, customName], index) => ({ id: 'loc-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa' + index, type: 'custom', customName }));
+  const [z, y, x, w, v, u] = fixtures;
+  const kitchenLayouts = [{ walls: [
+    { name: 'West wall', furniture: [{ locationId: z.id }, { locationId: x.id }, { locationId: w.id }] },
+    { name: 'East wall', furniture: [{ locationId: u.id }, { locationId: u.id }] }
+  ] }];
+  const changes = vi.fn();
+  const data = { retailers: [], products: [], locations: fixtures, kitchenLayouts };
+  render(<NormalizedPurchaseForm compactReceipt initialDraft={draft} data={data} onDraftChange={changes} onSubmit={vi.fn()}/>);
+  fireEvent.click(screen.getByRole('button', { name: 'Neues Produkt', exact: true }));
+  const select = screen.getByLabelText('Lagerort');
+  expect([...select.querySelectorAll('optgroup')].map(group => [group.label, [...group.querySelectorAll('option')].map(option => option.value)])).toEqual([
+    ['East wall', [u.id]], ['West wall', [w.id, x.id, z.id]], ['Sonstige', [v.id, y.id]]
+  ]);
+  expect([...select.options].map(option => option.textContent)).toEqual([
+    'Auswählen', 'East wall – Drawer', 'West wall – Basket', 'West wall – Shelf 2', 'West wall – Shelf 10', 'Cooler', 'Freezer'
+  ]);
+  fireEvent.change(select, { target: { value: x.id } });
+  expect(changes.mock.calls.at(-1)[0].lines[0].locationId).toBe(x.id);
+  expect(data.locations).toEqual(fixtures);
+});
+
+it('assigns a new product without losing an explicitly measured dot-decimal OCR rate', async () => {
+  const draft = createNormalizedReceiptDraft(parseReceipt('TESTWARE 1,80\n0,750 l x 2.40 EUR/l\nSUMME 1,80'));
+  const location={id:'loc-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',type:'custom',customName:'Shelf'};
+  const changes = vi.fn();
+  render(<NormalizedPurchaseForm compactReceipt initialDraft={draft} data={{retailers:[],locations:[location],products:[]}} onDraftChange={changes} onSubmit={vi.fn()}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Neues Produkt',exact:true}));
+  expect(screen.getByLabelText('Anzahl').value).toBe('1');
+  expect(screen.getByLabelText('Inhalt je Verpackung').value).toBe('750');
+  expect(screen.getByLabelText('Einheit').value).toBe('ml');
+  expect(changes.mock.calls.at(-1)[0].lines[0]).toMatchObject({destination:'new',packageCount:'1',packSize:'750',packUnit:'ml'});
 });

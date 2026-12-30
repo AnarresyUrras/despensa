@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { catalogCents, isNormalizedCatalogOfferMutation, normalizedOfferEdit, normalizedOfferObservation,
   normalizedOfferPurchaseDraft, normalizedOfferStockCommand, observeNormalizedOffer,
   projectNormalizedOffers } from '../../src/features/catalog/normalizedOffers.js';
-import { lastPrice, offerStock } from '../../src/features/catalog/priceRules.js';
+import { lastPrice, offerStock, verdictFor } from '../../src/features/catalog/priceRules.js';
 import { isExistingStockPayload } from '../../src/domain/normalizedExistingStock.js';
 
 const id = 'product-00000000-0000-4000-8000-000000000001';
@@ -45,7 +45,7 @@ describe('normalized catalog and offers', () => {
   test('initializes a reference price from the first quote and keeps stock identity distinct from names', () => {
     const [row] = projectNormalizedOffers([product]);
     expect(normalizedOfferObservation(row, { id: observationId, shop: observation.shop, date: observation.date,
-      draftPrice: '2,75' })).toMatchObject({ offer: { usualCents: 275, targetCents: 220, observations: [observation] } });
+      draftPrice: '2,75' })).toMatchObject({ offer: { usualCents: 275, targetCents: 0, observations: [observation] } });
     expect(offerStock([{ name: 'Rice', productId: otherId, closed: 3, opened: 4 },
       { name: 'Renamed', productId: id, closed: 1, opened: 2 }], row)).toBe(3);
   });
@@ -70,4 +70,39 @@ describe('normalized catalog and offers', () => {
     expect(normalizedOfferEdit(observeNormalizedOffer(row), form, id, [location]).product)
       .toMatchObject({ id, stockUnit: 'packages', usage: 'ingredient', ean: product.ean });
   });
+});
+
+test('confirmed comparable purchases supply a reference but never invent a usual or target price', () => {
+  const unknown = { key: 'paid-1', productId: id, date: '2026-03-16', retailer: { label: 'Fixture market' },
+    source: 'purchase', kind: 'unknown', amountCents: 299, packSize: 400, packUnit: 'g', packageCount: 2 };
+  const [row, unpriced] = projectNormalizedOffers([product, { ...product, id: otherId }], new Map(), [unknown]);
+  expect(row).toMatchObject({ hasReferencePrice: true, usualPrice: null, targetPrice: null, bestPrice: 1.495,
+    lastPaid: unknown, offerSnapshot: null, priceHistory: [] });
+  expect(unpriced.hasReferencePrice).toBe(false);
+  expect(verdictFor(row, 1.495, 400)).toBeNull();
+  expect(normalizedOfferObservation(row, { id: observationId, shop: observation.shop, date: observation.date,
+    draftPrice: '2,75' })).toBeNull();
+  const edit = normalizedOfferEdit(observeNormalizedOffer(row), { ...form, targetPrice: '' }, id, [location]);
+  expect(edit.offer).toEqual({ usualCents: 510, targetCents: 0, observations: [] });
+  const last = lastPrice(row, 'Fixture market');
+  expect(last).toMatchObject({ source: 'purchase', price: 1.495, amountCents: 299, packageCount: 2 });
+  expect(normalizedOfferPurchaseDraft(row, 'Fixture market', last, () => observationId)).toMatchObject({
+    expectedTotal: '2.99', lines: [{ amount: '2.99', packageCount: '2' }]
+  });
+});
+
+test('rejects zero or incompatible references, keeps explicit manual prices and exact deletable history', () => {
+  const paid = { key: 'paid-2', productId: id, date: '2026-03-17', retailer: { label: 'Fixture market' },
+    source: 'purchase', kind: 'regular', amountCents: 200, packSize: 400, packUnit: 'g', packageCount: 1 };
+  const [zero] = projectNormalizedOffers([product], new Map(), [{ ...paid, amountCents: 0 }, { ...paid, packUnit: 'ml' }]);
+  expect(zero.hasReferencePrice).toBe(false);
+  const [targetOnly] = projectNormalizedOffers([product], new Map([[id, {usualCents:0,targetCents:100,observations:[]}]]), []);
+  expect(targetOnly.hasReferencePrice).toBe(false);
+  const [regular] = projectNormalizedOffers([product], new Map(), [paid]);
+  expect(regular.usualPrice).toBe(2);
+  expect(regular.targetPrice).toBeNull();
+  const offer = {...prices, observations: [observation]};
+  const [manual] = projectNormalizedOffers([product], new Map([[id, offer]]), [paid]);
+  expect(manual).toMatchObject({ usualPrice: 5, targetPrice: 3, bestPrice: 2, offerSnapshot: offer });
+  expect(normalizedOfferObservation(manual, { removeId: observation.id }).offer.observations).toEqual([]);
 });
