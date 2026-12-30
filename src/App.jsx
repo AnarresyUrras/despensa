@@ -1084,7 +1084,7 @@ function App({ localeCatalogs } = {}) {
     void readReceiptDraft(receiptScope).then(draft => {
       if (active) {
         receiptResumeCheckedRef.current = receiptScope;
-        if (draft?.photo) setReceiptOpen(true);
+        if (draft?.photo || (draft?.phase === 'invoice' && draft.invoiceDraft)) setReceiptOpen(true);
       }
     }).catch(() => { if (active) receiptResumeCheckedRef.current = receiptScope; });
     return () => { active = false; };

@@ -47,3 +47,12 @@ test('rejects malformed or obsolete review records without disturbing another sc
   expect(await readReceiptDraft(scope, factory)).toBeNull();
   expect((await readReceiptDraft(other, factory)).phase).toBe('capture');
 });
+
+test('restores a sanitized invoice draft without persisting the PDF, input name or other household data',async()=>{
+  const invoiceDraft={id:'fixture-invoice',invoice:{source:'rewe-delivery',bonusCents:0,cardCents:240},lines:[{id:'one',description:'Fixture product',amount:'2.40'}]};
+  const invoiceForm={id:invoiceDraft.id,lines:[{...invoiceDraft.lines[0],destination:'expense'}]};
+  await writeReceiptDraft(scope,{phase:'invoice',invoiceDraft,invoiceForm,rawText:'PRIVATE FIXTURE',filename:'private.pdf'},factory);
+  expect(await readReceiptDraft(scope,factory)).toEqual({phase:'invoice',invoiceDraft,invoiceForm});
+  expect(await readReceiptDraft(other,factory)).toBeNull();
+  await clearReceiptDraft(scope,factory);expect(await readReceiptDraft(scope,factory)).toBeNull();
+});

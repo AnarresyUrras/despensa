@@ -117,7 +117,7 @@ function PurchaseHistory({ monthPurchases, spendMonth, deletePurchase, onVoidExp
         <td data-label={t('spending.field.date')}>{formats.formatDate(x.date)}</td>
         <th scope="row"><div className="ux07-purchase-name"><Wallet size={19} aria-hidden="true"/><span>{x.qty > 1 ? t('spending.history.quantityName', { count: display.number(x.qty), name: x.name }) : x.name}{x.saving > 0 && <small style={badgeStyle('info')}>{t('spending.history.saved', { amount: formats.formatEur(x.saving) })}</small>}</span></div></th>
         <td data-label={t('spending.history.market')}><span className="ux07-retailer-tag"><span style={{ background: shopColor(x.shop) }}/>{x.displayShop ?? x.shop}</span></td>
-        <td data-label={t('spending.history.amount')}><b>{formats.formatEur(x.price * x.qty)}</b></td>
+        <td data-label={t('spending.history.amount')}><b>{formats.formatEur(x.price * x.qty)}</b>{x.invoice && <small className="muted" style={{display:'block'}}>{t('receipts.invoice.paymentSplit',{bonus:formats.formatEur(x.invoice.bonusCents/100),card:formats.formatEur(x.invoice.cardCents/100)})}</small>}</td>
         <td>{x.normalized && voidedExpenses?.has(x.id)
           ? <small role="status">{t('spending.correction.voided')}</small>
           : x.normalized && onVoidExpense && Array.isArray(x.lines)
