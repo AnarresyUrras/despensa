@@ -124,3 +124,76 @@ test('cancels a split transfer, moves only two portions, and refuses removing it
   await button(page, 'Abbrechen').click();
   expect(await items(households, 'freezer_layout', freezer.id)).toEqual([freezer]);
 });
+
+test('moves partial pantry stock to another location then merges the remainder without inventing a purchase', async ({page,ownerHousehold:households})=>{
+  const name='E2E pantry transfer', source=await stock(households,name), op=randomUUID(), target='E2E transfer shelf';
+  const locationId='loc-'+op;
+  await rpc(households,'manage_normalized_pantry_location',{mode:'create',name:target},op);
+  await signIn(page,households.a);await nav(page,'Vorrat');
+  const label='Schrank '+source.location.number;
+  const sourceCard=async()=>await reveal(page,label);
+  async function draft() {
+    const region=await sourceCard();
+    await button(region,name+' umlagern').click();
+    await region.getByRole('combobox', { name: 'Ziel-Lagerort', exact: true }).selectOption(locationId);
+    return region;
+  }
+  let region=await draft();
+  await field(region,'Geschlossene Verpackungen (max. 3)').fill('1');
+  await button(region,'Abbrechen').click();
+  expect(await items(households,'stock',source.stockId)).toEqual([expect.objectContaining({closed:3})]);
+  region=await draft();await field(region,'Geschlossene Verpackungen (max. 3)').fill('1');
+  await button(region,'Umlagerung bestätigen').click();
+  const placements=async()=> (await items(households,'stock')).filter(row=>row.productId===source.productId);
+  await poll(placements).toEqual(expect.arrayContaining([
+    expect.objectContaining({id:source.stockId,closed:2,locationId:source.location.id}),
+    expect.objectContaining({closed:1,locationId})
+  ]));
+  await expect((await sourceCard()).locator('.inventory-product').filter({hasText:name}).locator('.inventory-quantity-closed b')).toHaveText('2');
+  region=await draft();await button(region,'Umlagerung bestätigen').click();
+  await poll(placements).toEqual([expect.objectContaining({closed:3,locationId})]);
+  await page.reload();await nav(page,'Vorrat');
+  await expect((await reveal(page,target)).getByText(name,{exact:true})).toBeVisible();
+  expect(await items(households,'purchase')).toEqual([]);
+  expect((await items(households,'log')).filter(row=>row.type==='move'&&row.name===name)).toHaveLength(2);
+});
+
+test('moves an opened product from the selected kitchen cabinet to another cabinet and restores it after reload', async ({ page, ownerHousehold: households }) => {
+  const name = 'E2E kitchen opened transfer';
+  const sourceLocation = (await items(households, 'location')).find(row => row.type === 'cabinet');
+  const targetOp = randomUUID(), targetId = 'loc-' + targetOp;
+  await rpc(households, 'manage_normalized_pantry_location', { mode: 'create', name: 'E2E kitchen destination' }, targetOp);
+  const source = await rpc(households, 'create_normalized_manual_stock', {
+    name, ean: '', locationId: sourceLocation.id, freezerLayoutId: null, freezerBoxId: null, stockUnit: 'packages',
+    packSize: 400, packUnit: 'g', closed: 0, opened: 1, openedRemaining: 150, remainingEstimated: true, min: 0, expiry: ''
+  });
+  const wallName = 'E2E transfer wall';
+  const furniture = (label, x, locationId) => ({ id: 'kitchen-furniture:' + randomUUID(), name: label,
+    type: 'lower-cabinet', x, y: 0, width: 4, height: 4, color: '#F1E9D7', locationId });
+  const prior = (await items(households, 'kitchen_layout'))[0] ?? null;
+  await rpc(households, 'save_normalized_kitchen_layout_with_locations', { expected: prior,
+    next: { id: 'kitchen-layout:household', walls: [{ id: 'kitchen-wall:' + randomUUID(), name: wallName,
+      width: 10, height: 10, furniture: [furniture('Source cabinet', 0, sourceLocation.id), furniture('Target cabinet', 4, targetId)] }] }, autoLocations: [] });
+  const openKitchen = async () => { await nav(page, 'Vorrat'); await button(page, 'Meine Küche').click(); };
+  const cabinet = label => page.getByRole('button', { name: new RegExp('^' + wallName + ' – ' + label + ':.*Plan') });
+  const products = page.getByRole('region', { name: 'Produkte der Küche' });
+  await signIn(page, households.a);
+  await openKitchen();
+  await cabinet('Source cabinet').click();
+  await expect(products.getByText(name, { exact: true })).toBeVisible();
+  await button(products, name + ' umlagern').click();
+  await products.getByRole('combobox', { name: 'Ziel-Lagerort', exact: true }).selectOption(targetId);
+  await button(products, 'Umlagerung bestätigen').click();
+  const preserved = { id: source.stockId, productId: source.productId, locationId: targetId, closed: 0,
+    opened: 1, openedRemaining: 150, remainingEstimated: true };
+  await poll(() => items(households, 'stock', source.stockId)).toEqual([expect.objectContaining(preserved)]);
+  await expect(products.getByText(name, { exact: true })).toHaveCount(0);
+  await cabinet('Target cabinet').click();
+  await expect(products.getByText(name, { exact: true })).toBeVisible();
+  await page.reload();
+  await openKitchen();
+  await cabinet('Target cabinet').click();
+  await expect(products.getByText(name, { exact: true })).toBeVisible();
+  expect((await items(households, 'stock')).filter(row => row.productId === source.productId)).toEqual([expect.objectContaining(preserved)]);
+  expect(await items(households, 'purchase')).toEqual([]);
+});
