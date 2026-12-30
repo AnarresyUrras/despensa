@@ -28,7 +28,7 @@ export function KitchenLocationAssignment({ session, layout, groups, onConfirm, 
   const option = group => {
     const count = group.items.length;
     const label = t('inventory.kitchen.locationSummary', {
-      name: group.cat.name,
+      name: group.cat.canonicalName ?? group.cat.name,
       products: t('inventory.stock.productCount', { count, formattedCount: inventoryQuantity(formats, count) })
     });
     const assigned = references.get(group.cat.id);

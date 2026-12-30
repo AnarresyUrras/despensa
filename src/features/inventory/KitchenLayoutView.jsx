@@ -18,7 +18,7 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
   const quantity = value => inventoryQuantity(formats, value);
   const productCount = count => t('inventory.stock.productCount', { count, formattedCount: quantity(count) });
   const locationLabel = item => item.location
-    ? t('inventory.kitchen.locationSummary', { name: item.location.name, products: productCount(item.items.length) })
+    ? t('inventory.kitchen.locationSummary', { name: item.location.canonicalName ?? item.location.name, products: productCount(item.items.length) })
     : t('inventory.kitchen.unassigned');
   const searchLabel = count => t('inventory.kitchen.matches', { count: quantity(count) });
   const [editing, setEditing] = useState(null);

@@ -44,3 +44,38 @@ it('groups shared locations once, does not infer a wall from name punctuation, a
   ]);
   expect(groupKitchenLocationOptions([standalone, locations[2]], null, 'Other', 'en')[0].options.map(location => location.id)).toEqual(['c', 'd']);
 });
+
+
+it('uses the exact saved furniture labels rather than a translated or old storage name', () => {
+  const choices = [{id:'a',name:'Armario 1'}, {id:'b',name:'Old shelf'}, {id:'c',name:'Keller'}];
+  const plan = {walls:[{name:'Front',furniture:[
+    {name:'Unterschrank',locationId:'a'}, {name:'Front – Oberschrank 2',locationId:'b'}
+  ]},{name:'Side',furniture:[{name:'Obstschale',locationId:'a'}]}]};
+  const before = structuredClone(choices);
+  expect(withKitchenLocationNames(choices, plan)).toEqual([
+    {...choices[0],displayName:'Front – Unterschrank; Side – Obstschale'},
+    {...choices[1],displayName:'Front – Oberschrank 2'},choices[2]
+  ]);
+  expect(groupKitchenLocationOptions(choices,plan,'Other','es').flatMap(group=>group.options).map(x=>[x.id,x.displayName??x.name])).toEqual([
+    ['b','Front – Oberschrank 2'],['a','Front – Unterschrank; Side – Obstschale'],['c','Keller']
+  ]);
+  expect(choices).toEqual(before);
+  const renamed=structuredClone(plan);
+  renamed.walls[0].furniture[1].name='Brotregal';
+  expect(withKitchenLocationNames(choices,renamed)[1].displayName).toBe('Front – Brotregal');
+  renamed.walls[0].furniture[1].locationId=null;
+  expect(withKitchenLocationNames(choices,renamed)[1]).toEqual(choices[1]);
+});
+
+
+it('disambiguates identical furniture labels with storage aliases but deduplicates shared bindings', () => {
+  const choices = [{id:'a',name:'Old A'},{id:'b',name:'Old B'}];
+  const plan={walls:[{name:'Wall',furniture:[
+    {name:'Cabinet',locationId:'a'}, {name:'Cabinet',locationId:'a'}, {name:'Cabinet',locationId:'b'}
+  ]}]};
+  const onlyA=withKitchenLocationNames([choices[0]],plan);
+  expect(onlyA[0].displayName).toBe('Wall – Cabinet');
+  expect(withKitchenLocationNames(choices,plan).map(x=>[x.id,x.displayName])).toEqual([
+    ['a','Wall – Cabinet · Old A'],['b','Wall – Cabinet · Old B']
+  ]);
+});
