@@ -1671,6 +1671,10 @@ export const de = {
   },
   catalog: {
     'validation.normalizedUnavailable': 'Angebotsdaten sind noch nicht bestätigt. Bitte erneut versuchen.',
+    'action.confirmPackageCorrection': 'Bestätige die Korrektur der Packungsgröße oder Einheit für alle aktuellen Bestände dieses Produkts. Packungsanzahl und bisher erfasste Preise bleiben erhalten. Nur korrigieren, wenn die vorhandenen Packungen tatsächlich diese Größe haben.',
+    'validation.packageRemainder': 'Die Korrektur ist nicht möglich: Eine erfasste Restmenge passt nicht zur neuen Größe oder Einheit. Prüfe zuerst die geöffneten Packungen im Vorrat.',
+    'validation.packageCapacity': 'Die neue Größe überschreitet die zulässige Gesamtmenge des Bestands.',
+    'form.metadataWithoutPrice': 'Produktdaten können ohne Preis geändert werden. Für einen Zielpreis oder manuelle Preisbeobachtungen muss ein üblicher Preis festgelegt werden.',
     'validation.normalizedOffer': 'Prüfe Produkt, Packungsgröße und Preis.',
     'action.remove': '„{name}“ aus der Beobachtung entfernen?',
     'comparison.actions': 'Aktionen',
@@ -1704,6 +1708,7 @@ export const de = {
     'detail.estimatedUsual': 'Geschätzt üblich',
     'detail.estimatedUsualShort': 'Geschätzt üblich: {price}',
     'form.setUsualFirst': 'Lege einen üblichen Preis fest, um manuelle Preisbeobachtungen zu erfassen. Der Zielpreis ist optional.',
+    'detail.lastPaidOtherUnit': 'Letzter Einkauf (damals {quantity}): {price} ({packPrice} je Packung). Einheit nicht vergleichbar.',
     'detail.lastPaid': 'Letzter Einkauf: {quantity}: {price} ({unitPrice})',
     'detail.confirmedPurchase': 'Bestätigter Einkauf',
     'form.existingProduct': 'Vorhandenem Produkt einen Referenzpreis geben',

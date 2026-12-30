@@ -1999,6 +1999,10 @@ export const en = {
   },
   catalog: {
     'validation.normalizedUnavailable': 'Offer data is not confirmed yet. Please try again.',
+    'action.confirmPackageCorrection': 'Confirm the package size or unit correction for all current stock of this product. Package counts and recorded prices are unchanged. Only correct the metadata if your existing packages actually have this size.',
+    'validation.packageRemainder': 'This correction is not possible: a recorded remaining amount is incompatible with the new size or unit. First check the opened packages in inventory.',
+    'validation.packageCapacity': 'The new size exceeds the allowed total stock quantity.',
+    'form.metadataWithoutPrice': 'Product details can be changed without a price. To set a target price or record manual price observations, enter a usual price first.',
     'validation.normalizedOffer': 'Check the product, package size and price.',
     'action.remove': 'Stop tracking ‘{name}’?',
     'comparison.actions': 'Actions',
@@ -2032,6 +2036,7 @@ export const en = {
     'detail.estimatedUsual': 'Estimated usual',
     'detail.estimatedUsualShort': 'Estimated usual: {price}',
     'form.setUsualFirst': 'Set a usual price to record manual observations. The target price is optional.',
+    'detail.lastPaidOtherUnit': 'Last purchase (then {quantity}): {price} ({packPrice} per package). Unit not comparable.',
     'detail.lastPaid': 'Last purchase: {quantity}: {price} ({unitPrice})',
     'detail.confirmedPurchase': 'Confirmed purchase',
     'form.existingProduct': 'Set reference price for existing product',
