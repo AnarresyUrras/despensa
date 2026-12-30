@@ -182,7 +182,9 @@ test('moves an opened product from the selected kitchen cabinet to another cabin
   await cabinet('Source cabinet').click();
   await expect(products.getByText(name, { exact: true })).toBeVisible();
   await button(products, name + ' umlagern').click();
-  await products.getByRole('combobox', { name: 'Ziel-Lagerort', exact: true }).selectOption(targetId);
+  const destination = products.getByRole('combobox', { name: 'Ziel-Lagerort', exact: true });
+  await expect(destination.getByRole('option', { name: wallName + ' – Target cabinet', exact: true })).toHaveAttribute('value', targetId);
+  await destination.selectOption({ label: wallName + ' – Target cabinet' });
   await button(products, 'Umlagerung bestätigen').click();
   const preserved = { id: source.stockId, productId: source.productId, locationId: targetId, closed: 0,
     opened: 1, openedRemaining: 150, remainingEstimated: true };

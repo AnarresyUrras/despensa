@@ -2,7 +2,11 @@
 
 Normalized V2 stock cards in inventory and the kitchen plan provide a Move
 action. The destination uses saved kitchen wall groups and natural alphabetical
-ordering. Moving the whole placement to an empty pantry location preserves its
+ordering. A mapped destination displays the exact wall-prefixed furniture or
+object label from the plan, not the translated legacy storage name. Shared
+locations list their mapped furniture labels once, retaining a single location
+ID. Unmapped locations retain their existing name; the underlying location name
+is still editable, but it does not rename the furniture. Moving the whole placement to an empty pantry location preserves its
 stock ID. A partial move creates a second placement of the same product and
 keeps the original metadata and restock threshold on the original placement;
 the new placement starts with a zero threshold. Product identity, barcode,

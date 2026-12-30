@@ -8,7 +8,7 @@ const product={id:'product-a',name:'Fixture rice',stockUnit:'packages',packSize:
 const source={id:'source',productId:product.id,locationId:loc(1),closed:3,opened:2,openedRemaining:500,remainingEstimated:true,min:0,expiry:'',notes:''};
 const locations=[{id:loc(1),name:'A',customName:'A'},{id:loc(2),name:'B',customName:'B'},{id:loc(3),name:'C',customName:'C'}];
 const data={stock:[source],products:[product],locations};
-const kitchenLayout={walls:[{name:'West',furniture:[{locationId:loc(2)}]},{name:'East',furniture:[{locationId:loc(3)}]}]};
+const kitchenLayout={walls:[{name:'West',furniture:[{name:'Unterschrank 4',locationId:loc(2)}]},{name:'East',furniture:[{name:'Obstschale',locationId:loc(3)}]}]};
 afterEach(cleanup);
 
 it('offers ordered destinations, requires explicit moved contents, and makes no write on cancel',async()=>{
@@ -19,6 +19,8 @@ it('offers ordered destinations, requires explicit moved contents, and makes no 
   clickMove();
   const select=screen.getByLabelText('Ziel-Lagerort');
   expect([...select.querySelectorAll('optgroup')].map(g=>g.label)).toEqual(['East','West']);
+  expect(screen.getByRole('option',{name:'West – Unterschrank 4'}).value).toBe(loc(2));
+  expect(screen.getByRole('option',{name:'East – Obstschale'}).value).toBe(loc(3));
   fireEvent.change(select,{target:{value:loc(2)}});
   fireEvent.change(screen.getByLabelText('Geöffnete Verpackungen (max. 2)'),{target:{value:'1'}});
   expect(screen.getByRole('button',{name:'Umlagerung bestätigen'}).disabled).toBe(true);

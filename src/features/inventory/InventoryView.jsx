@@ -71,7 +71,8 @@ function InventoryContents({
     if (virtual && cat.id === STOCK_FREEZER_OPTION) return t('inventory.location.frozenStock');
     return displayNames.get(cat.id) ?? locationDisplayName(cat, t);
   };
-  const displayGroups = stockGroups.map(group => ({ ...group, cat: { ...group.cat, name: groupName(group) } }));
+  const displayGroups = stockGroups.map(group => ({ ...group, cat: { ...group.cat,
+    name: groupName(group), canonicalName: locationDisplayName(group.cat, t) } }));
   const editFields = fields ?? stockFields(baseLocations, t);
   const [showExistingForm, setShowExistingForm] = useState(false);
   const [renameDraft, setRenameDraft] = useState(null);
