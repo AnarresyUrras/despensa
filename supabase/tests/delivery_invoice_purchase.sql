@@ -1,34 +1,30 @@
--- #333: run only on a disposable database with all purchase migrations
--- and at least one fictional auth user. Only a fresh fixture uses active v2.
+-- #333: run only on an empty disposable database with all purchase migrations.
+-- Create and roll back this synthetic actor and household.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 
 DO $setup$
 DECLARE
-  actor uuid;
-  household uuid := gen_random_uuid();
-  location text := 'loc-' || gen_random_uuid();
+  actor uuid := gen_random_uuid();
+  household uuid;
+  location text;
   retailer text := 'retailer-' || gen_random_uuid();
   product text := 'product-' || gen_random_uuid();
   purchase text := 'a3333333-1111-5111-8111-333333333333';
   request jsonb;
 BEGIN
-  SELECT id INTO STRICT actor FROM auth.users ORDER BY id LIMIT 1;
-  INSERT INTO public.households(id,name,join_code,created_by)
-    VALUES (household,'Fictional normalized purchase',
-      upper(substr(replace(gen_random_uuid()::text,'-',''),1,10)),actor);
-  INSERT INTO public.household_members(household_id,user_id,role)
-    VALUES (household,actor,'owner');
-
-  -- Set up this test-only household and seed a single valid location.
-  UPDATE public.household_storage_contracts
-    SET version=2 WHERE household_id=household;
-  INSERT INTO public.household_storage_v2_transactions(household_id,transaction_id)
-    VALUES (household,pg_current_xact_id());
-  INSERT INTO public.household_items(household_id,id,kind,data)
-    VALUES (household,location,'location',jsonb_build_object(
-      'id',location,'type','custom','customName','Fixture pantry'));
-  DELETE FROM public.household_storage_v2_transactions WHERE household_id=household;
+  IF EXISTS(SELECT 1 FROM public.households) OR EXISTS(SELECT 1 FROM auth.users) THEN
+    RAISE EXCEPTION 'Use empty isolated test database';
+  END IF;
+  INSERT INTO auth.users(id,aud,role,email)
+    VALUES (actor,'authenticated','authenticated',actor||'@example.invalid');
+  PERFORM set_config('request.jwt.claim.sub',actor::text,true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',actor,'role','authenticated')::text,true);
+  SET LOCAL ROLE authenticated;
+  household := public.create_normalized_household('Fictional delivery invoice');
+  location := public.manage_normalized_pantry_location(household,gen_random_uuid(),
+    '{"mode":"create","name":"Fixture pantry"}')->>'locationId';
+  RESET ROLE;
 
   request := jsonb_build_object(
     'id',purchase,'date','2026-12-19','store','Fixture Market','retailerId',retailer,
