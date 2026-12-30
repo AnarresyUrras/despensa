@@ -19,6 +19,7 @@ describe('the v2 barcode review', () => {
     const dest = screen.getByRole('combobox');
     expect(dest.value).toBe(pantry);
     expect(screen.getByText('Katalogprodukt')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Open Food Facts' })).toBeNull();
     expect(screen.getAllByRole('spinbutton')).toHaveLength(1);
     fireEvent.submit(screen.getByRole('group'));
     expect(p.saveScanned).toHaveBeenCalledWith(undefined);
@@ -29,6 +30,8 @@ describe('the v2 barcode review', () => {
     render(<ScannedStockReview {...p}/>);
     expect(screen.getAllByRole('combobox')).toHaveLength(2);
     expect(screen.getAllByRole('spinbutton')).toHaveLength(2);
+    expect(screen.getByRole('link', { name: 'Open Food Facts' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'ODbL 1.0' })).toBeTruthy();
     expect(within(screen.getByRole('group')).getByRole('button', { name: 'Im Bestand speichern' }).disabled).toBe(true);
     expect(p.saveScanned).not.toHaveBeenCalled();
   });

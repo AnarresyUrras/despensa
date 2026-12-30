@@ -114,13 +114,13 @@ describe('ARCH-08: External product lookup', () => {
       json: async () => ({ status: 0 })
     });
 
-    expect(await lookupEan('unknown')).toBeNull();
+    expect(await lookupEan('1234567890124')).toBeNull();
 
     fetch.mockRejectedValueOnce(
       new Error('Fictional network failure')
     );
 
-    expect(await lookupEan('unavailable')).toBeNull();
+    expect(await lookupEan('1234567890125')).toBeNull();
   });
 });
 
@@ -151,6 +151,26 @@ describe('ARCH-08: Barcode actions', () => {
 
     expect(dependencies.setShowStockForm)
       .toHaveBeenCalledWith(false);
+  });
+
+  test('opens the manual product form after a bounded external lookup without recording stock', async () => {
+    vi.useFakeTimers();
+    try {
+      const { barcode, dependencies, data } = setup();
+      fetch.mockImplementationOnce(() => new Promise(() => {}));
+      const pending = barcode.handleScan('1234567890123');
+      await vi.advanceTimersByTimeAsync(6000);
+      await pending;
+      expect(dependencies.setShowStockForm).toHaveBeenLastCalledWith(true);
+      expect(dependencies.setStockForm.mock.calls.at(-1)[0]({})).toMatchObject({
+        ean: '1234567890123', name: '', packSize: null, packUnit: null
+      });
+      expect(data.stock).toHaveLength(0);
+      expect(dependencies.runInventoryWorkflow).not.toHaveBeenCalled();
+      expect(fetch).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('does not publish an external lookup result after a session change', async () => {

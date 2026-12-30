@@ -27,12 +27,20 @@ it('uses a saved association and one-package confirmation, submits only on final
 });
 it('looks up a deliberately scanned new package without altering the receipt description or quantity',async()=>{
  lookupEan.mockResolvedValue({name:'Other label',size:750,unit:'ml'});
- const p=props('FICTIONAL JUICE',{...data,products:[],purchases:[]});render(<NormalizedPurchaseForm {...p}/>);
+ const p=props('FICTIONAL JUICE',{...data,products:[],purchases:[]});const view=render(<NormalizedPurchaseForm {...p}/>);
  fireEvent.click(screen.getByRole('button',{name:'Neues Produkt',exact:true}));
  fireEvent.click(screen.getByRole('button',{name:'Verpackungsbarcode scannen'}));fireEvent.click(screen.getByRole('button',{name:'Fixture scan'}));
  await waitFor(()=>expect(screen.getByLabelText('Inhalt je Verpackung').value).toBe('750'));
  expect(screen.getByLabelText('Einheit').value).toBe('ml');expect(screen.getByLabelText('Beschreibung').value).toBe('FICTIONAL JUICE');
  expect(screen.getByLabelText('Anzahl').value).toBe('');expect(lookupEan).toHaveBeenCalledWith('1234567890123');expect(p.onSubmit).not.toHaveBeenCalled();
+ expect(screen.getByRole('link',{name:'Open Food Facts'}).getAttribute('href')).toBe('https://world.openfoodfacts.org/');
+ expect(screen.getByRole('link',{name:'ODbL 1.0'})).toBeTruthy();
+ const resumed=p.onDraftChange.mock.calls.at(-1)[0];view.unmount();
+ const restored=render(<NormalizedPurchaseForm {...p} resumeDraft={resumed}/>);
+ restored.container.querySelector('.receipt-line-fields').open=true;
+ expect(screen.getByRole('link',{name:'Open Food Facts'})).toBeTruthy();
+ fireEvent.change(screen.getByLabelText('Inhalt je Verpackung'),{target:{value:'700'}});
+ expect(screen.queryByRole('link',{name:'Open Food Facts'})).toBeNull();
 });
 it('does not replace a manual package edit made while lookup is pending',async()=>{
  let resolve;lookupEan.mockReturnValue(new Promise(r=>{resolve=r}));
@@ -41,11 +49,13 @@ it('does not replace a manual package edit made while lookup is pending',async()
  fireEvent.change(screen.getByLabelText('Inhalt je Verpackung'),{target:{value:'600'}});fireEvent.change(screen.getByLabelText('Einheit'),{target:{value:'ml'}});
  resolve({size:750,unit:'ml'});await waitFor(()=>expect(screen.getByText('Verpackungsdaten gefunden. Bitte prüfen.')).toBeTruthy());
  expect(screen.getByLabelText('Inhalt je Verpackung').value).toBe('600');expect(p.onSubmit).not.toHaveBeenCalled();
+ expect(screen.queryByRole('link',{name:'Open Food Facts'})).toBeNull();
 });
 it('uses a known scanned barcode locally instead of creating a duplicate product',async()=>{
  const p=props('OTHER RECEIPT NAME',{...data,products:[{...product,ean:'1234567890123'}]});render(<NormalizedPurchaseForm {...p}/>);
  fireEvent.click(screen.getByRole('button',{name:'Neues Produkt',exact:true}));fireEvent.click(screen.getByRole('button',{name:'Verpackungsbarcode scannen'}));fireEvent.click(screen.getByRole('button',{name:'Fixture scan'}));
  expect(screen.getByLabelText('Zuordnung').value).toBe('existing');expect(screen.getByLabelText('Produkt').value).toBe(product.id);expect(lookupEan).not.toHaveBeenCalled();
+ expect(screen.queryByRole('link',{name:'Open Food Facts'})).toBeNull();
  expect(p.onSubmit).not.toHaveBeenCalled();
 });
 it('requires renewed confirmation after a retailer-specific match changes',async()=>{

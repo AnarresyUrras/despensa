@@ -1,6 +1,7 @@
 import { inventoryValidationText, useInventoryLocale, localizeConstraint, clearConstraint } from './inventoryLocale.js';
 import { useState } from 'react';
 import { LocationSelect } from '../../components/ui/LocationSelect.jsx';
+import { OpenFoodFactsAttribution } from '../../components/ui/OpenFoodFactsAttribution.jsx';
 import { StockPackageFields } from './StockPackageFields.jsx';
 import { Plus, X } from 'lucide-react';
 import { badgeStyle } from '../../components/ui/presentation.js';
@@ -34,6 +35,8 @@ export function ScannedStockReview({ scanned, effectiveScanLocationId, setScanLo
           <span style={badgeStyle('info')}>{t(scanned.normalized ? 'inventory.scan.existingProduct' : 'inventory.scan.alreadyInStock')}</span>
         )}
       </div>
+
+      {!existing && <OpenFoodFactsAttribution t={t}/>}
 
       {scanned.knownId && !scanned.normalized ? (
         <small className="muted">{t('inventory.scan.existingLocation')}</small>

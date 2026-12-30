@@ -2,6 +2,7 @@ import { useAppLocale } from '../../i18n/appLocale.js';
 import { receiptValidationMessage } from '../receipts/receiptValidationMessage.js';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../../components/ui/Button.jsx';
+import { OpenFoodFactsAttribution } from '../../components/ui/OpenFoodFactsAttribution.jsx';
 import { prepareNormalizedPurchase } from '../../domain/receipts/normalizedPurchaseInput.js';
 import { canonicalPackageMeasure, comparablePackagePrice } from '../../domain/packageMeasure.js';
 import { selectNormalizedLocationOptions } from '../../domain/normalizedHousehold.js';
@@ -221,6 +222,7 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
           <label>{t('spending.field.packUnit')}<select required value={line.packUnit} onChange={event => change(line.id, { packUnit: event.target.value, packMetadataSource: 'manual' })}><option value="">{t('spending.form.select')}</option><option value="g">g</option><option value="kg">kg</option><option value="ml">ml</option><option value="l">l</option><option value="pieces">{t('spending.form.pieces')}</option></select></label>
           {compactReceipt && line.destination === 'new' && <Button type="button" variant="outline" onClick={() => { ++barcodeRequest.current; setScanLineId(line.id); }}>{t('spending.quick.scanPackage')}</Button>}
           {barcodeStatus?.id === line.id && <small role="status">{t('spending.quick.' + barcodeStatus.key)}</small>}
+          {line.packMetadataSource === 'barcode' && <OpenFoodFactsAttribution t={t}/>}
           {line.receiptMeasured && <small className="muted">{t('receipts.prepare.measuredHint', { amount: formats.formatNumber(Number(line.receiptMeasured.size)), unit: line.receiptMeasured.unit })}</small>}
           {priceRate && <p className="muted">{t('spending.quick.rateHint', { rate: t('priceAnalysis.rate', { amount: formats.formatEur(priceRate.unitCents / 100), unit: t('priceAnalysis.' + priceRate.unit) }) })}</p>}
           {compactReceipt && <Button type="button" variant="ghost" aria-expanded={advancedLines.has(line.id)} onClick={() => setAdvancedLines(previous => {

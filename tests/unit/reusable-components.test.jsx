@@ -7,7 +7,8 @@ import { PlanPicker } from '../../src/features/meal-planning/PlanPicker.jsx';
 import { EditForm } from '../../src/components/ui/EditForm.jsx';
 import { LogList } from '../../src/components/LogList.jsx';
 import { BarcodeScanner } from '../../src/features/inventory/BarcodeScanner.jsx';
-import { i18n } from '../../src/i18n/index.js';
+import { createLocaleFormatters, i18n } from '../../src/i18n/index.js';
+import { AppLocale } from '../../src/i18n/appLocale.js';
 
 const camera = vi.hoisted(() => ({ decode: vi.fn() }));
 vi.mock('@zxing/browser', () => ({
@@ -188,6 +189,20 @@ describe('PlanPicker', () => {
 
 describe('BarcodeScanner', () => {
   beforeEach(() => { camera.decode.mockReset(); });
+  test.each([
+    ['de', 'Bei der Suche nach unbekannten numerischen Barcodes wird die Nummer an den Datenanbieter gesendet.'],
+    ['es', 'Al buscar códigos de barras numéricos desconocidos, se envía el número al proveedor de datos.'],
+    ['en', 'When looking up unknown numeric barcodes, the code is sent to the data provider.']
+  ])('discloses the external lookup and links to the data source and license in %s', async (locale, notice) => {
+    camera.decode.mockRejectedValue(new Error('Test camera error'));
+    render(<AppLocale.Provider value={{ ...i18n.forLocale(locale), formats: createLocaleFormatters(locale) }}>
+      <BarcodeScanner onDetect={vi.fn()} onClose={vi.fn()}/>
+    </AppLocale.Provider>);
+    expect(screen.getByText(notice)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open Food Facts' }).getAttribute('href')).toBe('https://world.openfoodfacts.org/');
+    expect(screen.getByRole('link', { name: 'ODbL 1.0' }).getAttribute('href')).toBe('https://opendatacommons.org/licenses/odbl/1-0/');
+    await screen.findByRole('alert');
+  });
   test('reports a detected code once and stops the camera', async () => {
     const stop = vi.fn(), onDetect = vi.fn();
     camera.decode.mockResolvedValue({ stop });

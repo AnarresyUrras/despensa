@@ -95,6 +95,13 @@ describe('I18N-07 catalog and offers', () => {
     expect(saveCatalog.mock.calls[0][1]).toMatchObject({ name: product.name, defaultLocationId: 'location-1', unit: 'g' });
   });
 
+  test('keeps the barcode look-up data source visible in the reviewed form', () => {
+    fixture({ catalogForm: { name: product.name, ean: '0123456789012', unit: 'g' } });
+    expect(screen.getByRole('link', { name: 'Open Food Facts' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'ODbL 1.0' })).toBeTruthy();
+    expect(screen.getByLabelText('Product name').value).toBe(product.name);
+  });
+
   test('localizes catalog validation and confirmation without redirecting invalid locations', () => {
     const setMessage = vi.fn();
     const update = vi.fn();

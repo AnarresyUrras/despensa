@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { ModalSurface } from '../../components/ui/ModalSurface.jsx';
 import { IconButton } from '../../components/ui/Button.jsx';
+import { OpenFoodFactsAttribution } from '../../components/ui/OpenFoodFactsAttribution.jsx';
 
 export function BarcodeScanner({ onDetect, onClose }) {
   const { t } = useInventoryLocale();
@@ -54,6 +55,11 @@ export function BarcodeScanner({ onDetect, onClose }) {
             <X size={18} aria-hidden="true"/>
           </IconButton>
         </div>
+
+        <p className="muted" style={{ fontSize: 13 }}>
+          {t('inventory.scan.providerNotice')}
+        </p>
+        <p><OpenFoodFactsAttribution t={t}/></p>
 
         {err
           ? <p className="notice" role="alert">{err}</p>

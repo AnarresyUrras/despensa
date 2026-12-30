@@ -12,13 +12,46 @@ function normalizeFoodFactsUnit(value) {
   return unit;
 }
 
+const LOOKUP_TIMEOUT_MS = 6000;
+
+// Only product-code digits (UPC/EAN/GTIN lengths) may be sent to the provider.
+// A scanner can also decode QR URLs or unrelated text; never forward those.
 export async function lookupEan(ean) {
+  const code = typeof ean === 'string' ? ean.trim() : '';
+  if (!/^\d{7,14}$/.test(code)) return null;
+
+  const controller = new AbortController();
+  let timer;
+  try {
+    const deadline = new Promise(resolve => {
+      timer = setTimeout(() => {
+        controller.abort();
+        resolve(null);
+      }, LOOKUP_TIMEOUT_MS);
+    });
+    // Bound the entire request, including reading its response body.
+    return await Promise.race([requestProduct(code, controller.signal), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function requestProduct(code, signal) {
   try {
     const url =
-      `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(ean)}.json` +
-      '?fields=product_name,product_name_de,brands,product_quantity,product_quantity_unit';
+      `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json` +
+      '?fields=product_name,product_name_de,product_quantity,product_quantity_unit';
 
-    const response = await fetch(url);
+    // User-triggered only. No background prefetch, retries or product cache
+    // that would survive a session/household change. A provider failure falls
+    // back to manual entry rather than sending additional data.
+    const response = await fetch(url, {
+      signal,
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      cache: 'no-store',
+      redirect: 'error'
+    });
 
     if (!response.ok) return null;
 

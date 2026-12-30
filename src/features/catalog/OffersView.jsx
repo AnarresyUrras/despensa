@@ -2,6 +2,7 @@ import { useAppLocale } from '../../i18n/appLocale.js';
 import { useState } from 'react';
 import { ProductPriceHistory } from '../pricing/PriceAnalysis.jsx';
 import { LocationSelect } from '../../components/ui/LocationSelect.jsx';
+import { OpenFoodFactsAttribution } from '../../components/ui/OpenFoodFactsAttribution.jsx';
 import { effectiveLocationId, legacyLocationId } from '../../domain/legacyLocationSelection.js';
 import { Plus, ScanLine, History, Pencil, Trash2, Check, ShoppingCart, Package, ChevronRight, Tag, Info } from 'lucide-react';
 import { CATALOG_UNITS } from '../../constants/units.js';
@@ -37,7 +38,10 @@ function CatalogForm({ catalogForm, setCatalogForm, locations, addCatalog, ready
         <label>{t('catalog.field.location')}<LocationSelect locations={locations} t={t} value={effectiveLocationId(catalogForm.defaultLocationId, locations)} onChange={change('defaultLocationId')}/></label>
       </div>
       <Button type="submit" disabled={!ready}><Plus size={16}/> {t('catalog.form.add')}</Button>
-      {catalogForm.ean && <small className="muted ux07-barcode">{t('catalog.form.barcode', { code: catalogForm.ean })}</small>}
+      {catalogForm.ean && <div className="ux07-barcode">
+        <small className="muted">{t('catalog.form.barcode', { code: catalogForm.ean })}</small><br/>
+        <OpenFoodFactsAttribution t={t}/>
+      </div>}
     </form>
   );
 }
