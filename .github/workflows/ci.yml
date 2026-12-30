@@ -30,6 +30,7 @@ jobs:
           cache: npm
 
       - run: npm ci
+      - uses: ./.github/actions/verified-paddle-models
 
       - name: Lint
         run: npm run lint

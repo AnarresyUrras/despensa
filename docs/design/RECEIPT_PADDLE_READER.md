@@ -8,6 +8,51 @@ The alternative result is a preview, not a purchase. Switching requires explicit
 
 `npm run build` and `npm run dev` prepare verified, pinned official model archives (6,318,080 bytes combined), official worker (~11 MB) and matching JSEP WASM/module (~25 MB WASM). `scripts/prepare-paddle-ocr-assets.mjs` verifies SHA-256 and model sizes before publishing the local manifest. The model archives are fetched only by the build process from the publisher's documented asset host, never by OCR clients; a verified local cache can instead be supplied with `PADDLE_OCR_MODEL_DIR` (files named `PP-OCRv6_tiny_det.tar` and `PP-OCRv6_tiny_rec.tar`). A failed asset preparation leaves the regular app build usable and marks the alternative unavailable. Set `VITE_PADDLE_OCR=false` to explicitly disable it at build time. GitHub Actions requires verified assets automatically; local validation can require them via `PADDLE_OCR_REQUIRE_ASSETS=true`. Do not count a skipped alternative reader test as a verified reader.
 
+### Reproducible CI model cache (#328)
+
+CI, Cloud E2E and the isolated V2 validation workflows restore an exact GitHub
+Actions cache of the two public Apache-2.0 model archives (about 6.3 MB before
+compression). The cache is outside the public directory and contains only the
+two named files; no runtime/worker, credentials, receipts, or household data are
+cached. Its OS-scoped key includes the hash of
+`scripts/prepare-paddle-ocr-assets.mjs`, which pins the model names, sizes and
+SHA-256 hashes. There are no prefix/old-version fallback keys. The official
+cache action is pinned to a verified release commit.
+
+Every preparation revalidates the bytes, whether they came from existing build
+output, a runner cache, or the official model host. An absent, corrupted or
+non-regular cache entry is ignored; the script requests the same pinned model
+from the publisher, retrying transient network failures, HTTP 429 or 5xx once
+with a bounded timeout. A publisher checksum mismatch is a hard integrity
+failure, never a reason to use another source. Explicit local imports through
+`PADDLE_OCR_MODEL_DIR` remain strict; they do not silently contact the publisher.
+`PADDLE_OCR_CACHE_DIR` is an optional advisory read-only model directory.
+Availability is reported as true only after both model archives, the SDK worker,
+ONNX runtime and license files have passed preparation. CI still fails when
+verified assets are unavailable, even if a cache service restores no files or
+fails to save them. All existing test/build steps and authentic V2 checks remain
+required.
+
+A cold run stages and verifies the archives before saving only those generated
+files. A warm run logs `from runner cache` and does not request the model host.
+Later builds in that job use verified existing output. A corrupt cache can be
+recovered for the current run by refetching from the official host. GitHub
+cache entries are immutable; if that exact cache is corrupt, delete only the
+affected `squiroo-paddle-models-v1-...` entry in Actions → Caches, then rerun the
+cold workflow. A failed asset-preparation step or missing model cannot be used
+to seed a cache. Later application test/build failures do not change the already
+verified archives. Cache eviction, scope restrictions (e.g. PRs from forks) and
+failed saves can still cause a later cold run; no source availability is guaranteed.
+
+When updating models or the SDK, verify the publisher/license and independently
+check the new archive sizes and hashes; update the pinned constants, staged
+worker/runtime hashes, versioned output and cache action's exact file paths
+together, preserving the existing notices. The script hash creates a new cache
+key automatically. Review the [GitHub cache trust and scope rules](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
+Use `npm run test:ocr-assets` for deterministic cold, warm, corrupt, strict
+import and retry cases. Confirm both the cold and warm GitHub Actions logs
+before considering the hosted cache validated.
+
 No model, runtime or SDK JS is requested on app startup. The small same-origin availability manifest is checked only after the user confirms a receipt photo; inference assets load then, never on app startup. Tesseract is run once only if PaddleOCR is unavailable or fails to return readable text, or after explicit user selection. A readable but incomplete Paddle result does not launch a second engine automatically. No new external runtime origin or secret is required. The previously existing font behavior is unchanged. Generated assets are versioned, ignored by Git and ESLint, and not in the app's static shell precache. Third-party license notices accompany staged assets: `docs/licenses/paddle-NOTICE.txt`.
 
 ## Validation and known limits

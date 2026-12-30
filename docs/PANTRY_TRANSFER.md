@@ -27,6 +27,7 @@ or consumption event. No production data is changed by installing the SQL.
 
 The isolated SQL fixture covers split, merge, whole move, stale source and
 destination, idempotency, access control, and preserved product identity.
-The V2 browser test exercises the same UI and verifies the persisted result
-after reload. Unit and integration tests verify exact outbox receipts and
+The V2 browser tests exercise inventory partial moves and opened-package
+relocation from a selected kitchen cabinet on mobile and desktop, verifying
+quantity, identity, and destination after reload. Unit and integration tests verify exact outbox receipts and
 explicit split amounts, with no writes on cancellation.

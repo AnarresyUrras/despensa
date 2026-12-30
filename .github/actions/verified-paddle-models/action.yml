@@ -1,0 +1,53 @@
+name: Verified PaddleOCR model cache
+description: Restore exact pinned public model archives, verify every byte, and save only verified archives on a cache miss
+runs:
+  using: composite
+  steps:
+    # Cache only the two public model archives, outside public/ and node_modules.
+    # No prefix restore keys: another model/version must not be used by accident.
+    - name: Restore exact PaddleOCR model cache
+      id: restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      continue-on-error: true
+      env:
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: '2'
+      with:
+        path: |
+          ${{ runner.temp }}/squiroo-paddle-models/PP-OCRv6_tiny_det.tar
+          ${{ runner.temp }}/squiroo-paddle-models/PP-OCRv6_tiny_rec.tar
+        key: squiroo-paddle-models-v1-${{ runner.os }}-${{ hashFiles('scripts/prepare-paddle-ocr-assets.mjs') }}
+
+    # A cache miss/corrupt archive falls back to the same pinned official host.
+    # The cache service is best-effort, asset verification is not.
+    - name: Provision and verify PaddleOCR assets
+      shell: bash
+      env:
+        PADDLE_OCR_CACHE_DIR: ${{ runner.temp }}/squiroo-paddle-models
+        PADDLE_OCR_REQUIRE_ASSETS: 'true'
+      run: node scripts/prepare-paddle-ocr-assets.mjs
+
+    # Stage only verified, generated model outputs into the cache. An exact
+    # corrupt entry is immutable; recover this run and document how to delete
+    # it, rather than silently saving unverified inputs under a new key.
+    - name: Prepare verified archives for cache save
+      id: seed
+      if: steps.restore.outputs.cache-hit != 'true'
+      continue-on-error: true
+      shell: bash
+      env:
+        CACHE_DIR: ${{ runner.temp }}/squiroo-paddle-models
+      run: |
+        rm -rf -- "$CACHE_DIR"
+        mkdir -p -- "$CACHE_DIR"
+        cp -- public/paddle-ocr/0.4.2/models/PP-OCRv6_tiny_det.tar "$CACHE_DIR/"
+        cp -- public/paddle-ocr/0.4.2/models/PP-OCRv6_tiny_rec.tar "$CACHE_DIR/"
+
+    - name: Save verified PaddleOCR model archives
+      if: steps.seed.outcome == 'success'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      continue-on-error: true
+      with:
+        path: |
+          ${{ runner.temp }}/squiroo-paddle-models/PP-OCRv6_tiny_det.tar
+          ${{ runner.temp }}/squiroo-paddle-models/PP-OCRv6_tiny_rec.tar
+        key: squiroo-paddle-models-v1-${{ runner.os }}-${{ hashFiles('scripts/prepare-paddle-ocr-assets.mjs') }}
