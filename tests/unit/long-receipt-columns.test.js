@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {planLongReceiptColumns,planLongReceiptRows,planLongReceiptPriceRepairs,assembleLongReceipt,assembleLongReceiptDraft,recoverLongReceiptNamesFromBaseline} from '../../src/services/receipts/longReceiptColumns.js';
+import {planLongReceiptColumns,planLongReceiptRows,planLongReceiptPriceRepairs,assembleLongReceipt,assembleLongReceiptDraft,recoverLongReceiptNamesFromBaseline,recoverLongReceiptMeasuresFromBaseline} from '../../src/services/receipts/longReceiptColumns.js';
 import {parseReceipt} from '../../src/domain/receipts/receiptParser.js';
 import {parseReceiptOcr} from '../../src/domain/receipts/receiptOcrSelection.js';
 import {needsAlternateReceiptReader,preferAlternateReceiptReader} from '../../src/services/receipts/receiptReaderRecovery.js';
@@ -104,4 +104,28 @@ describe('receipt engine comparison',()=>{
   expect(preferAlternateReceiptReader({text:text(2)},{text:text(4)})).toBe(false);
   expect(preferAlternateReceiptReader({text:text(2)},{text:text(24,'LIDL')})).toBe(false);
  });
+});
+
+it('recovers a missing weighed detail only from independent same-row name, price and arithmetic evidence', () => {
+  const rows = planLongReceiptRows(data(left.filter(l => !l.text.includes('EUR/kg'))), data(right), receipt);
+  expect(rows[0].detail).toBeNull();
+  const baseline = [
+    { ...line('ÄPFEL TEST 1,25 B', 15, at(0)-4, 500), confidence: 90 },
+    { ...line('0.500 kg x 2.50 EUR/kg', 25, at(0)+18, 220), confidence: 85 }
+  ];
+  const plan = {top:0,bottom:1400,left:0,split:500}, columns={height:1400};
+  recoverLongReceiptMeasuresFromBaseline(rows, data(baseline), plan, columns);
+  expect(rows[0].detail).toBe('0.500 kg x 2.50 EUR/kg');
+  expect(parseReceiptOcr(assembleLongReceiptDraft(rows,receipt)).items[0]).toMatchObject({quantity:.5,unit:'kg',unitPriceCents:250});
+  for (const invalid of [
+    [{...baseline[0],text:'OTHER PRODUCT 1,25 B'},baseline[1]],
+    [{...baseline[0],text:'ÄPFEL TEST 1,26 B'},baseline[1]],
+    [baseline[0],{...baseline[1],text:'0.500 kg x 2.50 EUR/l'}],
+    [baseline[0],{...baseline[1],confidence:25}],
+    [baseline[0],{...baseline[1],bbox:bbox(25,at(2),220)}]
+  ]) {
+    rows[0].detail=null;
+    recoverLongReceiptMeasuresFromBaseline(rows,data(invalid),plan,columns);
+    expect(rows[0].detail).toBeNull();
+  }
 });
