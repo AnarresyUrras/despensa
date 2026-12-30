@@ -135,7 +135,7 @@ test('moves partial pantry stock to another location then merges the remainder w
   async function draft() {
     const region=await sourceCard();
     await button(region,name+' umlagern').click();
-    await field(region,'Ziel-Lagerort').selectOption(locationId);
+    await region.getByRole('combobox', { name: 'Ziel-Lagerort', exact: true }).selectOption(locationId);
     return region;
   }
   let region=await draft();
