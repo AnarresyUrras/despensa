@@ -44,6 +44,11 @@ test('imports a signed, multipage PDF invoice privately, resumes review and prev
   expect(receipt.lines[2]).toMatchObject({productId:null,amountCents:-50,invoiceAdjustment:'deposit-return'});
   const stockAfter=await records(households,'stock');expect(stockAfter.find(row=>row.productId===receipt.lines[0].productId)).toMatchObject({closed:3});expect(stockAfter.find(row=>row.productId===receipt.lines[1].productId)).toMatchObject({closed:1});
   expect(JSON.stringify(receipt)).not.toMatch(/PRIVATE FIXTURE|FIXTURE-TEST-1/);
-  await button(review,'Rechnung schließen').click();await open();await expect(review.getByText('Diese Rechnung ist bereits gespeichert. Sie wird nicht erneut importiert.',{exact:true})).toBeVisible({timeout:30000});
+  await button(review,'Rechnung schließen').click();
+  await expect(review).toHaveCount(0);
+  // Reload restores the private invoice over the default app view. Navigate
+  // to expenses again after dismissing it before repeating the import.
+  await nav(page,'Ausgaben');
+  await open();await expect(review.getByText('Diese Rechnung ist bereits gespeichert. Sie wird nicht erneut importiert.',{exact:true})).toBeVisible({timeout:30000});
   await expect(button(review,'Einkauf speichern')).toHaveCount(0);expect(await records(households,'stock')).toEqual(stockAfter);
 });
