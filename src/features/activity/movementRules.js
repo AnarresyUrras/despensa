@@ -7,7 +7,7 @@ const uniqJoin = (a, b, sep) =>
 export function groupLog(entries) {
   const map = new Map();
   for (const e of entries) {
-    const key = [e.scope, e.type, e.name, localDay(e.ts)].join('|');
+    const key = e.type === 'move' ? e.id : [e.scope, e.type, e.name, localDay(e.ts)].join('|');
     const g = map.get(key);
     if (!g) {
       map.set(key, { ...e, count: e.count || 1 });

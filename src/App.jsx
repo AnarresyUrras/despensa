@@ -1,6 +1,7 @@
 import { linkedShoppingForRecipeEdit } from './features/shopping/linkedRecipeShopping.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { effectiveLocationId } from './domain/legacyLocationSelection.js';
+import { observePantryTransfer } from './domain/pantryStockTransfer.js';
 import { withKitchenLocationNames, withKitchenStockLocationNames } from './domain/kitchenLocationPresentation.js';
 import { isFreezerIngredient } from './domain/freezerItemType.js';
 import { supabase } from './services/supabaseClient.js';
@@ -1541,6 +1542,11 @@ function App({ localeCatalogs } = {}) {
             } : undefined}
             freezerLayouts={data.storageVersion === 2 ? [] : data.freezerLayouts}
             normalizedFreezerLayouts={data.storageVersion === 2 ? data.freezerLayouts : []}
+            pantryTransfer={supabase && data.storageVersion === 2 ? {
+              observe: stockId => observePantryTransfer(data, stockId),
+              move: request => runInventoryWorkflow('move_normalized_pantry_stock', request,
+                () => setMessage(translateShell('inventory.relocation.saved')))
+            } : undefined}
             onMoveStockToFreezer={data.storageVersion === 2 ? request =>
               runInventoryWorkflow('move_normalized_stock_to_freezer', request,
                 () => setMessage(translateShell('inventory.transfer.saved'))) : undefined}

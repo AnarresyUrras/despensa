@@ -7,6 +7,7 @@ import { NormalizedConsumptionRuleForm } from './NormalizedConsumptionRuleForm.j
 import { NormalizedProductEditForm } from './NormalizedProductEditForm.jsx';
 import { useId, useRef, useState, useSyncExternalStore } from 'react';
 import { StockPlacementFields } from './StockPlacementFields.jsx';
+import { StockPantryTransfer } from './StockPantryTransfer.jsx';
 import { StockFreezerTransfer } from './StockFreezerTransfer.jsx';
 import { STOCK_FREEZER_OPTION, stockFreezerBox } from '../../domain/stockFreezerPlacement.js';
 import { effectiveLocationId } from '../../domain/legacyLocationSelection.js';
@@ -53,7 +54,7 @@ function InventoryContents({
   initialProductView = 'products', onManualFormOpened,
   effectiveScanLocationId, setScanLocationId, locations, freezerLayouts = [], scanned, saveScanned, scanQty, setScanQty, setScanned,
   stockForm, setStockForm, addStock, existingPantryStock, stockCount, search = '', searchBox, addCategory,
-  stockGroups, deleteCategory, renameLocation, isEditing, fields, cancelEdit, saveStock, normalizedStockEdit, normalizedFreezerLayouts = [], onMoveStockToFreezer,
+  stockGroups, deleteCategory, renameLocation, isEditing, fields, cancelEdit, saveStock, normalizedStockEdit, normalizedFreezerLayouts = [], onMoveStockToFreezer, pantryTransfer,
   consumeStock, startEdit, deleteStock, stockLog, kitchenLayout, onSaveKitchenLayout, autoKitchenLocations, consumptionConnection: rawConsumptionConnection, isRestockListed, onAddRestock
 }) {
   const { t, formats } = useInventoryLocale();
@@ -295,6 +296,9 @@ function InventoryContents({
                               onEdit={() => startEdit(x.id)}
                               onDelete={() => deleteStock(x, snapshot.confirmed && snapshot.rules.has(x.id))}
                             />
+                            {pantryTransfer && pantryTransfer.observe(x.id)?.locations.length > 0 &&
+                              <StockPantryTransfer product={x} locations={baseLocations} kitchenLayout={currentKitchen}
+                                observe={pantryTransfer.observe} onMove={pantryTransfer.move}/>}
                             {canMoveToFreezer && <StockFreezerTransfer product={x} layouts={placements} onAssign={onMoveStockToFreezer}/>}
                             {consumptionConnection && <ConnectedConsumptionRule key={`${x.id}:${x.unit}`}
                               {...consumptionConnection} product={x} restockListed={isRestockListed?.(x)} onAddRestock={onAddRestock}/>}

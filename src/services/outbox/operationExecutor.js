@@ -1,3 +1,4 @@
+import { pantryTransferReceiptRecords } from '../../domain/pantryStockTransfer.js';
 import { normalizedRestockPurchaseRemaining } from '../../domain/normalizedRestockShopping.js';
 import { rpcWithConsumptionReconciliation } from '../consumptionReconciliation.js';
 import { verifyFreezerBatchReceipt } from '../../features/freezer/freezerBatchReceipt.js';
@@ -286,6 +287,16 @@ function expectedReceiptRecords(record, operation, receipt) {
     return actual;
   }
 
+  if (operation.workflow === 'move_normalized_pantry_stock') {
+    const { p_payload: payload, p_operation_id: op } = operation.request;
+    const { destinationStockId, sourceDeleted, records } = pantryTransferReceiptRecords(payload, op);
+    if (typeof receipt.replayed !== 'boolean' || receipt.stockId !== payload.stockId ||
+        receipt.destinationStockId !== destinationStockId || receipt.sourceDeleted !== sourceDeleted ||
+        receipt.locationId !== payload.locationId || receipt.closed !== payload.closed || receipt.opened !== payload.opened ||
+        receipt.openedRemaining !== payload.openedRemaining) throw new Error('Invalid pantry stock transfer receipt');
+    requireExactRecords(actual, records);
+    return actual;
+  }
   if (operation.workflow === 'move_normalized_stock_to_freezer') {
     const { p_payload: { stockId, freezerLayoutId, freezerBoxId } } = operation.request;
     if (typeof receipt.replayed !== 'boolean' || receipt.stockId !== stockId ||

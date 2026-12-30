@@ -124,3 +124,36 @@ test('cancels a split transfer, moves only two portions, and refuses removing it
   await button(page, 'Abbrechen').click();
   expect(await items(households, 'freezer_layout', freezer.id)).toEqual([freezer]);
 });
+
+test('moves partial pantry stock to another location then merges the remainder without inventing a purchase', async ({page,ownerHousehold:households})=>{
+  const name='E2E pantry transfer', source=await stock(households,name), op=randomUUID(), target='E2E transfer shelf';
+  const locationId='loc-'+op;
+  await rpc(households,'manage_normalized_pantry_location',{mode:'create',name:target},op);
+  await signIn(page,households.a);await nav(page,'Vorrat');
+  const label='Schrank '+source.location.number;
+  const sourceCard=async()=>await reveal(page,label);
+  async function draft() {
+    const region=await sourceCard();
+    await button(region,name+' umlagern').click();
+    await field(region,'Ziel-Lagerort').selectOption(locationId);
+    return region;
+  }
+  let region=await draft();
+  await field(region,'Geschlossene Verpackungen (max. 3)').fill('1');
+  await button(region,'Abbrechen').click();
+  expect(await items(households,'stock',source.stockId)).toEqual([expect.objectContaining({closed:3})]);
+  region=await draft();await field(region,'Geschlossene Verpackungen (max. 3)').fill('1');
+  await button(region,'Umlagerung bestätigen').click();
+  const placements=async()=> (await items(households,'stock')).filter(row=>row.productId===source.productId);
+  await poll(placements).toEqual(expect.arrayContaining([
+    expect.objectContaining({id:source.stockId,closed:2,locationId:source.location.id}),
+    expect.objectContaining({closed:1,locationId})
+  ]));
+  await expect((await sourceCard()).locator('.inventory-product').filter({hasText:name}).locator('.inventory-quantity-closed b')).toHaveText('2');
+  region=await draft();await button(region,'Umlagerung bestätigen').click();
+  await poll(placements).toEqual([expect.objectContaining({closed:3,locationId})]);
+  await page.reload();await nav(page,'Vorrat');
+  await expect((await reveal(page,target)).getByText(name,{exact:true})).toBeVisible();
+  expect(await items(households,'purchase')).toEqual([]);
+  expect((await items(households,'log')).filter(row=>row.type==='move'&&row.name===name)).toHaveLength(2);
+});

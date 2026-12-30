@@ -14,6 +14,7 @@ import { isManualShoppingAdd } from '../../domain/normalizedManualShopping.js';
 import { isExistingStockPayload } from '../../domain/normalizedExistingStock.js';
 import { isPantryLocationMutation } from '../../domain/pantryLocationMutation.js';
 import { isLocationRenamePayload } from '../../domain/pantryLocationRename.js';
+import { isPantryStockTransfer } from '../../domain/pantryStockTransfer.js';
 import { isNormalizedStockDeletion, isNormalizedStockEdit } from '../../domain/normalizedStockEdit.js';
 import { isManualStockPayload } from '../../domain/normalizedManualStock.js';
 import { newKitchenLocationItems } from '../../features/inventory/kitchenAutoLocations.js';
@@ -37,6 +38,7 @@ const workflowActions = new Set([
   'clear_normalized_meal_plan_history',
   'assign_normalized_recipe_stock',
   'mutate_normalized_recipe',
+  'move_normalized_pantry_stock',
   'move_normalized_stock_to_freezer',
   'create_normalized_manual_stock',
   'create_existing_normalized_stock',
@@ -511,6 +513,9 @@ export function createInventoryOutboxDraft(
     }
     if (operation.workflow === 'create_normalized_manual_stock' && !isManualStockPayload(request[payloadKey])) {
       throw new TypeError('Invalid manual stock payload');
+    }
+    if (operation.workflow === 'move_normalized_pantry_stock' && !isPantryStockTransfer(request[payloadKey])) {
+      throw new TypeError('Invalid pantry stock transfer');
     }
     if (operation.workflow === 'move_normalized_stock_to_freezer') {
       const payload = request[payloadKey];
