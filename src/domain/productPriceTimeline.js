@@ -57,7 +57,8 @@ export function productPriceTimeline({ data, pricing, voided, today }) {
     const lines = purchase.lines ?? [];
     const coupon = purchase.couponCents ?? 0;
     const subtotal = lines.reduce((sum, line) => sum + line.amountCents, 0);
-    if (!cents(coupon) || !cents(subtotal) || !lines.every(line => cents(line.amountCents) && identifier(line.id)) ||
+    if (!cents(coupon) || !cents(subtotal) || !lines.every(line => identifier(line.id) && (cents(line.amountCents) ||
+        (purchase.invoice?.source === 'rewe-delivery' && line.invoiceAdjustment === 'deposit-return' && line.productId === null && Number.isSafeInteger(line.amountCents) && line.amountCents < 0))) ||
       new Set(lines.map(line => line.id)).size !== lines.length || subtotal - coupon !== purchase.totalCents) continue;
     seenPurchases.add(purchase.id);
     for (const line of lines) {

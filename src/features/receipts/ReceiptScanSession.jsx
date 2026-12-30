@@ -1,6 +1,7 @@
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ReceiptCapture } from './ReceiptCapture.jsx';
+import { ReceiptInvoicePreparation } from './ReceiptInvoicePreparation.jsx';
 import { ReceiptPreparation } from './ReceiptPreparation.jsx';
 import { readReceiptDraft, writeReceiptDraft, clearReceiptDraft } from '../../services/receipts/receiptDraftStore.js';
 
@@ -33,9 +34,12 @@ function ReceiptSessionContent({ initial, draftScope, loadWarning, onClose, cata
   const { t, formats } = useAppLocale(translator, formatters);
   const [photo, setPhoto] = useState(initial.phase === 'preparing' ? initial.photo : null);
   const [capturePhoto, setCapturePhoto] = useState(initial.phase === 'capture' ? initial.photo : null);
+  const [invoiceFile,setInvoiceFile]=useState(null);
+  const [invoiceDraft,setInvoiceDraft]=useState(initial.phase==='invoice'?initial.invoiceDraft:null);
+  const [invoiceForm,setInvoiceForm]=useState(initial.phase==='invoice'?initial.invoiceForm:null);
   const [snapshot, setSnapshot] = useState(initial.snapshot ?? {});
   const [draftWarning, setDraftWarning] = useState(loadWarning);
-  const [draftSaved, setDraftSaved] = useState(Boolean(initial.photo));
+  const [draftSaved, setDraftSaved] = useState(Boolean(initial.photo || initial.invoiceDraft));
   const saveVersion = useRef(0);
   const draft = useRef(initial);
   const closed = useRef(false);
@@ -44,12 +48,12 @@ function ReceiptSessionContent({ initial, draftScope, loadWarning, onClose, cata
     if (!draftScope || closed.current) return;
     draft.current = { ...draft.current, ...patch };
     const version = ++saveVersion.current;
-    const containsPhoto = Boolean(draft.current.photo);
-    const task = containsPhoto ? writeReceiptDraft(draftScope, draft.current) : clearReceiptDraft(draftScope);
+    const containsDraft = Boolean(draft.current.photo || (draft.current.phase==='invoice'&&draft.current.invoiceDraft));
+    const task = containsDraft ? writeReceiptDraft(draftScope, draft.current) : clearReceiptDraft(draftScope);
     setDraftSaved(false);
     void task.then(() => {
       if (!closed.current && version === saveVersion.current) {
-        setDraftSaved(containsPhoto);
+        setDraftSaved(containsDraft);
         setDraftWarning(false);
       }
     }).catch(() => {
@@ -64,7 +68,7 @@ function ReceiptSessionContent({ initial, draftScope, loadWarning, onClose, cata
   useEffect(() => {
     if (!draftScope || !draftWarning) return undefined;
     const retry = () => {
-      if (draft.current.photo) persist({});
+      if (draft.current.photo || draft.current.invoiceDraft) persist({});
     };
     const hidden = () => { if (document.visibilityState === 'hidden') retry(); };
     document.addEventListener('visibilitychange', hidden);
@@ -87,6 +91,15 @@ function ReceiptSessionContent({ initial, draftScope, loadWarning, onClose, cata
     setPhoto(file);
   }
 
+  function openInvoice(file) {
+    setCapturePhoto(null);setPhoto(null);setInvoiceDraft(null);setInvoiceForm(null);setInvoiceFile(file);
+    persist({phase:'capture',photo:null,snapshot:{},invoiceDraft:null,invoiceForm:null});
+  }
+  const saveInvoice=useCallback(parsed=>{
+    setInvoiceDraft(parsed);setInvoiceFile(null);setInvoiceForm(null);
+    persist({phase:'invoice',photo:null,snapshot:{},invoiceDraft:parsed,invoiceForm:null});
+  },[persist]);
+  const saveInvoiceForm=useCallback(form=>{setInvoiceForm(form);persist({invoiceForm:form});},[persist]);
   function discard() {
     closed.current = true;
     if (draftScope) void clearReceiptDraft(draftScope).catch(() => {});
@@ -98,9 +111,13 @@ function ReceiptSessionContent({ initial, draftScope, loadWarning, onClose, cata
     setPhoto(null);
   }
 
+  if(invoiceFile||invoiceDraft) return <ReceiptInvoicePreparation t={t} formats={formats} file={invoiceFile} draft={invoiceDraft} formDraft={invoiceForm}
+    onParsed={saveInvoice} onFormDraft={saveInvoiceForm} onClose={discard} onRetake={()=>{setInvoiceFile(null);setInvoiceDraft(null);setInvoiceForm(null);persist({phase:'capture',invoiceDraft:null,invoiceForm:null,photo:null,snapshot:{}});}}
+    purchaseData={purchaseData} purchases={purchases} onNormalizedPurchase={onNormalizedPurchase} canConfirm={canConfirm} pending={pending} busy={busy} message={message} onRetry={onRetry} syncControls={syncControls} draftSaved={draftSaved} draftWarning={draftWarning}/>;
+
   if (photo === null) {
     return <ReceiptCapture t={t} initialPhoto={capturePhoto} draftWarning={draftWarning} draftSaved={draftSaved}
-      onPhotoChange={updateCapture} onComplete={complete} onClose={discard} />;
+      onPhotoChange={updateCapture} onComplete={complete} onClose={discard} onInvoice={purchaseData?.storageVersion===2?openInvoice:undefined} />;
   }
 
   // Keep the original File available for recognition and later sharing.
