@@ -112,6 +112,12 @@ try {
   sql("notify pgrst, 'reload schema'");
   console.log('Applied ' + migrations.length + ' migrations and created private fixture bucket (' + ((Date.now()-start)/1000).toFixed(1) + 's).');
 
+  // Exercise the read-only membership cutoff inventory against the exact
+  // fully migrated provider schema. Do not publish raw metadata rows.
+  command('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f',
+    join(root, 'scripts/audit-membership-cutover.sql')], { env: pgEnv });
+  console.log('PASS: membership cutoff metadata inventory (read-only).');
+
   // SQL regression scripts are destructive only to their own rolled-back
   // fixtures. Run before parallel browser workers while database is empty.
   for (const name of ['normalized_due_meal_plan.sql', 'normalized_consumption_daily_job.sql', 'normalized_shopping_recommendations.sql', 'normalized_linked_recipe_shopping.sql', 'normalized_measured_cooking.sql', 'normalized_recipe_labels.sql', 'budget_classification.sql', 'active_promotions.sql', 'normalized_pantry_stock_transfer.sql', 'delivery_invoice_purchase.sql', 'catalog_package_correction.sql', 'historical_package_correction.sql', 'household_invitation_lifecycle.sql', 'household_ownership_transfer.sql', 'household_private_realtime.sql', 'household_membership_mutation_boundary.sql', 'household_membership_settings_boundary.sql', 'household_membership_notification_boundary.sql', 'household_membership_attachment_boundary.sql']) {

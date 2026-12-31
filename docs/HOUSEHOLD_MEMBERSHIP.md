@@ -232,3 +232,26 @@ This boundary is additive only. Notification personal-state/preferences
 and Storage are separate remaining write paths, and older unscoped
 endpoints are not yet revoked. Their audit and explicit coordinated cutoff
 remain necessary before any membership removal can be activated.
+
+### Scoped personal notification state and new attachments (phases 4d–4e)
+
+The isolated client reads and writes notification preferences and paginated
+personal state through typed membership facades. They use the authenticated
+actor, not a supplied user ID. Scope changes invalidate outstanding requests
+and reset the visible state. Direct legacy notification table paths remain
+available while migration compatibility is required.
+
+New attachments use immutable, membership-scoped object names in the existing
+private household folder. The restrictive insert policy checks exact live
+membership and the v2 storage contract, including malformed reserved names.
+The restrictive update policy prevents overwriting or moving those names.
+The scoped outbox checks its persisted identity and never renames an old
+prepared upload to a new membership. Shared references and existing objects
+are preserved. The real isolated desktop/mobile Storage API tests check
+upload, signing denial for unauthorized names, overwrite, copy/move, peer
+reads and outsider denial, including original bytes. Legacy names, shared
+reads and deletion remain compatible. This is not a complete removal barrier:
+already issued signed links, legacy upload paths and other unscoped endpoints
+still require an explicit cutover.
+
+The branch-only cutoff proposal is in [HOUSEHOLD_MEMBERSHIP_CUTOVER.md](HOUSEHOLD_MEMBERSHIP_CUTOVER.md).
