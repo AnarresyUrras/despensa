@@ -11,22 +11,26 @@ export function EditForm({ fields, initial, onSave, onCancel, extra, busy, rende
     Object.fromEntries(fields.map(([k]) => [k, initial[k] ?? '']))
   );
   const [unconfirmed, setUnconfirmed] = useState(false);
+  const [validationError, setValidationError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const inFlight = useRef(false);
   const pending = busy || submitting;
-  const set = (k, v) => { setUnconfirmed(false); setF(p => ({ ...p, [k]: v })); };
+  const set = (k, v) => { setUnconfirmed(false); setValidationError(''); setF(p => ({ ...p, [k]: v })); };
 
   async function submit(event) {
     event.preventDefault();
     if (busy || inFlight.current) return;
     inFlight.current = true;
     setUnconfirmed(false);
+    setValidationError('');
     try {
-      const result = onSave(f);
+      let result = onSave(f);
       if (result && typeof result.then === 'function') {
         setSubmitting(true);
-        if (await result === false) setUnconfirmed(true);
-      } else if (result === false) setUnconfirmed(true);
+        result = await result;
+      }
+      if (result === false) setUnconfirmed(true);
+      else if (typeof result?.validationError === 'string') setValidationError(result.validationError);
     } catch { setUnconfirmed(true); }
     finally { inFlight.current = false; setSubmitting(false); }
   }
@@ -76,6 +80,7 @@ export function EditForm({ fields, initial, onSave, onCancel, extra, busy, rende
       {renderExtra?.(f)}
       </fieldset>
 
+      {validationError && <p className="notice" role="alert">{validationError}</p>}
       {unconfirmed && <p className="notice" role="alert">{t('shared.form.unconfirmed')}</p>}
 
       <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>

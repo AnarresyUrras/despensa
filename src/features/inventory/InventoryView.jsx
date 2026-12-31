@@ -7,6 +7,7 @@ import { NormalizedConsumptionRuleForm } from './NormalizedConsumptionRuleForm.j
 import { NormalizedProductEditForm } from './NormalizedProductEditForm.jsx';
 import { useId, useRef, useState, useSyncExternalStore } from 'react';
 import { StockPlacementFields } from './StockPlacementFields.jsx';
+import { StockPantryTransfer } from './StockPantryTransfer.jsx';
 import { StockFreezerTransfer } from './StockFreezerTransfer.jsx';
 import { STOCK_FREEZER_OPTION, stockFreezerBox } from '../../domain/stockFreezerPlacement.js';
 import { effectiveLocationId } from '../../domain/legacyLocationSelection.js';
@@ -53,7 +54,7 @@ function InventoryContents({
   initialProductView = 'products', onManualFormOpened,
   effectiveScanLocationId, setScanLocationId, locations, freezerLayouts = [], scanned, saveScanned, scanQty, setScanQty, setScanned,
   stockForm, setStockForm, addStock, existingPantryStock, stockCount, search = '', searchBox, addCategory,
-  stockGroups, deleteCategory, renameLocation, isEditing, fields, cancelEdit, saveStock, normalizedStockEdit, normalizedFreezerLayouts = [], onMoveStockToFreezer,
+  stockGroups, deleteCategory, renameLocation, isEditing, fields, cancelEdit, saveStock, normalizedStockEdit, normalizedFreezerLayouts = [], onMoveStockToFreezer, pantryTransfer,
   consumeStock, startEdit, deleteStock, stockLog, kitchenLayout, onSaveKitchenLayout, autoKitchenLocations, consumptionConnection: rawConsumptionConnection, isRestockListed, onAddRestock
 }) {
   const { t, formats } = useInventoryLocale();
@@ -70,7 +71,8 @@ function InventoryContents({
     if (virtual && cat.id === STOCK_FREEZER_OPTION) return t('inventory.location.frozenStock');
     return displayNames.get(cat.id) ?? locationDisplayName(cat, t);
   };
-  const displayGroups = stockGroups.map(group => ({ ...group, cat: { ...group.cat, name: groupName(group) } }));
+  const displayGroups = stockGroups.map(group => ({ ...group, cat: { ...group.cat,
+    name: groupName(group), canonicalName: locationDisplayName(group.cat, t) } }));
   const editFields = fields ?? stockFields(baseLocations, t);
   const [showExistingForm, setShowExistingForm] = useState(false);
   const [renameDraft, setRenameDraft] = useState(null);
@@ -295,6 +297,9 @@ function InventoryContents({
                               onEdit={() => startEdit(x.id)}
                               onDelete={() => deleteStock(x, snapshot.confirmed && snapshot.rules.has(x.id))}
                             />
+                            {pantryTransfer && pantryTransfer.observe(x.id)?.locations.length > 0 &&
+                              <StockPantryTransfer product={x} locations={baseLocations} kitchenLayout={currentKitchen}
+                                observe={pantryTransfer.observe} onMove={pantryTransfer.move}/>}
                             {canMoveToFreezer && <StockFreezerTransfer product={x} layouts={placements} onAssign={onMoveStockToFreezer}/>}
                             {consumptionConnection && <ConnectedConsumptionRule key={`${x.id}:${x.unit}`}
                               {...consumptionConnection} product={x} restockListed={isRestockListed?.(x)} onAddRestock={onAddRestock}/>}

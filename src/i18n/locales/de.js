@@ -2,6 +2,19 @@
 export const unavailableTranslation = 'Text nicht verfügbar';
 
 export const de = {
+  purchasePackageCorrection: {
+  "heading": "Packungsgrößen früherer Einkäufe korrigieren",
+  "hint": "Nur ausdrücklich ausgewählte Kaufzeilen ändern. Bezahlte Summe, Packungsanzahl, Bestand und bisherige Einsparungen bleiben unverändert.",
+  "empty": "Keine bestätigten Kaufzeilen verfügbar.",
+  "size": "Korrigierte Packungsgröße",
+  "unit": "Korrigierte Einheit",
+  "corrected": "Neuer Grundpreis:",
+  "cross": "Ich bestätige, dass die Maßeinheit falsch erfasst wurde.",
+  "changed": "Kaufdaten wurden geändert. Bitte schließen und neu öffnen.",
+  "failed": "Korrektur nicht bestätigt. Synchronisierung und Kaufdaten prüfen.",
+  "save": "Ausgewählte Kaufzeilen korrigieren",
+  "staleRecommendation": "Preisgrundlage geändert oder nicht verfügbar. Empfehlung erneut berechnen."
+},
   promotions: {
     "heading": "Aktuelle Aktionen",
     "hint": "Nur selbst erfasste Aktionen mit Quelle und Gültigkeitszeitraum. Vor dem Kauf Verfügbarkeit im Markt prüfen.",
@@ -699,6 +712,16 @@ export const de = {
     'stock.productCount': { one: '{formattedCount} Produkt', other: '{formattedCount} Produkte' },
     'stock.view': 'Produktansicht',
     'title': 'Vorrat',
+    'relocation.move': 'Umlagern',
+    'relocation.named': '{name} umlagern',
+    'relocation.destination': 'Ziel-Lagerort',
+    'relocation.closed': 'Geschlossene Verpackungen (max. {count})',
+    'relocation.opened': 'Geöffnete Verpackungen (max. {count})',
+    'relocation.remaining': 'Mitgenommener Inhalt (max. {amount} {unit})',
+    'relocation.confirm': 'Umlagerung bestätigen',
+    'relocation.invalid': 'Mengen oder Zielbestand sind nicht kompatibel. Prüfe Restmenge, Ablaufdatum und Notizen.',
+    'relocation.failed': 'Umlagerung konnte nicht bestätigt werden. Bestand aktualisieren und erneut prüfen.',
+    'relocation.saved': 'Bestand umgelagert.',
     'transfer.add': 'In den TK legen',
     'transfer.change': 'TK-Fach ändern',
     'transfer.choose': 'TK-Fach auswählen: {name}',
@@ -1074,6 +1097,24 @@ export const de = {
     'wake.unsupported': 'Bildschirm aktiv halten nicht unterstützt'
   },
   receipts: {
+    "invoice.close": "Rechnung schließen",
+    "invoice.open": "PDF-Rechnung importieren",
+    "invoice.heading": "Lieferrechnung prüfen",
+    "invoice.privacy": "Die PDF wird nur auf diesem Gerät gelesen. Nur die geprüften Einkaufsdaten werden gespeichert.",
+    "invoice.reading": "Rechnung wird gelesen…",
+    "invoice.summary": "{count} Produkte erkannt · Gesamtbetrag {total}",
+    "invoice.paymentSplit": "Zahlung: REWE Bonus {bonus} · Kreditkarte {card}",
+    "invoice.adjustment": "Rechnungsausgleich – kein Vorrat",
+    "invoice.alreadySaved": "Diese Rechnung ist bereits gespeichert. Sie wird nicht erneut importiert.",
+    "invoice.error.invalid": "Bitte eine gültige PDF-Rechnung auswählen.",
+    "invoice.error.tooLarge": "Die PDF überschreitet die Größe oder Seitenzahl.",
+    "invoice.error.password": "Die PDF ist passwortgeschützt.",
+    "invoice.error.noText": "Die PDF enthält kein lesbares Textformat.",
+    "invoice.error.unsupported": "Dieses Rechnungsformat wird noch nicht unterstützt (REWE Lieferservice).",
+    "invoice.error.row": "Eine Rechnungsposition konnte nicht eindeutig geprüft werden.",
+    "invoice.error.total": "Die Positionen stimmen nicht mit dem Rechnungsbetrag überein.",
+    "invoice.error.payment": "Der Zahlungsbetrag konnte nicht mit der Rechnung abgeglichen werden.",
+    "invoice.error.failed": "Die PDF konnte nicht gelesen werden.",
     'validation.confirmRetailer': 'Retailer confirmation required',
     'validation.date': 'Bitte Datum prüfen.',
     'validation.dateRequired': 'Bitte Datum angeben.',
@@ -1664,6 +1705,10 @@ export const de = {
   },
   catalog: {
     'validation.normalizedUnavailable': 'Angebotsdaten sind noch nicht bestätigt. Bitte erneut versuchen.',
+    'action.confirmPackageCorrection': 'Bestätige die Korrektur der Packungsgröße oder Einheit für alle aktuellen Bestände dieses Produkts. Packungsanzahl und bisher erfasste Preise bleiben erhalten. Nur korrigieren, wenn die vorhandenen Packungen tatsächlich diese Größe haben.',
+    'validation.packageRemainder': 'Die Korrektur ist nicht möglich: Eine erfasste Restmenge passt nicht zur neuen Größe oder Einheit. Prüfe zuerst die geöffneten Packungen im Vorrat.',
+    'validation.packageCapacity': 'Die neue Größe überschreitet die zulässige Gesamtmenge des Bestands.',
+    'form.metadataWithoutPrice': 'Produktdaten können ohne Preis geändert werden. Für einen Zielpreis oder manuelle Preisbeobachtungen muss ein üblicher Preis festgelegt werden.',
     'validation.normalizedOffer': 'Prüfe Produkt, Packungsgröße und Preis.',
     'action.remove': '„{name}“ aus der Beobachtung entfernen?',
     'comparison.actions': 'Aktionen',
@@ -1697,6 +1742,7 @@ export const de = {
     'detail.estimatedUsual': 'Geschätzt üblich',
     'detail.estimatedUsualShort': 'Geschätzt üblich: {price}',
     'form.setUsualFirst': 'Lege einen üblichen Preis fest, um manuelle Preisbeobachtungen zu erfassen. Der Zielpreis ist optional.',
+    'detail.lastPaidOtherUnit': 'Letzter Einkauf (damals {quantity}): {price} ({packPrice} je Packung). Einheit nicht vergleichbar.',
     'detail.lastPaid': 'Letzter Einkauf: {quantity}: {price} ({unitPrice})',
     'detail.confirmedPurchase': 'Bestätigter Einkauf',
     'form.existingProduct': 'Vorhandenem Produkt einen Referenzpreis geben',
@@ -2136,6 +2182,7 @@ export const de = {
     'inventory.movements': 'Bewegungen ({count})',
     'inventory.kitchen': 'Meine Küche',
     'log.bookings': { one: '{formattedCount} Buchung', other: '{formattedCount} Buchungen' },
+    'log.move': 'Umlagerung',
     'log.portions': 'Portionen'
   },
   sync: {

@@ -23,6 +23,9 @@ function matchesHistoricalReceipt(header, data, retailer) {
 // Shared boundary for manual and scanned purchases. IDs are assigned by the
 // caller once and retained across retries; no persistence happens here.
 export function prepareNormalizedPurchase(draft, data) {
+  if (draft.invoice && (data.purchases ?? []).some(purchase => purchase.id === draft.id)) {
+    throw receiptValidationError('possibleDuplicate', 'Delivery invoice already registered');
+  }
   const store = draft.store.trim();
   const generic = isGenericRetailerName(store);
   const retailer = generic ? null : resolveRetailer(data.retailers, store);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { catalogCents, isNormalizedCatalogOfferMutation, normalizedOfferEdit, normalizedOfferObservation,
+import { catalogCents, inspectCatalogPackageCorrection, isNormalizedCatalogOfferMutation, normalizedOfferEdit, normalizedOfferObservation,
   normalizedOfferPurchaseDraft, normalizedOfferStockCommand, observeNormalizedOffer,
   projectNormalizedOffers } from '../../src/features/catalog/normalizedOffers.js';
 import { lastPrice, offerStock, verdictFor } from '../../src/features/catalog/priceRules.js';
@@ -91,11 +91,17 @@ test('confirmed comparable purchases supply a reference but never invent a usual
   });
 });
 
-test('rejects zero or incompatible references, keeps explicit manual prices and exact deletable history', () => {
+test('keeps incompatible paid history visible without comparing it, preserves explicit manual prices and exact deletable history', () => {
   const paid = { key: 'paid-2', productId: id, date: '2026-03-17', retailer: { label: 'Fixture market' },
     source: 'purchase', kind: 'regular', amountCents: 200, packSize: 400, packUnit: 'g', packageCount: 1 };
-  const [zero] = projectNormalizedOffers([product], new Map(), [{ ...paid, amountCents: 0 }, { ...paid, packUnit: 'ml' }]);
+  const [zero] = projectNormalizedOffers([product], new Map(), [{ ...paid, amountCents: 0 }]);
   expect(zero.hasReferencePrice).toBe(false);
+  const incompatible = { ...paid, packUnit: 'ml' };
+  const [historical] = projectNormalizedOffers([product], new Map(), [incompatible]);
+  expect(historical).toMatchObject({ hasReferencePrice: true, lastPaid: incompatible, lastPaidComparable: false,
+    usualPrice: null, targetPrice: null, bestPrice: null, comparisonHistory: [], offerSnapshot: null });
+  expect(lastPrice(historical, incompatible.retailer.label)).toBeUndefined();
+  expect(verdictFor(historical, 2, 400)).toBeNull();
   const [targetOnly] = projectNormalizedOffers([product], new Map([[id, {usualCents:0,targetCents:100,observations:[]}]]), []);
   expect(targetOnly.hasReferencePrice).toBe(false);
   const [regular] = projectNormalizedOffers([product], new Map(), [paid]);
@@ -105,4 +111,64 @@ test('rejects zero or incompatible references, keeps explicit manual prices and 
   const [manual] = projectNormalizedOffers([product], new Map([[id, offer]]), [paid]);
   expect(manual).toMatchObject({ usualPrice: 5, targetPrice: 3, bestPrice: 2, offerSnapshot: offer });
   expect(normalizedOfferObservation(manual, { removeId: observation.id }).offer.observations).toEqual([]);
+});
+
+test('edits existing package metadata with no manual price and no target, without creating an offer', () => {
+  const [row] = projectNormalizedOffers([product]);
+  const draft = { ...form, usualPrice: '', targetPrice: '', packSize: '500' };
+  const request = normalizedOfferEdit(observeNormalizedOffer(row), draft, id, [location]);
+  expect(request).toMatchObject({ expectedProduct: product, expectedOffer: null,
+    product: { ...product, name: 'Brown rice', packSize: 500 }, offer: null });
+  expect(isNormalizedCatalogOfferMutation(request)).toBe(true);
+  expect(normalizedOfferEdit(null, draft, id, [location])).toBeNull();
+  expect(normalizedOfferEdit(observeNormalizedOffer(row), { ...draft, targetPrice: '1' }, id, [location])).toBeNull();
+  expect(normalizedOfferEdit(observeNormalizedOffer(row), { ...draft, usualPrice: '0' }, id, [location])).toBeNull();
+  expect(isNormalizedCatalogOfferMutation({ ...request, expectedOffer: prices })).toBe(false);
+});
+
+
+test('requires a current stock correction snapshot and preserves compatible measured rest quantities', () => {
+  const [row] = projectNormalizedOffers([product]);
+  const observed = observeNormalizedOffer(row);
+  const draft = { ...form, usualPrice: '', targetPrice: '', packSize: '500' };
+  const stockA = { id: 'stock-a', productId: id, closed: 3, opened: 1, openedRemaining: 300, remainingEstimated: true };
+  const stockB = { id: 'stock-b', productId: id, closed: 1, opened: 0, openedRemaining: null };
+  const data = { stock: [stockB, { ...stockB, productId: otherId }, stockA] };
+  const request = normalizedOfferEdit(observed, draft, id, [location]);
+  const correction = inspectCatalogPackageCorrection(data, request);
+  expect(correction).toEqual({ expectedStocks: [stockA, stockB] });
+  expect(correction.expectedStocks[0]).not.toBe(stockA);
+  expect(isNormalizedCatalogOfferMutation({ ...request, ...correction })).toBe(true);
+  expect(isNormalizedCatalogOfferMutation({ ...request, expectedStocks: [stockA, stockA] })).toBe(false);
+  expect(isNormalizedCatalogOfferMutation({ ...request, expectedStocks: [{ ...stockA, productId: otherId }] })).toBe(false);
+  expect(inspectCatalogPackageCorrection(data, normalizedOfferEdit(observed, { ...draft, packSize: '300' }, id, [location])))
+    .toMatchObject({ expectedStocks: [stockA, stockB] });
+  for (const change of [{ packSize: '299' }, { unit: 'ml' }, { packSize: '' }]) {
+    expect(inspectCatalogPackageCorrection(data, normalizedOfferEdit(observed, { ...draft, ...change }, id, [location])))
+      .toEqual({ error: 'catalog.validation.packageRemainder' });
+  }
+  expect(inspectCatalogPackageCorrection(data, normalizedOfferEdit(observed, { ...draft, packSize: String(Number.MAX_SAFE_INTEGER) }, id, [location])))
+    .toEqual({ error: 'catalog.validation.packageCapacity' });
+  expect(inspectCatalogPackageCorrection(data, normalizedOfferEdit(observed, { ...draft, packSize: '400' }, id, [location]))).toBeNull();
+  expect(inspectCatalogPackageCorrection({ stock: [] }, request)).toEqual({ expectedStocks: [] });
+  const closedOnly = { stock: [stockB] };
+  expect(inspectCatalogPackageCorrection(closedOnly, normalizedOfferEdit(observed, { ...draft, unit: 'ml' }, id, [location])))
+    .toEqual({ expectedStocks: [stockB] });
+});
+
+
+test('current volume is not inferred for a historical pieces-only purchase after a correction', () => {
+  const bottle = { ...product, packSize: 500, packUnit: 'ml' };
+  const paid = { key: 'paid-pieces', productId: id, date: '2026-03-16', retailer: { label: 'Fixture market' },
+    source: 'purchase', kind: 'unknown', amountCents: 396, packSize: 1, packUnit: 'pieces', packageCount: 4 };
+  const [corrected] = projectNormalizedOffers([bottle], new Map(), [paid]);
+  expect(corrected).toMatchObject({ hasReferencePrice: true, lastPaid: paid, lastPaidComparable: false,
+    usualPrice: null, bestPrice: null, targetPrice: null, comparisonHistory: [] });
+  expect(lastPrice(corrected, 'Fixture market')).toBeUndefined();
+  expect(normalizedOfferPurchaseDraft(corrected, 'Fixture market', { ...paid, unit: 'pieces', size: 1 })).toBeNull();
+  const measured = { ...paid, date: '2026-03-17', packSize: 500, packUnit: 'ml', kind: 'regular' };
+  const [withVolume] = projectNormalizedOffers([bottle], new Map(), [measured, paid]);
+  expect(withVolume).toMatchObject({ hasReferencePrice: true, lastPaid: measured, lastPaidComparable: true,
+    usualPrice: 0.99, usualEstimated: true, bestPrice: 0.99 });
+  expect(withVolume.comparisonHistory).toHaveLength(1);
 });

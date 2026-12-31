@@ -1,6 +1,7 @@
 import { linkedShoppingForRecipeEdit } from './features/shopping/linkedRecipeShopping.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { effectiveLocationId } from './domain/legacyLocationSelection.js';
+import { observePantryTransfer } from './domain/pantryStockTransfer.js';
 import { withKitchenLocationNames, withKitchenStockLocationNames } from './domain/kitchenLocationPresentation.js';
 import { isFreezerIngredient } from './domain/freezerItemType.js';
 import { supabase } from './services/supabaseClient.js';
@@ -1083,7 +1084,7 @@ function App({ localeCatalogs } = {}) {
     void readReceiptDraft(receiptScope).then(draft => {
       if (active) {
         receiptResumeCheckedRef.current = receiptScope;
-        if (draft?.photo) setReceiptOpen(true);
+        if (draft?.photo || (draft?.phase === 'invoice' && draft.invoiceDraft)) setReceiptOpen(true);
       }
     }).catch(() => { if (active) receiptResumeCheckedRef.current = receiptScope; });
     return () => { active = false; };
@@ -1548,6 +1549,11 @@ function App({ localeCatalogs } = {}) {
             } : undefined}
             freezerLayouts={data.storageVersion === 2 ? [] : data.freezerLayouts}
             normalizedFreezerLayouts={data.storageVersion === 2 ? data.freezerLayouts : []}
+            pantryTransfer={supabase && data.storageVersion === 2 ? {
+              observe: stockId => observePantryTransfer(data, stockId),
+              move: request => runInventoryWorkflow('move_normalized_pantry_stock', request,
+                () => setMessage(translateShell('inventory.relocation.saved')))
+            } : undefined}
             onMoveStockToFreezer={data.storageVersion === 2 ? request =>
               runInventoryWorkflow('move_normalized_stock_to_freezer', request,
                 () => setMessage(translateShell('inventory.transfer.saved'))) : undefined}
@@ -1609,6 +1615,7 @@ function App({ localeCatalogs } = {}) {
         {/* ANGEBOTE */}
         {tab === 'offers' && (
           <OffersView
+            key={supabase ? (session?.user?.id ?? 'none') + ':' + (household?.id ?? 'none') : 'local'}
             initialSelectedId={notificationTarget?.destination === 'offers' ? notificationTarget.entityId : undefined}
             catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={displayLocations}
             addCatalog={addCatalog} onScan={() => setScanTarget('catalog')}
@@ -1622,6 +1629,12 @@ function App({ localeCatalogs } = {}) {
             normalizedData={data.storageVersion === 2 ? data : undefined}
             normalizedOffersReady={data.storageVersion !== 2 || normalizedOfferRead.ready}
             priceHistory={priceHistory} priceHistoryDate={todayStr}
+            packageCorrection={data.storageVersion === 2 && cloudReady && expenseVoids.confirmed &&
+              confirmedData?.householdId === household?.id ? {
+                data: confirmedData, voided: expenseVoids.ids, today: todayStr,
+                busy: editingDisabled || navigationDisabled || adjustmentPending,
+                onSubmit: payload => runInventoryWorkflow('correct_normalized_purchase_packages', payload)
+              } : undefined}
             promotions={data.storageVersion === 2 ? {
               connection: { ...promotionRead, ready: Boolean(promotionRead.ready && confirmedPromotionData) },
               rows: currentPromotions, products: promotionProducts, today: promotionToday,
@@ -1679,6 +1692,7 @@ function App({ localeCatalogs } = {}) {
             optimizerContext={data.storageVersion === 2 && supabase && household?.id ? {
               client: supabase, householdId: household.id, userId: session?.user?.id, enabled: cloudReady,
               pricing: normalizedOfferRead.pricing, pricingReady: normalizedOfferRead.ready,
+              confirmedData: cloudReady && confirmedData?.householdId === household?.id ? confirmedData : null,
               voided: expenseVoids.ids, voidsReady: expenseVoids.confirmed,
               onApply: (payload, onSuccess) => runInventoryWorkflow('set_normalized_shopping_recommendations', payload, onSuccess)
             } : undefined}

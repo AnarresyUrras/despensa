@@ -30,11 +30,11 @@ function existingPackageMetadata(line, product) {
   if (explicit || (!line.packMetadataSource && ((line.packSize !== '' && line.packSize != null) || line.packUnit))) return {};
   return { packSize: product?.packSize ?? '', packUnit: product?.packUnit ?? '', packMetadataSource: 'product-default' };
 }
-function cents(value, t) {
+function cents(value, t, allowNegative = false) {
   const text = String(value).trim().replace(',', '.');
-  if (!/^\d+(\.\d{1,2})?$/.test(text)) throw new Error(t('spending.validation.invalidAmount'));
-  const [whole, fraction = ''] = text.split('.');
-  const result = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+  if (!(allowNegative ? /^-?\d+(\.\d{1,2})?$/ : /^\d+(\.\d{1,2})?$/).test(text)) throw new Error(t('spending.validation.invalidAmount'));
+  const [whole, fraction = ''] = text.replace(/^-/, '').split('.');
+  const result = (Number(whole) * 100 + Number(fraction.padEnd(2, '0'))) * (text.startsWith('-') ? -1 : 1);
   if (!Number.isSafeInteger(result)) throw new Error(t('spending.validation.invalidAmount'));
   return result;
 }
@@ -57,6 +57,8 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
   const [barcodeStatus, setBarcodeStatus] = useState(null);
   const barcodeRequest = useRef(0);
   const discounts = initialDraft?.discounts ?? [];
+  const invoice = initialDraft?.invoice;
+  const lineCents = line => cents(line.amount, t, Boolean(invoice && line.invoiceAdjustment === 'deposit-return'));
   const [discountTargets, setDiscountTargets] = useState(() => new Map(restored?.discountTargets ?? []));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -73,7 +75,7 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
   let balance = null;
   if (initialDraft) {
     try {
-      const net = lines.reduce((sum, line) => sum + cents(line.amount, t), 0) - cents(coupon, t) -
+      const net = lines.reduce((sum, line) => sum + lineCents(line), 0) - cents(coupon, t) -
         discounts.reduce((sum, discount) => sum + cents(discount.amount, t), 0);
       balance = { net, remaining: cents(expectedTotal, t) - net };
     } catch { /* Incomplete inputs are reviewed on submission. */ }
@@ -140,7 +142,11 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
       const newProducts = [];
       const prepared = lines.map(line => {
         if (!['expense', 'existing', 'new'].includes(line.destination)) throw new Error(t('spending.validation.lineDestination'));
-        const base = { id: line.id, description: line.description, amountCents: cents(line.amount, t) };
+        const base = { id: line.id, description: line.description, amountCents: lineCents(line) };
+        if (line.invoiceAdjustment) {
+          if (!invoice || line.destination !== 'expense') throw new Error(t('receipts.invoice.adjustment'));
+          return { ...base, invoiceAdjustment:line.invoiceAdjustment };
+        }
         if (line.destination === 'expense') return base;
         // The line UUID also gives the new master record a stable identity across retries.
         const productId = line.destination === 'new' ? `product-${line.id}` : line.productId;
@@ -159,7 +165,7 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
           continue;
         }
         const position = positions.get(target);
-        if (!position) throw new Error(t('spending.validation.discountDestination'));
+        if (!position || position.invoiceAdjustment) throw new Error(t('spending.validation.discountDestination'));
         if (amountCents > position.amountCents) throw new Error(t('spending.validation.discountExceedsLine'));
         // Apply to a fresh copy at submit, never to the editable receipt evidence.
         position.amountCents -= amountCents;
@@ -168,7 +174,7 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
       const totalCents = prepared.reduce((sum, line) => sum + line.amountCents, 0) - couponCents;
       if (initialDraft && cents(expectedTotal, t) !== totalCents) throw new Error(t('spending.validation.totalMismatch'));
       const known = isGenericRetailerName(store) ? null : resolveRetailer(data.retailers, store);
-      const request = prepareNormalizedPurchase({ id, date, store, retailerId: known?.id ?? (selectedRetailerId || retailerId), allowDuplicate, createRetailer: confirmed, confirmRetailerAlias: confirmed, couponCents, totalCents, lines: prepared, newProducts }, data);
+      const request = prepareNormalizedPurchase({ id, date, store, retailerId: known?.id ?? (selectedRetailerId || retailerId), allowDuplicate: invoice ? false : allowDuplicate, createRetailer: confirmed, confirmRetailerAlias: confirmed, couponCents, totalCents, lines: prepared, newProducts, ...(invoice ? {invoice,description:'REWE Lieferservice'} : {}) }, data);
       await onSubmit(request);
     } catch (failure) {
       setError(receiptValidationMessage(failure, t, t('spending.validation.failed')));
@@ -186,8 +192,14 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
       <label>{t('spending.field.shop')}<input required={compactReceipt} value={store} onChange={event => { setStore(event.target.value); setConfirmed(false); setSelectedRetailerId(''); }}/></label>
       <label>{t('spending.field.matchRetailer')}<select value={selectedRetailerId} onChange={event => { setSelectedRetailerId(event.target.value); setConfirmed(false); }}><option value="">{t('spending.form.automaticRetailer')}</option>{data.retailers.map(retailer => <option key={retailer.id} value={retailer.id}>{retailer.name}</option>)}</select></label>
       <label><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)}/> {t('spending.form.confirmRetailer')}</label>
-      {initialDraft && <label>{t('spending.field.expectedTotal')}<input required inputMode="decimal" value={expectedTotal} onChange={event => setExpectedTotal(event.target.value)}/></label>}
+      {initialDraft && <label>{t('spending.field.expectedTotal')}<input readOnly={Boolean(invoice)} required inputMode="decimal" value={expectedTotal} onChange={event => setExpectedTotal(event.target.value)}/></label>}
+      {invoice && <p className="notice">{t('receipts.invoice.paymentSplit',{bonus:formats.formatEur(invoice.bonusCents/100),card:formats.formatEur(invoice.cardCents/100)})}</p>}
       {lines.map((line, index) => {
+        if(invoice && line.invoiceAdjustment) return <fieldset key={line.id} className="receipt-review-line">
+          <legend>{t('receipts.prepare.lineNumber',{count:formats.formatNumber(index+1)})}</legend>
+          <div className="receipt-line-summary"><strong>{line.description}</strong><span>{formats.formatEur(Number(line.amount))}</span></div>
+          <small>{t('receipts.invoice.adjustment')}</small>
+        </fieldset>;
         const destinationControl = (
         <label>{t('spending.field.destination')}<select required value={line.destination} onChange={event => {
           assign(line, event.target.value, event.target);
@@ -281,7 +293,7 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
             }}>
               <option value="">{t('spending.form.select')}</option>
               <option value="coupon">{t('spending.form.couponOption')}</option>
-              {lines.map((line, position) => <option key={line.id} value={`line:${line.id}`}>
+              {lines.map((line, position) => !line.invoiceAdjustment && <option key={line.id} value={`line:${line.id}`}>
                 {t('spending.form.lineLabel', { index: formats.formatNumber(position + 1, { useGrouping: false }), description: line.description || t('spending.form.unnamed') })}
               </option>)}
             </select>
@@ -289,7 +301,7 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
         })}
       </fieldset>}
       <label>{t('spending.field.coupon')}<input required inputMode="decimal" value={coupon} onChange={event => setCoupon(event.target.value)}/></label>
-      <label><input type="checkbox" checked={allowDuplicate} onChange={event => setAllowDuplicate(event.target.checked)}/> {t('spending.form.allowDuplicate')}</label>
+      {!invoice && <label><input type="checkbox" checked={allowDuplicate} onChange={event => setAllowDuplicate(event.target.checked)}/> {t('spending.form.allowDuplicate')}</label>}
     </fieldset>
     {balance && <p className="notice" role="status">{t('receipts.prepare.balance', { net: formats.formatEur(balance.net / 100), remaining: formats.formatEur(balance.remaining / 100) })}</p>}
     {error && <p role="alert">{error}</p>}

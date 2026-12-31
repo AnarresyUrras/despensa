@@ -65,3 +65,9 @@ describe('confirmed product price timeline', () => {
     expect(priceTimelineWindow(observations, today, 30)).toHaveLength(5);
   });
 });
+
+test('invoice deposit returns and bonus tender never distort confirmed product price history',()=>{
+  const r=receipt('invoice',today,[line({amountCents:400,packSize:500,packageCount:1}),line({id:'refund',productId:null,amountCents:-50,invoiceAdjustment:'deposit-return'})],{invoice:{source:'rewe-delivery',bonusCents:100,cardCents:250}});
+  expect(fixture([r])).toEqual([expect.objectContaining({productId:'rice',amountCents:400,unitCents:800})]);
+  expect(fixture([{...r,invoice:undefined}])).toEqual([]);
+});

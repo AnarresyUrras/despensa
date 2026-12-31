@@ -75,9 +75,9 @@ describe('UX-05B: kitchen storage selection', () => {
     expect(consumeStock).toHaveBeenCalledExactlyOnceWith('stock:a', 'closed');
     showAll();
     expect(locationToggle('Sonstige').getAttribute('aria-expanded')).toBe('false');
-    expect(locationToggle('Wand A – Schrank B').getAttribute('aria-expanded')).toBe('false');
+    expect(locationToggle('Wand A – Nudelschrank').getAttribute('aria-expanded')).toBe('false');
     openLocation('Sonstige');
-    openLocation('Wand A – Schrank B');
+    openLocation('Wand A – Nudelschrank');
     expect(product('Fictional oats')).toBeTruthy();
     expect(product('Fictional pasta')).toBeTruthy();
     expect(plan('Reisschrank').getAttribute('aria-pressed')).toBe('false');
@@ -92,8 +92,8 @@ describe('UX-05B: kitchen storage selection', () => {
     expect(screen.getByText('Noch keine Produkte.')).toBeTruthy();
     expect(product('Fictional rice')).toBeNull();
     showAll();
-    expect(locationToggle('Wand A – Schrank A').getAttribute('aria-expanded')).toBe('false');
-    openLocation('Wand A – Schrank A');
+    expect(locationToggle('Wand A – Reisschrank').getAttribute('aria-expanded')).toBe('false');
+    openLocation('Wand A – Reisschrank');
     expect(product('Fictional rice')).toBeTruthy();
   });
 
@@ -105,9 +105,9 @@ describe('UX-05B: kitchen storage selection', () => {
       fireEvent.click(plan(name));
       expect(plan(name).getAttribute('aria-pressed')).toBe('true');
       expect(within(kitchen()).getByText(/Es werden keine Produkte verschoben/)).toBeTruthy();
-      expect(within(kitchen()).queryByRole('button', { name: 'Lagerort Wand A – Schrank A' })).toBeNull();
+      expect(within(kitchen()).queryByRole('button', { name: 'Lagerort Wand A – Reisschrank' })).toBeNull();
       showAll();
-      for (const name of ['Wand A – Schrank A', 'Wand A – Schrank B', 'Wand A – Schrank C', 'Sonstige']) {
+      for (const name of ['Wand A – Reisschrank', 'Wand A – Nudelschrank', 'Wand A – Leerer Schrank', 'Sonstige']) {
         openLocation(name);
       }
       expect(product('Fictional rice')).toBeTruthy();
@@ -168,9 +168,9 @@ describe('UX-05B: kitchen search highlighting', () => {
     search('');
     expect(within(kitchen()).queryByText(/ohne Möbelzuordnung/)).toBeNull();
     showAll();
-    expect(locationToggle('Wand A – Schrank A').getAttribute('aria-expanded')).toBe('false');
+    expect(locationToggle('Wand A – Reisschrank').getAttribute('aria-expanded')).toBe('false');
     expect(locationToggle('Sonstige').getAttribute('aria-expanded')).toBe('false');
-    openLocation('Wand A – Schrank A');
+    openLocation('Wand A – Reisschrank');
     openLocation('Sonstige');
     expect(product('Fictional rice')).toBeTruthy();
     expect(product('Fictional oats')).toBeTruthy();
@@ -184,16 +184,16 @@ test('shows wall-qualified pantry headings, filters, and rename action without c
     kitchenLayout: layout, renameLocation: vi.fn() };
   const { rerender } = render(<InventoryView {...props}/>);
   const heading = name => screen.getByRole('heading', { name, exact: true });
-  expect(heading('Wand A – Schrank A')).toBeTruthy();
+  expect(heading('Wand A – Reisschrank')).toBeTruthy();
   expect(screen.queryByRole('heading', { name: 'Schrank A', exact: true })).toBeNull();
   const filter = screen.getByLabelText('Lagerort filtern');
-  expect(within(filter).getByRole('option', { name: 'Wand A – Schrank A' }).value).toBe('location:cat:a');
+  expect(within(filter).getByRole('option', { name: 'Wand A – Reisschrank' }).value).toBe('location:cat:a');
   expect(within(filter).getByRole('option', { name: 'Sonstige' }).value).toBe('location:_other');
   const next = structuredClone(layout);
   next.walls[0].name = 'Puzzle wand';
   rerender(<InventoryView {...props} kitchenLayout={next}/>);
-  expect(heading('Puzzle wand – Schrank A')).toBeTruthy();
-  expect(screen.queryByRole('heading', { name: 'Wand A – Schrank A', exact: true })).toBeNull();
+  expect(heading('Puzzle wand – Reisschrank')).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: 'Wand A – Reisschrank', exact: true })).toBeNull();
   next.walls[0].furniture[0].locationId = null;
   rerender(<InventoryView {...props} kitchenLayout={structuredClone(next)}/>);
   expect(heading('Schrank A')).toBeTruthy();
@@ -210,7 +210,7 @@ test('mapped cabinet uses one focused inventory region and preserves the filters
   const results = within(kitchen()).getByRole('region', { name: 'Produkte der Küche' });
   expect(within(kitchen()).queryByRole('region', { name: 'Schränke' })).toBeNull();
   expect(within(results).getByText(/Wähle ein Möbel im Küchenplan/)).toBeTruthy();
-  expect(within(results).queryByRole('button', { name: 'Lagerort Wand A – Schrank A' })).toBeNull();
+  expect(within(results).queryByRole('button', { name: 'Lagerort Wand A – Reisschrank' })).toBeNull();
   fireEvent.click(plan('Reisschrank'));
   expect(within(results).getByRole('heading', { name: 'Wand A – Reisschrank' })).toBeTruthy();
   expect(picker.value).toBe('f:a');

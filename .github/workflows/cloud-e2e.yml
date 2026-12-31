@@ -28,6 +28,7 @@ jobs:
           node-version-file: package.json
           cache: npm
       - run: npm ci
+      - uses: ./.github/actions/verified-paddle-models
       - name: Validate cloud environment guard
         run: node --test e2e/cloud/environment.test.mjs
       - name: Install Playwright Chromium
