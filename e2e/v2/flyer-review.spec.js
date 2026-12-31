@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {test,expect,signIn,nav} from './fixture.mjs';
 import {v2ApiUrl} from './environment.mjs';
-import {prepareFlyerForm,syntheticFlyer} from '../fixtures/flyer.mjs';
+import {prepareFlyerForm,syntheticFlyer,confirmFlyerLayout} from '../fixtures/flyer.mjs';
 const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
 test('authenticated V2 compares a reviewed flyer against corrected paid history, invalidating stale evidence without flyer writes',async({page,ownerHousehold:{a,shared},request})=>{
  test.setTimeout(150000);
@@ -25,7 +25,7 @@ test('authenticated V2 compares a reviewed flyer against corrected paid history,
  const panel=page.getByRole('region',{name:'Prospekte prüfen (Pilot)',exact:true});
  await expect(panel).toHaveCount(1);await expect(page.locator('.active-promotions')).toHaveCount(1);
  await button(panel,'Prospekte prüfen (Pilot)').click();await prepareFlyerForm(panel,await syntheticFlyer(page,{quantity:'Je 1 l',price:'1,49'}),date);
- await button(panel,'Prospekt lesen').click();
+ await button(panel,'Prospekt lesen').click();await confirmFlyerLayout(panel);
  await expect(panel.locator('.flyer-candidate')).not.toHaveCount(0,{timeout:110000});
  const row=panel.locator('.flyer-candidate').first();await row.locator('summary').click();
  await row.getByLabel('Produktbezeichnung',{exact:true}).fill('Fixture milk');

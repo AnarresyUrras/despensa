@@ -1,5 +1,5 @@
 import { verifiedManualFlyerMetadata } from '../../domain/newsletterOffers.js';
-import { extractFlyerPage } from '../../domain/flyers/flyerEvidence.js';
+import { extractFlyerPage, inspectFlyerLayout, matchFlyerLayoutProfiles, validFlyerLayoutProfile, createFlyerLayoutProfile } from '../../domain/flyers/flyerEvidence.js';
 import { paddleReaderAvailable } from '../receipts/paddleReceiptReader.js';
 
 const error=code=>Object.assign(new Error('Flyer reader unavailable'),{code});
@@ -47,6 +47,15 @@ function stageTimeout(signal,work,ms,stop){
     Promise.resolve().then(work).then(value=>finish(null,value),failure=>finish(failure));
   });
 }
+function awaitLayoutDecision(signal,decide){
+  return new Promise((resolve,reject)=>{
+    const abort=()=>{signal?.removeEventListener('abort',abort);reject(error('FLYER_ABORT'));};
+    const finish=(failure,value)=>{signal?.removeEventListener('abort',abort);failure?reject(failure):resolve(value);};
+    if(signal?.aborted){abort();return;}
+    signal?.addEventListener('abort',abort,{once:true});
+    Promise.resolve().then(decide).then(value=>finish(null,value),failure=>finish(failure));
+  });
+}
 function previewData(canvas){
   const small=document.createElement('canvas'),scale=Math.min(1,1000/Math.max(canvas.width,canvas.height));
   small.width=Math.max(1,Math.round(canvas.width*scale));small.height=Math.max(1,Math.round(canvas.height*scale));
@@ -73,7 +82,7 @@ async function imageCanvas(file,signal){
     return canvas;
   }finally{bitmap?.close();}
 }
-export async function readLocalFlyers(files,{metadata,pageNumbers,signal,onProgress,candidateLimit=1000,loadSdk=()=>import('@paddleocr/paddleocr-js'),loadPdf=()=>import('../pdf/pdfTextEngine.js')}={}){
+export async function readLocalFlyers(files,{metadata,pageNumbers,signal,onProgress,candidateLimit=1000,profiles=[],onLayout,onProfile,loadSdk=()=>import('@paddleocr/paddleocr-js'),loadPdf=()=>import('../pdf/pdfTextEngine.js')}={}){
   check(signal);
   metadata=verifiedManualFlyerMetadata(metadata);
   if(!metadata||!Array.isArray(files)||!files.length||files.length>MAX_FILES||
@@ -88,7 +97,8 @@ export async function readLocalFlyers(files,{metadata,pageNumbers,signal,onProgr
   const abort=()=>{stop();void destroy();};
   signal?.addEventListener('abort',abort,{once:true});
   const pages=[], candidates=[];
-  let sourcePages=files.map((_,i)=>i+1),doc,stage='setup',currentPage=null;
+  const usableProfiles=Array.isArray(profiles)?profiles.filter(validFlyerLayoutProfile).slice(0,12):[];
+  let sourcePages=files.map((_,i)=>i+1),doc,stage='setup',currentPage=null,layoutAsked=false;
   try{
     if(pdf){
       stage='pdf';
@@ -131,12 +141,45 @@ export async function readLocalFlyers(files,{metadata,pageNumbers,signal,onProgr
         stage='ocr';check(signal);bitmap=await createImageBitmap(canvas);
         const [recognized]=await stageTimeout(signal,()=>engine.predict(bitmap,{textDetLimitSideLen:1600,textDetLimitType:'max',textDetMaxSideLimit:1600}),90000,abort);
         check(signal);
-        stage='evidence';
-        const rows=extractFlyerPage({items:recognized?.items??[],nativeItems,width:canvas.width,height:canvas.height,page:number,metadata});
-        if(candidates.length+rows.length>candidateLimit)throw error('FLYER_CANDIDATE_LIMIT');
         stage='preview';const preview=previewData(canvas);if(!preview)throw error('FLYER_PREVIEW');
+        const evidence={items:recognized?.items??[],nativeItems,width:canvas.width,height:canvas.height,page:number,metadata};
+        // Release large render resources before waiting for a human decision.
+        bitmap.close();bitmap=null;canvas.width=0;canvas.height=0;canvas=null;
+        let layoutProfile=null,layoutReviewRequired=false;
+        if(onLayout){
+          stage='evidence';const sample=inspectFlyerLayout(evidence);
+          if(sample?.boxes?.length){
+            const matches=matchFlyerLayoutProfiles(sample,usableProfiles);
+            if(matches?.length){layoutProfile=[...usableProfiles];onProfile?.({page:number,reused:true});}
+            else{
+              // Prefer a new, uncovered role pattern over asking for a pattern
+              // already learned. At most three new patterns can be proposed on
+              // one page; ambiguous evidence remains manual after that.
+              for(let attempt=0;attempt<3;attempt++){
+                const assigned=new Set((matchFlyerLayoutProfiles(sample,usableProfiles,{partial:true})??[]).flatMap(match=>Object.values(match)));
+                const proposed=(sample.proposals??[]).find(proposal=>{
+                  if(assigned.has(proposal.currentId))return false;
+                  const candidate=createFlyerLayoutProfile(sample,proposal);
+                  return candidate&&!usableProfiles.some(profile=>JSON.stringify(profile)===JSON.stringify(candidate));
+                })??null;
+                if(!proposed&&(attempt>0||layoutAsked||usableProfiles.length))break;
+                layoutAsked=true;
+                const decision=await awaitLayoutDecision(signal,()=>onLayout({sample:{...sample,proposed},preview}));check(signal);
+                if(!validFlyerLayoutProfile(decision))break;
+                if(usableProfiles.some(profile=>JSON.stringify(profile)===JSON.stringify(decision)))break;
+                usableProfiles.unshift(decision);
+                if(usableProfiles.length>12)usableProfiles.length=12;
+                if(matchFlyerLayoutProfiles(sample,usableProfiles)?.length)break;
+              }
+              layoutProfile=[...usableProfiles];
+              layoutReviewRequired=!matchFlyerLayoutProfiles(sample,usableProfiles)?.length;
+            }
+          }
+        }
+        stage='evidence';const rows=extractFlyerPage({...evidence,layoutProfile});
+        if(candidates.length+rows.length>candidateLimit)throw error('FLYER_CANDIDATE_LIMIT');
         // Publish a page atomically, only once its visual evidence exists.
-        candidates.push(...rows);pages.push({page:number,preview});
+        candidates.push(...rows);pages.push({page:number,preview,...(layoutReviewRequired?{layoutReviewRequired:true}:{})});
       }finally{bitmap?.close();if(canvas){canvas.width=0;canvas.height=0;}if(!stopped){try{page?.cleanup();}catch{/* document cleanup still runs */}}}
       // Large PDF image caches can grow across pages even after page.cleanup().
       // Clear shared resources between small sequential groups (never while rendering).

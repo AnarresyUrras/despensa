@@ -1,4 +1,6 @@
 import { normalizeManualFlyerOffer } from '../newsletterOffers.js';
+import { matchFlyerLayoutProfiles } from './flyerLayoutProfile.js';
+export {createFlyerLayoutProfile,matchFlyerLayoutProfile,matchFlyerLayoutProfiles,validFlyerLayoutProfile} from './flyerLayoutProfile.js';
 
 const clean=v=>String(v??'').normalize('NFC').replace(/\s+/gu,' ').trim();
 const amountPattern=/^(\d{1,4})[.,](\d{2})\s*(?:€|EUR)?\s*[*¹²³⁴ᵃᵇᶜᵈ°]*$/iu;
@@ -154,16 +156,52 @@ function resolvePriceRoles(boxes,native){
   }
   // Signed discounts and explicitly labelled/resolved previous prices are not
   // anchors. Keep them as nearby evidence for the actual current-price card.
-  return {excluded:new Set([...discountBoxes,...previous]),ambiguous};
+  return {excluded:new Set([...discountBoxes,...previous]),ambiguous,discountBoxes,previous,oldLabelled,currentLabelled,proposals};
 }
-// Native PDF text must corroborate visible boxes; never trust hidden price anchors.
-export function extractFlyerPage({items,nativeItems=[],width,height,page,metadata}={}){
-  if(!Array.isArray(items)||items.length>4000||!Array.isArray(nativeItems)||nativeItems.length>12000||!Number.isFinite(width)||width<=0||!Number.isFinite(height)||height<=0||!Number.isInteger(page)||page<1||!metadata)return [];
+const priceBox=b=>({x:b.x0,y:b.y0,width:b.x1-b.x0,height:b.y1-b.y0});
+function pageEvidence({items,nativeItems=[],width,height,page,metadata}={}){
+  if(!Array.isArray(items)||items.length>4000||!Array.isArray(nativeItems)||nativeItems.length>12000||!Number.isFinite(width)||width<=0||!Number.isFinite(height)||height<=0||!Number.isInteger(page)||page<1||!metadata)return null;
   const boxes=items.map((item,i)=>geometry(item,width,height,i)).filter(Boolean);
   const nativeBoxes=nativeItems.map((item,i)=>geometry(item,width,height,i+items.length)).filter(Boolean);
   const roles=resolvePriceRoles(boxes,nativeBoxes);
   const typical=median(boxes.filter(b=>currency(b.text)===null&&moneyDiscount(b.text)===null&&b.y>.08&&b.y<.96).map(b=>b.h));
-  const prices=boxes.filter(b=>b.score>=.74&&currency(b.text)>0&&!roles.excluded.has(b)&&b.h>=Math.max(typical*1.65,.017)&&b.y<.96);
+  const anchor=b=>b.score>=.74&&currency(b.text)>0&&b.h>=Math.max(typical*1.65,.017)&&b.y<.96;
+  return {boxes,nativeBoxes,roles,anchor};
+}
+function layoutSample(evidence,page,width,height){
+  const {boxes,roles,anchor}=evidence;
+  const id=b=>`p${page}-${b.index}`;
+  const money=boxes.filter(b=>b.score>=.74&&b.y<.96&&(currency(b.text)>0||moneyDiscount(b.text)>0));
+  if(money.length>150)return {page,boxes:[],proposed:null,overflow:true};
+  const sampleBoxes=money.map(b=>({id:id(b),text:b.text,amountCents:moneyDiscount(b.text)??currency(b.text),priceBox:priceBox(b),
+    roleHint:roles.discountBoxes.has(b)?'discount':roles.ambiguous.has(b)?'unknown':roles.previous.has(b)?'previous':roles.currentLabelled.has(b)||anchor(b)?'current':'unknown',labelRole:roles.oldLabelled.has(b)?'previous':roles.currentLabelled.has(b)?'current':null,anchor:anchor(b)}));
+  const triplets=roles.proposals.filter(p=>!roles.ambiguous.has(p.old)&&!roles.ambiguous.has(p.current)&&roles.previous.has(p.old)&&anchor(p.current));
+  const proposals=triplets.map(p=>({currentId:id(p.current),previousId:id(p.old),discountId:id(p.d.box)}));
+  const covered=new Set(triplets.map(p=>p.current));
+  for(const first of money.filter(b=>anchor(b)&&!roles.excluded.has(b)&&!roles.ambiguous.has(b)&&!covered.has(b))){
+    const old=money.filter(b=>roles.previous.has(b)&&belowNear(b,first,.075)&&currency(b.text)>currency(first.text));
+    proposals.push({currentId:id(first),...(old.length===1?{previousId:id(old[0])}:{})});
+  }
+  return {page,boxes:sampleBoxes,proposed:proposals[0]??null,proposals,aspect:width/height};
+}
+export function inspectFlyerLayout(input={}){
+  const evidence=pageEvidence(input);
+  return evidence?layoutSample(evidence,input.page,input.width,input.height):{page:input.page??null,boxes:[],proposed:null};
+}
+// Native PDF text must corroborate visible boxes; never trust hidden price anchors.
+export function extractFlyerPage({items,nativeItems=[],width,height,page,metadata,layoutProfile}={}){
+  const context=pageEvidence({items,nativeItems,width,height,page,metadata});
+  if(!context)return [];
+  const {boxes,nativeBoxes,roles,anchor}=context;
+  let prices=boxes.filter(b=>anchor(b)&&!roles.excluded.has(b));
+  if(layoutProfile){
+    const matching=matchFlyerLayoutProfiles(layoutSample(context,page,width,height),Array.isArray(layoutProfile)?layoutProfile:[layoutProfile],{partial:true});
+    const ids=new Set((matching??[]).map(p=>p.currentId));
+    const assigned=new Set((matching??[]).flatMap(p=>Object.values(p)));
+    const fallback=prices.filter(b=>!assigned.has(`p${page}-${b.index}`));
+    for(const b of fallback)roles.ambiguous.add(b);
+    prices=boxes.filter(b=>ids.has(`p${page}-${b.index}`)||fallback.includes(b));
+  }
   if(prices.length>150)return [];
   const ordinaryPage=boxes.some(b=>b.y<.14&&/dauerhaft\s+im\s+sortiment/iu.test(b.text));
   const native=nativeBoxes
