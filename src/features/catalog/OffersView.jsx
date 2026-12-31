@@ -202,6 +202,23 @@ function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, 
   );
 }
 
+function CatalogProductEditor({ product, packageCorrection, formats, t, ...editProps }) {
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const savedProduct = packageCorrection?.data?.products?.find(candidate => candidate.id === product.id);
+  const available = Boolean(product.normalizedProduct && savedProduct && packageCorrection?.data?.storageVersion === 2 &&
+    packageCorrection.voided instanceof Set && packageCorrection.onSubmit);
+  if (historyOpen && !available) setHistoryOpen(false);
+  return <div className="ux07-catalog-editor">
+    <div hidden={historyOpen && available}>
+      <EditForm {...editProps} t={t} renderActions={({ pending }) => available &&
+        <Button type="button" variant="outline" disabled={pending || packageCorrection.busy}
+          onClick={() => setHistoryOpen(true)}>{t('purchasePackageCorrection.editHistory')}</Button>}/>
+    </div>
+    {historyOpen && available && <PurchasePackageCorrection product={product} {...packageCorrection} t={t} formats={formats}
+      suggestedPackage={savedProduct} onCancel={() => setHistoryOpen(false)}/>}
+  </div>;
+}
+
 export function OffersView({ initialSelectedId, catalogForm, setCatalogForm, locations, addCatalog, onScan, catalogCount,
   searchBox, catalogView, untrackedProducts = [], isEditing, cancelEdit, saveCatalog, shopsOf, lastPrice, offerStock,
   addToStock, openHistory, setOpenHistory, startEdit, deleteCatalog, verdictFor, offerPrice, setOfferPrice,
@@ -301,7 +318,7 @@ export function OffersView({ initialSelectedId, catalogForm, setCatalogForm, loc
             </button>)}
           </div>
         </section>
-        {selected && (isEditing(selected.product.id) ? <EditForm key={selected.product.id} fields={catalogFields(locations, t).filter(([field]) => !normalizedData || field !== 'bestPrice')} t={t} initial={{ ...selected.product,
+        {selected && (isEditing(selected.product.id) ? <CatalogProductEditor key={selected.product.id} product={selected.product} packageCorrection={packageCorrection} formats={formats} fields={catalogFields(locations, t).filter(([field]) => !normalizedData || field !== 'bestPrice')} t={t} initial={{ ...selected.product,
           ...(normalizedData ? {
             usualPrice: selected.product.offerSnapshot?.usualCents > 0 ? selected.product.offerSnapshot.usualCents / 100 : '',
             targetPrice: selected.product.offerSnapshot?.targetCents > 0 ? selected.product.offerSnapshot.targetCents / 100 : ''

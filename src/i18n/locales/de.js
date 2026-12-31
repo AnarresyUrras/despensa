@@ -63,6 +63,8 @@ export const de = {
     "review.noConfirmedPrice": "Kein bestätigter Vergleichspreis im gleichen Verkaufskanal"
   },
   purchasePackageCorrection: {
+  "editHistory": "Kaufhistorie ändern",
+  "editorHint": "Beim Auswählen wird die aktuell gespeicherte Packungsgröße vorgeschlagen, sofern bekannt. Ungespeicherte Änderungen des Produktformulars werden nicht übernommen; nur ausdrücklich ausgewählte Kaufzeilen ändern sich.",
   "heading": "Packungsgrößen früherer Einkäufe korrigieren",
   "hint": "Nur ausdrücklich ausgewählte Kaufzeilen ändern. Bezahlte Summe, Packungsanzahl, Bestand und bisherige Einsparungen bleiben unverändert.",
   "empty": "Keine bestätigten Kaufzeilen verfügbar.",

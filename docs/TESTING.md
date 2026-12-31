@@ -335,3 +335,9 @@ exact selected changes, other sizes, immutable paid and stock records, access,
 audit, voids, stale writes and replay in the isolated ephemeral CI database. The
 authenticated catalog browser journey covers unselected rows, preview, cancellation,
 confirmation and persisted reloading on desktop and mobile.
+
+#345 adds the current product editor's historical correction entry. Its integration
+and authenticated desktop/mobile regression verifies the separate form, no
+preselection, saved (not unsaved) package suggestion, cancellation, successful
+historical correction, preserved product draft, and restoration when confirmed
+history becomes unavailable. The existing detail entry remains supported.

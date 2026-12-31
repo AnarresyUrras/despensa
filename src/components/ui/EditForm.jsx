@@ -5,7 +5,7 @@ import { Button } from './Button.jsx';
 import { FormField } from './FormField.jsx';
 import { LocationSelect } from './LocationSelect.jsx';
 
-export function EditForm({ fields, initial, onSave, onCancel, extra, busy, renderField, renderExtra, t: translator }) {
+export function EditForm({ fields, initial, onSave, onCancel, extra, busy, renderField, renderExtra, renderActions, t: translator }) {
   const { t } = useAppLocale(translator);
   const [f, setF] = useState(() =>
     Object.fromEntries(fields.map(([k]) => [k, initial[k] ?? '']))
@@ -83,13 +83,14 @@ export function EditForm({ fields, initial, onSave, onCancel, extra, busy, rende
       {validationError && <p className="notice" role="alert">{validationError}</p>}
       {unconfirmed && <p className="notice" role="alert">{t('shared.form.unconfirmed')}</p>}
 
-      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
         <Button type="submit" pending={pending}>
           <Check size={16}/> {t(pending ? 'common.actions.saving' : 'common.actions.save')}
         </Button>
         <Button variant="secondary" disabled={submitting} onClick={onCancel}>
           <X size={16}/> {t('common.actions.cancel')}
         </Button>
+        {renderActions?.({ pending })}
       </div>
     </form>
   );

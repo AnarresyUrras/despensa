@@ -3,7 +3,7 @@ import { buildPurchasePackageCorrection, purchasePackageCandidates } from '../..
 import { Button } from '../../components/ui/Button.jsx';
 import { catalogPresentation } from './catalogPresentation.js';
 
-export function PurchasePackageCorrection({ product, data, voided, today, busy, onSubmit, onCancel, t, formats }) {
+export function PurchasePackageCorrection({ product, data, voided, today, busy, onSubmit, onCancel, t, formats, suggestedPackage }) {
   // Retain the exact snapshots that were reviewed, rather than silently updating
   // a selected row if another member edits or voids its purchase.
   const [rows] = useState(() => purchasePackageCandidates(data, voided, product.id, today));
@@ -23,12 +23,15 @@ export function PurchasePackageCorrection({ product, data, voided, today, busy, 
   const display = catalogPresentation(t, formats);
   const key = name => t('purchasePackageCorrection.' + name);
   const price = (line, packSize, packUnit) => display.unitPrice(line.amountCents / line.packageCount / 100, packSize, packUnit === 'pieces' ? 'Stk' : packUnit);
+  const savedSuggestion = suggestedPackage && Number.isFinite(suggestedPackage.packSize) && suggestedPackage.packSize >= 1e-9 &&
+    ['g','ml','pieces'].includes(suggestedPackage.packUnit) &&
+    (suggestedPackage.packUnit !== 'pieces' || Number.isSafeInteger(suggestedPackage.packSize)) ? suggestedPackage : null;
   function toggle(row, checked) {
     setFailed(false);
     setCrossConfirmed(false);
     setSelected(previous => {
       const next = {...previous};
-      if (checked) next[row.key] = { packSize: String(row.line.packSize), packUnit: row.line.packUnit };
+      if (checked) next[row.key] = { packSize: String(savedSuggestion?.packSize ?? row.line.packSize), packUnit: savedSuggestion?.packUnit ?? row.line.packUnit };
       else delete next[row.key];
       return next;
     });
@@ -52,6 +55,7 @@ export function PurchasePackageCorrection({ product, data, voided, today, busy, 
   return <form className="card purchase-package-correction" aria-label={key('heading')} onSubmit={submit}>
     <h3>{key('heading')}</h3>
     <p>{key('hint')}</p>
+    {suggestedPackage && <p>{key('editorHint')}</p>}
     {!rows.length && <p role="status">{key('empty')}</p>}
     <fieldset disabled={locked}>
       {rows.map(row => {
