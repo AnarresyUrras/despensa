@@ -29,7 +29,6 @@ import {
   toRows,
   fromRows
 } from './domain/householdData.js';
-import { hasOldCorrectedFlyerEvidence } from './domain/flyers/flyerReview.js';
 import { usePersistence } from './features/sync/usePersistence.js';
 import { createWriteCoordinator } from './features/sync/writeCoordinator.js';
 import { createFileStorage } from './features/sync/fileStorage.js';
@@ -1635,15 +1634,7 @@ function App({ localeCatalogs } = {}) {
               confirmedData?.householdId === household?.id ? {
                 data: confirmedData, voided: expenseVoids.ids, today: todayStr,
                 busy: editingDisabled || navigationDisabled || adjustmentPending,
-                onSubmit: async payload => {
-                  const accepted = await runInventoryWorkflow('correct_normalized_purchase_packages', payload);
-                  // Normally the outbox completion already committed the new snapshot.
-                  // A completion in another tab can leave this tab's confirmed view stale.
-                  if (accepted && hasOldCorrectedFlyerEvidence(dataRef.current,payload)) {
-                    coordinator.requestOutboxRefresh?.({refresh:true});
-                  }
-                  return accepted;
-                }
+                onSubmit: payload => runInventoryWorkflow('correct_normalized_purchase_packages', payload)
               } : undefined}
             promotions={data.storageVersion === 2 ? {
               connection: { ...promotionRead, ready: Boolean(promotionRead.ready && confirmedPromotionData) },

@@ -42,24 +42,34 @@ test('checks channel before showing a saving; confirmed changes invalidate stale
  expect(screen.queryByText(/Fixture milk.*0,99/u)).toBeNull();
 });
 
-test('Offers entrypoint gates a correction until confirmed package history refresh; failure and cancellation do not strand the flyer',async()=>{
+test('one flyer and one promotions panel survive unrelated product changes and correction; failure/cancel retain the draft',async()=>{
  readLocalFlyers.mockImplementation(read);
  const product={id:'product',name:'Fixture milk',packUnit:'ml',packSize:1000,stockUnit:'packages'};
- const source={...confirmed,products:[product],retailers:[],purchases:[{id:'p1',date:'2027-01-02',store:'Fixture shop',retailerId:null,currency:'EUR',totalCents:396,couponCents:0,lines:[{id:'l1',description:'Fixture milk',locationId:'fixture-location',productId:product.id,packSize:1000,packUnit:'ml',packageCount:4,amountCents:396,onOffer:null}]}]};
+ const other={...product,id:'other-product',name:'Fixture oil'};
+ const source={...confirmed,products:[product,other],categories:[],retailers:[],purchases:[{id:'p1',date:'2027-01-02',store:'Fixture shop',retailerId:null,currency:'EUR',totalCents:396,couponCents:0,lines:[{id:'l1',description:'Fixture milk',locationId:'fixture-location',productId:product.id,packSize:1000,packUnit:'ml',packageCount:4,amountCents:396,onOffer:null}]}]};
  const corrected=structuredClone(source);corrected.purchases[0].lines[0].packSize=500;
  const today='2027-01-05';const voided=new Set();
  let finish;
  const onSubmit=vi.fn(()=>new Promise(resolve=>{finish=resolve;}));
  const properties=data=>{
    const timeline=productPriceTimeline({data,pricing:new Map(),voided,today});
-   return {catalogForm:{name:''},locations:[],catalogCount:1,catalogView:projectNormalizedOffers(data.products,new Map(),timeline),
+   return {initialSelectedId:product.id,catalogForm:{name:''},locations:[],catalogCount:2,catalogView:projectNormalizedOffers(data.products,new Map(),timeline),
      searchBox:()=>null,isEditing:()=>false,shopsOf,lastPrice,verdictFor,offerStock:()=>0,openHistory:{},offerPrice:{},normalizedData:data,
-     flyerConfirmedData:data,priceHistory:timeline,priceHistoryDate:today,packageCorrection:{data,voided,today,busy:false,onSubmit},t,formats};
+     flyerConfirmedData:data,priceHistory:timeline,priceHistoryDate:today,promotions:{connection:{ready:true},rows:[],products:data.products,today},packageCorrection:{data,voided,today,busy:false,onSubmit},t,formats};
  };
  const {rerender}=render(<OffersView {...properties(source)}/>);
+ const singlePanel=()=>{
+   expect(screen.getAllByRole('region',{name:'Prospekte prüfen (Pilot)',exact:true})).toHaveLength(1);
+   expect(document.querySelectorAll('.active-promotions')).toHaveLength(1);
+ };
+ singlePanel();
  const row=await open();fill('Preisbedingung','unconditional',row);fireEvent.click(row.getByRole('checkbox'));fireEvent.click(row.getByRole('button',{name:'Geprüftes Angebot vergleichen'}));
  const reference=()=>row.getByRole('checkbox',{name:/Fixture shop/u});
  fireEvent.click(reference());expect(reference().checked).toBe(true);
+ // Switching unrelated product ordering or refreshing its inventory must neither
+ // remount the open reader nor duplicate its adjacent active promotions panel.
+ rerender(<OffersView {...properties({...source,products:[other,product]})}/>);
+ singlePanel();expect(reference().checked).toBe(true);expect(row.getByLabelText('Produktbezeichnung',{exact:true}).value).toBe('Fixture milk');
  const detail=within(screen.getByRole('region',{name:'Details: Fixture milk'}));
  const begin=()=>{
    fireEvent.click(detail.getByRole('button',{name:'Packungsgrößen früherer Einkäufe korrigieren'}));
@@ -69,7 +79,7 @@ test('Offers entrypoint gates a correction until confirmed package history refre
  const submit=form=>{
    fireEvent.click(form.getByRole('checkbox'));fill('Korrigierte Packungsgröße','500',form);
    fireEvent.click(form.getByRole('button',{name:'Ausgewählte Kaufzeilen korrigieren'}));
-   expect(row.queryByRole('checkbox',{name:/Fixture shop/u})).toBeNull();
+   singlePanel();expect(row.queryByRole('checkbox',{name:/Fixture shop/u})).toBeNull();
    expect(row.getByLabelText('Produktbezeichnung',{exact:true}).value).toBe('Fixture milk');
  };
  form=begin();submit(form);await act(async()=>finish(false));
@@ -78,7 +88,7 @@ test('Offers entrypoint gates a correction until confirmed package history refre
  fireEvent.click(reference());form=begin();submit(form);
  await act(async()=>finish(true));expect(row.queryByRole('checkbox',{name:/Fixture shop/u})).toBeNull();
  rerender(<OffersView {...properties(corrected)}/>);
- expect(reference().checked).toBe(false);expect(reference().parentElement.textContent).toMatch(/3,96.*\/ 2 l/u);
+ singlePanel();expect(reference().checked).toBe(false);expect(reference().parentElement.textContent).toMatch(/3,96.*\/ 2 l/u);
  fireEvent.click(reference());expect(row.getByRole('status').textContent).toContain('günstiger');
  expect(onSubmit).toHaveBeenCalledTimes(2);
 });
