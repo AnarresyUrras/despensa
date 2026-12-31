@@ -14,6 +14,7 @@ import { NormalizedPurchaseForm } from '../spending/NormalizedPurchaseForm.jsx';
 import { normalizedOfferPurchaseDraft } from './normalizedOffers.js';
 import { ActivePromotions } from './ActivePromotions.jsx';
 import { FlyerImportReview } from './FlyerImportReview.jsx';
+import { hasOldCorrectedFlyerEvidence } from '../../domain/flyers/flyerReview.js';
 import { PurchasePackageCorrection } from './PurchasePackageCorrection.jsx';
 import './offers.css';
 
@@ -213,6 +214,23 @@ export function OffersView({ initialSelectedId, catalogForm, setCatalogForm, loc
   const [selectedId, setSelectedId] = useState(initialSelectedId ?? null);
   const [filter, setFilter] = useState('all');
   const [purchaseDraft, setPurchaseDraft] = useState(null);
+  const [flyerCorrection, setFlyerCorrection] = useState(null);
+  const [flyerReferenceRevision, setFlyerReferenceRevision] = useState(0);
+  const flyerReferencesBlocked = flyerCorrection && (flyerCorrection.pending ||
+    hasOldCorrectedFlyerEvidence(flyerConfirmedData,flyerCorrection.request));
+  if (flyerCorrection && !flyerReferencesBlocked) setFlyerCorrection(null);
+  const guardedPackageCorrection = packageCorrection?.onSubmit ? {...packageCorrection,onSubmit:async request=>{
+    setFlyerCorrection({request,pending:true});
+    setFlyerReferenceRevision(value=>value+1);
+    try {
+      const accepted=await packageCorrection.onSubmit(request);
+      setFlyerCorrection(accepted===false?null:{request,pending:false});
+      return accepted;
+    } catch (error) {
+      setFlyerCorrection(null);
+      throw error;
+    }
+  }} : packageCorrection;
   const startPurchase = (product, shop, observation) => {
     if (!normalizedData) return buyProduct(product, shop, observation);
     const draft = normalizedOfferPurchaseDraft(product, shop, observation);
@@ -262,7 +280,7 @@ export function OffersView({ initialSelectedId, catalogForm, setCatalogForm, loc
         </select></label>
       </div>}
       {formVisible && <CatalogForm catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={locations} addCatalog={addCatalog} ready={ready} normalized={Boolean(normalizedData)} t={t}/>}
-      <FlyerImportReview key={normalizedData?.householdId ?? 'local'} confirmed={flyerConfirmedData} timeline={priceHistory} today={priceHistoryDate} t={t} formats={formats}/>
+      <FlyerImportReview key={normalizedData?.householdId ?? 'local'} confirmed={flyerReferencesBlocked?null:flyerConfirmedData} timeline={flyerReferencesBlocked?null:priceHistory} referenceRevision={flyerReferenceRevision} today={priceHistoryDate} t={t} formats={formats}/>
       {promotions && <ActivePromotions key={normalizedData.householdId} promotions={promotions.connection} rows={promotions.rows}
         products={promotions.products} categories={normalizedData.categories} today={promotions.today} busy={promotions.busy}
         onAdd={promotions.onAdd} initialProductId={selected?.product.id} t={t} formats={formats}/>}
@@ -290,7 +308,7 @@ export function OffersView({ initialSelectedId, catalogForm, setCatalogForm, loc
           } : {}),
           defaultLocationId: normalizedData ? selected.product.defaultLocationId ?? '' : legacyLocationId(locations, selected.product.defaultLocation), packSize: selected.product.packSizeKnown === false ? '' : selected.product.packSize }} extra={normalizedData && !selected.product.offerSnapshot ? <p className="muted">{t('catalog.form.metadataWithoutPrice')}</p> : null}
           busy={!ready} onCancel={cancelEdit} onSave={f => saveCatalog(selected.product.id, f)}/> :
-          <ProductDetail key={selected.product.id} product={selected.product} rows={selected.rows} offerStock={offerStock} addToStock={addToStock} openHistory={openHistory} setOpenHistory={setOpenHistory} startEdit={startEdit} deleteCatalog={deleteCatalog} verdictFor={verdictFor} offerPrice={offerPrice} setOfferPrice={setOfferPrice} savePrice={savePrice} buyProduct={startPurchase} canBookPurchase={!normalizedData || Boolean(onNormalizedPurchase)} ready={ready} deletePrice={deletePrice} t={t} formats={formats} display={display} priceHistory={priceHistory} priceHistoryDate={priceHistoryDate} packageCorrection={packageCorrection}/>)}
+          <ProductDetail key={selected.product.id} product={selected.product} rows={selected.rows} offerStock={offerStock} addToStock={addToStock} openHistory={openHistory} setOpenHistory={setOpenHistory} startEdit={startEdit} deleteCatalog={deleteCatalog} verdictFor={verdictFor} offerPrice={offerPrice} setOfferPrice={setOfferPrice} savePrice={savePrice} buyProduct={startPurchase} canBookPurchase={!normalizedData || Boolean(onNormalizedPurchase)} ready={ready} deletePrice={deletePrice} t={t} formats={formats} display={display} priceHistory={priceHistory} priceHistoryDate={priceHistoryDate} packageCorrection={guardedPackageCorrection}/>)}
       </div>
     </div>
   );

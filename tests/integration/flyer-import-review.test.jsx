@@ -1,8 +1,14 @@
-import {fireEvent,render,screen,waitFor,within} from '@testing-library/react';
+import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {expect,test,vi} from 'vitest';
+import {OffersView} from '../../src/features/catalog/OffersView.jsx';
+import {projectNormalizedOffers} from '../../src/features/catalog/normalizedOffers.js';
+import {shopsOf,lastPrice,verdictFor} from '../../src/features/catalog/priceRules.js';
+import {productPriceTimeline} from '../../src/domain/productPriceTimeline.js';
+import {readLocalFlyers} from '../../src/services/flyers/flyerReader.js';
 import {FlyerImportReview} from '../../src/features/catalog/FlyerImportReview.jsx';
 import {defaultTranslator} from '../../src/i18n/index.js';
 import {defaultFormatters} from '../../src/i18n/index.js';
+vi.mock('../../src/services/flyers/flyerReader.js',()=>({readLocalFlyers:vi.fn()}));
 const md={retailer:'Lidl',channel:'store',region:'12345',validFrom:'2027-01-05',validUntil:'2027-01-05',sourceUrl:'https://www.lidl.de/fictional'};
 const candidate={...md,page:1,name:'Fixture milk',quantity:500,unit:'ml',priceCents:99,type:'promotion',condition:'unknown',conditionText:'',reasons:['review-required'],evidence:['Fixture milk','Je 500 ml','0,99'],priceBox:{x:.1,y:.3,width:.2,height:.1}};
 const history=[{key:JSON.stringify(['purchase','p1','l1']),date:'2027-01-02',productId:'product',source:'purchase',unit:'l',comparableQuantity:.5,amountCents:200,unitCents:400,retailer:{label:'Fixture shop'}}];
@@ -34,4 +40,45 @@ test('checks channel before showing a saving; confirmed changes invalidate stale
  expect(row.getByRole('status').textContent).toContain('Kein bestätigter Vergleichspreis');
  fireEvent.click(screen.getByRole('button',{name:'Prospektprüfung schließen'}));
  expect(screen.queryByText(/Fixture milk.*0,99/u)).toBeNull();
+});
+
+test('Offers entrypoint gates a correction until confirmed package history refresh; failure and cancellation do not strand the flyer',async()=>{
+ readLocalFlyers.mockImplementation(read);
+ const product={id:'product',name:'Fixture milk',packUnit:'ml',packSize:1000,stockUnit:'packages'};
+ const source={...confirmed,products:[product],retailers:[],purchases:[{id:'p1',date:'2027-01-02',store:'Fixture shop',retailerId:null,currency:'EUR',totalCents:396,couponCents:0,lines:[{id:'l1',description:'Fixture milk',locationId:'fixture-location',productId:product.id,packSize:1000,packUnit:'ml',packageCount:4,amountCents:396,onOffer:null}]}]};
+ const corrected=structuredClone(source);corrected.purchases[0].lines[0].packSize=500;
+ const today='2027-01-05';const voided=new Set();
+ let finish;
+ const onSubmit=vi.fn(()=>new Promise(resolve=>{finish=resolve;}));
+ const properties=data=>{
+   const timeline=productPriceTimeline({data,pricing:new Map(),voided,today});
+   return {catalogForm:{name:''},locations:[],catalogCount:1,catalogView:projectNormalizedOffers(data.products,new Map(),timeline),
+     searchBox:()=>null,isEditing:()=>false,shopsOf,lastPrice,verdictFor,offerStock:()=>0,openHistory:{},offerPrice:{},normalizedData:data,
+     flyerConfirmedData:data,priceHistory:timeline,priceHistoryDate:today,packageCorrection:{data,voided,today,busy:false,onSubmit},t,formats};
+ };
+ const {rerender}=render(<OffersView {...properties(source)}/>);
+ const row=await open();fill('Preisbedingung','unconditional',row);fireEvent.click(row.getByRole('checkbox'));fireEvent.click(row.getByRole('button',{name:'Geprüftes Angebot vergleichen'}));
+ const reference=()=>row.getByRole('checkbox',{name:/Fixture shop/u});
+ fireEvent.click(reference());expect(reference().checked).toBe(true);
+ const detail=within(screen.getByRole('region',{name:'Details: Fixture milk'}));
+ const begin=()=>{
+   fireEvent.click(detail.getByRole('button',{name:'Packungsgrößen früherer Einkäufe korrigieren'}));
+   return within(detail.getByRole('form',{name:'Packungsgrößen früherer Einkäufe korrigieren'}));
+ };
+ let form=begin();fireEvent.click(form.getByRole('button',{name:'Abbrechen'}));expect(onSubmit).not.toHaveBeenCalled();expect(reference().checked).toBe(true);
+ const submit=form=>{
+   fireEvent.click(form.getByRole('checkbox'));fill('Korrigierte Packungsgröße','500',form);
+   fireEvent.click(form.getByRole('button',{name:'Ausgewählte Kaufzeilen korrigieren'}));
+   expect(row.queryByRole('checkbox',{name:/Fixture shop/u})).toBeNull();
+   expect(row.getByLabelText('Produktbezeichnung',{exact:true}).value).toBe('Fixture milk');
+ };
+ form=begin();submit(form);await act(async()=>finish(false));
+ expect(reference().checked).toBe(false);expect(form.getByRole('alert')).toBeTruthy();
+ fireEvent.click(form.getByRole('button',{name:'Abbrechen'}));
+ fireEvent.click(reference());form=begin();submit(form);
+ await act(async()=>finish(true));expect(row.queryByRole('checkbox',{name:/Fixture shop/u})).toBeNull();
+ rerender(<OffersView {...properties(corrected)}/>);
+ expect(reference().checked).toBe(false);expect(reference().parentElement.textContent).toMatch(/3,96.*\/ 2 l/u);
+ fireEvent.click(reference());expect(row.getByRole('status').textContent).toContain('günstiger');
+ expect(onSubmit).toHaveBeenCalledTimes(2);
 });

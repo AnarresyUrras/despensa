@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {test,expect,signIn,nav} from './fixture.mjs';
+import {v2ApiUrl} from './environment.mjs';
 import {prepareFlyerForm,syntheticFlyer} from '../fixtures/flyer.mjs';
 const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
 test('authenticated V2 compares a reviewed flyer against corrected paid history, invalidating stale evidence without flyer writes',async({page,ownerHousehold:{a,shared},request})=>{
@@ -43,12 +44,30 @@ test('authenticated V2 compares a reviewed flyer against corrected paid history,
  await form.getByRole('checkbox').check();
  await form.getByLabel('Korrigierte Packungsgröße',{exact:true}).fill('500');
  await expect(form.getByText(/1,98/u)).toBeVisible();
- await button(form,'Ausgewählte Kaufzeilen korrigieren').click();
+ // Hold the real mutation temporarily to prove the old reference is unavailable in flight.
+ const endpoint=new URL('/rest/v1/rpc/correct_normalized_purchase_packages',v2ApiUrl()).href;
+ let release,seen=false;
+ const held=new Promise(resolve=>{release=resolve;});
+ const hold=async route=>{
+   if(route.request().method()==='POST'&&!seen){seen=true;await held;}
+   return route.fallback();
+ };
+ await page.route(endpoint,hold);
+ try {
+   await button(form,'Ausgewählte Kaufzeilen korrigieren').click();
+   await expect.poll(()=>seen,{timeout:15000}).toBe(true);
+   await expect(purchase).toHaveCount(0);
+   await expect(row.getByRole('status')).toContainText('Kein bestätigter Haushalts-Preisverlauf');
+   expect(await rows()).toEqual(before);
+ } finally {release();}
+ await page.unroute(endpoint,hold);
  await expect(form).toHaveCount(0,{timeout:15000});
  const after=before.map(record=>record.kind==='purchase'&&record.data.id===purchaseId?{...record,data:{...record.data,lines:record.data.lines.map(line=>line.id==='line-1'?{...line,packSize:500}:line)}}:record);
  await expect.poll(rows).toEqual(after);
 
  // The still-open flyer review must not keep stale channel confirmation.
+ // Wait for the changed confirmed label, not only disappearance of the correction form.
+ await expect(purchase).toHaveAccessibleName(/Fixture receipt market.*3,96.*\/ 2 l/u,{timeout:30000});
  await expect(purchase).not.toBeChecked();
  await expect(row.getByRole('status')).toContainText('Kein bestätigter Vergleichspreis im gleichen Verkaufskanal');
  await purchase.check();

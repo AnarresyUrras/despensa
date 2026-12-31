@@ -32,7 +32,7 @@ function ReviewedCandidate({candidate,metadata,preview,context,t,formats,duplica
   const refs=row?flyerReferenceEvidence(row,context):[];
   // A selected reference is tied to the exact paid-price record, not a mutable
   // id alone. If a cloud update changes a purchase, ask for channel evidence again.
-  const signature=p=>JSON.stringify([p.amountCents,p.comparableQuantity,p.retailer,p.date]);
+  const signature=p=>JSON.stringify([context.referenceRevision,p.amountCents,p.comparableQuantity,p.packSize,p.packUnit,p.packageCount,p.retailer,p.date]);
   const keys=new Set(refs.filter(p=>selected.get(p.key)===signature(p)).map(p=>p.key));
   const result=row?compareReviewedFlyer(row,context,keys):null;
   const blocked=candidate.type==='ordinary'||candidate.reasons.includes('starting-price-only');
@@ -68,7 +68,7 @@ function ReviewedCandidate({candidate,metadata,preview,context,t,formats,duplica
     </>}
   </details>;
 }
-export function FlyerImportReview({confirmed,timeline,today,t,formats,read=readLocalFlyers}){
+export function FlyerImportReview({confirmed,timeline,today,referenceRevision=0,t,formats,read=readLocalFlyers}){
   const [open,setOpen]=useState(false);
   const [metadata,setMetadata]=useState(initialMetadata);
   const [files,setFiles]=useState([]);
@@ -130,7 +130,7 @@ export function FlyerImportReview({confirmed,timeline,today,t,formats,read=readL
         {batch.candidates.map((candidate,index)=>{
           const duplicateKeys=new Set([...keys.entries()].filter(([other])=>other<index).map(([,key])=>key));
           return <ReviewedCandidate key={index} candidate={candidate} metadata={batch.metadata} preview={batch.pages.find(p=>p.page===candidate.page)?.preview}
-            context={{confirmed,timeline,today,region:comparisonRegion}} duplicateKeys={duplicateKeys}
+            context={{confirmed,timeline,today,region:comparisonRegion,referenceRevision}} duplicateKeys={duplicateKeys}
             onConfirm={key=>setKeys(prev=>{const next=new Map(prev);if(key)next.set(index,key);else next.delete(index);return next;})} t={t} formats={formats}/>;
         })}
       </>}

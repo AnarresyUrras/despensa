@@ -50,3 +50,19 @@ export function compareReviewedFlyer(row,context,selectedKeys){
   if(result.review.length)return {state:'review',reason:result.review[0].reason};
   return {state:'not-cheaper'};
 }
+
+// A locally accepted correction must not leave the old confirmed price eligible
+// for a flyer comparison. Wait for the authoritative snapshot, not an optimistic
+// projection; a missing/changed line can no longer supply the old evidence.
+export function hasOldCorrectedFlyerEvidence(confirmed, request) {
+  if (!confirmed || !Array.isArray(confirmed.purchases)) return true;
+  return request.purchases.some(({expected,changes}) => {
+    const purchase=confirmed.purchases.find(item=>item.id===expected.id);
+    if (!purchase) return false;
+    return changes.some(change=>{
+      const before=expected.lines.find(line=>line.id===change.id);
+      const current=purchase.lines.find(line=>line.id===change.id);
+      return current && before && current.packSize===before.packSize && current.packUnit===before.packUnit;
+    });
+  });
+}
