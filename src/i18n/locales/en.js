@@ -1,6 +1,8 @@
 // English catalog (UK spelling).
 export const en = {
   purchasePackageCorrection: {
+  "editHistory": "Change history",
+  "editorHint": "When selected, the current saved package size is suggested if known. Unsaved product form changes are not applied; only explicitly selected purchase lines change.",
   "heading": "Correct historical package sizes",
   "hint": "Only explicitly selected purchase lines change. Paid amount, package count, stock and recorded savings remain unchanged.",
   "empty": "No confirmed purchase lines available.",

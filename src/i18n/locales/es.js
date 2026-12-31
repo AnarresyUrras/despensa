@@ -1,6 +1,8 @@
 // Spanish (Spain) catalog.
 export const es = {
   purchasePackageCorrection: {
+  "editHistory": "Cambiar historial",
+  "editorHint": "Al seleccionar se propone el tamaño de envase guardado, si se conoce. Los cambios sin guardar del formulario de producto no se aplican; solo se modifican las líneas seleccionadas expresamente.",
   "heading": "Corregir tamaños de compras anteriores",
   "hint": "Solo se modifican las líneas seleccionadas expresamente. Se mantienen el importe pagado, el número de envases, las existencias y los ahorros registrados.",
   "empty": "No hay líneas de compra confirmadas disponibles.",
