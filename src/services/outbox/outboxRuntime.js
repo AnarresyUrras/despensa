@@ -89,7 +89,8 @@ export function createOutboxRuntime({
   loadRows = loadHouseholdPages,
   persistSnapshot,
   storageVersion = 1,
-  verifyStorageVersion = false
+  verifyStorageVersion = false,
+  expectedMembershipId = null
 }) {
   if (
     typeof authClient?.auth?.getSession !== 'function' ||
@@ -184,7 +185,7 @@ export function createOutboxRuntime({
       // that will subsequently execute the RPC.
       const membership = await client
         .from('household_members')
-        .select('household_id,user_id')
+        .select(expectedMembershipId ? 'household_id,user_id,membership_id' : 'household_id,user_id')
         .eq('household_id', owner.householdId)
         .eq('user_id', owner.userId)
         .maybeSingle();
@@ -200,7 +201,8 @@ export function createOutboxRuntime({
       }
 
       if (membership.data?.household_id !== owner.householdId ||
-          membership.data?.user_id !== owner.userId) return false;
+          membership.data?.user_id !== owner.userId ||
+          (expectedMembershipId && membership.data?.membership_id !== expectedMembershipId)) return false;
 
       if (verifyStorageVersion) {
         const contract = await fetchHouseholdStorageContract(client, owner.householdId, [storageVersion]);

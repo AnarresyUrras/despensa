@@ -360,6 +360,10 @@ function App({ localeCatalogs } = {}) {
   const mixedStorageRequested = import.meta.env.VITE_MIXED_STORAGE_ENABLED === 'true';
   const normalizedStorageRequested = import.meta.env.VITE_NORMALIZED_STORAGE_ENABLED === 'true';
   const mixedStorageEnabled = OUTBOX_ENABLED && mixedStorageRequested;
+  // Experimental transport only for the disposable loopback test stack. A
+  // durable membership-scoped outbox and coordinated rollout are still needed.
+  const privateTransportTestEnabled = import.meta.env.VITE_PRIVATE_REALTIME_ENABLED === 'true' &&
+    import.meta.env.VITE_SUPABASE_URL === 'http://127.0.0.1:54321';
   const {
     hidRef,
     loadEpochRef,
@@ -379,6 +383,7 @@ function App({ localeCatalogs } = {}) {
     loadCloud
   } = useCloudSync({
     mixedStorageEnabled,
+    privateRealtimeEnabled: privateTransportTestEnabled,
     normalizedStorageEnabled: OUTBOX_ENABLED && normalizedStorageRequested,
     offlineSnapshotsEnabled: OUTBOX_ENABLED && (!normalizedStorageRequested || mixedStorageEnabled),
     storageContractGateEnabled: import.meta.env.VITE_STORAGE_CONTRACT_GATE_ENABLED === 'true' ||
@@ -1423,7 +1428,7 @@ function App({ localeCatalogs } = {}) {
           reloadCloud={() => loadCloud(household.id, activeUserRef.current)}
           retryInventoryAdjustment={retryInventoryAdjustment}
         />
-        {outboxEnabled && household && session?.user?.id && (
+        {outboxEnabled && household && session?.user?.id && (!privateTransportTestEnabled || cloudReady || offlineReady) && (
           <OutboxReview
             key={session.user.id + ':' + household.id}
             read={coordinator.readReviewRecords}

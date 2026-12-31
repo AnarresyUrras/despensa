@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { test, expect } from './fixture.mjs';
+import { test, expect, signIn, nav } from './fixture.mjs';
+import { isEphemeralCi, v2ApiUrl } from './environment.mjs';
 
 // Authorization is exercised over the actual private WebSocket, with the
 // fixture users' real auth tokens. No service credentials in the client.
@@ -62,4 +63,55 @@ test('private membership topics receive server-only payload-free invalidations a
   } finally {
     await Promise.all(channels.map(({ client, channel }) => client.removeChannel(channel)));
   }
+});
+
+
+test('browser joins its membership topic, refreshes peer changes and closes the gate when access cannot be confirmed', async ({ page, pairedHousehold: households }) => {
+  const { a, b, shared } = households;
+  const instanceId = await instance(a, shared.id);
+  const joins = [];
+  page.on('websocket', socket => {
+    socket.on('framesent', frame => {
+      // Do not retain or print protocol authentication fields.
+      if (typeof frame.payload !== 'string') return;
+      try {
+        const decoded = JSON.parse(frame.payload);
+        const [topicName, event, body] = Array.isArray(decoded) ? decoded.slice(2, 5) : [decoded.topic, decoded.event, decoded.payload];
+        if (event === 'phx_join') joins.push({ topic: topicName, private: body?.config?.private === true });
+      } catch { /* unrelated protocol frames */ }
+    });
+  });
+  await signIn(page, a);
+  // Hosted test projects retain the old rollout until expressly migrated.
+  if (!isEphemeralCi(process.env)) {
+    expect(joins.some(join => join.topic === 'realtime:items-' + shared.id)).toBe(true);
+    return;
+  }
+  await expect.poll(() => joins.some(join => join.topic === 'realtime:' + topic(instanceId) && join.private)).toBe(true);
+  expect(joins.some(join => join.topic === 'realtime:items-' + shared.id)).toBe(false);
+  await nav(page, 'Einkaufsliste');
+  const name = 'Fictional peer invalidation';
+  const result = await b.client.rpc('add_normalized_manual_shopping_item', {
+    p_household_id: shared.id, p_operation_id: randomUUID(), p_payload: { name }
+  });
+  expect(result.error).toBeNull();
+  const checkoff = page.getByRole('button', { name: name + ' abhaken', exact: true });
+  await expect(checkoff).toBeVisible({ timeout: 10000 });
+  // Simulate an RLS-filtered verification response to exercise the browser's
+  // fail-closed access state. Actual retirement and rejoin are verified in
+  // household_private_realtime.sql; no removal API exists yet.
+  const endpoint = new URL('/rest/v1/household_members', v2ApiUrl()).href;
+  const accessProbe = url => url.href.startsWith(endpoint) && url.searchParams.get('select')?.includes('membership_id');
+  await page.route(accessProbe, route => route.fulfill({ json: [], headers: { 'access-control-allow-origin': '*' } }));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByText('Haushaltszugriff nicht mehr bestätigt.', { exact: true })).toBeVisible({ timeout: 15000 });
+  await expect(checkoff).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Cloud-Daten erneut laden', exact: true })).toBeVisible();
+  await page.unroute(accessProbe);
+  await page.getByRole('button', { name: 'Cloud-Daten erneut laden', exact: true }).click();
+  await expect(page.getByText('Synchronisiert', { exact: true })).toBeVisible({ timeout: 25000 });
+  // Reload can return to the same verified instance without applying a stale
+  // payload or reusing a different membership's permissions.
+  await nav(page, 'Einkaufsliste');
+  await expect(checkoff).toBeVisible();
 });

@@ -106,3 +106,30 @@ Realtime shim; actual WebSocket behavior is verified only by the isolated
 Supabase run. Validate the managed project's Realtime policies and quotas
 before any production migration. See official [Realtime Authorization](https://supabase.com/docs/guides/realtime/authorization)
 and [Broadcast](https://supabase.com/docs/guides/realtime/broadcast).
+
+### Private client experiment (phase 3b)
+
+Only the isolated loopback V2 browser-test target can opt into the new
+transport (`VITE_PRIVATE_REALTIME_ENABLED=true` **and** the fixed disposable
+Supabase URL). Normalized clients join their verified own membership topic,
+never fall back to the legacy topic if verification fails, and consume only
+invalidations. Existing V1 clients continue using the existing path.
+
+Initial reads, notification refresh and reconnect check a fresh Auth identity
+and an exact RLS membership instance. A foreground or visible 30-second probe
+also checks access even while the outbox is busy. Loss or unconfirmed access
+closes the old write scope, clears confirmed displayed data and removes the
+channel. The same still-valid instance can be explicitly reloaded; a changed
+instance cannot reopen the previous in-memory scope. Actual queued operations
+also check the pinned membership ID when a runtime verifies authorization.
+The test distinguishes the real backend's private Broadcast/RLS behavior from
+a simulated RLS-filtered browser response used to verify clearing/reload.
+
+**Do not enable on a hosted or production project.** The durable outbox and
+receipt/cooking draft keys remain household-scoped for now; a restarted device
+must not automatically replay entries from a retired instance. Before any
+removal or rollout, add durable membership-instance keys, explicit handling
+of older unscoped operations, and membership-instance checks at the server's
+mutation boundary to cover an already in-flight request after rejoin. The
+current app cannot guarantee revocation of already downloaded files or a
+client that never reconnects. Old Postgres Changes publication remains intact.

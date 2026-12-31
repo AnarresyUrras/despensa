@@ -369,6 +369,15 @@ describe('DB-02: Authenticated outbox runtime', () => {
     expect(client.rpc).not.toHaveBeenCalled();
   });
 
+  test('does not dispatch when the currently pinned membership instance was replaced', async () => {
+    runtime = createOutboxRuntime({ ...dependencies, expectedMembershipId: '00000000-0000-4000-8000-000000000101' });
+    await enqueue();
+    membership.mockResolvedValue({ data: { household_id: HOUSEHOLD, user_id: USER, membership_id: '00000000-0000-4000-8000-000000000102' }, error: null });
+    expect((await runtime.processNext()).outcome).toBe('authorization_required');
+    expect(client.rpc).not.toHaveBeenCalled();
+    expect((await repository.list(scope)).length).toBe(1);
+  });
+
   test('does not dispatch an expired access token', async () => {
     await enqueue();
 
