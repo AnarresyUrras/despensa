@@ -50,6 +50,14 @@ test('imports a signed, multipage PDF invoice privately, resumes review and prev
   await expect(closeButtons).toHaveCount(2);
   await closeButtons.last().click();
   await expect(review).toHaveCount(0);
+  await nav(page,'Angebote');
+  for(const name of [/Fixture dry beans/iu,/Fixture apples/iu]){
+    const product=page.locator('.ux07-product-list').getByRole('button',{name});
+    await expect(product).toBeVisible({timeout:20000});await product.click();
+    const detail=page.getByRole('region',{name:new RegExp('Details: '+name.source,'iu')});
+    await expect(detail.getByText('Geschätzt üblich',{exact:true})).toBeVisible();
+    await expect(detail.locator('.ux07-price-summary strong')).toHaveText([/1,00\s*€/u,'–',/1,00\s*€/u]);
+  }
   // Reload restores the private invoice over the default app view. Navigate
   // to expenses again after dismissing it before repeating the import.
   await nav(page,'Ausgaben');

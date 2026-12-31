@@ -16,7 +16,7 @@ describe('confirmed product price timeline', () => {
     const data = fixture([purchase, purchase], new Map([['rice', { observations: [{ id: 'manual', date: today, shop: 'Rewe Markt', size: 400, unit: 'g', amountCents: 100 }] }]]));
     expect(data).toHaveLength(2);
     expect(data.find(row => row.source === 'purchase')).toMatchObject({ amountCents: 320, comparableQuantity: 1, unitCents: 320,
-      retailer: { id: 'rewe' }, kind: 'regular', unit: 'kg', packageCount: 2 });
+      retailer: { id: 'rewe' }, kind: 'regular', unit: 'kg', packageCount: 2, unallocatedCoupon:true });
     expect(data.find(row => row.source === 'catalog')).toMatchObject({ amountCents: 100, unitCents: 250,
       retailer: { id: 'rewe' }, kind: 'observed' });
   });

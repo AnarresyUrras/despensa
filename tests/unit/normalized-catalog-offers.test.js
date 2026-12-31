@@ -72,14 +72,14 @@ describe('normalized catalog and offers', () => {
   });
 });
 
-test('confirmed comparable purchases supply a reference but never invent a usual or target price', () => {
+test('confirmed compatible purchases initialize an estimated usual but never invent a target price', () => {
   const unknown = { key: 'paid-1', productId: id, date: '2026-03-16', retailer: { label: 'Fixture market' },
     source: 'purchase', kind: 'unknown', amountCents: 299, packSize: 400, packUnit: 'g', packageCount: 2 };
   const [row, unpriced] = projectNormalizedOffers([product, { ...product, id: otherId }], new Map(), [unknown]);
-  expect(row).toMatchObject({ hasReferencePrice: true, usualPrice: null, targetPrice: null, bestPrice: 1.495,
+  expect(row).toMatchObject({ hasReferencePrice: true, usualPrice: 1.5, usualEstimated: true, targetPrice: null, bestPrice: 1.495,
     lastPaid: unknown, offerSnapshot: null, priceHistory: [] });
   expect(unpriced.hasReferencePrice).toBe(false);
-  expect(verdictFor(row, 1.495, 400)).toBeNull();
+  expect(verdictFor(row, 1.5, 400)).toMatchObject({kind:'bad'});
   expect(normalizedOfferObservation(row, { id: observationId, shop: observation.shop, date: observation.date,
     draftPrice: '2,75' })).toBeNull();
   const edit = normalizedOfferEdit(observeNormalizedOffer(row), { ...form, targetPrice: '' }, id, [location]);
@@ -171,4 +171,18 @@ test('current volume is not inferred for a historical pieces-only purchase after
   expect(withVolume).toMatchObject({ hasReferencePrice: true, lastPaid: measured, lastPaidComparable: true,
     usualPrice: 0.99, usualEstimated: true, bestPrice: 0.99 });
   expect(withVolume.comparisonHistory).toHaveLength(1);
+});
+
+test('uses the earliest eligible paid price until a regular purchase is confirmed; excludes promotions and ambiguous coupons', () => {
+  const unknown = { key: 'first', productId: id, date: '2026-03-16', retailer: {label:'Fixture market'},
+    source:'purchase', kind:'unknown', amountCents:396, packSize:400, packUnit:'g', packageCount:4 };
+  const later = {...unknown,key:'later',date:'2026-03-17',amountCents:800};
+  const promotion = {...unknown,key:'promo',date:'2026-03-15',kind:'promotion',amountCents:100};
+  const coupon = {...unknown,key:'coupon',date:'2026-03-14',unallocatedCoupon:true};
+  const project = (history, pricing=new Map()) => projectNormalizedOffers([product],pricing,history)[0];
+  expect(project([later,unknown,promotion,coupon])).toMatchObject({usualPrice:.99,usualEstimated:true,offerSnapshot:null});
+  expect(project([promotion,coupon]).usualPrice).toBeNull();
+  expect(project([{...later,kind:'regular'},unknown]).usualPrice).toBe(2);
+  expect(project([later]).usualPrice).toBe(2);
+  expect(project([unknown],new Map([[id,prices]])).usualPrice).toBe(prices.usualCents/100);
 });

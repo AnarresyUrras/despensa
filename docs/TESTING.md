@@ -341,3 +341,14 @@ and authenticated desktop/mobile regression verifies the separate form, no
 preselection, saved (not unsaved) package suggestion, cancellation, successful
 historical correction, preserved product draft, and restoration when confirmed
 history becomes unavailable. The existing detail entry remains supported.
+
+#348 uses the earliest compatible, confirmed purchase line with unknown promotion
+status as the habitual-price estimate when no explicit manual or regular price
+exists. Regular purchases retain the quantity-weighted estimate. Known promotions,
+zero amounts, incompatible units and unallocated receipt coupons cannot initialize
+this estimate. The amount is normalized to the current package size; immutable
+paid lines, manual reference and target prices are untouched. Voids and historical
+corrections recalculate the estimate without backfill or new database writes.
+The photo receipt and delivery PDF authenticated tests verify the visible habitual
+price after real saves, including multipacks and bonus tender. Editing package
+metadata alone never persists the derived price as manual.

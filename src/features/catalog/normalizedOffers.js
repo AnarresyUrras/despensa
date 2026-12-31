@@ -29,10 +29,18 @@ export function projectNormalizedOffers(products, pricing, timeline) {
     const paid = (byProduct.get(product.id) ?? []).filter(row => row.source === 'purchase');
     const positivePaid = paid.filter(row => row.amountCents > 0);
     const manual = (offer?.observations ?? []).map(entry => ({ ...entry, price: entry.amountCents / 100 }));
-    const regular = positivePaid.filter(row => row.packUnit === packUnit && row.kind === 'regular');
+    const eligible = positivePaid.filter(row => row.packUnit === packUnit && !row.unallocatedCoupon);
+    const regular = eligible.filter(row => row.kind === 'regular');
+    // When the receipt does not specify whether a price is regular, use the
+    // earliest compatible confirmed net line as the initial habitual estimate.
+    // Keep this derived from history, so voids and size corrections recalculate
+    // it and metadata-only edits do not persist a misleading manual reference.
+    const firstPaid = eligible.filter(row => row.kind === 'unknown')
+      .sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key))[0];
     const regularCents = product.packSize && regular.length
       ? regular.reduce((sum, row) => sum + row.amountCents, 0) /
-        regular.reduce((sum, row) => sum + row.packSize * row.packageCount, 0) * product.packSize : null;
+        regular.reduce((sum, row) => sum + row.packSize * row.packageCount, 0) * product.packSize
+      : product.packSize && firstPaid ? firstPaid.amountCents / (firstPaid.packSize * firstPaid.packageCount) * product.packSize : null;
     const knownUsual = usualCents > 0 ? usualCents / 100 : regularCents === null || Math.round(regularCents) < 1 ? null : Math.round(regularCents) / 100;
     const referencePrices = [...observations.filter(row => row.amountCents > 0 && row.size > 0 &&
       product.packSize).map(row => row.amountCents / row.size * product.packSize / 100),

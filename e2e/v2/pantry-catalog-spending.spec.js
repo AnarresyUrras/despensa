@@ -399,6 +399,8 @@ test('retains the past package price after correcting pieces to volume, without 
   const row = page.locator('.ux07-product-list').getByRole('button', { name: new RegExp(name, 'u') });
   const detail = page.getByRole('region', { name: 'Details: ' + name });
   await row.click();
+  await expect(detail.locator('.ux07-price-summary strong')).toHaveText([/0,99\s*€/u, '–', /0,99\s*€/u]);
+  await expect(detail.getByText('Geschätzt üblich', { exact: true })).toBeVisible();
   await button(detail, 'Bearbeiten').click();
   await expect(label(page, 'Üblicher Preis (€)')).toHaveValue('');
   await label(page, 'Packungsgröße').fill('500');
