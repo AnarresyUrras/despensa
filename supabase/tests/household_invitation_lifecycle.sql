@@ -130,3 +130,5 @@ BEGIN
 END;
 $test$;
 ROLLBACK;
+
+SELECT 'PASS: household invitation lifecycle and rollback';
