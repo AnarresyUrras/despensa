@@ -44,7 +44,10 @@ export function ReceiptInvoicePreparation({ file, draft, formDraft, onParsed, on
       }
     }} style={{position:'fixed',inset:0,zIndex:1000,background:'rgba(0,0,0,.75)',overflowY:'auto',padding:16}}>
     <div className="card" style={{maxWidth:480,margin:'0 auto',padding:16}}>
-      <h2 ref={heading} tabIndex={-1}>{t('receipts.invoice.heading')}</h2>
+      <div style={{display:'flex',flexWrap:'wrap',alignItems:'center',justifyContent:'space-between',gap:12}}>
+        <h2 ref={heading} tabIndex={-1} style={{margin:0}}>{t('receipts.invoice.heading')}</h2>
+        <button type="button" className="secondary" disabled={locked} onClick={close}>{t('receipts.invoice.close')}</button>
+      </div>
       <p>{t('receipts.invoice.privacy')}</p>
       {!draft&&!failure&&<p role="status">{t('receipts.invoice.reading')}</p>}
       {failure&&<p role="alert">{t('receipts.invoice.error.'+failure)}</p>}

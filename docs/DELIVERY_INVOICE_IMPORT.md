@@ -46,3 +46,7 @@ their previous shape; no migration of historical data is required. Install and
 verify the migration before deploying a client that stores invoice metadata.
 All tests and fixtures in the repository are synthetic. A user's sample invoice
 was checked privately against the PDF.js reader, and was not committed.
+
+The invoice review has the same guarded close action beside the heading and
+at the end of the form; either exits without saving. Both stay disabled while
+a submission or pending sync locks the review (#340).
