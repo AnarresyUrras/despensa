@@ -7,16 +7,21 @@ test.describe('public product information without JavaScript', () => {
     const response = await page.goto('/welcome/de.html');
     expect(response.status()).toBe(200);
     expect(response.headers()['content-type']).toContain('text/html');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Wissen, was da ist. Besser planen.');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Vorratsmanager für deine Küche und deinen Gefrierschrank.');
     await expect(page.locator('html')).toHaveAttribute('lang', 'de');
     await expect(page.getByRole('link', { name: 'Deutsch', exact: true })).toHaveAttribute('aria-current', 'page');
     await page.getByRole('link', { name: 'Español', exact: true }).click();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Saber qué tienes. Planificar mejor.');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Organiza tu despensa y congelador en una sola app.');
     await expect(page.locator('html')).toHaveAttribute('lang', 'es');
     await page.getByRole('link', { name: 'English', exact: true }).click();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Know what you have. Plan better.');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your pantry inventory and freezer, in one app.');
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://www.squiroo.app/welcome/en.html');
-    await expect(page.getByRole('article')).toHaveCount(4);
+    await expect(page.getByRole('article')).toHaveCount(6);
+    await expect(page.getByRole('heading', { name: 'Receipts and prices' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Grocery spending' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'In your browser or on your home screen' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your household stays yours' })).toBeVisible();
+    await expect(page.locator('figure figcaption')).toHaveCount(2);
     await page.getByRole('link', { name: 'Open the app' }).first().click();
     await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', 'noindex,follow');
     await expect(page.locator('link[rel=manifest]')).toHaveAttribute('href', '/manifest.webmanifest');
@@ -55,7 +60,13 @@ test('keeps content and keyboard focus usable at narrow mobile and desktop width
       expect(bounds.x).toBeGreaterThanOrEqual(0);
       expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
       expect(bounds.height).toBeGreaterThanOrEqual(44);
-      expect(await page.locator('img').evaluateAll(elements => elements.every(element => element.complete && element.naturalWidth > 0))).toBe(true);
+      for (const image of await page.locator('img').all()) {
+        // The lower screenshot is intentionally lazy-loaded.
+        await image.scrollIntoViewIfNeeded();
+        await expect.poll(() => image.evaluate(element => element.complete && element.naturalWidth > 0)).toBe(true);
+      }
+      await expect(page.locator('figure img').first()).toHaveAttribute('width', '1440');
+      await expect(page.locator('figure img').last()).toHaveAttribute('width', '390');
     }
   }
 });

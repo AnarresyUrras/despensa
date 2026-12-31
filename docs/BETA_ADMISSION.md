@@ -24,8 +24,12 @@ with the hook configured, isolated from the existing V2 matrix. It uses
 synthetic accounts and local mail capture only; it checks actual Auth
 registration, confirmation requirement, existing login/recovery and cleanup.
 
-1. Run the synthetic SQL regression and full authentic V2 test matrix with the
+1. Run the synthetic SQL regression (grants, RLS, invoker mode and pure hook decisions) and full authentic V2 test matrix with the
    hook **disabled**. Confirm that existing application behavior is unchanged.
+   The migration role cannot impersonate the Auth service role in managed
+   Supabase; the separate real Auth check below proves the hook is callable
+   with its actual restricted privileges. Never add a role grant to permit
+   a SQL test to impersonate that service.
 2. On an independently verified disposable test stack, seed a fictional
    allowlisted email with a short expiry; use a different fictional email
    for a denied registration. Enable the Before User Created hook for that

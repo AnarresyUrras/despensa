@@ -1,4 +1,9 @@
 -- Synthetic email digests and hook events only. No Auth users are created.
+-- The local stack's migration role cannot SET ROLE supabase_auth_admin.
+-- Assert its actual grants, RLS policy and invoker mode, then exercise pure
+-- hook decisions as the migration role. The separate mandatory focused Auth
+-- workflow invokes the same hook as the real Supabase Auth service, proving
+-- its actual restricted access and never granting migration-role membership.
 BEGIN;
 DO $test$
 DECLARE
@@ -31,7 +36,14 @@ BEGIN
     OR has_table_privilege('supabase_auth_admin','squiroo_beta.admission','DELETE') THEN
     RAISE EXCEPTION 'Unexpected Auth role permissions';
   END IF;
-  SET LOCAL ROLE supabase_auth_admin;
+  IF NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+      WHERE n.nspname='squiroo_beta' AND c.relname='admission' AND c.relrowsecurity)
+    OR NOT EXISTS(SELECT 1 FROM pg_policies
+      WHERE schemaname='squiroo_beta' AND tablename='admission'
+        AND cmd='SELECT' AND roles=ARRAY['supabase_auth_admin']::name[])
+    OR EXISTS(SELECT 1 FROM pg_proc WHERE oid='public.check_beta_admission(jsonb)'::regprocedure AND prosecdef) THEN
+    RAISE EXCEPTION 'Beta hook security contract not enforced';
+  END IF;
   IF public.check_beta_admission(allowed_event) IS DISTINCT FROM '{}'::jsonb
     OR public.check_beta_admission(jsonb_set(allowed_event,'{user,email}',to_jsonb(upper(valid_email)))) IS DISTINCT FROM '{}'::jsonb THEN
     RAISE EXCEPTION 'Invited email rejected';
@@ -48,14 +60,11 @@ BEGIN
     OR public.check_beta_admission(NULL) IS DISTINCT FROM denial THEN
     RAISE EXCEPTION 'Unapproved admission accepted';
   END IF;
-  RESET ROLE;
 
   DELETE FROM squiroo_beta.admission WHERE email_digest=sha256(convert_to(valid_email,'UTF8'));
-  SET LOCAL ROLE supabase_auth_admin;
   IF public.check_beta_admission(allowed_event) IS DISTINCT FROM denial THEN
     RAISE EXCEPTION 'Revoked admission remained active';
   END IF;
-  RESET ROLE;
   RAISE NOTICE 'PASS: beta admission exact email, expiration, revocation, provider, anonymous and role boundaries';
 END;
 $test$;
