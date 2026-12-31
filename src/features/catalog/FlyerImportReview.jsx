@@ -11,6 +11,13 @@ const draftOf=candidate=>({name:candidate.name??'',price:String(candidate.priceC
   unit:candidate.unit??'g',validFrom:candidate.validFrom,validUntil:candidate.validUntil,condition:candidate.condition==='conditional'?'conditional':'',
   conditionText:candidate.conditionText??'',verified:false});
 
+const failureStageKeys = {'setup':'setup','pdf':'pdf','ocr-setup':'ocrSetup','pdf-page':'pdfPage','pdf-render':'pdfRender','pdf-text':'pdfText','pdf-cleanup':'pdfCleanup',image:'image',ocr:'ocr',evidence:'evidence',preview:'preview'};
+function failureMessage(t,failure){
+  const stage=t('flyer.stage.'+(failureStageKeys[failure.stage]??'setup'));
+  const reason=t('flyer.reason.'+(failure.code==='FLYER_TIMEOUT'?'timeout':failure.code==='FLYER_CANDIDATE_LIMIT'?'limit':failure.code==='FLYER_OCR_UNAVAILABLE'?'unavailable':'read'));
+  if(failure.page==null)return t('flyer.stageError',{stage,reason});
+  return t('flyer.pageFailed',{page:failure.page,stage,reason,remaining:failure.remainingPages.join(', ')});
+}
 function ReviewedCandidate({candidate,metadata,preview,context,t,formats,duplicateKeys,onConfirm}){
   const [form,setForm]=useState(()=>draftOf(candidate));
   const [expanded,setExpanded]=useState(false);
@@ -94,7 +101,8 @@ export function FlyerImportReview({confirmed,timeline,today,referenceRevision=0,
     e.preventDefault();
     const verified=verifiedManualFlyerMetadata(metadata);
     const pageNumbers=pdf?parseFlyerPageSelection(pageSelection):undefined;
-    if(!verified||pageNumbers===null||!files.length){setError('FLYER_FILE');return;}
+    if(pageNumbers===null){setError('FLYER_PAGE_SELECTION');return;}
+    if(!verified||!files.length){setError('FLYER_FILE');return;}
     const current=new AbortController();controller.current?.abort();controller.current=current;
     setError('');setBatch(null);setKeys(new Map());setProgress({current:0,total:0});
     try{
@@ -102,7 +110,19 @@ export function FlyerImportReview({confirmed,timeline,today,referenceRevision=0,
         if(controller.current===current)setProgress(value);
       }});
       if(controller.current===current&&!current.signal.aborted){setBatch(data);setComparisonRegion(data.metadata.region==='DE'?'':data.metadata.region);}
-    }catch(cause){if(controller.current===current&&!current.signal.aborted)setError(cause?.code||'FLYER_READ_FAILED');}
+    }catch(cause){if(controller.current===current&&!current.signal.aborted)setError(cause?.failure??cause?.code??'FLYER_READ_FAILED');}
+    finally{if(controller.current===current){controller.current=null;setProgress(null);}}
+  };
+  const retryRemaining=async()=>{
+    const prior=batch;
+    if(!pdf||progress||!prior?.incomplete?.remainingPages?.length||prior.candidates.length>=1000)return;
+    const current=new AbortController();controller.current?.abort();controller.current=current;
+    setError('');setProgress({current:0,total:prior.incomplete.remainingPages.length});
+    try{
+      const data=await read(files,{metadata:prior.metadata,pageNumbers:prior.incomplete.remainingPages,candidateLimit:1000-prior.candidates.length,
+        signal:current.signal,onProgress:value=>{if(controller.current===current)setProgress(value);}});
+      if(controller.current===current&&!current.signal.aborted)setBatch({...data,pages:[...prior.pages,...data.pages],candidates:[...prior.candidates,...data.candidates]});
+    }catch(cause){if(controller.current===current&&!current.signal.aborted)setError(cause?.failure??cause?.code??'FLYER_READ_FAILED');}
     finally{if(controller.current===current){controller.current=null;setProgress(null);}}
   };
   return <section className="card flyer-review" aria-label={t('flyer.heading')}>
@@ -120,12 +140,13 @@ export function FlyerImportReview({confirmed,timeline,today,referenceRevision=0,
         <Button type="submit" pending={Boolean(progress)}>{t('flyer.read')}</Button>
       </form>}
       {progress&&<p role="status">{t('flyer.progress',progress)}</p>}
-      {error&&<p role="alert">{t(error==='FLYER_PAGE_SELECTION'||error==='FLYER_PAGE_LIMIT'?'flyer.pageError':'flyer.error')}</p>}
+      {error&&<p role="alert">{(error==='FLYER_PAGE_SELECTION'||error==='FLYER_PAGE_LIMIT'||['FLYER_PAGE_SELECTION','FLYER_PAGE_LIMIT'].includes(error?.code))?t('flyer.pageError'):typeof error==='object'?failureMessage(t,error):t('flyer.error')}</p>}
       {batch&&<>
-        <p role="status">{t('flyer.result',{count:batch.candidates.length,pages:batch.pages.length})}</p>
+        <p role="status">{t(batch.incomplete?'flyer.partialResult':'flyer.result',{count:batch.candidates.length,pages:batch.pages.length})}</p>
+        {batch.incomplete&&<><p role="alert">{failureMessage(t,batch.incomplete)} {t('flyer.partialHint')}</p>{pdf&&batch.candidates.length<1000&&batch.incomplete.code!=='FLYER_CANDIDATE_LIMIT'&&<Button variant="outline" pending={Boolean(progress)} onClick={retryRemaining}>{t('flyer.retryRemaining')}</Button>}</>}
         <p>{t('flyer.regionHint')}</p>
         {batch.metadata.region==='DE'&&<label>{t('flyer.comparisonRegion')}<input maxLength={5} inputMode="numeric" value={comparisonRegion} onChange={e=>setComparisonRegion(e.target.value)}/></label>}
-        <Button variant="outline" onClick={()=>{setBatch(null);setFiles([]);setKeys(new Map());}}>{t('flyer.restart')}</Button>
+        <Button variant="outline" disabled={Boolean(progress)} onClick={()=>{setBatch(null);setFiles([]);setKeys(new Map());setError('');}}>{t('flyer.restart')}</Button>
         {batch.candidates.map((candidate,index)=>{
           const duplicateKeys=new Set([...keys.entries()].filter(([other])=>other<index).map(([,key])=>key));
           return <ReviewedCandidate key={index} candidate={candidate} metadata={batch.metadata} preview={batch.pages.find(p=>p.page===candidate.page)?.preview}

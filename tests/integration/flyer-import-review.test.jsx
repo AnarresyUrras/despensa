@@ -105,3 +105,22 @@ for(const lang of ['de','es','en'])test(`manual flyer has no URL field in ${lang
  fireEvent.submit(screen.getByRole('button',{name:tr('flyer.read'),exact:true}).closest('form'));
  await waitFor(()=>expect(reader).toHaveBeenCalledWith(expect.any(Array),expect.objectContaining({metadata:md})));
 });
+
+test('partial PDF retains reviewed candidate and retries the exact remaining pages without losing edits',async()=>{
+ const partial={metadata:md,pages:[{page:1,preview:'data:image/jpeg;base64,AA=='}],candidates:[candidate],incomplete:{code:'FLYER_TIMEOUT',stage:'ocr',page:2,remainingPages:[2,3]}};
+ const reader=vi.fn().mockResolvedValueOnce(partial).mockResolvedValueOnce({metadata:md,pages:[{page:2,preview:'data:image/jpeg;base64,AA=='},{page:3,preview:'data:image/jpeg;base64,AA=='}],candidates:[]});
+ render(<FlyerImportReview confirmed={confirmed} timeline={history} today={md.validFrom} t={t} formats={formats} read={reader}/>);
+ fireEvent.click(screen.getByRole('button',{name:'Prospekte prüfen (Pilot)',exact:true}));
+ fill('Gültige PLZ des Markts (oder DE für bundesweit)','12345');fill('Gültig ab',md.validFrom);fill('Gültig bis',md.validUntil);
+ fireEvent.change(screen.getByLabelText('Prospektdateien',{exact:true}),{target:{files:[new File(['fixture'],'fixture.pdf',{type:'application/pdf'})]}});
+ fill('PDF-Seitenauswahl (max. 80 Seiten pro Durchgang)','1-3');
+ fireEvent.submit(screen.getByRole('button',{name:'Prospekt lesen',exact:true}).closest('form'));
+ await screen.findByText(/Teilergebnis:/u);expect(screen.getByRole('alert').textContent).toContain('Seite 2: Texterkennung – Zeitlimit erreicht. Nicht gelesen: 2, 3.');
+ const row=within(screen.getByText(/Fixture milk.*0,99/u,{selector:'summary'}).closest('details'));
+ fill('Produktbezeichnung','Edited fixture',row);
+ fireEvent.click(screen.getByRole('button',{name:'Übrige PDF-Seiten erneut lesen',exact:true}));
+ await waitFor(()=>expect(screen.queryByText(/Teilergebnis:/u)).toBeNull());
+ expect(reader).toHaveBeenLastCalledWith(expect.any(Array),expect.objectContaining({pageNumbers:[2,3],candidateLimit:999}));
+ expect(row.getByLabelText('Produktbezeichnung',{exact:true}).value).toBe('Edited fixture');
+ expect(screen.getByText(/mögliche Preisangaben auf 3 Seiten/u)).toBeTruthy();
+});

@@ -4,12 +4,14 @@ const clean=v=>String(v??'').normalize('NFC').replace(/\s+/gu,' ').trim();
 const amountPattern=/^(\d{1,4})[.,](\d{2})\s*(?:€|EUR)?\s*[*¹²³⁴ᵃᵇᶜᵈ°]*$/iu;
 const measurePattern=/^(?:je\s*)?(?:(\d{1,3})\s*[x×]\s*)?(\d+(?:[.,]\d+)?)\s*-?\s*(kg|g|ml|l)\b/iu;
 const conditionPattern=/\b(?:mit\s+(?:Lid[lI1]\s*Plus|REWE\s*Bonus)|Lid[lI1]\s*Plus|REWE\s*Bonus|NORMA\s*Plus|Kaufland\s*Card(?:\s*XTRA)?|XTRA(?:[- ]?(?:Preis|Rabatt))?|Coupon|App[- ]?(?:Preis|Rabatt)|nur\s+mit|Kundenkarte)\b/iu;
+const moneyDiscountPattern=/^[−–—-]\s*(\d{1,4})[.,](\d{2})\s*(?:€|EUR)?\s*[*¹²³⁴ᵃᵇᶜᵈ°]*$/iu;
 const discountPattern=/(?:^|\s)[−-]\s*(\d{1,2})\s*%/u;
 const startPattern=/\bab\s+(?:(?:mo|di|mi|do|fr|sa|so)\.?\s*)?(\d{1,2})[.]\s*(\d{1,2})[.]/iu;
 const currency=value=>{
   const t=clean(value),m=t.match(amountPattern),d=t.match(/^[-–—][.,](\d{2})\s*[*¹²³⁴°]*$/u);
   return m?Number(m[1])*100+Number(m[2]):d?Number(d[1]):null;
 };
+const moneyDiscount=value=>{const m=clean(value).match(moneyDiscountPattern);return m?Number(m[1])*100+Number(m[2]):null;};
 export const hasPackageRange=value=>/\b\d+(?:[.,]\d+)?\s*(?:kg|g|ml|l)?\s*[-–—]\s*\d+(?:[.,]\d+)?\s*-?\s*(?:kg|g|ml|l)\b/iu.test(value);
 const size=value=>{
   const t=clean(value);
@@ -91,16 +93,82 @@ function localStart(text,metadata){
   return 'ambiguous';
 }
 const overlap=(a,b)=>Math.min(a.x1,b.x1)-Math.max(a.x0,b.x0)>Math.min(a.x1-a.x0,b.x1-b.x0)*.35&&Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0)>Math.min(a.h,b.h)*.35;
+// A dash-only price such as -.99 is valid; a signed monetary amount such as
+// -0.99 is a deduction, not an absolute price. PDF text may corroborate a
+// missing OCR minus only when the same visible amount occupies that box.
+function discountAmounts(boxes,native){
+  const signed=[];
+  for(const box of boxes){
+    const explicit=moneyDiscount(box.text),amount=currency(box.text);
+    if(box.score<.74)continue;
+    if(explicit>0){signed.push({box,amount:explicit});continue;}
+    if(!(amount>0))continue;
+    const sameSignedNative=native.some(n=>moneyDiscount(n.text)===amount&&overlap(n,box));
+    const minus=boxes.some(n=>n!==box&&/^[−–—-]$/u.test(n.text)&&n.x1<=box.x0+.003&&box.x0-n.x1<=.018&&
+      Math.min(n.y1,box.y1)-Math.max(n.y0,box.y0)>Math.min(n.h,box.h)*.4);
+    if(sameSignedNative||minus)signed.push({box,amount});
+  }
+  return signed;
+}
+function priceColumn(a,b){
+  const w=Math.min(a.x1-a.x0,b.x1-b.x0);
+  return Math.min(a.x1,b.x1)-Math.max(a.x0,b.x0)>.25*w;
+}
+function belowNear(a,b,span){
+  return b.y>a.y-.003&&b.y-a.y<=span&&priceColumn(a,b);
+}
+function labelled(box,boxes,pattern){
+  return boxes.some(label=>label!==box&&pattern.test(label.text)&&(
+    (Math.abs(label.y-box.y)<=Math.max(label.h,box.h)*.65&&label.x1<=box.x0+.005&&box.x0-label.x1<=.035)||
+    (label.y<=box.y&&box.y0-label.y1<=.012&&priceColumn(label,box))));
+}
+// Resolve only a unique local old/current pair with two actual visible prices.
+// A discount never creates a price by subtraction. Require exact cents and
+// compatible geometry; ambiguous pairs remain review evidence.
+function resolvePriceRoles(boxes,native){
+  const discounts=discountAmounts(boxes,native),discountBoxes=new Set(discounts.map(d=>d.box)),
+    positive=boxes.filter(b=>b.score>=.74&&currency(b.text)>0&&!discountBoxes.has(b)),
+    oldLabelled=new Set(positive.filter(b=>labelled(b,boxes,/^(?:statt|uvp|bisher|vorher|normalpreis|alter\s+preis)\s*:?$/iu))),
+    currentLabelled=new Set(positive.filter(b=>labelled(b,boxes,/^(?:jetzt|neuer\s+preis|nur)\s*:?$/iu))),
+    proposals=[],ambiguous=new Set();
+  for(const d of discounts){
+    const span=Math.min(.14,Math.max(.065,d.box.h*2.7));
+    const local=positive.filter(p=>belowNear(d.box,p,span));
+    // Dense or overlapping price cards are deliberately not resolved by a
+    // combinatorial search. Preserve their visible amounts only for review.
+    if(local.length>32){for(const p of local)ambiguous.add(p);continue;}
+    const pairs=[];
+    for(const old of local)for(const current of local){
+      if(old===current||currentLabelled.has(old)||oldLabelled.has(current)||currency(old.text)-currency(current.text)!==d.amount||
+        !belowNear(old,current,Math.min(.075,Math.max(.034,old.h+current.h))))continue;
+      pairs.push({d,old,current});
+    }
+    if(pairs.length===1)proposals.push(pairs[0]);
+    else if(pairs.length>1)for(const pair of pairs){ambiguous.add(pair.old);ambiguous.add(pair.current);}
+  }
+  const previous=new Set([...oldLabelled].filter(p=>!currentLabelled.has(p)));
+  for(const p of oldLabelled)if(currentLabelled.has(p))ambiguous.add(p);
+  for(const pair of proposals){
+    if(ambiguous.has(pair.old)||ambiguous.has(pair.current)||proposals.some(other=>other!==pair&&[other.old,other.current].some(b=>b===pair.old||b===pair.current))){ambiguous.add(pair.old);ambiguous.add(pair.current);continue;}
+    previous.add(pair.old);
+  }
+  // Signed discounts and explicitly labelled/resolved previous prices are not
+  // anchors. Keep them as nearby evidence for the actual current-price card.
+  return {excluded:new Set([...discountBoxes,...previous]),ambiguous};
+}
 // Native PDF text must corroborate visible boxes; never trust hidden price anchors.
 export function extractFlyerPage({items,nativeItems=[],width,height,page,metadata}={}){
   if(!Array.isArray(items)||items.length>4000||!Array.isArray(nativeItems)||nativeItems.length>12000||!Number.isFinite(width)||width<=0||!Number.isFinite(height)||height<=0||!Number.isInteger(page)||page<1||!metadata)return [];
   const boxes=items.map((item,i)=>geometry(item,width,height,i)).filter(Boolean);
-  const typical=median(boxes.filter(b=>currency(b.text)===null&&b.y>.08&&b.y<.96).map(b=>b.h));
-  const prices=boxes.filter(b=>b.score>=.74&&currency(b.text)>0&&b.h>=Math.max(typical*1.65,.017)&&b.y<.96);
+  const nativeBoxes=nativeItems.map((item,i)=>geometry(item,width,height,i+items.length)).filter(Boolean);
+  const roles=resolvePriceRoles(boxes,nativeBoxes);
+  const typical=median(boxes.filter(b=>currency(b.text)===null&&moneyDiscount(b.text)===null&&b.y>.08&&b.y<.96).map(b=>b.h));
+  const prices=boxes.filter(b=>b.score>=.74&&currency(b.text)>0&&!roles.excluded.has(b)&&b.h>=Math.max(typical*1.65,.017)&&b.y<.96);
   if(prices.length>150)return [];
   const ordinaryPage=boxes.some(b=>b.y<.14&&/dauerhaft\s+im\s+sortiment/iu.test(b.text));
-  const native=nativeItems.map((item,i)=>geometry(item,width,height,i+items.length)).filter(Boolean)
-    .filter(b=>currency(b.text)===null&&(size(b.text)||unitRate(b.text)||conditionPattern.test(b.text)||hasPackageRange(b.text))&&boxes.some(v=>currency(v.text)===null&&overlap(b,v)));
+  const native=nativeBoxes
+    .filter(b=>currency(b.text)===null&&((moneyDiscount(b.text)>0&&boxes.some(v=>currency(v.text)===moneyDiscount(b.text)&&overlap(b,v)))||
+      ((size(b.text)||unitRate(b.text)||conditionPattern.test(b.text)||hasPackageRange(b.text))&&boxes.some(v=>currency(v.text)===null&&overlap(b,v)))));
   return nearestBoxGroups([...boxes,...native],prices).map(({p,boxes,ambiguous})=>{
     const {measure,box,conflict}=canonicalMeasure(boxes),rates=boxes.map(b=>unitRate(b.text)).filter(Boolean);
     for(const b of boxes.filter(b=>/1\s*(kg|l)\s*=\s*$/iu.test(b.text))){
@@ -117,7 +185,7 @@ export function extractFlyerPage({items,nativeItems=[],width,height,page,metadat
     const reasons=['review-required'];
     if(!name)reasons.push('unknown-product');
     if(!measure)reasons.push(conflict?'conflicting-package':'unknown-quantity');
-    if(ambiguous)reasons.push('nearby-ambiguous-evidence');
+    if(ambiguous||roles.ambiguous.has(p))reasons.push('nearby-ambiguous-evidence');
     if(printedRateMatches===false)reasons.push('unit-price-mismatch');
     if(start==='ambiguous')reasons.push('ambiguous-start');
     if(boxes.some(b=>/^ab$/iu.test(b.text)&&distance(b,p)<.13))reasons.push('starting-price-only');
