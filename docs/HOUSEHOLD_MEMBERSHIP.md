@@ -72,3 +72,37 @@ effect of closing an account.
   API, Realtime or hosted authorization.
 - Production migration and application deployment require separate explicit
   approval and verified backup. No real household or production test writes.
+
+## Private Realtime transport (third phase, database foundation)
+
+The additive migration adds receive-only private Broadcast channels named
+`household-sync:<membership-instance>`, authorized by a current membership
+row owned by the authenticated user. Restrictive policies reserve this prefix
+from unrelated broad policies. The client cannot publish into the namespace.
+The server sends only an invalidation, with no business fields (the Realtime
+service may append its own random message UUID). Statement triggers notify
+current members once per touched household per insert/update/delete statement.
+The message does not grant data access; authenticated API reads remain subject
+to RLS. Retired membership topics are not reused on rejoin. A notification
+already queued in flight or an earlier message replay is not proof of access.
+
+The existing Postgres Changes publication is intentionally retained to avoid
+breaking open clients. This database-only phase is **not the cutover**. Next,
+update the normalized sync client to subscribe privately, pin the membership
+instance during authenticated reads, revalidate on reconnect/foreground and
+periodically, close write admission and clear stale displayed snapshots on
+access loss, and scope persisted outbox entries to that instance. Check full
+legacy/V2 compatibility and client recovery. Only after a verified rollout
+and old-client policy can the old publication be removed; until then the old
+DELETE metadata path is still present. No removal or account deletion API is
+introduced here. An offline device cannot be guaranteed to erase previously
+viewed information remotely.
+
+The SQL regression checks private fanout, read/insert denial, synthetic
+retirement and rejoining. The isolated V2 WebSocket test uses real authenticated
+member and outsider sessions to check subscription, notification delivery and
+send denial. The local SQL rehearsal uses PostgreSQL 17 with a provider-shaped
+Realtime shim; actual WebSocket behavior is verified only by the isolated
+Supabase run. Validate the managed project's Realtime policies and quotas
+before any production migration. See official [Realtime Authorization](https://supabase.com/docs/guides/realtime/authorization)
+and [Broadcast](https://supabase.com/docs/guides/realtime/broadcast).
