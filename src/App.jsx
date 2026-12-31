@@ -1615,6 +1615,7 @@ function App({ localeCatalogs } = {}) {
         {/* ANGEBOTE */}
         {tab === 'offers' && (
           <OffersView
+            key={supabase ? (session?.user?.id ?? 'none') + ':' + (household?.id ?? 'none') : 'local'}
             initialSelectedId={notificationTarget?.destination === 'offers' ? notificationTarget.entityId : undefined}
             catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={displayLocations}
             addCatalog={addCatalog} onScan={() => setScanTarget('catalog')}
@@ -1629,6 +1630,12 @@ function App({ localeCatalogs } = {}) {
             normalizedOffersReady={data.storageVersion !== 2 || normalizedOfferRead.ready}
             priceHistory={priceHistory} priceHistoryDate={todayStr}
             flyerConfirmedData={priceHistory ? confirmedPromotionData : null}
+            packageCorrection={data.storageVersion === 2 && cloudReady && expenseVoids.confirmed &&
+              confirmedData?.householdId === household?.id ? {
+                data: confirmedData, voided: expenseVoids.ids, today: todayStr,
+                busy: editingDisabled || navigationDisabled || adjustmentPending,
+                onSubmit: payload => runInventoryWorkflow('correct_normalized_purchase_packages', payload)
+              } : undefined}
             promotions={data.storageVersion === 2 ? {
               connection: { ...promotionRead, ready: Boolean(promotionRead.ready && confirmedPromotionData) },
               rows: currentPromotions, products: promotionProducts, today: promotionToday,
@@ -1686,6 +1693,7 @@ function App({ localeCatalogs } = {}) {
             optimizerContext={data.storageVersion === 2 && supabase && household?.id ? {
               client: supabase, householdId: household.id, userId: session?.user?.id, enabled: cloudReady,
               pricing: normalizedOfferRead.pricing, pricingReady: normalizedOfferRead.ready,
+              confirmedData: cloudReady && confirmedData?.householdId === household?.id ? confirmedData : null,
               voided: expenseVoids.ids, voidsReady: expenseVoids.confirmed,
               onApply: (payload, onSuccess) => runInventoryWorkflow('set_normalized_shopping_recommendations', payload, onSuccess)
             } : undefined}

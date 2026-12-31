@@ -246,11 +246,11 @@ export function ShoppingOptimizer({ data, items, context, recommendationRead, di
   );
 }
 
-export function ShoppingRecommendationNote({ plan, t, formats, disabled, onRemove }) {
+export function ShoppingRecommendationNote({ plan, t, formats, disabled, onRemove, sourceCurrent = true }) {
   return <div className="optimizer-annotation">
     <small>{key(t, 'annotation', { shop: plan.shop, count: number(formats, plan.packages),
       size: physical(t, formats, plan.packageSize, plan.unit) })}</small>
-    <small>{key(t, 'annotationPrice', { amount: money(formats, plan.estimatedCents), date: formats.formatDate(plan.observedOn) })}</small>
+    {sourceCurrent ? <small>{key(t, 'annotationPrice', { amount: money(formats, plan.estimatedCents), date: formats.formatDate(plan.observedOn) })}</small> : <small>{t('purchasePackageCorrection.staleRecommendation')}</small>}
     <button type="button" className="secondary" disabled={disabled} onClick={onRemove}>{key(t, 'remove')}</button>
   </div>;
 }

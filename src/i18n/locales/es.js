@@ -60,6 +60,19 @@ export const es = {
     "review.unit": "Unidad de medida incompatible",
     "review.noConfirmedPrice": "No hay precio de referencia confirmado del mismo canal"
   },
+  purchasePackageCorrection: {
+  "heading": "Corregir tamaños de compras anteriores",
+  "hint": "Solo se modifican las líneas seleccionadas expresamente. Se mantienen el importe pagado, el número de envases, las existencias y los ahorros registrados.",
+  "empty": "No hay líneas de compra confirmadas disponibles.",
+  "size": "Tamaño corregido del envase",
+  "unit": "Unidad corregida",
+  "corrected": "Nuevo precio unitario:",
+  "cross": "Confirmo que la unidad de medida se registró mal.",
+  "changed": "Los datos de compra han cambiado. Cierra y vuelve a abrir.",
+  "failed": "Corrección sin confirmar. Comprueba la sincronización y los datos de compra.",
+  "save": "Corregir líneas seleccionadas",
+  "staleRecommendation": "La referencia cambió o no está disponible. Vuelve a calcular la recomendación."
+},
   promotions: {
     "heading": "Promociones vigentes",
     "hint": "Solo promociones registradas manualmente con fuente y periodo de validez. Comprueba disponibilidad en la tienda antes de comprar.",

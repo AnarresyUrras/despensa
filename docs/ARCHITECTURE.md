@@ -1941,3 +1941,20 @@ with its historical quantity and amount per package, explicitly labelled as
 non-comparable. It does not become a current unit-price, a usual price, a
 target price, or a recommendation; only compatible evidence contributes to
 those calculations.
+
+### Explicit historical package correction (#341)
+
+Correcting the current catalog size remains independent of correcting earlier purchase
+lines. The V2 Offers product detail opens a review of confirmed, non-voided purchase
+lines. It previews paid amount and old/new unit price, selects nothing by default,
+and requires explicit confirmation of cross-dimension changes. The durable normalized
+workflow compares complete original purchase snapshots under the standard household
+lock, records the original evidence in the protected operation ledger, changes only
+selected `packSize`/`packUnit` fields, and returns exact affected purchase IDs. Paid
+amounts, package counts, historical reference/savings snapshots and all stock and
+movements remain unchanged. Live price derivatives consume the reconciled confirmed
+purchase ledger. A saved shopping recommendation whose cited observation no longer
+matches is still removable but no longer displays its old estimate as a quote.
+Install the additive migration `20270218_historical_package_correction.sql` before
+deploying the frontend, only after the usual explicit production authorization and
+verified backup. No historical records are rewritten by installation.

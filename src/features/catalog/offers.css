@@ -108,3 +108,9 @@
 }
 
 .ux07-product-list:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+
+.purchase-package-correction { margin-block: 1rem; }
+.purchase-package-correction fieldset { border: 0; min-width: 0; padding: 0; }
+.purchase-package-correction-row { padding-block: .75rem; border-bottom: 1px solid var(--border, #ccc); }
+.purchase-package-correction-row > label { display: flex; align-items: flex-start; gap: .5rem; }
+.purchase-package-correction input[type=checkbox] { width: auto; }

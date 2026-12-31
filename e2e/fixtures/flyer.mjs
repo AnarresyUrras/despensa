@@ -1,12 +1,12 @@
-export async function syntheticFlyer(page) {
-  const data=await page.evaluate(()=>{
+export async function syntheticFlyer(page,{quantity='Je 500 ml',price='0,99'}={}) {
+  const data=await page.evaluate(({quantity,price})=>{
     const canvas=document.createElement('canvas');canvas.width=1000;canvas.height=1500;
     const c=canvas.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,1000,1500);
     c.fillStyle='#111';c.font='bold 34px Arial';c.fillText('Fixture milk',100,245);
-    c.font='30px Arial';c.fillText('Je 500 ml',100,289);c.fillText('-20%',100,334);
-    c.fillStyle='#a22222';c.font='bold 100px Arial';c.fillText('0,99',150,445);
+    c.font='30px Arial';c.fillText(quantity,100,289);c.fillText('-20%',100,334);
+    c.fillStyle='#a22222';c.font='bold 100px Arial';c.fillText(price,150,445);
     return canvas.toDataURL('image/png').split(',')[1];
-  });
+  },{quantity,price});
   return {name:'synthetic-flyer.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')};
 }
 // A local, generated PDF: no copyrighted flyer artwork or actual retailer data.
