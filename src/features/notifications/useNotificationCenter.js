@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useHouseholdConsumptionRules } from '../inventory/useHouseholdConsumptionRules.js';
 import { consumptionCalendarDate } from '../../domain/inventory/consumptionRules.js';
 import { deriveNotifications, notificationStatus } from './notificationRules.js';
@@ -7,19 +7,34 @@ import {
   writeNotificationPreferences, writeNotificationState
 } from './notificationPersistence.js';
 
-export function useNotificationCenter({ client, householdId, userId, ready, enabled, stock, inventoryVersion, meals, offers, activePromotions }) {
-  const scope = client ? (householdId && userId ? JSON.stringify([userId, householdId]) : null) : 'local';
+export function useNotificationCenter({ client, consumptionClient = client, householdId, userId, membershipId, ready, enabled, stock, inventoryVersion, meals, offers, activePromotions }) {
+  const scoped = membershipId !== undefined;
+  const scopeReady = !scoped || ready;
+  const scope = useMemo(() => client
+    ? (householdId && userId && (scopeReady && (!scoped || membershipId)) ? { client, householdId, userId, membershipId } : null)
+    : { local: true }, [client, householdId, userId, scoped, membershipId, scopeReady]);
+  const activeScope = useRef(null);
   const [local, setLocal] = useState(readLocalNotifications);
   const [remote, setRemote] = useState(null);
   const [time, setTime] = useState(Date.now);
   const [savingScope, setSavingScope] = useState(null);
   const [saveError, setSaveError] = useState(null);
   const [refresh, setRefresh] = useState(0);
-  const writing = useRef(false);
+  const writing = useRef(null);
   const revision = useRef(0);
   const consumption = useHouseholdConsumptionRules({
-    client, householdId, available: ready, enabled: Boolean(enabled && scope), inventoryVersion
+    client: consumptionClient, householdId, available: ready, enabled: Boolean(enabled && scope), inventoryVersion
   });
+
+  useLayoutEffect(() => {
+    activeScope.current = scope;
+    writing.current = null;
+    ++revision.current;
+    setRemote(null);
+    setSavingScope(null);
+    setSaveError(null);
+    return () => { activeScope.current = null; };
+  }, [scope]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -39,14 +54,14 @@ export function useNotificationCenter({ client, householdId, userId, ready, enab
     let active = true;
     let pending = false;
     async function read() {
-      if (!active || pending || writing.current || navigator.onLine === false || document.visibilityState === 'hidden') return;
+      if (!active || pending || writing.current?.scope === scope || navigator.onLine === false || document.visibilityState === 'hidden') return;
       pending = true;
       const version = revision.current;
       try {
-        const data = await readPersonalNotifications(client, householdId, userId);
-        if (active && version === revision.current) setRemote({ scope, data, error: false });
+        const data = await readPersonalNotifications(client, householdId, userId, membershipId);
+        if (active && activeScope.current === scope && version === revision.current) setRemote({ scope, data, error: false });
       } catch {
-        if (active && version === revision.current) setRemote({ scope, data: null, error: true });
+        if (active && activeScope.current === scope && version === revision.current) setRemote({ scope, data: null, error: true });
       } finally {
         pending = false;
       }
@@ -63,7 +78,7 @@ export function useNotificationCenter({ client, householdId, userId, ready, enab
       window.removeEventListener('focus', read);
       window.removeEventListener('online', read);
     };
-  }, [client, scope, userId, householdId, ready, enabled, refresh]);
+  }, [client, scope, userId, householdId, membershipId, ready, enabled, refresh]);
 
   const personal = client ? (scope && remote?.scope === scope && remote?.data) || null : local;
   const items = personal && enabled ? deriveNotifications({
@@ -72,8 +87,9 @@ export function useNotificationCenter({ client, householdId, userId, ready, enab
   }).map(item => ({ ...item, status: notificationStatus(item, personal.states, time) })) : [];
   const canWrite = Boolean(personal && (!client || ready && navigator.onLine !== false) && savingScope !== scope);
   async function save(change, persist) {
-    if (!canWrite || writing.current) return false;
-    writing.current = true;
+    if (!canWrite || activeScope.current !== scope || writing.current?.scope === scope) return false;
+    const token = { scope };
+    writing.current = token;
     ++revision.current;
     setSavingScope(scope);
     setSaveError(null);
@@ -81,6 +97,7 @@ export function useNotificationCenter({ client, householdId, userId, ready, enab
     try {
       if (client) {
         await persist();
+        if (activeScope.current !== scope || writing.current !== token) return false;
         setRemote(previous => previous && previous.scope === scope ? { scope, data: next, error: false } : previous);
       } else {
         saveLocalNotifications(next);
@@ -88,26 +105,28 @@ export function useNotificationCenter({ client, householdId, userId, ready, enab
       }
       return true;
     } catch {
-      setSaveError(scope);
+      if (activeScope.current === scope && writing.current === token) setSaveError(scope);
       return false;
     } finally {
-      writing.current = false;
-      setSavingScope(null);
-      setRefresh(previous => previous + 1);
+      if (activeScope.current === scope && writing.current === token) {
+        writing.current = null;
+        setSavingScope(null);
+        setRefresh(previous => previous + 1);
+      }
     }
   }
 
   return {
     items, preferences: personal?.preferences, ready: Boolean(personal), error: Boolean(scope && remote?.scope === scope && remote?.error || scope && saveError === scope),
-    canWrite, saving: savingScope === scope, forecastsUnavailable: Boolean(client && !consumption.confirmed),
+    canWrite, saving: Boolean(scope && savingScope === scope), forecastsUnavailable: Boolean(client && !consumption.confirmed),
     retry: () => { setRefresh(previous => previous + 1); consumption.retry(); },
-    setPreferences: value => save(previous => ({ ...previous, preferences: value }), () => writeNotificationPreferences(client, householdId, userId, value)),
+    setPreferences: value => save(previous => ({ ...previous, preferences: value }), () => writeNotificationPreferences(client, householdId, userId, value, membershipId)),
     setStatus: (id, status) => {
       const now = Date.now();
       const value = { status, changedAt: new Date(now).toISOString(),
         until: status === 'snoozed' ? new Date(now + 24 * 60 * 60 * 1000).toISOString() : null };
       return save(previous => ({ ...previous, states: new Map(previous.states).set(id, value) }),
-        () => writeNotificationState(client, householdId, userId, id, value));
+        () => writeNotificationState(client, householdId, userId, id, value, membershipId));
     }
   };
 }

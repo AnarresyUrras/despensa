@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, signIn, signInViaUi, nav } from './fixture.mjs';
+import { isEphemeralCi } from './environment.mjs';
 
 const day = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const button = (page, name) => page.getByRole('button', { name, exact: true });
@@ -53,6 +54,15 @@ test('v2 notification center synchronizes personal state, isolates households, r
   const overlap = restockNotice('Hinweis-Bohnen');
   const explicitRestock = restockNotice('Hinweis-Linsen');
   const readShopping = () => rows(a.client.from('household_items').select('id,data').eq('household_id', hid).eq('kind', 'shopping'));
+  const scopedRequests = [], legacyWrites = [];
+  if (isEphemeralCi(process.env)) {
+    page.on('request', request => {
+      if (request.method() !== 'POST') return;
+      const path = new URL(request.url()).pathname;
+      if (/\/rpc\/membership_write_notification_/u.test(path)) scopedRequests.push({ path, payload: request.postDataJSON() });
+      if (/\/rest\/v1\/notification_(preferences|personal_state)$/u.test(path)) legacyWrites.push(path);
+    });
+  }
   await signIn(page, a);
   await nav(page, 'Benachrichtigungen');
   await expect(notices(page, 'expiry')).toHaveCount(1);
@@ -128,6 +138,15 @@ test('v2 notification center synchronizes personal state, isolates households, r
     await button(page, 'Einstellungen speichern').click();
     await expect(notices(page, 'expiry')).toHaveCount(0);
     expect(await rows(b.client.from('notification_preferences').select('*').eq('household_id', hid))).toEqual([]);
+    if (isEphemeralCi(process.env)) {
+      const pin = (await rows(a.client.from('household_members').select('membership_id').eq('household_id', hid).eq('user_id', a.id).single())).membership_id;
+      expect(scopedRequests).toEqual(expect.arrayContaining([
+        expect.objectContaining({ path: '/rest/v1/rpc/membership_write_notification_state', payload: expect.objectContaining({ p_household_id: hid, p_membership_id: pin, p_status: 'snoozed' }) }),
+        expect.objectContaining({ path: '/rest/v1/rpc/membership_write_notification_preferences', payload: expect.objectContaining({ p_household_id: hid, p_membership_id: pin, p_expiry: false }) })
+      ]));
+      expect(scopedRequests.every(request => !Object.hasOwn(request.payload, 'p_user_id'))).toBe(true);
+      expect(legacyWrites).toEqual([]);
+    }
     await expect(notices(peer, 'expiry')).toHaveCount(1);
     await rpc(a.client, 'adjust_normalized_closed_stock', { p_household_id: hid, p_operation_id: randomUUID(), p_payload: { stockId, delta: -3 } });
     await expect(notices(peer, 'expiry')).toHaveCount(0, { timeout: 10_000 });
@@ -175,4 +194,36 @@ test('v2 freezer and verified relevant promotion reminders navigate to exact ent
   await expect(page.locator('[data-notification-promotion="' + encodeURIComponent(promotionId) + '"]')).toBeFocused();
   await expect(page.getByRole('region', { name: 'Details: ' + product.name })).toBeVisible();
   expect(await rows(a.client.from('household_items').select('id,data').eq('household_id', hid).order('id'))).toEqual(before);
+});
+
+test('scoped notification endpoints reject stale and foreign instances and preserve personal preferences', async ({ households }) => {
+  test.skip(!isEphemeralCi(process.env), 'Membership guard is not deployed to hosted environments');
+  const { a, b, c, shared, isolated } = households;
+  async function instance(user, hid) {
+    return (await rows(user.client.from('household_members').select('membership_id').eq('household_id', hid).eq('user_id', user.id).single())).membership_id;
+  }
+  const [ownerId, peerId, outsideId] = await Promise.all([instance(a, shared.id), instance(b, shared.id), instance(c, isolated.id)]);
+  const base = { p_household_id: shared.id };
+  const old = randomUUID();
+  const preference = { p_expiry_days: 8, p_freezer_days: 180, p_offer_days: 30, p_expiry: false, p_freezer: true, p_low: true, p_restock: true, p_offer: true };
+  const state = { p_notification_key: 'fictional-notice', p_status: 'read', p_changed_at: new Date().toISOString(), p_snoozed_until: null };
+  for (const [name,args] of [
+    ['read_notification_preferences', {}], ['read_notification_states', { p_after: null }],
+    ['write_notification_preferences', preference], ['write_notification_state', state]
+  ]) {
+    for (const [actor,pin] of [[a,old], [a,peerId], [b,ownerId], [c,outsideId]]) {
+      const result = await actor.client.rpc('membership_' + name, { ...base, ...args, p_membership_id: pin });
+      expect(result.error?.code).toBe('42501');
+    }
+  }
+  expect(await rpc(a.client, 'membership_write_notification_preferences', { ...base, ...preference, p_membership_id: ownerId })).toBe(true);
+  expect(await rpc(a.client, 'membership_write_notification_state', { ...base, ...state, p_membership_id: ownerId })).toBe(true);
+  expect(await rpc(a.client, 'membership_read_notification_preferences', { ...base, p_membership_id: ownerId })).toMatchObject([{ user_id: a.id, expiry_days: 8, expiry: false }]);
+  expect(await rpc(a.client, 'membership_read_notification_states', { ...base, p_membership_id: ownerId, p_after: null })).toMatchObject([{ user_id: a.id, notification_key: 'fictional-notice', status: 'read' }]);
+  expect(await rpc(a.client, 'membership_read_notification_states', { ...base, p_membership_id: ownerId, p_after: 'fictional-notice' })).toEqual([]);
+  expect(await rpc(b.client, 'membership_read_notification_preferences', { ...base, p_membership_id: peerId })).toEqual([]);
+  expect(await rpc(b.client, 'membership_read_notification_states', { ...base, p_membership_id: peerId, p_after: null })).toEqual([]);
+  // A membership-scoped API cannot be used to write for a different actor.
+  expect(await rpc(b.client, 'membership_write_notification_preferences', { ...base, ...preference, p_expiry_days: 2, p_membership_id: peerId })).toBe(true);
+  expect(await rpc(a.client, 'membership_read_notification_preferences', { ...base, p_membership_id: ownerId })).toMatchObject([{ user_id: a.id, expiry_days: 8 }]);
 });

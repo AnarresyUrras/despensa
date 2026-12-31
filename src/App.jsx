@@ -969,7 +969,7 @@ function App({ localeCatalogs } = {}) {
   const currentPromotions = promotionRead.ready && confirmedPromotionData
     ? promotionRows(promotionRead.items, promotionProducts, promotionStock, promotionShopping, promotionToday) : [];
   const center = useNotificationCenter({
-    client: supabase, householdId: household?.id, userId: session?.user?.id, ready: cloudReady,
+    client: supabase, consumptionClient: settingsClient, householdId: household?.id, userId: session?.user?.id, membershipId: settingsMembership, ready: cloudReady,
     enabled: tab === 'notifications', stock: displayStock, inventoryVersion: data.stock, meals: data.freezerMeals,
     activePromotions: data.storageVersion === 2 ? currentPromotions : undefined,
     offers: data.storageVersion === 2 ? (normalizedOfferRead.ready ? projectNormalizedOffers(data.products, normalizedOfferRead.pricing) : []) : data.catalog
@@ -1482,7 +1482,7 @@ function App({ localeCatalogs } = {}) {
           />
         )}
 
-        {tab === 'notifications' && <NotificationCenter key={JSON.stringify([session?.user?.id, household?.id])}
+        {tab === 'notifications' && <NotificationCenter key={settingsKey}
           center={center} onNavigate={openNotification} actionsDisabled={navigationDisabled || editingDisabled}
           isRestockListed={product => hasRestockShoppingItem(shoppingItems, product)}
           onAddRestock={supabase && cloudReady ? (product, rule) => runInventoryWorkflow(
