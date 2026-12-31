@@ -25,6 +25,7 @@ const nodeTests = [
   'inventory-actions',
   'logic',
   'node-engine',
+  'membership-workflow-boundary',
   'normalize',
   'normalized-household',
   'legacy-location-selection',

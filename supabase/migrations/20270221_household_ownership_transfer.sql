@@ -92,7 +92,7 @@ BEGIN
   SELECT m.user_id INTO target_user FROM public.household_members m
     WHERE m.household_id=p_household_id AND m.membership_id=p_target_membership_id
       AND m.role='member' AND m.user_id<>actor
-    FOR UPDATE;
+    FOR NO KEY UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Target membership unavailable' USING ERRCODE='PT409';
   END IF;

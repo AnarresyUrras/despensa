@@ -157,3 +157,39 @@ in-flight requests and older clients), and coordinate the rollout and legacy
 publication cutover. The private transport flag remains restricted to the
 disposable loopback stack. No changes to production, existing households or
 commercial provider settings.
+
+### Scoped mutation boundary (phase 4a, additive server foundation)
+
+The new normalized workflow facade is security-invoker, has a fixed
+search path and a static allowlist of existing workflow signatures. It
+calls a narrow helper in a non-exposed schema to validate the authenticated
+actor's exact membership UUID and lock the membership, active v2 storage
+contract and household in that order. The target RPC still validates its own
+payload, permissions and receipt. The separate consumption catch-up facade
+revalidates membership in its own transaction before doing work.
+
+Scoped operation UUIDs bind to exactly one membership instance in a private,
+RLS-enabled ledger. A successful retry on that same instance uses the
+existing operation receipt; a new/retired instance cannot adopt it. The
+binding rolls back with a rejected mutation. Legacy, already-recorded
+operations are not silently adopted. Bindings retain opaque instance IDs
+even after retirement; household deletion cascades them. Account erasure
+must later address the associated audit records, not delete shared stock.
+
+The owner transfer's target row uses a no-key-update lock, compatible with
+an in-flight membership key-share lock. Ownership updates change role,
+not membership identity. Future revocation must acquire the retiring
+membership lock before the household lock, then verify the lifecycle
+revision; do not introduce removal APIs in this phase.
+
+The facade is additive: legacy endpoints remain accessible, so this is not
+a global cutoff. A legacy request racing a scoped request or acting after
+rejoin cannot be claimed blocked until the legacy routes are closed.
+A local PostgreSQL 17 rehearsal observed the actual row-lock wait during
+synthetic retirement and during ownership transfer, with neither duplicate
+mutation nor deadlock. The SQL test rolls back all synthetic fixture writes;
+the real isolated API test sends concurrent identical operation requests.
+Next connect the isolated private-client outbox and catch-up calls, test
+in-flight/rejoin through that browser path, audit direct RPC and Storage
+paths and plan explicit old-client recovery. No hosted/production
+activation, member removal, account erasure or change to data access.

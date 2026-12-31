@@ -114,7 +114,7 @@ try {
 
   // SQL regression scripts are destructive only to their own rolled-back
   // fixtures. Run before parallel browser workers while database is empty.
-  for (const name of ['normalized_due_meal_plan.sql', 'normalized_consumption_daily_job.sql', 'normalized_shopping_recommendations.sql', 'normalized_linked_recipe_shopping.sql', 'normalized_measured_cooking.sql', 'normalized_recipe_labels.sql', 'budget_classification.sql', 'active_promotions.sql', 'normalized_pantry_stock_transfer.sql', 'delivery_invoice_purchase.sql', 'catalog_package_correction.sql', 'historical_package_correction.sql', 'household_invitation_lifecycle.sql', 'household_ownership_transfer.sql', 'household_private_realtime.sql']) {
+  for (const name of ['normalized_due_meal_plan.sql', 'normalized_consumption_daily_job.sql', 'normalized_shopping_recommendations.sql', 'normalized_linked_recipe_shopping.sql', 'normalized_measured_cooking.sql', 'normalized_recipe_labels.sql', 'budget_classification.sql', 'active_promotions.sql', 'normalized_pantry_stock_transfer.sql', 'delivery_invoice_purchase.sql', 'catalog_package_correction.sql', 'historical_package_correction.sql', 'household_invitation_lifecycle.sql', 'household_ownership_transfer.sql', 'household_private_realtime.sql', 'household_membership_mutation_boundary.sql']) {
     const output = command('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', join(root, 'supabase/tests', name)], { env: pgEnv });
     if (!output.includes('PASS:')) throw new Error('SQL fixture failed: ' + name);
     console.log('PASS: ' + name);
@@ -125,7 +125,7 @@ try {
   const kitchenAutoResult = command('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', join(root, 'supabase/tests', 'kitchen_auto_locations.sql')], { env: pgEnv });
   if (!kitchenAutoResult.includes('PASS:')) throw new Error('Kitchen auto location SQL fixture failed.');
   console.log('PASS: kitchen_auto_locations.sql');
-  if (sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0' || sql('select count(*) from public.household_issued_invites') !== '0') throw new Error('SQL regression left fixture rows behind.');
+  if (sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0' || sql('select count(*) from public.household_issued_invites') !== '0' || sql('select count(*) from squiroo_mutation.operation_memberships') !== '0') throw new Error('SQL regression left fixture rows behind.');
   const testEnv = {
     ...env, E2E_V2_TARGET: 'ephemeral-ci', E2E_V2_LOCAL_RUN_ID: runId,
     E2E_V2_LOCAL_PACING_FILE: join(process.env.RUNNER_TEMP, runId + '.auth-pacing'),
@@ -146,7 +146,7 @@ try {
   if (sql('select count(*) from public.households') !== '0' ||
       sql('select count(*) from auth.users') !== '0' ||
       sql('select count(*) from storage.objects') !== '0' ||
-      sql('select count(*) from public.household_issued_invites') !== '0') throw new Error('Fixture teardown did not remove all synthetic records.');
+      sql('select count(*) from public.household_issued_invites') !== '0' || sql('select count(*) from squiroo_mutation.operation_memberships') !== '0') throw new Error('Fixture teardown did not remove all synthetic records.');
   console.log('PASS: all v2 fixtures cleaned from ephemeral stack.');
   console.log('Ephemeral setup + SQL + browser wall time (s): ' + ((Date.now()-start)/1000).toFixed(1));
 } finally {

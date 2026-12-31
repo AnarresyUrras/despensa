@@ -174,3 +174,31 @@ test('legacy pending actions are quarantined on browser restart while the curren
   }), [record.scopeKey, operationId]);
   expect(stored).toBe('pending');
 });
+
+test('membership-scoped RPC validates current member and receipt binding through the real API', async ({ households }) => {
+  test.skip(!isEphemeralCi(process.env), 'Membership guard is not deployed to hosted environments');
+  const { a, b, c, shared, isolated } = households;
+  const [ownerId, peerId, outsideId] = await Promise.all([instance(a, shared.id), instance(b, shared.id), instance(c, isolated.id)]);
+  const request = {
+    p_household_id: shared.id, p_membership_id: peerId, p_operation_id: randomUUID(),
+    p_workflow: 'add_normalized_manual_shopping_item', p_payload: { name: 'Fictional scoped action' }
+  };
+  const submit = (actor, args = request) => actor.client.rpc('run_membership_inventory_workflow', args);
+  for (const [actor, args] of [[a, request], [c, request], [b, { ...request, p_membership_id: ownerId }], [b, { ...request, p_membership_id: outsideId }]]) {
+    const rejected = await submit(actor, args);
+    expect(rejected.error?.code).toBe('42501');
+  }
+  // The actual API sends two concurrent requests with the same operation ID.
+  // One commits and the other returns its receipt, never another shopping row.
+  const concurrent = await Promise.all([submit(b), submit(b)]);
+  expect(concurrent.every(response => response.error === null)).toBe(true);
+  expect(concurrent.map(response => response.data.replayed).sort()).toEqual([false, true]);
+  const created = concurrent.find(response => response.data.replayed === false);
+  const replayed = concurrent.find(response => response.data.replayed === true);
+  expect(replayed.data).toEqual({ ...created.data, replayed: true });
+  const deniedReceipt = await submit(a, { ...request, p_membership_id: ownerId });
+  expect(deniedReceipt.error?.code).toBe('42501');
+  const rows = await b.client.from('household_items').select('id').eq('household_id', shared.id).eq('id', created.data.shoppingId);
+  expect(rows.error).toBeNull();
+  expect(rows.data).toEqual([{ id: created.data.shoppingId }]);
+});
