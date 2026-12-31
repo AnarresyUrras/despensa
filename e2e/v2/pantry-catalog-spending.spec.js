@@ -300,3 +300,209 @@ test('confirmed paid prices enter product timelines, regular trends use comparab
   await expect(history.getByText(/Manuell beobachtet · 1 × 500 g/u)).toBeVisible();
   expect(await items(households, 'purchase')).toEqual(purchases);
 });
+
+test('corrects package metadata on a purchased product without a manual reference price', async ({ page, ownerHousehold: households }) => {
+  const { a, shared } = households;
+  const name = 'Fixture beverage size correction';
+  const location = (await items(households, 'location')).find(row => row.type === 'cabinet');
+  const existing = await a.client.rpc('create_normalized_manual_stock', { p_household_id: shared.id, p_operation_id: randomUUID(), p_payload: {
+    name, ean: '', locationId: location.id, freezerLayoutId: null, freezerBoxId: null,
+    stockUnit: 'packages', packSize: 330, packUnit: 'ml', closed: 3, opened: 1,
+    openedRemaining: 200, remainingEstimated: true, min: 0, expiry: ''
+  }});
+  expect(existing.error).toBeNull();
+  const product = (await items(households, 'product')).find(row => row.id === existing.data.productId);
+  await signIn(page, a);
+  await nav(page, 'Ausgaben');
+  await button(page, 'Einkauf erfassen').click();
+  const form = page.locator('form').filter({ has: button(page, 'Einkauf speichern') });
+  await label(form, 'Geschäft').fill('Fixture size market');
+  await label(form, 'Neues Geschäft oder abweichenden Namen bestätigen').check();
+  await label(form, 'Beschreibung').fill(name);
+  await label(form, 'Betrag (€)').fill('2.30');
+  await select(form, 'Zuordnung').selectOption('existing');
+  await select(form, 'Produkt').selectOption(product.id);
+  await select(form, 'Lagerort').selectOption(location.id);
+  await label(form, 'Anzahl').fill('1');
+  await select(form, 'Angebot').selectOption('no');
+  await button(form, 'Einkauf speichern').click();
+  await expect(form).toHaveCount(0, { timeout: 25000 });
+  const stockBefore = (await items(households, 'stock')).find(row => row.id === existing.data.stockId);
+  expect(stockBefore).toMatchObject({ closed: 4, opened: 1, openedRemaining: 200, remainingEstimated: true });
+  const purchases = await items(households, 'purchase');
+  expect(purchases).toHaveLength(1);
+  expect(purchases[0].lines[0]).toMatchObject({ packSize: 330, packUnit: 'ml', packageCount: 1, amountCents: 230 });
+  const readOffer = async () => {
+    const { data, error } = await a.client.from('normalized_catalog_offers').select('data').eq('household_id', shared.id).eq('product_id', product.id).maybeSingle();
+    expect(error).toBeNull();
+    return data ?? null;
+  };
+  expect(await readOffer()).toBeNull();
+  await nav(page, 'Angebote');
+  const productButton = page.locator('.ux07-product-list').getByRole('button', { name: new RegExp(name, 'u') });
+  await productButton.click();
+  const detail = page.getByRole('region', { name: 'Details: ' + name });
+  await button(detail, 'Bearbeiten').click();
+  const size = label(page, 'Packungsgröße');
+  await expect(size).toHaveValue('330');
+  await expect(label(page, 'Üblicher Preis (€)')).toHaveValue('');
+  await expect(label(page, 'Zielpreis (€)')).toHaveValue('');
+  await size.fill('100');
+  await button(page, 'Speichern').click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Restmenge' })).toBeVisible();
+  await size.fill('500');
+  await select(page, 'Einheit').selectOption('g');
+  await button(page, 'Speichern').click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Restmenge' })).toBeVisible();
+  await select(page, 'Einheit').selectOption('ml');
+  page.once('dialog', dialog => dialog.dismiss());
+  await button(page, 'Speichern').click();
+  await expect(size).toHaveValue('500');
+  expect((await items(households, 'product')).find(row => row.id === product.id)).toEqual(product);
+  page.once('dialog', dialog => dialog.accept());
+  await button(page, 'Speichern').click();
+  await persisted(households, 'product', row => row.id === product.id && row.packSize === 500 && row.packUnit === 'ml');
+  await expect(detail).toBeVisible({ timeout: 15000 });
+  await expect(detail.getByText(/500 ml/u)).toBeVisible();
+  expect((await items(households, 'stock')).find(row => row.id === stockBefore.id)).toEqual(stockBefore);
+  expect(await items(households, 'purchase')).toEqual(purchases);
+  expect(await readOffer()).toBeNull();
+  await page.reload();
+  await nav(page, 'Angebote');
+  await productButton.click();
+  await button(detail, 'Bearbeiten').click();
+  await expect(size).toHaveValue('500');
+  await expect(label(page, 'Üblicher Preis (€)')).toHaveValue('');
+  await expect(label(page, 'Zielpreis (€)')).toHaveValue('');
+});
+
+test('retains the past package price after correcting pieces to volume, without a fabricated price per litre', async ({ page, ownerHousehold: households }) => {
+  const { a, shared } = households;
+  const id = 'product-' + randomUUID();
+  const purchaseId = randomUUID();
+  const name = 'Fixture receipt beverage';
+  const location = (await items(households, 'location')).find(row => row.type === 'cabinet');
+  const receipt = await a.client.rpc('register_normalized_purchase', { p_household_id: shared.id, p_operation_id: purchaseId, p_purchase: {
+    id: purchaseId, date: new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date()),
+    store: 'Fixture receipt market', retailerId: 'retailer-' + randomUUID(), createRetailer: true,
+    currency: 'EUR', totalCents: 396, couponCents: 0,
+    newProducts: [{ id, name, categoryId: null, ean: '', stockUnit: 'packages' }],
+    lines: [{ id: 'line-1', description: name, productId: id, locationId: location.id, packageCount: 4,
+      packSize: 1, packUnit: 'pieces', amountCents: 396, onOffer: null }]
+  }});
+  expect(receipt.error).toBeNull();
+  const stockBefore = await items(households, 'stock');
+  const purchases = await items(households, 'purchase');
+  expect(purchases[0].lines[0]).toMatchObject({ packageCount: 4, packSize: 1, packUnit: 'pieces', amountCents: 396 });
+  await signIn(page, a);
+  await nav(page, 'Angebote');
+  const row = page.locator('.ux07-product-list').getByRole('button', { name: new RegExp(name, 'u') });
+  const detail = page.getByRole('region', { name: 'Details: ' + name });
+  await row.click();
+  await expect(detail.locator('.ux07-price-summary strong')).toHaveText([/0,99\s*€/u, '–', /0,99\s*€/u]);
+  await expect(detail.getByText('Geschätzt üblich', { exact: true })).toBeVisible();
+  await button(detail, 'Bearbeiten').click();
+  await expect(label(page, 'Üblicher Preis (€)')).toHaveValue('');
+  await label(page, 'Packungsgröße').fill('500');
+  await select(page, 'Einheit').selectOption('ml');
+  page.once('dialog', dialog => dialog.accept());
+  await button(page, 'Speichern').click();
+  await persisted(households, 'product', product => product.id === id && product.packSize === 500 && product.packUnit === 'ml');
+  await expect(detail.getByText(/Einheit nicht vergleichbar/u)).toBeVisible({ timeout: 15000 });
+  await page.reload();
+  await nav(page, 'Angebote');
+  await row.click();
+  await expect(detail.getByText(/500 ml/u)).toBeVisible();
+  await expect(detail.getByText(/Letzter Einkauf.*3,96\s*€.*0,99\s*€.*Einheit nicht vergleichbar/u)).toBeVisible();
+  await expect(detail.locator('.ux07-price-summary strong')).toHaveText(['–', '–', '–']);
+  await expect(detail.getByText('Grundpreis üblich: –', { exact: true })).toBeVisible();
+  await expect(button(detail, 'Gekauft')).toBeDisabled();
+  expect(await items(households, 'stock')).toEqual(stockBefore);
+  expect(await items(households, 'purchase')).toEqual(purchases);
+  const { data: offer, error } = await a.client.from('normalized_catalog_offers').select('data').eq('household_id', shared.id).eq('product_id', id).maybeSingle();
+  expect(error).toBeNull();
+  expect(offer).toBeNull();
+});
+
+test('corrects a selected historical package while retaining paid amount, other sizes and stock', async ({ page, ownerHousehold: households }) => {
+  const {a,shared}=households;
+  const id='product-'+randomUUID(), name='Fixture corrected historical drink';
+  const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin'}).format(new Date());
+  const location=(await items(households,'location')).find(row=>row.type==='cabinet');
+  const retailer='retailer-'+randomUUID();
+  const buy=async (description,size,amount,first)=>{
+    const purchaseId=randomUUID();
+    const response=await a.client.rpc('register_normalized_purchase',{p_household_id:shared.id,p_operation_id:purchaseId,p_purchase:{
+      id:purchaseId,date,store:'Fixture historical market',retailerId:retailer,createRetailer:first,currency:'EUR',totalCents:amount,couponCents:0,
+      ...(first?{newProducts:[{id,name,categoryId:null,ean:'',stockUnit:'packages'}]}:{}),
+      lines:[{id:'row',description,productId:id,locationId:location.id,packageCount:4,packSize:size,packUnit:'ml',amountCents:amount,onOffer:false}] }});
+    expect(response.error).toBeNull();
+    return purchaseId;
+  };
+  const updateProductSize=async packSize=>{
+    const current=(await items(households,'product')).find(row=>row.id===id);
+    const stocks=(await items(households,'stock')).filter(row=>row.productId===id).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+    const result=await a.client.rpc('mutate_normalized_catalog_offer',{p_household_id:shared.id,p_operation_id:randomUUID(),
+      p_payload:{id,expectedProduct:current,product:{...current,packSize},expectedOffer:null,offer:null,expectedStocks:stocks}});
+    expect(result.error).toBeNull();
+  };
+  const incorrect=await buy('Wrong package fixture',1000,396,true);
+  await updateProductSize(750);
+  const genuine=await buy('Other package fixture',750,600,false);
+  await updateProductSize(500);
+  const originals=await items(households,'purchase');
+  const stock=await items(households,'stock'),logs=await items(households,'log');
+  await signIn(page,a);
+  await nav(page,'Angebote');
+  await page.locator('.ux07-product-list').getByRole('button',{name:new RegExp(name,'u')}).click();
+  const detail=page.getByRole('region',{name:'Details: '+name});
+  const open=button(detail,'Packungsgrößen früherer Einkäufe korrigieren');
+  const form=page.getByRole('form',{name:'Packungsgrößen früherer Einkäufe korrigieren'});
+  const selected=form.locator('.purchase-package-correction-row').filter({hasText:'Wrong package fixture'});
+  const save=button(form,'Ausgewählte Kaufzeilen korrigieren');
+  await open.click();
+  await expect(form.getByRole('checkbox')).toHaveCount(2);
+  await expect(save).toBeDisabled();
+  await selected.getByRole('checkbox').check();
+  await label(selected,'Korrigierte Packungsgröße').fill('500');
+  await expect(selected.getByText(/1,98/u)).toBeVisible();
+  await button(form,'Abbrechen').click();
+  expect(await items(households,'purchase')).toEqual(originals);
+  await button(detail,'Bearbeiten').click();
+  const editName=label(page,'Name');
+  const editSize=label(page,'Packungsgröße');
+  await editName.fill('Fixture unsaved edit');
+  await editSize.fill('620');
+  const changeHistory=button(page,'Kaufhistorie ändern');
+  await changeHistory.click();
+  await expect(form.getByRole('checkbox')).toHaveCount(2);
+  await expect(save).toBeDisabled();
+  await selected.getByRole('checkbox').check();
+  await expect(label(selected,'Korrigierte Packungsgröße')).toHaveValue('500');
+  await expect(selected.getByText(/1,98/u)).toBeVisible();
+  await button(form,'Abbrechen').click();
+  await expect(editName).toHaveValue('Fixture unsaved edit');
+  await expect(editSize).toHaveValue('620');
+  expect(await items(households,'purchase')).toEqual(originals);
+  await changeHistory.click();
+  await selected.getByRole('checkbox').check();
+  await expect(label(selected,'Korrigierte Packungsgröße')).toHaveValue('500');
+  await save.click();
+  await persisted(households,'purchase',row=>row.id===incorrect && row.lines[0].packSize===500);
+  await expect(form).toHaveCount(0,{timeout:15000});
+  await expect(editName).toHaveValue('Fixture unsaved edit');
+  await expect(editSize).toHaveValue('620');
+  expect((await items(households,'product')).find(row=>row.id===id)).toMatchObject({name,packSize:500,packUnit:'ml'});
+  await button(page,'Abbrechen').click();
+  const after=await items(households,'purchase');
+  expect(after.find(row=>row.id===incorrect)).toEqual({...originals.find(row=>row.id===incorrect),
+    lines:[{...originals.find(row=>row.id===incorrect).lines[0],packSize:500}]});
+  expect(after.find(row=>row.id===genuine)).toEqual(originals.find(row=>row.id===genuine));
+  expect(await items(households,'stock')).toEqual(stock);
+  expect(await items(households,'log')).toEqual(logs);
+  await page.reload();
+  await nav(page,'Angebote');
+  await page.locator('.ux07-product-list').getByRole('button',{name:new RegExp(name,'u')}).click();
+  await open.click();
+  await expect(selected.getByText(/500 ml/u)).toBeVisible();
+});

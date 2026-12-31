@@ -155,7 +155,8 @@ test('reads a receipt photo with real OCR and books the reviewed v2 purchase and
   await paidProduct.click();
   const detail = page.getByRole('region', { name: new RegExp('Details: ' + product, 'iu') });
   await expect(detail.getByText('Bestätigter Einkauf', { exact: true })).toBeVisible();
-  await expect(detail.locator('.ux07-price-summary')).toContainText('–');
+  await expect(detail.getByText('Geschätzt üblich', { exact: true })).toBeVisible();
+  await expect(detail.locator('.ux07-price-summary strong')).toHaveText([/3,49\s*€/u, '–', /3,49\s*€/u]);
 
 
   // A fresh scan of the same receipt reuses the actual committed product data.

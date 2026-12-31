@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { createI18n, createLocaleFormatters } from '../../src/i18n/index.js';
 import { de } from '../../src/i18n/locales/de.js';
 import { OffersView } from '../../src/features/catalog/OffersView.jsx';
+import { projectNormalizedOffers, observeNormalizedOffer } from '../../src/features/catalog/normalizedOffers.js';
 import { createCatalogActions } from '../../src/features/catalog/catalogActions.js';
 import { lastPrice, verdictFor } from '../../src/features/catalog/priceRules.js';
 import { createBarcodeActions } from '../../src/features/inventory/barcodeActions.js';
@@ -146,4 +147,45 @@ describe('I18N-07 catalog and offers', () => {
       ean, name: product.name, size: '500', unit: 'g', defaultLocationId: 'location-1'
     });
   });
+});
+
+
+test('does not turn a derived usual price into a manual price when correcting an existing product', () => {
+  const id = 'product-00000000-0000-4000-8000-000000000001';
+  const raw = { id, name: 'Fictional beverage', packSize: 330, packUnit: 'ml', ean: '',
+    defaultLocationId: locations[0].id, categoryId: null, stockUnit: 'packages' };
+  const observation = { productId: id, key: 'paid-1', date: '2026-03-16', retailer: { label: 'Fixture market' },
+    source: 'purchase', kind: 'regular', amountCents: 230, packSize: 330, packUnit: 'ml', packageCount: 1 };
+  const [row] = projectNormalizedOffers([raw], new Map(), [observation]);
+  expect(row.usualPrice).toBe(2.3);
+  const stock = { id: 'stock-1', productId: id, closed: 2, opened: 1, openedRemaining: 200 };
+  const runInventoryWorkflow = vi.fn((_action, _payload, done) => { done(); return true; });
+  const setEditing = vi.fn();
+  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+  vi.stubGlobal('confirm', confirm);
+  const data = { storageVersion: 2, householdId: 'fixture-household', stock: [stock] };
+  const dependencies = { dataRef: { current: data }, normalizedOffers: { ready: true, locations, refresh: vi.fn() },
+    editing: { id, observed: observeNormalizedOffer(row) }, setEditing, setMessage: vi.fn(), runInventoryWorkflow };
+  const { saveCatalog } = createCatalogActions(dependencies);
+  fixture({ normalizedData: data, catalogView: [row], isEditing: selected => selected === id, saveCatalog });
+  const size = screen.getByLabelText('Packungsgröße');
+  expect(screen.getByLabelText('Üblicher Preis (€)').value).toBe('');
+  expect(screen.getByLabelText('Zielpreis (€)').value).toBe('');
+  fireEvent.change(size, { target: { value: '100' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+  expect(screen.getByRole('alert').textContent).toContain('Restmenge');
+  expect(runInventoryWorkflow).not.toHaveBeenCalled();
+  fireEvent.change(size, { target: { value: '500' } });
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+  expect(runInventoryWorkflow).not.toHaveBeenCalled();
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+  expect(runInventoryWorkflow).toHaveBeenCalledTimes(1);
+  expect(runInventoryWorkflow.mock.calls[0].slice(0, 2)).toEqual(['mutate_normalized_catalog_offer', {
+    id, product: { ...raw, packSize: 500 }, expectedProduct: raw,
+    expectedOffer: null, offer: null, expectedStocks: [stock]
+  }]);
+  expect(setEditing).toHaveBeenCalledWith(null);
+  expect(dependencies.normalizedOffers.refresh).toHaveBeenCalledOnce();
 });

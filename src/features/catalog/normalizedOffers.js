@@ -24,14 +24,23 @@ export function projectNormalizedOffers(products, pricing, timeline) {
     const observations = (offer?.observations ?? []).filter(entry => entry.unit === packUnit);
     const comparable = observations.filter(entry => !product.packSize || entry.size === product.packSize);
     const usualCents = offer?.usualCents ?? 0;
-    const paid = (byProduct.get(product.id) ?? []).filter(row =>
-      row.source === 'purchase' && (product.packUnit == null || row.packUnit === packUnit));
+    // A real purchase remains visible even after correcting the current
+    // physical unit. Its historical quantity must never be reinterpreted.
+    const paid = (byProduct.get(product.id) ?? []).filter(row => row.source === 'purchase');
     const positivePaid = paid.filter(row => row.amountCents > 0);
     const manual = (offer?.observations ?? []).map(entry => ({ ...entry, price: entry.amountCents / 100 }));
-    const regular = positivePaid.filter(row => row.packUnit === packUnit && row.kind === 'regular');
+    const eligible = positivePaid.filter(row => row.packUnit === packUnit && !row.unallocatedCoupon);
+    const regular = eligible.filter(row => row.kind === 'regular');
+    // When the receipt does not specify whether a price is regular, use the
+    // earliest compatible confirmed net line as the initial habitual estimate.
+    // Keep this derived from history, so voids and size corrections recalculate
+    // it and metadata-only edits do not persist a misleading manual reference.
+    const firstPaid = eligible.filter(row => row.kind === 'unknown')
+      .sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key))[0];
     const regularCents = product.packSize && regular.length
       ? regular.reduce((sum, row) => sum + row.amountCents, 0) /
-        regular.reduce((sum, row) => sum + row.packSize * row.packageCount, 0) * product.packSize : null;
+        regular.reduce((sum, row) => sum + row.packSize * row.packageCount, 0) * product.packSize
+      : product.packSize && firstPaid ? firstPaid.amountCents / (firstPaid.packSize * firstPaid.packageCount) * product.packSize : null;
     const knownUsual = usualCents > 0 ? usualCents / 100 : regularCents === null || Math.round(regularCents) < 1 ? null : Math.round(regularCents) / 100;
     const referencePrices = [...observations.filter(row => row.amountCents > 0 && row.size > 0 &&
       product.packSize).map(row => row.amountCents / row.size * product.packSize / 100),
@@ -61,6 +70,7 @@ export function projectNormalizedOffers(products, pricing, timeline) {
         targetPrice: offer?.targetCents > 0 ? offer.targetCents / 100 : null,
         bestPrice: referencePrices.length ? Math.min(...referencePrices) : knownUsual,
         lastPaid: paid[0] ?? null,
+        lastPaidComparable: Boolean(product.packUnit && paid[0]?.packUnit === product.packUnit),
         comparisonHistory: [...manual, ...paidHistory].sort((a, b) => a.date.localeCompare(b.date))
       } : {})
     };
@@ -82,12 +92,16 @@ export function normalizedOfferEdit(observed, draft, id, locations) {
   const sizeText = String(draft.packSize ?? '').trim();
   const packSize = sizeText ? Number(sizeText.replace(',', '.')) : null;
   const packUnit = packSize === null ? null : unitToWire[draft.unit];
-  const usualCents = catalogCents(draft.usualPrice);
+  const usualText = String(draft.usualPrice ?? '').trim();
+  const usualCents = catalogCents(usualText);
   const targetText = String(draft.targetPrice ?? '').trim();
   const targetCents = targetText ? catalogCents(targetText) : 0;
   const location = locations.find(entry => entry.id === draft.defaultLocationId);
   const defaultLocationId = draft.defaultLocationId || null;
-  if (!productPattern.test(id) || !name || name.length > 300 || usualCents === null || usualCents < 1 ||
+  // An existing product does not require the creation of a pricing sidecar.
+  // Blank inputs are not a zero price, and an existing offer may not be erased here.
+  const metadataOnly = old !== null && observed.expectedOffer === null && !usualText && !targetText;
+  if (!productPattern.test(id) || !name || name.length > 300 || (!metadataOnly && (usualCents === null || usualCents < 1)) ||
       targetCents === null || (packSize !== null && (!Number.isFinite(packSize) || packSize <= 0 ||
       packSize > Number.MAX_SAFE_INTEGER || !packUnit || (packUnit === 'pieces' && !Number.isSafeInteger(packSize)))) ||
       (defaultLocationId !== null && (!location || (defaultLocationId !== old?.defaultLocationId &&
@@ -98,7 +112,32 @@ export function normalizedOfferEdit(observed, draft, id, locations) {
   const product = { ...(old ?? { id, categoryId: null, stockUnit: 'packages' }), name, ean,
     stockUnit: old?.stockUnit ?? 'packages', defaultLocationId, packSize, packUnit };
   return { id, expectedProduct: old, expectedOffer: observed?.expectedOffer ?? null,
-    product, offer: { ...offer, usualCents, targetCents } };
+    product, offer: metadataOnly ? null : { ...offer, usualCents, targetCents } };
+}
+
+export function catalogPackageChanged({ expectedProduct, product }) {
+  return Boolean(expectedProduct && product && (expectedProduct.packSize !== product.packSize ||
+    expectedProduct.packUnit !== product.packUnit));
+}
+
+// Package contents belong to the product master, hence all current placements
+// share this correction. A complete stock snapshot makes the confirmation
+// conditional on those placements still being unchanged at commit time.
+export function inspectCatalogPackageCorrection(data, request) {
+  if (!catalogPackageChanged(request)) return null;
+  const expectedStocks = (data.stock ?? []).filter(stock => stock.productId === request.id)
+    .map(stock => structuredClone(stock)).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const { packSize, packUnit } = request.product;
+  for (const stock of expectedStocks) {
+    if (stock.openedRemaining !== null && (packSize === null || packUnit !== request.expectedProduct.packUnit ||
+        stock.openedRemaining > stock.opened * packSize)) {
+      return { error: 'catalog.validation.packageRemainder' };
+    }
+    if (packSize !== null && (stock.closed + stock.opened) * packSize > Number.MAX_SAFE_INTEGER) {
+      return { error: 'catalog.validation.packageCapacity' };
+    }
+  }
+  return { expectedStocks };
 }
 
 export function normalizedOfferObservation(product, { shop, draftPrice, id, date, removeId } = {}) {
@@ -159,12 +198,17 @@ export function normalizedOfferPurchaseDraft(product, shop, observation, makeId 
 
 export function isNormalizedCatalogOfferMutation(value) {
   const keys = ['id','expectedProduct','expectedOffer','product','offer'];
-  if (!value || Object.keys(value).length !== keys.length || !keys.every(key => Object.hasOwn(value, key)) ||
+  if (!value || !keys.every(key => Object.hasOwn(value, key)) ||
+      Object.keys(value).some(key => !keys.includes(key) && key !== 'expectedStocks') ||
       !productPattern.test(value.id) ||
       [value.expectedProduct, value.product].some(product => product !== null && product?.id !== value.id)) return false;
+  if (Object.hasOwn(value, 'expectedStocks') && (!catalogPackageChanged(value) || !Array.isArray(value.expectedStocks) ||
+      value.expectedStocks.some(stock => !stock || typeof stock.id !== 'string' || stock.productId !== value.id) ||
+      new Set(value.expectedStocks.map(stock => stock.id)).size !== value.expectedStocks.length)) return false;
   const validOffer = offer => offer && Number.isSafeInteger(offer.usualCents) && offer.usualCents > 0 &&
     Number.isSafeInteger(offer.targetCents) && offer.targetCents >= 0 &&
     Array.isArray(offer.observations) && offer.observations.length <= 150;
   return (value.expectedOffer === null || validOffer(value.expectedOffer)) &&
-    (value.product === null ? value.expectedProduct !== null && value.offer === null : validOffer(value.offer));
+    (value.product === null ? value.expectedProduct !== null && value.offer === null :
+      (value.offer === null ? value.expectedProduct !== null && value.expectedOffer === null : validOffer(value.offer)));
 }

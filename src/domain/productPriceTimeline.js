@@ -35,7 +35,7 @@ export function productPriceTimeline({ data, pricing, voided, today }) {
   const observations = [];
   const seen = new Set();
   const seenPurchases = new Set();
-  function append({ key, productId, date, retailerId, store, amountCents, packSize, packUnit, packageCount, source, onOffer }) {
+  function append({ key, productId, date, retailerId, store, amountCents, packSize, packUnit, packageCount, source, onOffer, unallocatedCoupon }) {
     const time = calendarDay(date);
     const conversion = units.get(packUnit);
     const quantity = packSize * packageCount;
@@ -49,7 +49,8 @@ export function productPriceTimeline({ data, pricing, voided, today }) {
     observations.push({
       key, productId, date, retailer: retailerInfo(retailers, retailerId, store), source,
       kind: source === 'catalog' ? 'observed' : onOffer === true ? 'promotion' : onOffer === false ? 'regular' : 'unknown',
-      amountCents, packSize, packageCount, packUnit, unit: conversion[0], unitCents, comparableQuantity
+      amountCents, packSize, packageCount, packUnit, unit: conversion[0], unitCents, comparableQuantity,
+      ...(unallocatedCoupon ? { unallocatedCoupon: true } : {})
     });
   }
   for (const purchase of data.purchases ?? []) {
@@ -57,7 +58,8 @@ export function productPriceTimeline({ data, pricing, voided, today }) {
     const lines = purchase.lines ?? [];
     const coupon = purchase.couponCents ?? 0;
     const subtotal = lines.reduce((sum, line) => sum + line.amountCents, 0);
-    if (!cents(coupon) || !cents(subtotal) || !lines.every(line => cents(line.amountCents) && identifier(line.id)) ||
+    if (!cents(coupon) || !cents(subtotal) || !lines.every(line => identifier(line.id) && (cents(line.amountCents) ||
+        (purchase.invoice?.source === 'rewe-delivery' && line.invoiceAdjustment === 'deposit-return' && line.productId === null && Number.isSafeInteger(line.amountCents) && line.amountCents < 0))) ||
       new Set(lines.map(line => line.id)).size !== lines.length || subtotal - coupon !== purchase.totalCents) continue;
     seenPurchases.add(purchase.id);
     for (const line of lines) {
@@ -65,7 +67,7 @@ export function productPriceTimeline({ data, pricing, voided, today }) {
       append({ key: JSON.stringify(['purchase', purchase.id, line.id]), productId: line.productId,
         date: purchase.date, retailerId: purchase.retailerId, store: purchase.store, amountCents: line.amountCents,
         packSize: line.packSize, packUnit: line.packUnit, packageCount: line.packageCount,
-        source: 'purchase', onOffer: line.onOffer });
+        source: 'purchase', onOffer: line.onOffer, unallocatedCoupon: coupon > 0 });
     }
   }
   for (const [productId, offer] of pricing) {

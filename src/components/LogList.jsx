@@ -1,5 +1,5 @@
 import { useAppLocale } from '../i18n/appLocale.js';
-import { ArrowDownToLine, ArrowUpFromLine } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, ArrowLeftRight } from 'lucide-react';
 
 export function LogList({ entries, empty, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
@@ -8,7 +8,7 @@ export function LogList({ entries, empty, t: translator, formats: formatters }) 
   return entries.map(x => (
     <div className="item-row card" key={x.id}>
       <div className="item-main">
-        {x.type === 'in'
+        {x.type === 'move' ? <ArrowLeftRight aria-label={t('shared.log.move')} style={{ color: 'var(--color-muted)' }}/> : x.type === 'in'
           ? <ArrowDownToLine style={{ color: 'var(--color-success)' }}/>
           : <ArrowUpFromLine style={{ color: 'var(--color-danger)' }}/>}
 
@@ -27,8 +27,8 @@ export function LogList({ entries, empty, t: translator, formats: formatters }) 
       </div>
 
       <div className="portion">
-        <b style={{ color: x.type === 'in' ? 'var(--color-success)' : 'var(--color-danger)' }}>
-          {x.type === 'in' ? '+' : '−'}{x.qty}
+        <b style={{ color: x.type === 'move' ? 'var(--color-muted)' : x.type === 'in' ? 'var(--color-success)' : 'var(--color-danger)' }}>
+          {x.type === 'move' ? '' : x.type === 'in' ? '+' : '−'}{x.qty}
         </b>
         <small>{x.unit || t('shared.log.portions')}</small>
       </div>

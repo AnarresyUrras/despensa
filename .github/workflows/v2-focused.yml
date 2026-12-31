@@ -22,6 +22,7 @@ jobs:
           node-version-file: package.json
           cache: npm
       - run: npm ci
+      - uses: ./.github/actions/verified-paddle-models
       - run: node --test e2e/v2/*.test.mjs
       - run: npm run lint && npm test && npm run build
       - run: npx playwright install --with-deps chromium
