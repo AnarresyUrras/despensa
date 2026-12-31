@@ -3,7 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { HouseholdSettings } from '../../src/features/household/HouseholdSettings.jsx';
 
 const household = { id: 'fictional-home', name: 'Fictional home' };
-const setup = (rpc, props = {}) => render(<HouseholdSettings cloudEnabled signedIn household={household} client={{ rpc }} {...props}/>);
+const setup = (rpc, props = {}) => render(<HouseholdSettings cloudEnabled signedIn household={household} client={{ rpc: (name, args) => name === 'get_household_invitation'
+  ? Promise.resolve({ data: { role: 'member', code: null, revision: '00000000-0000-4000-8000-000000000001' } }) : rpc(name, args) }} {...props}/>);
 const checkbox = () => screen.getByRole('checkbox', { name: 'E-Mail-Hinweise' });
 const result = (enabled, verified = true) => ({ data: { enabled, verified }, error: null });
 

@@ -116,3 +116,54 @@ test('closing a tab before its first shopping write is dispatched preserves the 
     await expect(button(reopened, name + ' abhaken')).toHaveCount(1);
   } finally { await context.setOffline(false); }
 });
+
+test('owner rotates and disables an invitation while existing members keep access', async ({ page, households }) => {
+  const { a, b, c, shared } = households;
+  await signIn(page, a);
+  await nav(page, 'Einstellungen');
+  await button(page, 'Einladungscode anzeigen').click();
+  await expect(page.locator('.settings-code')).toHaveText(shared.joinCode);
+  await button(page, 'Einladungscode erneuern').click();
+  await button(page, 'Abbrechen').click();
+  expect((await a.client.rpc('get_household_invitation', { p_household_id: shared.id })).data).toMatchObject({ role: 'owner', code: shared.joinCode });
+  await button(page, 'Einladungscode erneuern').click();
+  await button(page, 'Bestätigen').click();
+  await expect(page.getByText('Einladung aktualisiert.', { exact: true })).toBeVisible();
+  await button(page, 'Einladungscode anzeigen').click();
+  const next = await page.locator('.settings-code').textContent();
+  expect(next).not.toBe(shared.joinCode);
+  expect(next).toMatch(/^[A-F0-9]{32}$/);
+  const own = await b.client.rpc('get_household_invitation', { p_household_id: shared.id });
+  expect(own.error).toBeNull();
+  expect(own.data).toMatchObject({ role: 'member', code: next });
+  const denied = await b.client.rpc('change_household_invitation', {
+    p_household_id: shared.id, p_expected_revision: own.data.revision, p_enable: false
+  });
+  expect(denied.error?.code).toBe('42501');
+  const unrelated = await c.client.rpc('get_household_invitation', { p_household_id: shared.id });
+  expect(unrelated.data).toBeNull();
+  const old = await c.client.rpc('join_household', { invite_code: shared.joinCode });
+  expect(old.error?.code).toBe('P0001');
+
+  await button(page, 'Einladungen deaktivieren').click();
+  await button(page, 'Bestätigen').click();
+  await expect(page.getByText('Einladungen sind deaktiviert.', { exact: true })).toBeVisible();
+  const revoked = await c.client.rpc('join_household', { invite_code: next });
+  expect(revoked.error?.code).toBe('P0001');
+  expect((await b.client.rpc('get_household_invitation', { p_household_id: shared.id })).data).toMatchObject({ role: 'member', code: null });
+  const existing = await b.client.from('household_items').select('id').eq('household_id', shared.id);
+  expect(existing.error).toBeNull();
+  expect(existing.data.length).toBeGreaterThan(0);
+
+  await nav(page, 'Übersicht');
+  await nav(page, 'Einstellungen');
+  await expect(page.getByText('Einladungen sind deaktiviert.', { exact: true })).toBeVisible();
+  await button(page, 'Einladung aktivieren').click();
+  await button(page, 'Bestätigen').click();
+  await expect(page.getByText('Einladung aktualisiert.', { exact: true })).toBeVisible();
+  await button(page, 'Einladungscode anzeigen').click();
+  const active = await page.locator('.settings-code').textContent();
+  expect(active).not.toBe(next);
+  expect(active).not.toBe(shared.joinCode);
+  expect((await c.client.rpc('join_household', { invite_code: active })).data).toBe(shared.id);
+});
