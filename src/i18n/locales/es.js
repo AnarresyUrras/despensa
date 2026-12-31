@@ -2161,6 +2161,7 @@ export const es = {
     register: 'Registrarme',
     existingAccount: 'Ya tengo una cuenta',
     confirmation: 'Cuenta procesada. Si acabas de registrarte, revisa tu correo por si Supabase te pide que la confirmes.',
+    betaInviteRequired: 'El registro para la beta está disponible por invitación.',
     recoveryRequest: '¿Has olvidado tu contraseña?',
     recoveryExplanation: 'Introduce tu correo electrónico para solicitar una nueva contraseña.',
     sendRecovery: 'Solicitar enlace',

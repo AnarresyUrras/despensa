@@ -130,7 +130,8 @@ export function useAuthSession({ setBusy, setMessage, onSessionReset, onSessionC
 
     setMessage(
       error
-        ? error.message
+        ? (authMode === 'signup' && error.message === 'Registration is currently by invitation.'
+          ? t('auth.betaInviteRequired') : error.message)
         : t('auth.confirmation')
     );
   }
