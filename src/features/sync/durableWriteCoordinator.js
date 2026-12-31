@@ -88,6 +88,8 @@ const repository = Object.freeze({
   list: async (...args) =>
     (await getRepository()).list(...args),
 
+  quarantinedCount: async scope => (await getRepository()).quarantinedCount(scope),
+
   transition: async (...args) => {
     const record = await (
       await getRepository()
@@ -110,7 +112,8 @@ export async function readPendingOutbox(projectUrl, scope) {
   const owner = createOutboxScope(
     projectUrl,
     scope.userId,
-    scope.hid
+    scope.hid,
+    scope.membershipId
   );
 
   return unfinishedOperations(
@@ -180,7 +183,8 @@ export function createDurableWriteCoordinator({
     return first?.userId === second.userId &&
       first?.hid === second.hid &&
       first?.epoch === second.epoch &&
-      first?.loadEpoch === second.loadEpoch;
+      first?.loadEpoch === second.loadEpoch &&
+      (first?.membershipId ?? null) === (second.membershipId ?? null);
   }
 
   async function getOutboxSchedule() {
@@ -230,7 +234,8 @@ export function createDurableWriteCoordinator({
     const owner = createOutboxScope(
       projectUrl,
       activeScope.userId,
-      activeScope.hid
+      activeScope.hid,
+      activeScope.membershipId
     );
 
     if (refreshRequest) {
@@ -348,7 +353,8 @@ export function createDurableWriteCoordinator({
       owner = createOutboxScope(
         projectUrl,
         activeScope.userId,
-        activeScope.hid
+        activeScope.hid,
+        activeScope.membershipId
       );
 
       runtime = createOutboxRuntime({
@@ -806,6 +812,14 @@ export function createDurableWriteCoordinator({
     return isCurrentScope(scope) ? records : [];
   }
 
+  async function readQuarantinedCount() {
+    const scope = captureScope();
+    if (!scope.membershipId || !isCurrentScope(scope)) return 0;
+    const owner = createOutboxScope(projectUrl, scope.userId, scope.hid, scope.membershipId);
+    const count = await repository.quarantinedCount(owner);
+    return isCurrentScope(scope) ? count : 0;
+  }
+
   function controlQueue(action, reviewed) {
     const scope = captureScope();
 
@@ -847,7 +861,8 @@ export function createDurableWriteCoordinator({
     const owner = createOutboxScope(
       projectUrl,
       scope.userId,
-      scope.hid
+      scope.hid,
+      scope.membershipId
     );
 
     const token = Symbol('outbox-review');
@@ -986,6 +1001,7 @@ export function createDurableWriteCoordinator({
     requestOutboxRefresh,
     getOutboxSchedule,
     readReviewRecords,
+    readQuarantinedCount,
     discardConflict
   });
 }

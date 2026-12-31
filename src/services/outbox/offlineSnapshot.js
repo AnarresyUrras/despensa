@@ -18,7 +18,8 @@ function validatedScope(scope) {
   return createOutboxScope(
     scope.projectScope,
     scope.userId,
-    scope.householdId
+    scope.householdId,
+    scope.membershipId
   );
 }
 

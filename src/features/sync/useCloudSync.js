@@ -58,6 +58,7 @@ export function useCloudSync({
   const cancelNormalizedRefreshRef = useRef(null);
   const readyRef = useRef(false);
   const privateMembershipRef = useRef(null);
+  const [privateMembershipId, setPrivateMembershipId] = useState(null);
   // Pin across household reloads, including automatic reconnect. This is an
   // in-memory guard only, not a durable outbox migration. The option must stay
   // disabled in production until the following persistent-scope cutover.
@@ -131,6 +132,7 @@ export function useCloudSync({
 
   function removeRealtimeChannel() {
     privateMembershipRef.current = null;
+    setPrivateMembershipId(null);
     offlineSnapshotRef.current = null;
     gatedOfflineScopeRef.current = null;
     clearTimeout(gatedReconnectTimerRef.current);
@@ -315,6 +317,7 @@ export function useCloudSync({
       }
       membershipPinsRef.current.set(pinKey, verified.membershipId);
       privateMembershipRef.current = verified.membershipId;
+      setPrivateMembershipId(verified.membershipId);
       return true;
     }
     async function verifyStorageContract() {
@@ -890,6 +893,7 @@ export function useCloudSync({
     cloudReady,
     setCloudReady,
     realtimeConfirmed,
+    privateMembershipId,
     cloudLoading,
     setCloudLoading,
     captureScope,

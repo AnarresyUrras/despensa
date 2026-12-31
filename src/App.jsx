@@ -371,6 +371,7 @@ function App({ localeCatalogs } = {}) {
     cloudReady,
     setCloudReady,
     realtimeConfirmed,
+    privateMembershipId,
     cloudLoading,
     setCloudLoading,
     captureScope,
@@ -457,7 +458,7 @@ function App({ localeCatalogs } = {}) {
     t: translateShell,
     activeUserRef, sessionEpochRef, isCurrentSession, queueRef, fileActionRef, processingRef,
     hasDurablePending: async () => {
-      if (!OUTBOX_ENABLED) return false;
+      if (!OUTBOX_ENABLED || (privateTransportTestEnabled && !privateMembershipId && !cloudReady && !offlineReady)) return false;
 
       const records = await readPendingOutbox(
         import.meta.env.VITE_SUPABASE_URL,
@@ -481,8 +482,9 @@ function App({ localeCatalogs } = {}) {
         shoppingName.trim() || purchaseForm.amount.trim() || purchaseForm.note.trim() || editing || cookPicker || pickerDay
     ),
     onSignedOut: async () => {
-      clearCookingDraft(cookingDraftScope(import.meta.env.VITE_SUPABASE_URL, session?.user?.id, household?.id));
-      try { await clearReceiptDraft(receiptDraftScope(session?.user?.id, household?.id)); } catch { /* Session still ends; local draft is scoped and expires. */ }
+      if (privateTransportTestEnabled && !privateMembershipId && !cloudReady && !offlineReady) return;
+      clearCookingDraft(cookingDraftScope(import.meta.env.VITE_SUPABASE_URL, session?.user?.id, household?.id, privateMembershipId));
+      try { await clearReceiptDraft(receiptDraftScope(session?.user?.id, household?.id, privateMembershipId)); } catch { /* Session still ends; local draft is scoped and expires. */ }
     },
     resetSessionState, setSession, setBusy, setMessage
   });
@@ -576,6 +578,7 @@ function App({ localeCatalogs } = {}) {
     cloudReady: cloudReady || offlineReady,
     userId: session?.user?.id,
     householdId: household?.id,
+    membershipId: privateMembershipId,
     projectUrl: import.meta.env.VITE_SUPABASE_URL,
     requestRefresh: coordinator.requestOutboxRefresh,
     resume: coordinator.resumeOutbox,
@@ -1082,7 +1085,7 @@ function App({ localeCatalogs } = {}) {
   const canOpenReceipt = !receiptOpen && !cookingCompletion && !cookingDestination && !editingDisabled && !adjustmentPending &&
     (!supabase || household) && !scanTarget && !pickerDay && !cookPicker;
 
-  const receiptScope = !supabase ? 'local-demo' : receiptDraftScope(session?.user?.id, household?.id);
+  const receiptScope = !supabase ? 'local-demo' : privateTransportTestEnabled && !privateMembershipId && !cloudReady && !offlineReady ? null : receiptDraftScope(session?.user?.id, household?.id, privateMembershipId);
   useEffect(() => {
     if (!receiptScope || !canOpenReceipt || receiptResumeCheckedRef.current === receiptScope || !globalThis.indexedDB) return undefined;
     let active = true;
@@ -1105,8 +1108,8 @@ function App({ localeCatalogs } = {}) {
   const preparedFreezerMeals = data.freezerMeals.filter(meal => !isFreezerIngredient(meal));
 
   const cookingScope = !supabase ? 'local' : session?.user?.id && household?.id && (cloudReady || offlineReady)
-    ? JSON.stringify([session.user.id, household.id, sessionVersion]) : null;
-  const cookingPersistenceScope = !supabase ? 'local-demo' : cookingDraftScope(import.meta.env.VITE_SUPABASE_URL, session?.user?.id, household?.id);
+    ? JSON.stringify([session.user.id, household.id, sessionVersion, ...(privateMembershipId ? [privateMembershipId] : [])]) : null;
+  const cookingPersistenceScope = !supabase ? 'local-demo' : privateTransportTestEnabled && !privateMembershipId && !cloudReady && !offlineReady ? null : cookingDraftScope(import.meta.env.VITE_SUPABASE_URL, session?.user?.id, household?.id, privateMembershipId);
   const activeCookingMeal = cookingScope && cookingSelection?.scope === cookingScope
     ? data.freezerMeals.find(meal => meal.id === cookingSelection.mealId) : null;
 
@@ -1430,8 +1433,9 @@ function App({ localeCatalogs } = {}) {
         />
         {outboxEnabled && household && session?.user?.id && (!privateTransportTestEnabled || cloudReady || offlineReady) && (
           <OutboxReview
-            key={session.user.id + ':' + household.id}
+            key={session.user.id + ':' + household.id + ':' + (privateMembershipId ?? '')}
             read={coordinator.readReviewRecords}
+            readQuarantined={coordinator.readQuarantinedCount}
             retry={retryInventoryAdjustment}
             discard={coordinator.discardConflict}
             version={outboxWakeVersion}

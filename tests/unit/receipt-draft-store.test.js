@@ -56,3 +56,14 @@ test('restores a sanitized invoice draft without persisting the PDF, input name 
   expect(await readReceiptDraft(other,factory)).toBeNull();
   await clearReceiptDraft(scope,factory);expect(await readReceiptDraft(scope,factory)).toBeNull();
 });
+
+test('does not resume a legacy or retired membership receipt in a rejoined membership', async () => {
+  const old = receiptDraftScope('fictional-user', 'fictional-household', '00000000-0000-4000-8000-000000000101');
+  const next = receiptDraftScope('fictional-user', 'fictional-household', '00000000-0000-4000-8000-000000000102');
+  await writeReceiptDraft(scope, { photo: photo(), phase: 'capture' }, factory);
+  await writeReceiptDraft(old, { photo: photo(), phase: 'preparing' }, factory);
+  expect(await readReceiptDraft(next, factory)).toBeNull();
+  expect((await readReceiptDraft(old, factory)).phase).toBe('preparing');
+  expect((await readReceiptDraft(scope, factory)).phase).toBe('capture');
+  expect(receiptDraftScope('fictional-user', 'fictional-household', 'invalid')).toBeNull();
+});

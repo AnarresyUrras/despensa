@@ -2360,6 +2360,7 @@ export const es = {
     'operation.reviewFailed': "No se ha podido procesar la operación. Revisa de nuevo la cola.",
     'review.heading': 'Sincronización',
     'review.unavailable': 'No se puede leer la cola local.',
+    'review.quarantined': 'Se conservan por separado {count} operaciones locales de una membresía anterior o sin identificar; no se sincronizarán automáticamente.',
     'review.confirmDiscard': '¿Descartar {count} operaciones locales? Estos datos no se sincronizarán. Los datos ya confirmados en el servidor permanecerán intactos.',
     'review.inspect': 'Revisar operaciones locales',
     'review.retry': 'Sincronizar ahora',

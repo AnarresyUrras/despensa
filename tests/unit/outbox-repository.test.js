@@ -9,6 +9,7 @@ import {
 
 import {
   IDBFactory,
+  IDBKeyRange,
   IDBObjectStore
 } from 'fake-indexeddb';
 
@@ -79,6 +80,7 @@ describe('DB-02: Persistent outbox repository', () => {
   async function open() {
     const repository = await openOutboxRepository({
       factory,
+      keyRange: IDBKeyRange,
       databaseName: 'fictional-outbox'
     });
 
@@ -93,6 +95,26 @@ describe('DB-02: Persistent outbox repository', () => {
     }
 
     vi.restoreAllMocks();
+  });
+
+  test('only same-instance queue survives restart as active; older and unscoped records stay quarantined', async () => {
+    const old = createOutboxScope(PROJECT, USER, HOUSEHOLD, operationId(101));
+    const current = createOutboxScope(PROJECT, USER, HOUSEHOLD, operationId(102));
+    const repository = await open();
+    const prior = await repository.enqueue(draft(1, old));
+    const legacy = await repository.enqueue(draft(2));
+    const currentRecord = await repository.enqueue(draft(3, current));
+    await repository.enqueue(draft(4, scope(OTHER_USER)));
+    await repository.enqueue(draft(5, scope(USER, OTHER_HOUSEHOLD)));
+    await repository.enqueue(draft(6, scope(USER, HOUSEHOLD, 'https://other.example')));
+    const reopened = await open();
+    expect(await reopened.list(current)).toEqual([currentRecord]);
+    expect(await reopened.get(current, prior.operationId)).toBeNull();
+    expect(await reopened.quarantinedCount(current)).toBe(2);
+    expect(await reopened.list(old)).toEqual([prior]);
+    expect(await reopened.list(scope())).toEqual([legacy]);
+    await expect(reopened.transition(current, prior.operationId, prior.revision, { type: 'start', now: NOW })).rejects.toThrow('not found');
+    expect(await reopened.list(old)).toEqual([prior]);
   });
 
   test('a new scope has no pending operations', async () => {

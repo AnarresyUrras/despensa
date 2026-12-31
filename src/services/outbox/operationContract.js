@@ -128,7 +128,7 @@ function requireTimestamp(value) {
   return value;
 }
 
-export function createOutboxScope(projectUrl, userId, householdId) {
+export function createOutboxScope(projectUrl, userId, householdId, membershipId = null) {
   let url;
 
   try {
@@ -151,7 +151,8 @@ export function createOutboxScope(projectUrl, userId, householdId) {
   return Object.freeze({
     projectScope: url.origin,
     userId: requireUuid(userId, 'userId'),
-    householdId: requireUuid(householdId, 'householdId')
+    householdId: requireUuid(householdId, 'householdId'),
+    ...(membershipId == null ? {} : { membershipId: requireUuid(membershipId, 'membershipId') })
   });
 }
 
@@ -159,13 +160,15 @@ export function outboxScopeKey(scope) {
   const validated = createOutboxScope(
     scope?.projectScope,
     scope?.userId,
-    scope?.householdId
+    scope?.householdId,
+    scope?.membershipId
   );
 
   return JSON.stringify([
     validated.projectScope,
     validated.userId,
-    validated.householdId
+    validated.householdId,
+    ...(validated.membershipId ? [validated.membershipId] : [])
   ]);
 }
 
@@ -375,7 +378,8 @@ export function createInventoryOutboxDraft(
   const validatedScope = createOutboxScope(
     scope?.projectScope,
     scope?.userId,
-    scope?.householdId
+    scope?.householdId,
+    scope?.membershipId
   );
 
   if (

@@ -1,4 +1,4 @@
-import { test, expect, signIn, nav } from './fixture.mjs';
+import { test, expect, signIn, nav, fixtureReceiptDraftScope } from './fixture.mjs';
 
 const amountCents = 349;
 const amount = '3.49';
@@ -76,6 +76,7 @@ test('reads a receipt photo with real OCR and books the reviewed v2 purchase and
   await label(line, 'Inhalt je Verpackung').fill('0.5');
   await select(line, 'Einheit').selectOption('kg');
   // The actual authenticated purchase draft survives a PWA/page eviction.
+  const expectedDraftScope = await fixtureReceiptDraftScope(households);
   const stored = () => page.evaluate(scope => new Promise((resolve, reject) => {
     const open = indexedDB.open('squiroo-receipt-drafts-v1', 1);
     open.onerror = () => reject(open.error);
@@ -87,7 +88,7 @@ test('reads a receipt photo with real OCR and books the reviewed v2 purchase and
       read.onsuccess = () => resolve(read.result?.draft?.snapshot?.formDraft ?? null);
       tx.oncomplete = () => db.close();
     };
-  }), JSON.stringify([households.a.id, households.shared.id]));
+  }), expectedDraftScope);
   await expect.poll(async () => (await stored())?.lines?.at(-1)?.packSize?.toString()).toBe('0.5');
   const purchaseId = (await stored()).id;
   // A phone can drop connectivity while locked without actually reloading

@@ -45,7 +45,8 @@ export function createOutboxWorker({
   const scope = createOutboxScope(
     context.scope.projectScope,
     context.scope.userId,
-    context.scope.householdId
+    context.scope.householdId,
+    context.scope.membershipId
   );
 
   const lockName = outboxWorkerLockName(scope);

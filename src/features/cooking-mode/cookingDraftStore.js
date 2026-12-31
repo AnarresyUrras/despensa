@@ -4,8 +4,9 @@ const PREFIX = 'squiroo:cooking-resume:v1:';
 const MAX_AGE = 48 * 60 * 60 * 1000;
 const MAX_DURATION = 1440 * 60000;
 
-export function cookingDraftScope(project, userId, householdId) {
-  return project && userId && householdId ? JSON.stringify([project, userId, householdId]) : null;
+export function cookingDraftScope(project, userId, householdId, membershipId = null) {
+  if (membershipId != null && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(membershipId)) return null;
+  return project && userId && householdId ? JSON.stringify([project, userId, householdId, ...(membershipId ? [membershipId] : [])]) : null;
 }
 
 function read(scope) {

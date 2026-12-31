@@ -10,6 +10,7 @@ import {
 import {
   cloneOperationPayload,
   createInventoryOutboxDraft,
+  createOutboxScope,
   outboxScopeKey,
   OPERATION_TYPES
 } from './operationContract.js';
@@ -217,7 +218,8 @@ function transact(database, mode, action) {
 
 export async function openOutboxRepository({
   factory = globalThis.indexedDB,
-  databaseName = OUTBOX_DATABASE_NAME
+  databaseName = OUTBOX_DATABASE_NAME,
+  keyRange = globalThis.IDBKeyRange
 } = {}) {
   const database = await openDatabase(
     factory,
@@ -327,6 +329,23 @@ export async function openOutboxRepository({
     );
   }
 
+  // Other membership scopes (including pre-upgrade unscoped entries) are
+  // retained without exposing their payloads or re-authorizing them. Range is
+  // limited to the exact project, authenticated account and household prefix.
+  async function quarantinedCount(scope) {
+    const active = createOutboxScope(scope.projectScope, scope.userId, scope.householdId, scope.membershipId);
+    if (!active.membershipId) return 0;
+    const base = outboxScopeKey(createOutboxScope(active.projectScope, active.userId, active.householdId));
+    const prefix = base.slice(0, -1);
+    const activeKey = outboxScopeKey(active);
+    if (!keyRange) throw new Error('Outbox scope inspection unavailable');
+    return transact(database, 'readonly', (store, watch, finish) => {
+      watch(store.index(SCOPE_INDEX).getAll(keyRange.bound(prefix, prefix + '\uffff')), records => {
+        finish(records.filter(record => record.scopeKey !== activeKey && record.status !== 'completed').length);
+      });
+    });
+  }
+
   // Compare-and-swap prevents a stale reader from replacing
   // a lifecycle transition committed by another connection.
   async function transition(
@@ -422,6 +441,7 @@ export async function openOutboxRepository({
     enqueue,
     get,
     list,
+    quarantinedCount,
     transition,
     discardRejectedQueue,
     close

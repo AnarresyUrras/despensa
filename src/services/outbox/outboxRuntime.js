@@ -105,8 +105,14 @@ export function createOutboxRuntime({
   const owner = createOutboxScope(
     scope.projectScope,
     scope.userId,
-    scope.householdId
+    scope.householdId,
+    scope.membershipId
   );
+
+  if (expectedMembershipId && owner.membershipId !== expectedMembershipId) {
+    throw new TypeError('Outbox membership scope mismatch');
+  }
+  const pinnedMembership = owner.membershipId ?? null;
 
   const admission = createOperationAdmission({
     repository,
@@ -185,7 +191,7 @@ export function createOutboxRuntime({
       // that will subsequently execute the RPC.
       const membership = await client
         .from('household_members')
-        .select(expectedMembershipId ? 'household_id,user_id,membership_id' : 'household_id,user_id')
+        .select(pinnedMembership ? 'household_id,user_id,membership_id' : 'household_id,user_id')
         .eq('household_id', owner.householdId)
         .eq('user_id', owner.userId)
         .maybeSingle();
@@ -202,7 +208,7 @@ export function createOutboxRuntime({
 
       if (membership.data?.household_id !== owner.householdId ||
           membership.data?.user_id !== owner.userId ||
-          (expectedMembershipId && membership.data?.membership_id !== expectedMembershipId)) return false;
+          (pinnedMembership && membership.data?.membership_id !== pinnedMembership)) return false;
 
       if (verifyStorageVersion) {
         const contract = await fetchHouseholdStorageContract(client, owner.householdId, [storageVersion]);

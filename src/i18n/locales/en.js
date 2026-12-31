@@ -725,6 +725,7 @@ export const en = {
     'operation.reviewFailed': "The operation could not be processed. Review the queue again.",
     'review.heading': 'Synchronization',
     'review.unavailable': 'The local queue could not be read.',
+    'review.quarantined': '{count} local actions from a previous or unidentified membership are preserved separately and will not sync automatically.',
     'review.confirmDiscard': 'Discard {count} local actions? These entries will not sync. Data already confirmed by the server will remain unchanged.',
     'review.inspect': 'Review local actions',
     'review.retry': 'Sync now',

@@ -2362,6 +2362,7 @@ export const de = {
     'operation.reviewFailed': "Vorgang konnte nicht bearbeitet werden. Bitte Warteschlange erneut prüfen.",
     'review.heading': 'Synchronisierung',
     'review.unavailable': 'Lokale Warteschlange konnte nicht gelesen werden.',
+    'review.quarantined': '{count} lokale Vorgänge aus einer früheren oder nicht identifizierten Mitgliedschaft bleiben separat gespeichert und werden nicht automatisch synchronisiert.',
     'review.confirmDiscard': '{count} lokale Vorgänge verwerfen? Diese Eingaben werden nicht synchronisiert. Bereits bestätigte Serverdaten bleiben unverändert.',
     'review.inspect': 'Lokale Vorgänge prüfen',
     'review.retry': 'Jetzt synchronisieren',

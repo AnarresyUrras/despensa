@@ -133,3 +133,27 @@ of older unscoped operations, and membership-instance checks at the server's
 mutation boundary to cover an already in-flight request after rejoin. The
 current app cannot guarantee revocation of already downloaded files or a
 client that never reconnects. Old Postgres Changes publication remains intact.
+
+### Durable membership-instance scope (phase 3c)
+
+In the isolated private-client experiment, the durable outbox, attachment
+operation records, worker lock and cross-tab notification key use a fourth
+component: the verified immutable membership ID. The three-component legacy
+key is unchanged. The same membership can recover its pending operations on
+page/device restart; a different membership never lists, submits, reconciles
+or discards the old queue. The repository reports only the number of pending
+entries under previous/unidentified scopes for the exact account, project and
+household, without exposing request payloads or enabling retry/discard from
+the new scope. Records remain stored; no automatic conversion or deletion.
+Receipt and cooking drafts also include the membership ID and do not resume
+across rejoining. Temporary offline UI retains the last pinned draft key,
+not an unscoped fallback. Their existing retention behavior is unchanged.
+
+This is not authorization to replay old records: an operator still needs a
+separate explicit recovery process for an older unscoped queue. It is not a
+server-side revocation guarantee either. Before allowing membership removal,
+verify the membership instance at the server's transaction boundary (including
+in-flight requests and older clients), and coordinate the rollout and legacy
+publication cutover. The private transport flag remains restricted to the
+disposable loopback stack. No changes to production, existing households or
+commercial provider settings.

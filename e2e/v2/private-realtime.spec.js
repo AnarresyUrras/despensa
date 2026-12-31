@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, signIn, nav } from './fixture.mjs';
 import { isEphemeralCi, v2ApiUrl } from './environment.mjs';
+import { createOutboxScope, createInventoryOutboxDraft, outboxScopeKey } from '../../src/services/outbox/operationContract.js';
 
 // Authorization is exercised over the actual private WebSocket, with the
 // fixture users' real auth tokens. No service credentials in the client.
@@ -114,4 +115,62 @@ test('browser joins its membership topic, refreshes peer changes and closes the 
   // payload or reusing a different membership's permissions.
   await nav(page, 'Einkaufsliste');
   await expect(checkoff).toBeVisible();
+});
+
+
+test('legacy pending actions are quarantined on browser restart while the current membership still syncs', async ({ page, ownerHousehold: households }) => {
+  const { a, shared } = households;
+  await signIn(page, a);
+  if (!isEphemeralCi(process.env)) return; // the private client is disabled on hosted fixtures
+  const operationId = randomUUID();
+  const oldScope = createOutboxScope(v2ApiUrl(), a.id, shared.id);
+  const oldName = 'Fictional prior membership action';
+  const draft = createInventoryOutboxDraft(oldScope, { confirmed: false, workflow: 'add_normalized_manual_shopping_item', request: {
+    p_household_id: shared.id, p_operation_id: operationId, p_payload: { name: oldName }
+  } });
+  const record = { ...draft, scopeKey: outboxScopeKey(oldScope), status: 'pending', attempts: 0,
+    reconciliationAttempts: 0, revision: 0, updatedAt: draft.createdAt, nextAttemptAt: null, receipt: null, failure: null };
+  await page.evaluate(record => new Promise((resolve, reject) => {
+    const open = indexedDB.open('vorratsmanager-outbox', 1);
+    open.onupgradeneeded = () => { open.transaction.abort(); };
+    open.onerror = () => reject(new Error('Fixture outbox unavailable'));
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction('operations', 'readwrite');
+      tx.objectStore('operations').add(record);
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => { db.close(); reject(new Error('Fixture operation not stored')); };
+    };
+  }), record);
+  let staleDispatch = false;
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().endsWith('/rpc/add_normalized_manual_shopping_item') && request.postDataJSON()?.p_operation_id === operationId) staleDispatch = true;
+  });
+  await page.reload();
+  await expect(page.getByText('Synchronisiert', { exact: true })).toBeVisible({ timeout: 25000 });
+  await expect(page.getByText(/1 lokale Vorgänge aus einer früheren oder nicht identifizierten Mitgliedschaft/u)).toBeVisible();
+  await expect(page.getByText(oldName, { exact: true })).toHaveCount(0);
+  await nav(page, 'Einkaufsliste');
+  const currentName = 'Fictional current membership';
+  await page.getByRole('textbox', { name: 'Produkt hinzufügen', exact: true }).fill(currentName);
+  await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
+  await expect(page.getByRole('button', { name: currentName + ' abhaken', exact: true })).toBeVisible();
+  expect(staleDispatch).toBe(false);
+  await expect.poll(async () => {
+    const result = await a.client.from('household_items').select('data').eq('household_id', shared.id).eq('kind','shopping');
+    expect(result.error).toBeNull();
+    expect(result.data.some(row => row.data.name === oldName)).toBe(false);
+    return result.data.filter(row => row.data.name === currentName).length;
+  }, { timeout: 15000 }).toBe(1);
+  const stored = await page.evaluate(key => new Promise((resolve, reject) => {
+    const open = indexedDB.open('vorratsmanager-outbox', 1);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result, tx = db.transaction('operations', 'readonly');
+      const request = tx.objectStore('operations').index('by_scope_and_operation').get(key);
+      request.onsuccess = () => resolve(request.result?.status ?? null);
+      tx.oncomplete = () => db.close();
+    };
+  }), [record.scopeKey, operationId]);
+  expect(stored).toBe('pending');
 });

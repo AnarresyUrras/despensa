@@ -5,9 +5,10 @@ const STORE = 'drafts';
 const TTL = 24 * 60 * 60 * 1000;
 const queues = new Map();
 
-export function receiptDraftScope(userId, householdId) {
+export function receiptDraftScope(userId, householdId, membershipId = null) {
+  if (membershipId != null && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(membershipId)) return null;
   return typeof userId === 'string' && userId && typeof householdId === 'string' && householdId
-    ? JSON.stringify([userId, householdId]) : null;
+    ? JSON.stringify([userId, householdId, ...(membershipId ? [membershipId] : [])]) : null;
 }
 
 function queue(scope, operation) {

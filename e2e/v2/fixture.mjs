@@ -229,3 +229,17 @@ export async function nav(page, name) {
   if (!await button.isVisible() && await more.isVisible()) await more.click();
   await button.click();
 }
+
+// Expected device-only draft key for a real fixture membership. Keep hosted
+// tests on their legacy scope until the experimental rollout is approved.
+export async function fixtureReceiptDraftScope({ a, shared }) {
+  const scope = [a.id, shared.id];
+  if (ephemeral) {
+    const result = await a.client.from('household_members').select('membership_id')
+      .eq('household_id', shared.id).eq('user_id', a.id).single();
+    const member = check(result, 'Read fixture membership instance');
+    if (!/^[0-9a-f-]{36}$/i.test(member?.membership_id ?? '')) throw new Error('Invalid fixture membership instance');
+    scope.push(member.membership_id);
+  }
+  return JSON.stringify(scope);
+}
