@@ -219,3 +219,29 @@ availability and settings have not been independently verified.
   isolated stack; hosted audits are metadata-only until separately approved.
   Pass full lint/JS/browser/SQL/real V2 and provider-specific tests on exact
   commit. Production backup/restore and rollout remain separate approvals.
+
+### Rollback-only marker prototype (first cutoff experiment)
+
+`supabase/tests/household_membership_cutoff_prototype.sql` exercises the
+transaction-marker approach against the existing notification tables and
+typed preference/state RPCs. The strict switch, marker table, restrictive
+policies and invoker test wrapper are created *inside* the disposable SQL
+test transaction and rolled back. No migration adds any activation flag
+or grants. This permits testing the approach without making partly protected
+households appear eligible for removal.
+
+The test verifies active RLS as the authenticated role, legacy read/write
+compatibility, denial of unmarked table/RPC writes and reads, scope
+separation by household and actor, successful marked writes/reads,
+validation-error rollback, explicit release, an artificial prior-transaction
+marker, retired-instance denial and successful fresh-instance admission.
+It verifies the other member's personal state remains intact. It uses two
+fictional households and three users, including explicit joins (the normal
+V2 create endpoint rejects second household creation by one account).
+Local PostgreSQL rehearsal verifies the test and empty cleanup; CI runs it
+against the full disposable stack. The synthetic earlier transaction ID
+does not by itself prove actual pooled API reuse. A real production
+implementation would need coordinated contract locking (including legacy
+read paths), reliable private-schema API exclusion, nested scope handling,
+actual API and concurrent/pool tests, and verification of every other route.
+No authorization behavior or production settings changed by this experiment.
