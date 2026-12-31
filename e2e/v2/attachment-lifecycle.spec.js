@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
-import { readV2Environment } from './environment.mjs';
+import { readV2Environment, isEphemeralCi } from './environment.mjs';
+import { randomUUID } from 'node:crypto';
 import { test, expect, signIn, nav, paceAuthAttempt } from './fixture.mjs';
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
@@ -48,6 +49,14 @@ test('replaces then detaches private recipe files; a freshly authenticated outsi
   const old = await fetchRecipe();
   expect(old.photoPath).not.toBe('');
   expect(old.pdfPath).not.toBe('');
+  if (isEphemeralCi(process.env)) {
+    const { data: member, error } = await households.a.client.from('household_members').select('membership_id')
+      .eq('household_id',households.shared.id).eq('user_id',households.a.id).single();
+    expect(error).toBeNull();
+    const prefix=households.shared.id+'/recipes/member-'+member.membership_id+'-';
+    expect(old.photoPath.startsWith(prefix)).toBe(true);
+    expect(old.pdfPath.startsWith(prefix)).toBe(true);
+  }
   await button(page, 'Rezept bearbeiten').click();
   await upload('replacement fixture', secondPng);
   await expect.poll(async () => {
@@ -102,4 +111,44 @@ test('replaces then detaches private recipe files; a freshly authenticated outsi
   await page.getByRole('button', { name: new RegExp(name, 'u') }).click();
   await expect(pdfLink).toHaveCount(0);
   await expect(photo).toHaveCount(0);
+});
+
+test('scoped Storage API rejects foreign and malformed upload names, preserves shared reads and immutable bytes', async ({ households }) => {
+  test.skip(!isEphemeralCi(process.env), 'Membership guard is not deployed to hosted environments');
+  const { a, b, c, shared, isolated } = households;
+  async function member(actor, home) {
+    const { data,error }=await actor.client.from('household_members').select('membership_id')
+      .eq('household_id',home).eq('user_id',actor.id).single();
+    expect(error).toBeNull(); return data.membership_id;
+  }
+  const [ownerId,peerId,outsideId]=await Promise.all([member(a,shared.id),member(b,shared.id),member(c,isolated.id)]);
+  const name=(hid,pin)=>hid+'/recipes/member-'+pin+'-'+randomUUID()+'.png';
+  const bucket=actor=>actor.client.storage.from('household-files');
+  const options={contentType:'image/png',upsert:false};
+  for (const [actor,path] of [[a,name(shared.id,peerId)],[a,name(shared.id,randomUUID())],
+    [b,name(shared.id,ownerId)],[c,name(shared.id,outsideId)],[a,shared.id+'/recipes/member-invalid.png']]) {
+    expect((await bucket(actor).upload(path,png,options)).error).not.toBeNull();
+    expect((await bucket(actor).createSignedUploadUrl(path)).error).not.toBeNull();
+  }
+  const good=name(shared.id,ownerId);
+  expect((await bucket(a).upload(good,png,options)).error).toBeNull();
+  expect((await bucket(a).upload(good,secondPng,{...options,upsert:true})).error).not.toBeNull();
+  expect((await bucket(a).update(good,secondPng,options)).error).not.toBeNull();
+  const original=await bucket(b).download(good);
+  expect(original.error).toBeNull();
+  expect(Buffer.from(await original.data.arrayBuffer())).toEqual(png);
+  expect((await bucket(c).download(good)).error).not.toBeNull();
+  // Existing unscoped clients and shared read access remain compatible.
+  const legacy=shared.id+'/recipes/'+randomUUID()+'.png';
+  expect((await bucket(a).upload(legacy,secondPng,options)).error).toBeNull();
+  const legacyRead=await bucket(b).download(legacy);
+  expect(legacyRead.error).toBeNull();
+  expect(Buffer.from(await legacyRead.data.arrayBuffer())).toEqual(secondPng);
+  // Neither copying a legacy object into another instance namespace nor
+  // moving a scoped object over a legacy name should bypass the guard.
+  expect((await bucket(a).copy(legacy,name(shared.id,peerId))).error).not.toBeNull();
+  expect((await bucket(a).move(good,shared.id+'/recipes/'+randomUUID()+'.png')).error).not.toBeNull();
+  const after=await bucket(a).download(good);
+  expect(after.error).toBeNull();
+  expect(Buffer.from(await after.data.arrayBuffer())).toEqual(png);
 });
