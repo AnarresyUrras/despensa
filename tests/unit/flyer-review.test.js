@@ -115,3 +115,35 @@ test('local manual review needs no URL; automated offers still require the verif
  expect(compareReviewedFlyer(reviewed,context,new Set([unclassified.key])).state).toBe('cheaper');
  expect(confirmLocalFlyerRow({...candidate,sourceUrl:null}, {...manual,region:'wrong'},form)).toBeNull();
 });
+
+test('discount magnitudes and previous prices do not split the product away from its displayed current price',()=>{
+ const items=[b('Fixture vinegar',80,270,120),b('Je 500 ml',80,296,90),b('(1 l = 2,98)',80,319,105),
+   b('0,20€',85,350,145,55),b('1,69',138,412,50,24),b('1,49',106,440,92,55),
+   b('Fixture oil',620,590,125),b('Je 500 ml',620,620,92),b('(1 l = 7,98)',620,643,105),
+   b('−1,00 €',600,675,220,82),b('4,99',700,755,100,50),b('3,99',580,801,268,95)];
+ const native=[b('-0,20€',83,347,148,55),b('-1,00€',600,675,220,82)];
+ const rows=read(items,meta,native);
+ expect(rows).toHaveLength(2);
+ expect(rows[0]).toMatchObject({name:'Fixture vinegar',priceCents:149,quantity:500,unit:'ml',printedRateMatches:true});
+ expect(rows[0].priceBox.y).toBeCloseTo(440/1500);
+ expect(rows[1]).toMatchObject({name:'Fixture oil',priceCents:399,quantity:500,unit:'ml',printedRateMatches:true});
+ expect(rows[1].priceBox.y).toBeCloseTo(801/1500);
+});
+test('nearby fragmented minus sign suppresses a monetary discount without inventing a missing current price',()=>{
+ const onlyDiscount=read([b('Fixture tea',100,200,125),b('Je 250 g',100,223,80),b('−',102,260,18,42),b('0,50 €',126,260,120,56),b('3,99',140,320,58,18)]);
+ expect(onlyDiscount.map(row=>row.priceCents)).not.toContain(50);
+ expect(onlyDiscount.map(row=>row.priceCents)).not.toContain(349);
+ const current=read([b('Fixture tea',100,200,125),b('Je 250 g',100,223,80),b('- ',102,260,18,42),b('0,50 €',126,260,120,56),b('3,99',140,320,58,18),b('3,49',110,345,110,56)]);
+ expect(current).toHaveLength(1);
+ expect(current[0]).toMatchObject({name:'Fixture tea',quantity:250,priceCents:349});
+});
+
+test('labels distinguish a previous price from the current amount and preserve an ambiguous pair for explicit review',()=>{
+ const labelled=read([b('Fixture juice',80,270,120),b('Je 1 l',80,296,90),b('statt',85,350,55,24),b('2,99',150,340,105,55),b('jetzt',85,425,55,24),b('2,49',150,413,110,55)]);
+ expect(labelled.map(row=>row.priceCents)).toEqual([249]);
+ const ambiguous=read([b('Fixture tea',100,200,125),b('Je 250 g',100,223,80),b('-0,50€',100,250,180,60),b('3,99',135,315,120,54),b('3,49',110,375,130,54),b('3,49',150,380,130,54)]);
+ expect(ambiguous.map(row=>row.priceCents)).not.toContain(50);
+ expect(ambiguous.map(row=>row.priceCents)).toContain(399);
+ expect(ambiguous.every(row=>row.reasons.includes('nearby-ambiguous-evidence'))).toBe(true);
+ expect(read([b('Fixture tea',100,200,125),b('Je 250 g',100,223,80),b('-,99',110,300,120,60)]).map(row=>row.priceCents)).toEqual([99]);
+});

@@ -3,6 +3,7 @@ import { extractFlyerPage } from '../../domain/flyers/flyerEvidence.js';
 import { paddleReaderAvailable } from '../receipts/paddleReceiptReader.js';
 
 const error=code=>Object.assign(new Error('Flyer reader unavailable'),{code});
+const safeFailureCode=cause=>typeof cause?.code==='string'&&['FLYER_FILE','FLYER_PAGE_LIMIT','FLYER_PAGE_SELECTION','FLYER_DIMENSIONS','FLYER_TIMEOUT','FLYER_OCR_UNAVAILABLE','FLYER_CANDIDATE_LIMIT','FLYER_PREVIEW'].includes(cause.code)?cause.code:'FLYER_READ_FAILED';
 const check=signal=>{if(signal?.aborted)throw error('FLYER_ABORT');};
 const root=()=>new URL((import.meta.env?.BASE_URL??'/')+'paddle-ocr/0.4.2/',location.origin);
 const MAX_FILES=80,MAX_FILE=80*1024*1024,MAX_IMAGE=20*1024*1024;
@@ -72,12 +73,12 @@ async function imageCanvas(file,signal){
     return canvas;
   }finally{bitmap?.close();}
 }
-export async function readLocalFlyers(files,{metadata,pageNumbers,signal,onProgress,loadSdk=()=>import('@paddleocr/paddleocr-js'),loadPdf=()=>import('../pdf/pdfTextEngine.js')}={}){
+export async function readLocalFlyers(files,{metadata,pageNumbers,signal,onProgress,candidateLimit=1000,loadSdk=()=>import('@paddleocr/paddleocr-js'),loadPdf=()=>import('../pdf/pdfTextEngine.js')}={}){
   check(signal);
   metadata=verifiedManualFlyerMetadata(metadata);
   if(!metadata||!Array.isArray(files)||!files.length||files.length>MAX_FILES||
     files.some(f=>!f||typeof f.arrayBuffer!=='function'||!(f.size>0)||f.size>MAX_FILE)||
-    files.reduce((n,f)=>n+f.size,0)>MAX_FILE)throw error('FLYER_FILE');
+    files.reduce((n,f)=>n+f.size,0)>MAX_FILE||!Number.isSafeInteger(candidateLimit)||candidateLimit<1||candidateLimit>1000)throw error('FLYER_FILE');
   const pdf=files.length===1&&files[0].type==='application/pdf';
   if(!pdf&&(pageNumbers!==undefined||files.some(f=>!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>MAX_IMAGE)))throw error('FLYER_FILE');
   let documentTask,worker,renderTask,stopped=false;
@@ -87,9 +88,10 @@ export async function readLocalFlyers(files,{metadata,pageNumbers,signal,onProgr
   const abort=()=>{stop();void destroy();};
   signal?.addEventListener('abort',abort,{once:true});
   const pages=[], candidates=[];
+  let sourcePages=files.map((_,i)=>i+1),doc,stage='setup',currentPage=null;
   try{
-    let sourcePages=files.map((_,i)=>i+1),doc;
     if(pdf){
+      stage='pdf';
       const bytes=new Uint8Array(await files[0].arrayBuffer());check(signal);
       if(!new TextDecoder().decode(bytes.subarray(0,1024)).includes('%PDF-'))throw error('FLYER_FILE');
       const engine=await loadPdf();check(signal);
@@ -97,6 +99,7 @@ export async function readLocalFlyers(files,{metadata,pageNumbers,signal,onProgr
       doc=await stageTimeout(signal,()=>documentTask.promise,30000,abort);check(signal);
       sourcePages=selectFlyerPdfPages(doc.numPages,pageNumbers);
     }
+    stage='ocr-setup';
     if(!await paddleReaderAvailable({signal}))throw error('FLYER_OCR_UNAVAILABLE');
     const assets=root();if(assets.origin!==location.origin)throw error('FLYER_OCR_UNAVAILABLE');
     const {PaddleOCR}=await loadSdk();check(signal);
@@ -107,31 +110,48 @@ export async function readLocalFlyers(files,{metadata,pageNumbers,signal,onProgr
       textDetectionModelAsset:{url:new URL('models/PP-OCRv6_tiny_det.tar',assets).href},textRecognitionModelAsset:{url:new URL('models/PP-OCRv6_tiny_rec.tar',assets).href},
       textRecognitionBatchSize:1,ortOptions:{backend:'wasm',wasmPaths:new URL('ort/',assets).href,numThreads:1,simd:true}}),60000,abort);
     for(const [index,number] of sourcePages.entries()){
-      check(signal);onProgress?.({current:index+1,total:sourcePages.length});
+      check(signal);currentPage=number;onProgress?.({current:index+1,total:sourcePages.length});
       let page,canvas,bitmap;
       try{
         let nativeItems=[];
         if(doc){
+          stage='pdf-page';
           page=await stageTimeout(signal,()=>doc.getPage(number),30000,abort);check(signal);
           const initial=page.getViewport({scale:1}),fit=boundedSize(initial.width,initial.height);
           const scale=Math.min(2700/Math.max(initial.width,initial.height),Math.sqrt(4_000_000/(initial.width*initial.height)));
           const viewport=page.getViewport({scale:Number.isFinite(scale)&&scale>0?scale:fit.width/initial.width});
           canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.floor(viewport.width));canvas.height=Math.max(1,Math.floor(viewport.height));
+          stage='pdf-render';
           renderTask=page.render({canvas,canvasContext:canvas.getContext('2d',{alpha:false}),viewport,background:'#fff'});
           await stageTimeout(signal,()=>renderTask.promise,30000,abort);renderTask=null;check(signal);
+          stage='pdf-text';
           const content=await stageTimeout(signal,()=>page.getTextContent(),15000,abort);check(signal);
           nativeItems=pdfFlyerBoxes(content.items,viewport);
-        }else canvas=await stageTimeout(signal,()=>imageCanvas(files[number-1],signal),30000,abort);
-        check(signal);bitmap=await createImageBitmap(canvas);
+        }else {stage='image';canvas=await stageTimeout(signal,()=>imageCanvas(files[number-1],signal),30000,abort);}
+        stage='ocr';check(signal);bitmap=await createImageBitmap(canvas);
         const [recognized]=await stageTimeout(signal,()=>engine.predict(bitmap,{textDetLimitSideLen:1600,textDetLimitType:'max',textDetMaxSideLimit:1600}),90000,abort);
         check(signal);
+        stage='evidence';
         const rows=extractFlyerPage({items:recognized?.items??[],nativeItems,width:canvas.width,height:canvas.height,page:number,metadata});
-        if(candidates.length+rows.length>1000)throw error('FLYER_CANDIDATE_LIMIT');
-        candidates.push(...rows);const preview=previewData(canvas);if(!preview)throw error('FLYER_PREVIEW');
-        pages.push({page:number,preview});
-      }finally{bitmap?.close();if(canvas){canvas.width=0;canvas.height=0;}page?.cleanup();}
+        if(candidates.length+rows.length>candidateLimit)throw error('FLYER_CANDIDATE_LIMIT');
+        stage='preview';const preview=previewData(canvas);if(!preview)throw error('FLYER_PREVIEW');
+        // Publish a page atomically, only once its visual evidence exists.
+        candidates.push(...rows);pages.push({page:number,preview});
+      }finally{bitmap?.close();if(canvas){canvas.width=0;canvas.height=0;}if(!stopped){try{page?.cleanup();}catch{/* document cleanup still runs */}}}
+      // Large PDF image caches can grow across pages even after page.cleanup().
+      // Clear shared resources between small sequential groups (never while rendering).
+      if(doc&&(index+1)%3===0&&index+1<sourcePages.length){
+        stage='pdf-cleanup';currentPage=sourcePages[index+1];
+        await stageTimeout(signal,()=>doc.cleanup(),30000,abort);
+      }
     }
     return {metadata,candidates,pages};
-  }catch(cause){check(signal);if(typeof cause?.code==='string'&&cause.code.startsWith('FLYER_'))throw cause;throw error('FLYER_READ_FAILED');}
+  }catch(cause){
+    check(signal);
+    const code=safeFailureCode(cause),completed=new Set(pages.map(page=>page.page));
+    const failure={code,stage,page:currentPage,remainingPages:sourcePages.filter(number=>!completed.has(number))};
+    if(pages.length&&failure.remainingPages.length)return {metadata,candidates,pages,incomplete:failure};
+    throw Object.assign(error(code),{failure});
+  }
   finally{signal?.removeEventListener('abort',abort);stop();await destroy();}
 }

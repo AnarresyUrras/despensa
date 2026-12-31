@@ -43,3 +43,33 @@ for(const pdf of [false,true])test('locally reads and reviews '+(pdf?'explicit p
  await button(panel,'Prospektprüfung schließen').click();
  expect(await demo(page)).toEqual(before);
 });
+
+test('keeps a completed PDF page and its edited review when a later page fails, then retries only the remainder',async({page,request})=>{
+ test.setTimeout(150000);
+ const manifest=await request.get('/paddle-ocr/manifest.json'),available=manifest.ok()&&(await manifest.json()).available;
+ if(requirePaddleAssets(process.env))expect(available).toBe(true);
+ test.skip(!available,'Verified OCR model unavailable in this build');
+ await page.addInitScript(()=>{
+   const original=window.createImageBitmap.bind(window);let pdfCanvasCalls=0;
+   window.createImageBitmap=(source,...args)=>{
+     if(source instanceof HTMLCanvasElement&&Math.max(source.width,source.height)>=2000&&++pdfCanvasCalls===2)return Promise.reject(new Error('Synthetic second-page bitmap failure'));
+     return original(source,...args);
+   };
+ });
+ const panel=await open(page),before=await demo(page);
+ await prepareFlyerForm(panel,syntheticFlyerPdf(2,{allPages:true}));
+ await panel.getByLabel('PDF-Seitenauswahl (max. 80 Seiten pro Durchgang)',{exact:true}).fill('1-2');
+ await button(panel,'Prospekt lesen').click();
+ await expect(panel.getByRole('alert')).toContainText('Seite 2: Texterkennung', {timeout:110000});
+ await expect(panel.getByText(/Teilergebnis:/u)).toBeVisible();
+ const first=panel.locator('.flyer-candidate').first();await first.locator('summary').click();
+ await expect(first.getByRole('img')).toHaveAttribute('alt','Originalseite 1 mit markiertem Preis');
+ await first.getByLabel('Produktbezeichnung',{exact:true}).fill('Edited fixture milk');
+ await button(panel,'Übrige PDF-Seiten erneut lesen').click();
+ await expect(panel.getByRole('alert')).toHaveCount(0,{timeout:110000});
+ await expect(panel.getByText(/mögliche Preisangaben auf 2 Seiten/u)).toBeVisible();
+ await expect(first.getByLabel('Produktbezeichnung',{exact:true})).toHaveValue('Edited fixture milk');
+ const second=panel.locator('.flyer-candidate').filter({has:page.locator('summary').filter({hasText:'Seite 2'})}).first();
+ await second.locator('summary').click();await expect(second.getByRole('img')).toHaveAttribute('alt','Originalseite 2 mit markiertem Preis');
+ expect(await demo(page)).toEqual(before);
+});

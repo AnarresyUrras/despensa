@@ -10,12 +10,12 @@ export async function syntheticFlyer(page,{quantity='Je 500 ml',price='0,99'}={}
   return {name:'synthetic-flyer.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')};
 }
 // A local, generated PDF: no copyrighted flyer artwork or actual retailer data.
-export function syntheticFlyerPdf(count=102) {
+export function syntheticFlyerPdf(count=102,{allPages=false}={}) {
   const stream='BT /F1 24 Tf 55 630 Td (Fixture milk) Tj 0 -35 Td (Je 500 ml) Tj 0 -35 Td (-20%) Tj /F1 75 Tf 35 -82 Td (0,99) Tj ET';
   const pageIds=Array.from({length:count},(_,i)=>4+i*2);
   const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Count '+count+' /Kids ['+pageIds.map(id=>id+' 0 R').join(' ')+'] >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>'];
   for(const [i,id] of pageIds.entries()){
-    const content=i===count-1?stream:'';
+    const content=(allPages||i===count-1)?stream:'';
     objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 750] /Resources << /Font << /F1 3 0 R >> >> /Contents '+(id+1)+' 0 R >>');
     objects.push('<< /Length '+Buffer.byteLength(content)+' >>\nstream\n'+content+'\nendstream');
   }
