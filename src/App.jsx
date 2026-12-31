@@ -1628,6 +1628,7 @@ function App({ localeCatalogs } = {}) {
             normalizedData={data.storageVersion === 2 ? data : undefined}
             normalizedOffersReady={data.storageVersion !== 2 || normalizedOfferRead.ready}
             priceHistory={priceHistory} priceHistoryDate={todayStr}
+            flyerConfirmedData={priceHistory ? confirmedPromotionData : null}
             promotions={data.storageVersion === 2 ? {
               connection: { ...promotionRead, ready: Boolean(promotionRead.ready && confirmedPromotionData) },
               rows: currentPromotions, products: promotionProducts, today: promotionToday,

@@ -13,6 +13,7 @@ import { Button, IconButton } from '../../components/ui/Button.jsx';
 import { NormalizedPurchaseForm } from '../spending/NormalizedPurchaseForm.jsx';
 import { normalizedOfferPurchaseDraft } from './normalizedOffers.js';
 import { ActivePromotions } from './ActivePromotions.jsx';
+import { FlyerImportReview } from './FlyerImportReview.jsx';
 import './offers.css';
 
 const legacyFilters = [
@@ -197,7 +198,7 @@ function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, 
 export function OffersView({ initialSelectedId, catalogForm, setCatalogForm, locations, addCatalog, onScan, catalogCount,
   searchBox, catalogView, untrackedProducts = [], isEditing, cancelEdit, saveCatalog, shopsOf, lastPrice, offerStock,
   addToStock, openHistory, setOpenHistory, startEdit, deleteCatalog, verdictFor, offerPrice, setOfferPrice,
-  savePrice, buyProduct, deletePrice, normalizedData, normalizedOffersReady = true, priceHistory, priceHistoryDate, onNormalizedPurchase, promotions, t: translator, formats: formatters }) {
+  savePrice, buyProduct, deletePrice, normalizedData, normalizedOffersReady = true, priceHistory, priceHistoryDate, flyerConfirmedData, onNormalizedPurchase, promotions, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const display = catalogPresentation(t, formats);
   const filters = promotions ? [legacyFilters[0], { id: 'offer', label: 'promotions.historicalOffer' }, { id: 'target', label: 'promotions.historicalTarget' }] : legacyFilters;
@@ -255,6 +256,7 @@ export function OffersView({ initialSelectedId, catalogForm, setCatalogForm, loc
         </select></label>
       </div>}
       {formVisible && <CatalogForm catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={locations} addCatalog={addCatalog} ready={ready} normalized={Boolean(normalizedData)} t={t}/>}
+      <FlyerImportReview key={normalizedData?.householdId ?? 'local'} confirmed={flyerConfirmedData} timeline={priceHistory} today={priceHistoryDate} t={t} formats={formats}/>
       {promotions && <ActivePromotions key={normalizedData.householdId} promotions={promotions.connection} rows={promotions.rows}
         products={promotions.products} categories={normalizedData.categories} today={promotions.today} busy={promotions.busy}
         onAdd={promotions.onAdd} initialProductId={selected?.product.id} t={t} formats={formats}/>}
