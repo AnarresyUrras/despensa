@@ -1,6 +1,6 @@
 import {expect,test} from 'vitest';
 import {compareReviewedFlyer,confirmLocalFlyerRow,flyerReferenceEvidence,parseFlyerPageSelection} from '../../src/domain/flyers/flyerReview.js';
-import {normalizeNewsletterOffer,newsletterOfferCandidates,verifiedFlyerMetadata} from '../../src/domain/newsletterOffers.js';
+import {normalizeNewsletterOffer,newsletterOfferCandidates,verifiedFlyerMetadata,verifiedManualFlyerMetadata} from '../../src/domain/newsletterOffers.js';
 import {extractFlyerPage,confirmFlyerPromotion} from '../../src/domain/flyers/flyerEvidence.js';
 import {selectFlyerPdfPages,pdfFlyerBoxes,readLocalFlyers} from '../../src/services/flyers/flyerReader.js';
 import {productPriceTimeline} from '../../src/domain/productPriceTimeline.js';
@@ -102,4 +102,16 @@ test('historical corrected exact package quantity changes flyer comparison witho
  expect(compareReviewedFlyer(offer,before,new Set([before.timeline[0].key])).state).toBe('not-cheaper');
  expect(compareReviewedFlyer(offer,after,new Set([after.timeline[0].key])).alert).toMatchObject({referenceUnitCents:198,unitCents:149});
  expect(before.timeline[0].amountCents).toBe(after.timeline[0].amountCents);
+});
+
+test('local manual review needs no URL; automated offers still require the verified official link',()=>{
+ const manual={...meta,sourceUrl:null};
+ expect(verifiedManualFlyerMetadata(manual)).toEqual(manual);
+ expect(verifiedFlyerMetadata(manual)).toBeNull();
+ expect(verifiedManualFlyerMetadata({...manual,sourceUrl:'https://evil.example/'})).toBeNull();
+ const reviewed=confirmLocalFlyerRow({...candidate,sourceUrl:null},manual,form);
+ expect(reviewed.sourceUrl).toBeNull();
+ expect(normalizeNewsletterOffer(reviewed)).toBeNull();
+ expect(compareReviewedFlyer(reviewed,context,new Set([unclassified.key])).state).toBe('cheaper');
+ expect(confirmLocalFlyerRow({...candidate,sourceUrl:null}, {...manual,region:'wrong'},form)).toBeNull();
 });

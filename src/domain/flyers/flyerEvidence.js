@@ -1,4 +1,4 @@
-import { normalizeNewsletterOffer } from '../newsletterOffers.js';
+import { normalizeManualFlyerOffer } from '../newsletterOffers.js';
 
 const clean=v=>String(v??'').normalize('NFC').replace(/\s+/gu,' ').trim();
 const amountPattern=/^(\d{1,4})[.,](\d{2})\s*(?:€|EUR)?\s*[*¹²³⁴ᵃᵇᶜᵈ°]*$/iu;
@@ -131,5 +131,5 @@ export function extractFlyerPage({items,nativeItems=[],width,height,page,metadat
 export function confirmFlyerPromotion(candidate,correction,decision){
   if(!candidate||decision!=='confirmed-promotion'||candidate.type==='ordinary'||candidate.reasons?.includes('starting-price-only')||
     !correction||!['conditional','unconditional'].includes(correction.condition)||(candidate.condition==='conditional'&&correction.condition==='unconditional'))return null;
-  return normalizeNewsletterOffer({...candidate,...correction,retailer:candidate.retailer,region:candidate.region,channel:candidate.channel,sourceUrl:candidate.sourceUrl});
+  return normalizeManualFlyerOffer({...candidate,...correction,retailer:candidate.retailer,region:candidate.region,channel:candidate.channel,sourceUrl:candidate.sourceUrl});
 }

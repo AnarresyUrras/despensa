@@ -10,7 +10,6 @@ export const en = {
     "region": "Store postcode (or DE for nationwide)",
     "validFrom": "Valid from",
     "validUntil": "Valid until",
-    "source": "Official public flyer URL (no tracking)",
     "files": "Flyer files",
     "pages": "PDF page selection (up to 80 per batch)",
     "read": "Read flyer",

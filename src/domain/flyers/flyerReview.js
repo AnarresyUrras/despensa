@@ -1,6 +1,6 @@
 import { matchReceiptProduct } from '../receipts/productMatcher.js';
 import { priceTimelineWindow } from '../productPriceTimeline.js';
-import { newsletterOfferCandidates, verifiedFlyerMetadata } from '../newsletterOffers.js';
+import { manualFlyerOfferCandidates, verifiedManualFlyerMetadata } from '../newsletterOffers.js';
 import { confirmFlyerPromotion } from './flyerEvidence.js';
 
 export function parseFlyerPageSelection(value){
@@ -24,7 +24,7 @@ export function flyerQuantity(value){
   return typeof value==='string'&&/^\d{1,8}(?:[,.]\d{1,6})?$/u.test(value.trim())?Number(value.trim().replace(',','.')):null;
 }
 export function confirmLocalFlyerRow(candidate,metadata,form){
-  const context=verifiedFlyerMetadata(metadata);
+  const context=verifiedManualFlyerMetadata(metadata);
   if(!context||!candidate||form?.verified!==true||form.validFrom<context.validFrom||form.validUntil>context.validUntil||
     candidate.retailer!==context.retailer||candidate.channel!==context.channel||candidate.region!==context.region||candidate.sourceUrl!==context.sourceUrl)return null;
   const original=candidate.conditionText?.trim()??'',edited=form.conditionText?.trim()??'';
@@ -45,7 +45,7 @@ export function flyerReferenceEvidence(row,context){
 export function compareReviewedFlyer(row,context,selectedKeys){
   if(!row||context?.confirmed?.storageVersion!==2||!Array.isArray(context.confirmed.products)||!Array.isArray(context.timeline)||!/^\d{5}$/u.test(context.region??'')||!/^\d{4}-\d{2}-\d{2}$/u.test(context.today??'')||!Number.isFinite(Date.parse(context.today+'T00:00:00Z')))return {state:'unavailable'};
   const refs=flyerReferenceEvidence(row,context),known=new Map(refs.flatMap(p=>p.knownChannel?[[p.key,p.knownChannel]]:selectedKeys?.has(p.key)?[[p.key,row.channel]]:[]));
-  const result=newsletterOfferCandidates([row],{products:context.confirmed.products,timeline:context.timeline,today:context.today,region:context.region,channel:row.channel,purchaseChannels:known});
+  const result=manualFlyerOfferCandidates([row],{products:context.confirmed.products,timeline:context.timeline,today:context.today,region:context.region,channel:row.channel,purchaseChannels:known});
   if(result.alerts.length)return {state:'cheaper',alert:result.alerts[0]};
   if(result.review.length)return {state:'review',reason:result.review[0].reason};
   return {state:'not-cheaper'};
