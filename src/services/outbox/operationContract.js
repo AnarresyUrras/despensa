@@ -1,3 +1,4 @@
+import { isPurchasePackageCorrection } from '../../domain/purchasePackageCorrection.js';
 import { isLinkedRecipeShopping } from '../../domain/linkedRecipeShoppingContract.js';
 import { isShoppingRecommendationMutation } from '../../domain/shoppingOptimizer.js';
 import { isNormalizedRestockMutation } from '../../domain/normalizedRestockShopping.js';
@@ -51,6 +52,7 @@ const workflowActions = new Set([
   'register_normalized_purchase',
   'void_normalized_expense',
   'mutate_normalized_catalog_offer',
+  'correct_normalized_purchase_packages',
   'adjust_normalized_closed_stock',
   'adjust_normalized_freezer_portion',
   'create_normalized_freezer_batch',
@@ -418,6 +420,9 @@ export function createInventoryOutboxDraft(
     requireObject(request[payloadKey], 'workflow payload');
     if (operation.workflow === 'mutate_normalized_catalog_offer' && !isNormalizedCatalogOfferMutation(request[payloadKey])) {
       throw new TypeError('Invalid normalized catalog mutation');
+    }
+    if (operation.workflow === 'correct_normalized_purchase_packages' && !isPurchasePackageCorrection(request[payloadKey])) {
+      throw new TypeError('Invalid historical purchase package correction');
     }
     if (operation.workflow === 'void_normalized_expense') {
       const payload = request[payloadKey];

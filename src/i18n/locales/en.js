@@ -1,5 +1,18 @@
 // English catalog (UK spelling).
 export const en = {
+  purchasePackageCorrection: {
+  "heading": "Correct historical package sizes",
+  "hint": "Only explicitly selected purchase lines change. Paid amount, package count, stock and recorded savings remain unchanged.",
+  "empty": "No confirmed purchase lines available.",
+  "size": "Corrected package size",
+  "unit": "Corrected unit",
+  "corrected": "New unit price:",
+  "cross": "I confirm that the original physical unit was recorded incorrectly.",
+  "changed": "Purchase data changed. Close and reopen the review.",
+  "failed": "Correction not confirmed. Check synchronization and purchase data.",
+  "save": "Correct selected purchase lines",
+  "staleRecommendation": "The price reference changed or is unavailable. Recalculate the recommendation."
+},
   promotions: {
     "heading": "Current promotions",
     "hint": "Only manually recorded promotions with a source and validity period. Check availability in store before buying.",
