@@ -46,17 +46,49 @@ test('authenticated V2 compares a reviewed flyer against corrected paid history,
  await expect(form.getByText(/1,98/u)).toBeVisible();
  // Hold the real mutation temporarily to prove the old reference is unavailable in flight.
  const endpoint=new URL('/rest/v1/rpc/correct_normalized_purchase_packages',v2ApiUrl()).href;
- let release,seen=false;
+ let release,seen=false,heldPayloadMatches=false;
  const held=new Promise(resolve=>{release=resolve;});
  const hold=async route=>{
-   if(route.request().method()==='POST'&&!seen){seen=true;await held;}
+   if(route.request().method()==='POST'&&!seen){
+     const payload=route.request().postDataJSON();
+     heldPayloadMatches=payload.p_household_id===shared.id&&payload.p_payload?.purchases?.length===1&&
+       payload.p_payload.purchases[0].expected.id===purchaseId&&payload.p_payload.purchases[0].changes?.length===1&&
+       payload.p_payload.purchases[0].changes[0].id==='line-1'&&payload.p_payload.purchases[0].changes[0].packSize===500;
+     seen=true;await held;
+   }
    return route.fallback();
  };
  await page.route(endpoint,hold);
  try {
    await button(form,'Ausgewählte Kaufzeilen korrigieren').click();
    await expect.poll(()=>seen,{timeout:15000}).toBe(true);
-   await expect(purchase).toHaveCount(0);
+   expect(heldPayloadMatches).toBe(true);
+   try {await expect(purchase).toHaveCount(0);}
+   catch(error) {
+     // Diagnostic only: this disposable fixture contains synthetic labels.
+     // No credentials, account identifiers, tokens, full payloads or DOM dumps.
+     const ui=await panel.evaluate(element=>{
+       const guardStates=[];
+       // Inspect only the pending flag of the relevant React ancestor hook, never its request.
+       const reactKey=Object.keys(element).find(key=>key.startsWith('__reactFiber$'));
+       for(let fiber=reactKey?element[reactKey]:null;fiber;fiber=fiber.return){
+         for(const candidate of [fiber,fiber.alternate]){
+           if(!candidate)continue;
+           let hook=candidate.memoizedState;
+           for(let index=0;hook&&index<100;index++,hook=hook.next){
+             const state=hook.memoizedState;
+             if(state&&typeof state.pending==='boolean'&&Array.isArray(state.request?.purchases))guardStates.push(state.pending);
+           }
+         }
+       }
+       return {guardStates,reviewStatus:[...element.querySelectorAll('.flyer-candidate [role="status"]')].map(node=>node.textContent),
+         referenceLabels:[...element.querySelectorAll('.flyer-candidate fieldset label')].map(node=>({text:node.textContent,checked:node.querySelector('input')?.checked})),
+         forms:document.querySelectorAll('.purchase-package-correction').length,
+         appAsset:[...document.querySelectorAll('script[src]')].map(node=>new URL(node.src).pathname.split('/').at(-1))};
+     });
+     console.info('Synthetic flyer correction in-flight diagnostic:',JSON.stringify({...ui,heldPayloadMatches,reviewPanels:await panel.count(),detailPanels:await detail.count()}));
+     throw error;
+   }
    await expect(row.getByRole('status')).toContainText('Kein bestätigter Haushalts-Preisverlauf');
    expect(await rows()).toEqual(before);
  } finally {release();}
