@@ -12,7 +12,6 @@ export const de = {
     "region": "Gültige PLZ des Markts (oder DE für bundesweit)",
     "validFrom": "Gültig ab",
     "validUntil": "Gültig bis",
-    "source": "Offizielle öffentliche Prospekt-URL (ohne Tracking)",
     "files": "Prospektdateien",
     "pages": "PDF-Seitenauswahl (max. 80 Seiten pro Durchgang)",
     "read": "Prospekt lesen",

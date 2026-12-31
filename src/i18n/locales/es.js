@@ -10,7 +10,6 @@ export const es = {
     "region": "Código postal de la tienda (o DE para todo el país)",
     "validFrom": "Válido desde",
     "validUntil": "Válido hasta",
-    "source": "URL pública oficial del folleto (sin seguimiento)",
     "files": "Archivos del folleto",
     "pages": "Páginas PDF (máximo 80 por lectura)",
     "read": "Leer folleto",

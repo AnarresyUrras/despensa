@@ -6,10 +6,10 @@ import {shopsOf,lastPrice,verdictFor} from '../../src/features/catalog/priceRule
 import {productPriceTimeline} from '../../src/domain/productPriceTimeline.js';
 import {readLocalFlyers} from '../../src/services/flyers/flyerReader.js';
 import {FlyerImportReview} from '../../src/features/catalog/FlyerImportReview.jsx';
-import {defaultTranslator} from '../../src/i18n/index.js';
+import {defaultTranslator, i18n,createLocaleFormatters} from '../../src/i18n/index.js';
 import {defaultFormatters} from '../../src/i18n/index.js';
 vi.mock('../../src/services/flyers/flyerReader.js',()=>({readLocalFlyers:vi.fn()}));
-const md={retailer:'Lidl',channel:'store',region:'12345',validFrom:'2027-01-05',validUntil:'2027-01-05',sourceUrl:'https://www.lidl.de/fictional'};
+const md={retailer:'Lidl',channel:'store',region:'12345',validFrom:'2027-01-05',validUntil:'2027-01-05',sourceUrl:null};
 const candidate={...md,page:1,name:'Fixture milk',quantity:500,unit:'ml',priceCents:99,type:'promotion',condition:'unknown',conditionText:'',reasons:['review-required'],evidence:['Fixture milk','Je 500 ml','0,99'],priceBox:{x:.1,y:.3,width:.2,height:.1}};
 const history=[{key:JSON.stringify(['purchase','p1','l1']),date:'2027-01-02',productId:'product',source:'purchase',unit:'l',comparableQuantity:.5,amountCents:200,unitCents:400,retailer:{label:'Fixture shop'}}];
 const confirmed={storageVersion:2,householdId:'home',products:[{id:'product',name:'Fixture milk',packUnit:'ml'}],purchases:[{id:'p1',lines:[{id:'l1'}]}]};
@@ -19,7 +19,7 @@ function fill(label,value,scope=screen){fireEvent.change(scope.getByLabelText(la
 async function open(){
  fireEvent.click(screen.getByRole('button',{name:'Prospekte prüfen (Pilot)',exact:true}));
  fill('Gültige PLZ des Markts (oder DE für bundesweit)','12345');fill('Gültig ab',md.validFrom);fill('Gültig bis',md.validUntil);
- fill('Offizielle öffentliche Prospekt-URL (ohne Tracking)',md.sourceUrl);
+ expect(screen.queryByLabelText(/Prospekt-URL/u)).toBeNull();
  fireEvent.change(screen.getByLabelText('Prospektdateien',{exact:true}),{target:{files:[new File(['fake'],'fixture.png',{type:'image/png'})]}});
  fireEvent.submit(screen.getByRole('button',{name:'Prospekt lesen',exact:true}).closest('form'));
  await screen.findByText(/Fixture milk.*0,99/u,{selector:'summary'});
@@ -91,4 +91,17 @@ test('one flyer and one promotions panel survive unrelated product changes and c
  singlePanel();expect(reference().checked).toBe(false);expect(reference().parentElement.textContent).toMatch(/3,96.*\/ 2 l/u);
  fireEvent.click(reference());expect(row.getByRole('status').textContent).toContain('günstiger');
  expect(onSubmit).toHaveBeenCalledTimes(2);
+});
+
+for(const lang of ['de','es','en'])test(`manual flyer has no URL field in ${lang} and submits source-less local evidence`,async()=>{
+ const translator=i18n.forLocale(lang),tr=translator.t;
+ const reader=vi.fn(async()=>({metadata:md,pages:[],candidates:[]}));
+ render(<FlyerImportReview confirmed={null} timeline={null} today={md.validFrom} t={tr} formats={createLocaleFormatters(translator.locale)} read={reader}/>);
+ fireEvent.click(screen.getByRole('button',{name:tr('flyer.heading'),exact:true}));
+ const panel=screen.getByRole('region',{name:tr('flyer.heading'),exact:true});
+ expect(panel.querySelector('input[type="url"]')).toBeNull();
+ fill(tr('flyer.region'),md.region);fill(tr('promotions.validFrom'),md.validFrom);fill(tr('promotions.validUntil'),md.validUntil);
+ fireEvent.change(screen.getByLabelText(tr('flyer.files'),{exact:true}),{target:{files:[new File(['fixture'],'fixture.pdf',{type:'application/pdf'})]}});
+ fireEvent.submit(screen.getByRole('button',{name:tr('flyer.read'),exact:true}).closest('form'));
+ await waitFor(()=>expect(reader).toHaveBeenCalledWith(expect.any(Array),expect.objectContaining({metadata:md})));
 });
