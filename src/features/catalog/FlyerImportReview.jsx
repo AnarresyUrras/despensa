@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/ui/Button.jsx';
-import { verifiedFlyerMetadata } from '../../domain/newsletterOffers.js';
+import { verifiedManualFlyerMetadata } from '../../domain/newsletterOffers.js';
 import { compareReviewedFlyer, confirmLocalFlyerRow, flyerReferenceEvidence, parseFlyerPageSelection } from '../../domain/flyers/flyerReview.js';
 import { readLocalFlyers } from '../../services/flyers/flyerReader.js';
 import './flyerReview.css';
 
 const translationKey=value=>value.replace(/-([a-z])/gu,(_,letter)=>letter.toUpperCase());
-const initialMetadata={retailer:'Lidl',channel:'store',region:'',validFrom:'',validUntil:'',sourceUrl:''};
+const initialMetadata={retailer:'Lidl',channel:'store',region:'',validFrom:'',validUntil:'',sourceUrl:null};
 const draftOf=candidate=>({name:candidate.name??'',price:String(candidate.priceCents/100),quantity:candidate.quantity==null?'':String(candidate.quantity),
   unit:candidate.unit??'g',validFrom:candidate.validFrom,validUntil:candidate.validUntil,condition:candidate.condition==='conditional'?'conditional':'',
   conditionText:candidate.conditionText??'',verified:false});
@@ -92,7 +92,7 @@ export function FlyerImportReview({confirmed,timeline,today,referenceRevision=0,
   const pdf=files.length===1&&files[0].type==='application/pdf';
   const start=async e=>{
     e.preventDefault();
-    const verified=verifiedFlyerMetadata({...metadata,sourceUrl:metadata.sourceUrl.trim()});
+    const verified=verifiedManualFlyerMetadata(metadata);
     const pageNumbers=pdf?parseFlyerPageSelection(pageSelection):undefined;
     if(!verified||pageNumbers===null||!files.length){setError('FLYER_FILE');return;}
     const current=new AbortController();controller.current?.abort();controller.current=current;
@@ -115,7 +115,6 @@ export function FlyerImportReview({confirmed,timeline,today,referenceRevision=0,
         <label>{t('flyer.region')}<input disabled={Boolean(progress)} maxLength={5} required value={metadata.region} onChange={update('region')} pattern="([0-9]{5}|DE)"/></label>
         <label>{t('promotions.validFrom')}<input disabled={Boolean(progress)} type="date" required value={metadata.validFrom} onChange={update('validFrom')}/></label>
         <label>{t('promotions.validUntil')}<input disabled={Boolean(progress)} type="date" min={metadata.validFrom} required value={metadata.validUntil} onChange={update('validUntil')}/></label>
-        <label>{t('flyer.source')}<input disabled={Boolean(progress)} type="url" required maxLength={600} value={metadata.sourceUrl} onChange={update('sourceUrl')}/></label>
         <label>{t('flyer.files')}<input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" multiple required disabled={Boolean(progress)} onChange={e=>{setFiles([...e.target.files]);setPageSelection('');}}/></label>
         {pdf&&<label>{t('flyer.pages')}<input disabled={Boolean(progress)} maxLength={1000} value={pageSelection} onChange={e=>setPageSelection(e.target.value)} placeholder="1-3, 5, 102"/></label>}
         <Button type="submit" pending={Boolean(progress)}>{t('flyer.read')}</Button>

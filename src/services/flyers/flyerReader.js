@@ -1,4 +1,4 @@
-import { verifiedFlyerMetadata } from '../../domain/newsletterOffers.js';
+import { verifiedManualFlyerMetadata } from '../../domain/newsletterOffers.js';
 import { extractFlyerPage } from '../../domain/flyers/flyerEvidence.js';
 import { paddleReaderAvailable } from '../receipts/paddleReceiptReader.js';
 
@@ -74,7 +74,7 @@ async function imageCanvas(file,signal){
 }
 export async function readLocalFlyers(files,{metadata,pageNumbers,signal,onProgress,loadSdk=()=>import('@paddleocr/paddleocr-js'),loadPdf=()=>import('../pdf/pdfTextEngine.js')}={}){
   check(signal);
-  metadata=verifiedFlyerMetadata(metadata);
+  metadata=verifiedManualFlyerMetadata(metadata);
   if(!metadata||!Array.isArray(files)||!files.length||files.length>MAX_FILES||
     files.some(f=>!f||typeof f.arrayBuffer!=='function'||!(f.size>0)||f.size>MAX_FILE)||
     files.reduce((n,f)=>n+f.size,0)>MAX_FILE)throw error('FLYER_FILE');

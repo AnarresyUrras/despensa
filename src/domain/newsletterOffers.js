@@ -23,14 +23,19 @@ function publicSource(retailer, sourceUrl) {
     return url.protocol==='https:'&&!url.username&&!url.password&&!url.port&&!url.search&&!url.hash&&hosts.get(retailer)?.includes(url.hostname)?url.href:null;
   }catch{return null;}
 }
-export function verifiedFlyerMetadata(row) {
+function flyerMetadata(row, manual) {
   if(!row||!hosts.has(row.retailer)||!['store','delivery'].includes(row.channel)||(row.channel==='delivery'&&row.retailer!=='REWE')||
     !(row.region==='DE'||postcode(row.region))||dayNumber(row.validFrom)===null||dayNumber(row.validUntil)===null||row.validFrom>row.validUntil)return null;
-  const sourceUrl=publicSource(row.retailer,row.sourceUrl);
-  return sourceUrl?{retailer:row.retailer,channel:row.channel,region:row.region,validFrom:row.validFrom,validUntil:row.validUntil,sourceUrl}:null;
+  const missingSource=row.sourceUrl==null||row.sourceUrl==='';
+  const sourceUrl=missingSource?null:publicSource(row.retailer,row.sourceUrl);
+  return (sourceUrl||(manual&&missingSource))?{retailer:row.retailer,channel:row.channel,region:row.region,validFrom:row.validFrom,validUntil:row.validUntil,sourceUrl}:null;
 }
-export function normalizeNewsletterOffer(row) {
-  const metadata=verifiedFlyerMetadata(row);
+// Automated ingestion still requires a verified official public reference.
+export const verifiedFlyerMetadata = row => flyerMetadata(row,false);
+// Manual imports are local evidence, never assigned a fabricated URL.
+export const verifiedManualFlyerMetadata = row => flyerMetadata(row,true);
+function normalizeOffer(row, verifyMetadata) {
+  const metadata=verifyMetadata(row);
   if(!metadata||!text(row.name,240)||!cents(row.priceCents)||!positive(row.quantity)||!units.has(row.unit)||
     (row.unit==='pieces'&&!Number.isSafeInteger(row.quantity))||!['conditional','unconditional','unknown'].includes(row.condition)||
     (row.condition==='conditional'?!text(row.conditionText,300):row.condition==='unconditional'?row.conditionText!=='':!(row.conditionText===''||text(row.conditionText,300))))return null;
@@ -42,7 +47,11 @@ export function normalizeNewsletterOffer(row) {
     comparableQuantity,comparableUnit,row.validFrom,row.validUntil,row.condition,row.conditionText]);
   return {...metadata,key,name:row.name,priceCents:row.priceCents,quantity:row.quantity,unit:row.unit,comparableQuantity,comparableUnit,unitCents,condition:row.condition,conditionText:row.conditionText};
 }
-export function newsletterOfferCandidates(rawOffers,context={}) {
+export const normalizeNewsletterOffer = row => normalizeOffer(row,verifiedFlyerMetadata);
+export const normalizeManualFlyerOffer = row => normalizeOffer(row,verifiedManualFlyerMetadata);
+export const newsletterOfferCandidates = (rawOffers,context) => offerCandidates(rawOffers,context,normalizeNewsletterOffer);
+export const manualFlyerOfferCandidates = (rawOffers,context) => offerCandidates(rawOffers,context,normalizeManualFlyerOffer);
+function offerCandidates(rawOffers,context={}, normalize) {
   const {products,timeline,today,region,channel,purchaseChannels,alertedKeys=new Set()}=context??{};
   const alerts=[],review=[];
   if(!Array.isArray(rawOffers)||rawOffers.length>1000||!Array.isArray(products)||!Array.isArray(timeline)||dayNumber(today)===null||
@@ -51,7 +60,7 @@ export function newsletterOfferCandidates(rawOffers,context={}) {
   const observations=priceTimelineWindow(timeline,today,90).filter(row=>row.source==='purchase'&&purchaseChannels.get(row.key)===channel&&cents(row.amountCents)&&positive(row.comparableQuantity));
   const seen=new Set();
   for(const raw of rawOffers){
-    const row=normalizeNewsletterOffer(raw);
+    const row=normalize(raw);
     if(!row||seen.has(row.key))continue;
     seen.add(row.key);
     const skip=reason=>review.push({...row,reason});

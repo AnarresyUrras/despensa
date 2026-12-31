@@ -28,6 +28,5 @@ export function syntheticFlyerPdf(count=102) {
 export async function prepareFlyerForm(panel,file,day='2027-01-05') {
   await panel.getByLabel('Gültige PLZ des Markts (oder DE für bundesweit)',{exact:true}).fill('12345');
   await panel.getByLabel('Gültig ab',{exact:true}).fill(day);await panel.getByLabel('Gültig bis',{exact:true}).fill(day);
-  await panel.getByLabel('Offizielle öffentliche Prospekt-URL (ohne Tracking)',{exact:true}).fill('https://www.lidl.de/fictional');
   await panel.getByLabel('Prospektdateien',{exact:true}).setInputFiles(file);
 }
