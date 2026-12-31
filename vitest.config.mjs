@@ -27,6 +27,7 @@ const nodeTests = [
   'node-engine',
   'membership-workflow-boundary',
   'membership-mutation-client',
+  'membership-settings-client',
   'normalize',
   'normalized-household',
   'legacy-location-selection',

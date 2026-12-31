@@ -1,5 +1,5 @@
 import { test, expect, authenticate, nav, signIn, signInViaUi } from './fixture.mjs';
-import { v2ApiUrl } from './environment.mjs';
+import { isEphemeralCi, v2ApiUrl } from './environment.mjs';
 import { workflowEndpoint, matchesWorkflowRequest } from './workflow-request.mjs';
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
@@ -128,7 +128,14 @@ test('owner rotates and disables an invitation while existing members keep acces
   await button(page, 'Abbrechen').click();
   expect((await a.client.rpc('get_household_invitation', { p_household_id: shared.id })).data).toMatchObject({ role: 'owner', code: shared.joinCode });
   await button(page, 'Einladungscode erneuern').click();
+  const membership = isEphemeralCi(process.env)
+    ? (await a.client.rpc('get_household_membership', { p_household_id: shared.id })).data.members.find(member => member.self).id : null;
+  const rpcRequest = membership ? page.waitForRequest(request => request.method() === 'POST' &&
+    request.url().endsWith('/rpc/membership_change_household_invitation')) : null;
   await button(page, 'Bestätigen').click();
+  if (rpcRequest) expect((await rpcRequest).postDataJSON()).toMatchObject({
+    p_membership_id: membership, p_household_id: shared.id, p_enable: true
+  });
   await expect(page.getByText('Einladung aktualisiert.', { exact: true })).toBeVisible();
   await button(page, 'Einladungscode anzeigen').click();
   const next = await page.locator('.settings-code').textContent();

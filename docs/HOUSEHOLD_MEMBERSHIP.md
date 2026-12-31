@@ -214,3 +214,21 @@ substitutes a stale instance ID and the actual isolated API must reject it.
 SQL tests cover actual synthetic retirement and rejoin. This still does
 not authorize legacy cutover or cover direct settings RPCs, files or
 membership lifecycle mutations; those require further guards and tests.
+
+### Scoped direct settings (phase 4c, isolated client)
+
+Typed invoker facades lock the exact verified v2 membership before calling
+existing settings APIs for consumption rules, restock email, promotions,
+food budgets, invitations and ownership. Original business checks and
+return types remain unchanged. The invitation, membership and email
+preference read APIs are also pinned; other settings reads retain existing
+RLS. No direct settings facade grants access to arbitrary RPC names or
+table writes. The experimental client never falls back when a verified
+pin is unavailable; its settings/consumption/budget views are keyed to the
+membership scope so a changed instance cannot adopt a pending editor.
+Legacy ready v1 and hosted clients still use the existing paths.
+
+This boundary is additive only. Notification personal-state/preferences
+and Storage are separate remaining write paths, and older unscoped
+endpoints are not yet revoked. Their audit and explicit coordinated cutoff
+remain necessary before any membership removal can be activated.

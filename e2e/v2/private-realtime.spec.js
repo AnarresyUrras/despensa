@@ -255,3 +255,38 @@ test('browser preserves a scoped operation when the server rejects an outdated m
     expect(rows.data.some(row => row.data.name === name)).toBe(false);
   } finally { await page.unroute(endpoint, inject); }
 });
+
+test('typed membership settings RPCs reject every stale or foreign instance before business validation', async ({ households }) => {
+  test.skip(!isEphemeralCi(process.env), 'Membership guard is not deployed to hosted environments');
+  const { a, b, c, shared, isolated } = households;
+  const [ownerId, peerId, outsideId] = await Promise.all([instance(a, shared.id), instance(b, shared.id), instance(c, isolated.id)]);
+  const random = randomUUID();
+  const base = {p_household_id:shared.id};
+  const calls = [
+    ['get_household_invitation',{}], ['get_household_membership',{}], ['get_restock_email_preference',{}],
+    ['change_household_invitation',{p_expected_revision:random,p_enable:false}],
+    ['transfer_household_ownership',{p_expected_revision:random,p_target_membership_id:peerId}],
+    ['save_inventory_consumption_rule_checked',{p_stock_id:'synthetic-missing',p_expected_unit:'packages',p_expected_revision:null,p_rule:{}}],
+    ['delete_inventory_consumption_rule',{p_stock_id:'synthetic-missing',p_expected_revision:random}],
+    ['set_restock_email_preference',{p_enabled:false}],
+    ['save_active_promotion',{p_id:random,p_expected_revision:0,p_data:{}}],
+    ['save_household_food_budget',{p_expected_revision:0,p_settings:{}}]
+  ];
+  for (const [name,args] of calls) {
+    for(const [actor,pin] of [[a,random],[a,peerId],[b,ownerId],[c,outsideId]]) {
+      const result = await actor.client.rpc('membership_'+name,{...base,...args,p_membership_id:pin});
+      expect(result.error?.code).toBe('42501');
+    }
+  }
+  const invite=await a.client.rpc('membership_get_household_invitation',{...base,p_membership_id:ownerId});
+  expect(invite.error).toBeNull();expect(invite.data.role).toBe('owner');
+  const member=await b.client.rpc('membership_get_household_membership',{...base,p_membership_id:peerId});
+  expect(member.error).toBeNull();expect(member.data.members.find(row=>row.self).id).toBe(peerId);
+  // Current peer is authorized to read but still not to change owner settings.
+  const ownerOnly=await b.client.rpc('membership_change_household_invitation',{...base,p_membership_id:peerId,p_expected_revision:invite.data.revision,p_enable:false});
+  expect(ownerOnly.error?.code).toBe('42501');
+  const pref=await a.client.rpc('membership_set_restock_email_preference',{...base,p_membership_id:ownerId,p_enabled:false});
+  expect(pref.error).toBeNull();expect(pref.data.enabled).toBe(false);
+  const after=await a.client.rpc('membership_get_household_invitation',{...base,p_membership_id:ownerId});
+  expect(after.data).toEqual(invite.data);
+});

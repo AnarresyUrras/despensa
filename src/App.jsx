@@ -5,6 +5,7 @@ import { observePantryTransfer } from './domain/pantryStockTransfer.js';
 import { withKitchenLocationNames, withKitchenStockLocationNames } from './domain/kitchenLocationPresentation.js';
 import { isFreezerIngredient } from './domain/freezerItemType.js';
 import { supabase } from './services/supabaseClient.js';
+import { membershipSettingsClient } from './services/membershipSettingsClient.js';
 import { useAuthSession } from './features/auth/useAuthSession.js';
 import { useLogout } from './features/auth/useLogout.js';
 import { canCreateNormalizedHouseholds, useHousehold } from './features/household/useHousehold.js';
@@ -950,7 +951,15 @@ function App({ localeCatalogs } = {}) {
   const offersForDisplay = data.storageVersion === 2
     ? catalogView.map(product => projectedOffersById.get(product.id)).filter(Boolean) : catalogView;
 
-  const promotionRead = useActivePromotions(supabase, household?.id, session?.user?.id, data.storageVersion === 2 && cloudReady);
+  // Only the disposable private v2 client uses these guarded settings RPCs.
+  // Never turn a lost pin into an unguarded legacy client.
+  const scopedSettingsEnabled = privateTransportTestEnabled && (!cloudReady || data.storageVersion === 2 || Boolean(privateMembershipId));
+  const settingsMembership = scopedSettingsEnabled ? (cloudReady ? privateMembershipId ?? null : null) : undefined;
+  const settingsKey = JSON.stringify([session?.user?.id ?? 'local', household?.id ?? 'none', scopedSettingsEnabled ? settingsMembership : 'legacy']);
+  const settingsClient = useMemo(() => membershipSettingsClient(supabase, {
+    enabled: scopedSettingsEnabled, householdId: household?.id, membershipId: settingsMembership
+  }), [scopedSettingsEnabled, household?.id, settingsMembership]);
+  const promotionRead = useActivePromotions(settingsClient, household?.id, session?.user?.id, data.storageVersion === 2 && cloudReady);
   const confirmedPromotionData = cloudReady && confirmedData?.householdId === household?.id && confirmedData?.storageVersion === 2 && normalizedOfferRead.ready ? confirmedData : null;
   const promotionProducts = confirmedPromotionData ? projectNormalizedOffers(confirmedPromotionData.products, normalizedOfferRead.pricing) : [];
   const promotionStock = confirmedPromotionData ? selectResolvedStock(confirmedPromotionData) : [];
@@ -991,7 +1000,7 @@ function App({ localeCatalogs } = {}) {
   const forecastData = confirmedPromotionData && expenseVoids.confirmed && promotionRead.ready
     ? confirmedPromotionData : null;
   const forecastContext = data.storageVersion === 2 && supabase && household?.id ? {
-    client: supabase, householdId: household.id, userId: session?.user?.id,
+    client: settingsClient, householdId: household.id, userId: session?.user?.id,
     enabled: Boolean(forecastData), pricingReady: normalizedOfferRead.ready,
     voidsReady: expenseVoids.confirmed, promotionReady: promotionRead.ready,
     pricing: normalizedOfferRead.pricing, voided: expenseVoids.ids,
@@ -1485,9 +1494,9 @@ function App({ localeCatalogs } = {}) {
         {tab === 'settings' && (
           <>
             <HouseholdSettings
-              key={`${session?.user?.id ?? 'local'}:${household?.id ?? 'none'}`}
+              key={settingsKey}
               cloudEnabled={!!supabase} signedIn={!!session}
-              household={household} disabled={navigationDisabled} client={supabase}
+              household={household} disabled={navigationDisabled || (scopedSettingsEnabled && !settingsMembership)} client={settingsClient}
             />
             {supabase && session?.user?.email && <AccountEmailSettings
               key={session.user.id} currentEmail={session.user.email} disabled={navigationDisabled || busy}
@@ -1529,7 +1538,7 @@ function App({ localeCatalogs } = {}) {
         {/* VORRAT */}
         {tab === 'stock' && (
           <InventoryView
-            key={supabase ? `${session?.user?.id ?? 'none'}:${household?.id ?? 'none'}` : 'local'}
+            key={settingsKey}
             initialProductView={onboarding.step === 'kitchen' ? 'kitchen' : 'products'}
             onManualFormOpened={onboarding.step === 'firstProduct' ? () => focusGuide('[data-onboarding-product-name]') : undefined}
             stockView={stockView} viewControl={viewSwitch(stockView, setStockView, stockLogAll.length)}
@@ -1581,7 +1590,7 @@ function App({ localeCatalogs } = {}) {
               () => setMessage(translateShell('inventory.consumption.addedToShopping'))
             )}
             consumptionConnection={supabase && household?.id ? {
-              client: supabase, householdId: household.id, inventoryVersion: data.stock,
+              client: settingsClient, householdId: household.id, inventoryVersion: data.stock,
               available: cloudReady && !adjustmentPending && !mutationBusy && !editingDisabled
             } : undefined}
           />
@@ -1674,7 +1683,7 @@ function App({ localeCatalogs } = {}) {
             voidedExpenses={expenseVoids.ids}
             confirmedSpendingData={cloudReady && confirmedData?.storageVersion === 2 &&
               confirmedData.householdId === household?.id ? confirmedData : null}
-            budgetClient={cloudReady ? supabase : null} budgetScope={session?.user?.id && household?.id ? session.user.id + ":" + household.id : null}
+            budgetClient={cloudReady ? settingsClient : null} budgetScope={session?.user?.id && household?.id ? settingsKey : null}
             expensesConfirmed={expenseVoids.confirmed}
             priceHistory={priceHistory}
             forecastData={forecastData} forecastContext={forecastContext} forecastItems={forecastItems}
