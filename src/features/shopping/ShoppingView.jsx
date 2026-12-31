@@ -1,7 +1,7 @@
 import { useShoppingRecommendations } from './useShoppingRecommendations.js';
 import { ShoppingOptimizer, ShoppingRecommendationNote } from './ShoppingOptimizer.jsx';
 import { ShoppingForecast } from './ShoppingForecast.jsx';
-import { visibleShoppingRecommendation } from '../../domain/shoppingOptimizer.js';
+import { visibleShoppingRecommendation, shoppingRecommendationSourceCurrent } from '../../domain/shoppingOptimizer.js';
 import { isNormalizedRestockItem, normalizedRestockTarget, normalizedRestockUnit } from '../../domain/normalizedRestockShopping.js';
 import { clearableShoppingBatch, isClearableShoppingItem } from '../../domain/normalizedShoppingCleanup.js';
 import { isRemovableRecipeShortage } from '../../domain/normalizedManualShoppingEdit.js';
@@ -141,6 +141,7 @@ export function ShoppingView({
             </small>
             {recommendation && <ShoppingRecommendationNote plan={recommendation} t={t} formats={formats}
               disabled={mutationBusy || reviewDisabled || !recommendationRead.ready}
+              sourceCurrent={shoppingRecommendationSourceCurrent(recommendation, optimizerContext?.confirmedData, optimizerContext?.voidsReady ? optimizerContext.voided : null)}
               onRemove={() => optimizerContext?.onApply?.({ entries: [{ id: x.id, expected, expectedPlan: recommendation, plan: null }] },
                 recommendationRead.refresh)}/>}
             {x.recipeLink && <small>{x.recipeLink.recipeName} · {t(x.recipeLink.sourceId.startsWith('cook:') ? 'shopping.row.linkedCooking' : 'shopping.row.linkedRecommendation', {count:x.recipeLink.targetServings ?? '–'})}</small>}

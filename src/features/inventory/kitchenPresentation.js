@@ -7,15 +7,4 @@ export function kitchenLabelColor(color) {
   return (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05) ? '#000000' : '#FFFFFF';
 }
 
-// A display-only label shared by the plan, editor and Lagerort selectors.
-// Never rewrite a saved name or derive identity from the label.
-export function kitchenFurnitureName(wallName, furnitureName) {
-  const prefix = wallName.trim();
-  let name = furnitureName.trim();
-  const prefixes = [' – ', ' › ', ' - '].map(separator => prefix + separator);
-  let existing;
-  while ((existing = prefixes.find(candidate => name.startsWith(candidate)))) {
-    name = name.slice(existing.length).trim();
-  }
-  return name ? `${prefix} – ${name}` : prefix;
-}
+export { kitchenFurnitureName } from '../../domain/kitchenLocationPresentation.js';

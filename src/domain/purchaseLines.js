@@ -1,5 +1,6 @@
 const units = new Set(['g', 'ml', 'pieces']);
 const cents = value => Number.isSafeInteger(value) && value >= 0;
+const invoiceAdjustments = new Set(['deposit-charge','deposit-return','delivery-fee']);
 const identifier = value => typeof value === 'string' && value.trim().length > 0;
 
 // A purchase line captures the package metadata at purchase time rather
@@ -8,9 +9,12 @@ const identifier = value => typeof value === 'string' && value.trim().length > 0
 export function createPurchaseLine({
   id, description, productId = null, locationId = null,
   packageCount = null, packSize = null, packUnit = null,
-  amountCents, onOffer = null, referenceAmountCents = null
+  amountCents, onOffer = null, referenceAmountCents = null, invoiceAdjustment
 }) {
-  if (!identifier(id) || !identifier(description) || !cents(amountCents) ||
+  const adjustment = invoiceAdjustment !== undefined;
+  const validAmount = adjustment && invoiceAdjustment === 'deposit-return' ? Number.isSafeInteger(amountCents) && amountCents <= 0 : cents(amountCents);
+  if (!identifier(id) || !identifier(description) || !validAmount ||
+      (adjustment && (!invoiceAdjustments.has(invoiceAdjustment) || productId !== null || onOffer !== null || referenceAmountCents !== null)) ||
       (onOffer !== null && typeof onOffer !== 'boolean') ||
       (referenceAmountCents !== null && !cents(referenceAmountCents))) {
     throw new TypeError('Invalid purchase line');
@@ -32,6 +36,7 @@ export function createPurchaseLine({
   return {
     id, description: description.trim(), productId, locationId, packageCount, packSize, packUnit,
     amountCents, onOffer, referenceAmountCents,
+    ...(adjustment ? { invoiceAdjustment } : {}),
     savingsCents: referenceAmountCents === null ? null : Math.max(0, referenceAmountCents - amountCents)
   };
 }

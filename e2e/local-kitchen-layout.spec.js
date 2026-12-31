@@ -177,5 +177,5 @@ test('kitchen object can create a named storage location and remain selectable i
     .some(location => location.name === 'Fixture countertop – Obstschale'))).toBe(false);
   await expect(kitchen(page).getByRole('combobox', { name: 'Lagerobjekt auswählen' })).toBeVisible();
   await expect(kitchen(page).getByRole('region', { name: 'Produkte der Küche' })
-    .getByRole('heading', { name: 'Fixture countertop – Fictional bowl location', exact: true })).toBeVisible();
+    .getByRole('heading', { name: 'Fixture countertop – Obstschale', exact: true })).toBeVisible();
 });

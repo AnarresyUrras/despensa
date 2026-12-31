@@ -1,3 +1,4 @@
+import { isPurchasePackageCorrection } from '../../domain/purchasePackageCorrection.js';
 import { isLinkedRecipeShopping } from '../../domain/linkedRecipeShoppingContract.js';
 import { isShoppingRecommendationMutation } from '../../domain/shoppingOptimizer.js';
 import { isNormalizedRestockMutation } from '../../domain/normalizedRestockShopping.js';
@@ -14,6 +15,7 @@ import { isManualShoppingAdd } from '../../domain/normalizedManualShopping.js';
 import { isExistingStockPayload } from '../../domain/normalizedExistingStock.js';
 import { isPantryLocationMutation } from '../../domain/pantryLocationMutation.js';
 import { isLocationRenamePayload } from '../../domain/pantryLocationRename.js';
+import { isPantryStockTransfer } from '../../domain/pantryStockTransfer.js';
 import { isNormalizedStockDeletion, isNormalizedStockEdit } from '../../domain/normalizedStockEdit.js';
 import { isManualStockPayload } from '../../domain/normalizedManualStock.js';
 import { newKitchenLocationItems } from '../../features/inventory/kitchenAutoLocations.js';
@@ -37,6 +39,7 @@ const workflowActions = new Set([
   'clear_normalized_meal_plan_history',
   'assign_normalized_recipe_stock',
   'mutate_normalized_recipe',
+  'move_normalized_pantry_stock',
   'move_normalized_stock_to_freezer',
   'create_normalized_manual_stock',
   'create_existing_normalized_stock',
@@ -49,6 +52,7 @@ const workflowActions = new Set([
   'register_normalized_purchase',
   'void_normalized_expense',
   'mutate_normalized_catalog_offer',
+  'correct_normalized_purchase_packages',
   'adjust_normalized_closed_stock',
   'adjust_normalized_freezer_portion',
   'create_normalized_freezer_batch',
@@ -417,6 +421,9 @@ export function createInventoryOutboxDraft(
     if (operation.workflow === 'mutate_normalized_catalog_offer' && !isNormalizedCatalogOfferMutation(request[payloadKey])) {
       throw new TypeError('Invalid normalized catalog mutation');
     }
+    if (operation.workflow === 'correct_normalized_purchase_packages' && !isPurchasePackageCorrection(request[payloadKey])) {
+      throw new TypeError('Invalid historical purchase package correction');
+    }
     if (operation.workflow === 'void_normalized_expense') {
       const payload = request[payloadKey];
       requireExactKeys(payload, ['id', 'expected', 'stockAdjustments']);
@@ -511,6 +518,9 @@ export function createInventoryOutboxDraft(
     }
     if (operation.workflow === 'create_normalized_manual_stock' && !isManualStockPayload(request[payloadKey])) {
       throw new TypeError('Invalid manual stock payload');
+    }
+    if (operation.workflow === 'move_normalized_pantry_stock' && !isPantryStockTransfer(request[payloadKey])) {
+      throw new TypeError('Invalid pantry stock transfer');
     }
     if (operation.workflow === 'move_normalized_stock_to_freezer') {
       const payload = request[payloadKey];

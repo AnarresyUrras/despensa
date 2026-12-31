@@ -129,3 +129,35 @@ merge and deployment:
 Ownership verification, sitemap submission, production deployment/smoke
 verification and post-launch field data are explicitly pending; they cannot be
 certified from the source branch or local browser tests.
+
+
+## Public crawl and indexing checks (#316)
+
+### Observed state (2026-12-30)
+
+Google Search Console showed `Page with redirect` for `/welcome/de.html` (last crawled December 24), `/welcome/es.html` and `/welcome/en.html` (last crawled December 23) on the `www` host. The `/` app entry had also been crawled on December 19. These are historical observations, not live checks. A current Search Console session in the development browser requires account authentication. The owner supplied a screenshot of the live German URL inspection (December 30, 2026, 02:21 CET): Google explicitly reported that the URL is available and the page can be indexed. This verifies current German eligibility, not that it is already in the index. The Spanish and English live inspection details were not shared, but at 02:26 CET the owner confirmed that indexing had been requested for all three canonical pages. Actual Google indexing and selected canonical status are still pending verification.
+
+The production public-response probe passed **38/38** checks. Each of the three localized pages returns HTTP 200 without a redirect, for ordinary and crawler-like User-Agent requests. Every page has a self-canonical URL, reciprocal DE/ES/EN/x-default alternatives, localized HTML headings and description, no index-blocking directive, and no executable redirect script. The canonical sitemap returns 200, contains exactly those three URLs, and repeats reciprocal alternatives. `robots.txt` allows `/welcome/` and points to the canonical sitemap; the private app root remains intentionally `noindex,follow`. Both the bare domain root and German welcome path correctly return a permanent redirect to the `www` host. These observations do not establish Googlebot's actual response or current indexing.
+
+No broken redirect was reproduced. Do not remove the intentional host redirect or make the private app indexable to fix a historical report.
+
+### Repeatable public check
+
+From the repository with dependencies installed:
+
+```sh
+node scripts/check-public-seo.mjs
+```
+
+This read-only command requests a small fixed set of public URLs, does not follow redirects, and fails if the technical contract no longer holds. It does not access private household data, submit URLs, or inspect a signed-in Search Console account. The crawler-like header is a diagnostic only, not a Google indexing test. Unit coverage includes injected crawler-only redirects, a wrong canonical, a noindex header, and exposure of the intentionally excluded app root.
+
+### Search Console follow-up
+
+1. Select the `squiroo.app` Domain property and inspect the exact canonical German, Spanish and English pages individually.
+2. Record separately the indexed URL status, last crawl, user-declared canonical and Google-selected canonical, then run **Test live URL**. A positive live test indicates eligibility, not that the URL is already indexed.
+3. If all technical checks pass, request indexing of the three canonical public pages where appropriate; submit/retain `https://www.squiroo.app/sitemap.xml`, not the redirected host. Requests do not guarantee indexing or improve rankings by themselves.
+4. If a live test still reports a redirect, inspect the destination and current response before making any change. Keep the root app entry excluded. Recheck the report after Google recrawls the public URLs and distinguish genuinely new errors from stale results.
+
+Official references: [Redirects and Google Search](https://developers.google.com/search/docs/crawling-indexing/301-redirects), [Localized versions of pages](https://developers.google.com/search/docs/specialty/international/localized-versions), [URL inspection](https://support.google.com/webmasters/answer/9012289).
+
+The technical audit and submitted indexing requests are documented. Actual indexing remains a follow-up, not a known code defect or a promise of search visibility. The public-response probe can run independently while Google recrawls the pages.

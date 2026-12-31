@@ -362,3 +362,17 @@ function sameJson(left, right) {
 export function visibleShoppingRecommendation(item, expected, plan) {
   return !item.done && !item.checked && !item.auto && plan && sameJson(expected, plan.shopping) ? plan : null;
 }
+
+// A previously accepted recommendation remains removable but its amount is
+// no longer a quote when the cited purchase line has been corrected or voided.
+export function shoppingRecommendationSourceCurrent(plan, data, voided) {
+  if (plan?.source !== 'purchase') return true;
+  if (data?.storageVersion !== 2 || !(voided instanceof Set) || voided.has(plan.purchaseId)) return false;
+  const purchase = data.purchases?.find(row => row.id === plan.purchaseId);
+  const line = purchase?.lines?.find(row => row.id === plan.referenceId);
+  return Boolean(line && line.productId === plan.productId && purchase.date === plan.observedOn &&
+    purchase.store === plan.shop && line.packSize === plan.packageSize && line.packUnit === plan.unit &&
+    Number.isSafeInteger(line.amountCents) && line.amountCents > 0 &&
+    Number.isSafeInteger(line.packageCount) && line.packageCount > 0 &&
+    Math.ceil(line.amountCents * plan.packages / line.packageCount) === plan.estimatedCents);
+}

@@ -78,7 +78,7 @@ function ReceiptPreview({ photo, onRemove, onRetake, onApply, disabled, t, headi
   );
 }
 
-export function ReceiptCapture({ onComplete, onClose, initialPhoto = null, onPhotoChange, draftWarning = false, draftSaved = false, t: translator }) {
+export function ReceiptCapture({ onComplete, onClose, onInvoice, initialPhoto = null, onPhotoChange, draftWarning = false, draftSaved = false, t: translator }) {
   const { t } = useAppLocale(translator);
   const videoRef = useRef(null);
   const sessionRef = useRef(null);
@@ -89,6 +89,7 @@ export function ReceiptCapture({ onComplete, onClose, initialPhoto = null, onPho
   const previewHeadingRef = useRef(null);
   const cancelRetakeRef = useRef(null);
   const galleryRef = useRef(null);
+  const invoiceRef = useRef(null);
   const importRef = useRef(null);
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState('opening');
@@ -304,6 +305,14 @@ export function ReceiptCapture({ onComplete, onClose, initialPhoto = null, onPho
           <button type="button" className="secondary" disabled={busy} onClick={() => galleryRef.current?.click()}>
             {t('receipts.gallery.open')}
           </button>
+          {onInvoice && <>
+            <input ref={invoiceRef} type="file" accept="application/pdf,.pdf" aria-label={t('receipts.invoice.open')} hidden onChange={event=>{
+              const file=event.currentTarget.files?.[0];event.currentTarget.value='';
+              if(!file || busy || finishedRef.current)return;
+              finishedRef.current=true;releaseSession(sessionRef.current);onInvoice(file);
+            }}/>
+            <button type="button" className="secondary" disabled={busy} onClick={()=>invoiceRef.current?.click()}>{t('receipts.invoice.open')}</button>
+          </>}
         </div>
         {importing && <p role="status">{t('receipts.gallery.checking')}</p>}
         {galleryError && <p role="alert" className="notice">{t(galleryError)}</p>}

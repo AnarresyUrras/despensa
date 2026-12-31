@@ -51,7 +51,10 @@ async function transaction(factory, action) {
 const record = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 
 function usableDraft(draft) {
-  if (!record(draft) || !['capture', 'preparing'].includes(draft.phase)) return false;
+  if (!record(draft) || !['capture', 'preparing', 'invoice'].includes(draft.phase)) return false;
+  if(draft.phase==='invoice') return !draft.photo && record(draft.invoiceDraft) && typeof draft.invoiceDraft.id==='string' &&
+    record(draft.invoiceDraft.invoice) && Array.isArray(draft.invoiceDraft.lines) &&
+    (!draft.invoiceForm || (record(draft.invoiceForm) && draft.invoiceForm.id===draft.invoiceDraft.id && Array.isArray(draft.invoiceForm.lines)));
   const snapshot = draft.snapshot;
   if (snapshot === undefined || snapshot === null) return true;
   if (!record(snapshot)) return false;
@@ -72,10 +75,11 @@ export function readReceiptDraft(scope, factory = globalThis.indexedDB) {
       const value = req.result;
       if (!value) return setResult(null);
       if (!Number.isFinite(value.updatedAt) || value.updatedAt <= Date.now() - TTL ||
-          !value.photo?.size || !usableDraft(value.draft)) {
+          (!value.photo?.size && value.draft?.phase!=='invoice') || !usableDraft(value.draft)) {
         store.delete(scope);
         return setResult(null);
       }
+      if(value.draft.phase==='invoice') return setResult(value.draft);
       const photo = new File([value.photo], value.name, { type: value.photo.type, lastModified: value.lastModified });
       setResult({ ...value.draft, photo });
     };
@@ -83,7 +87,12 @@ export function readReceiptDraft(scope, factory = globalThis.indexedDB) {
 }
 
 export function writeReceiptDraft(scope, draft, factory = globalThis.indexedDB) {
-  if (!scope || !draft?.photo) return Promise.resolve();
+  if (!scope || (!draft?.photo && draft?.phase!=='invoice')) return Promise.resolve();
+  if(draft.phase==='invoice'){
+    if(!usableDraft(draft))return Promise.reject(new Error('Invalid invoice draft'));
+    const state={phase:'invoice',invoiceDraft:draft.invoiceDraft,invoiceForm:draft.invoiceForm??null};
+    return queue(scope,()=>transaction(factory,store=>store.put({scope,updatedAt:Date.now(),draft:state})));
+  }
   const { photo, ...state } = draft;
   return queue(scope, () => transaction(factory, store => {
     store.put({ scope, updatedAt: Date.now(), photo, name: photo.name, lastModified: photo.lastModified, draft: state });

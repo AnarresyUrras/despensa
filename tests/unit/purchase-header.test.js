@@ -55,3 +55,14 @@ describe('purchase header reconciliation', () => {
     })).toThrow(RangeError);
   });
 });
+
+test('invoice keeps payment split and deposit return separate from product price, rejects non-invoice use',()=>{
+  const invoice={source:'rewe-delivery',bonusCents:100,cardCents:600};
+  const refund={id:'return',description:'Fixture deposit return',amountCents:-100,invoiceAdjustment:'deposit-return'};
+  const input={...base,id:'a3333333-1111-5111-8111-333333333333',invoice,couponCents:0,lines:[rice,snack,refund]};
+  expect(createPurchaseHeader(input)).toMatchObject({totalCents:700,invoice,lines:[{amountCents:450},{amountCents:350},{amountCents:-100,productId:null,invoiceAdjustment:'deposit-return'}]});
+  expect(()=>createPurchaseHeader({...input,invoice:undefined})).toThrow();
+  expect(()=>createPurchaseHeader({...input,invoice:{...invoice,cardCents:599}})).toThrow();
+  expect(()=>createPurchaseHeader({...input,invoice:{...invoice,rawInvoiceId:'private'}})).toThrow();
+  expect(()=>createPurchaseHeader({...input,lines:[rice,snack,{...refund,productId:'product-1'}]})).toThrow();
+});

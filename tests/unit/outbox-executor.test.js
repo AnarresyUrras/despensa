@@ -1229,3 +1229,22 @@ test('automatic kitchen workflow reconciles exactly the requested layout, create
     request: { ...request, p_payload: { ...p_payload, autoLocations: [] } } }, NOW))
     .toThrow('Invalid automatic kitchen locations');
 });
+
+test('pantry relocation receipt validates exact source, destination, quantities and movement provenance', async () => {
+  const {context,rpc}=setup();
+  const action='move_normalized_pantry_stock';
+  const locationId='loc-00000000-0000-4000-8000-000000000009';
+  const expected={name:'Fixture rice',productId:'product-a',locationId:'loc-00000000-0000-4000-8000-000000000004',
+    freezerBoxId:null,stockUnit:'packages',packSize:400,packUnit:'g',closed:3,opened:2,openedRemaining:500,
+    remainingEstimated:true,min:0,expiry:'',notes:''};
+  const payload={stockId:'source',expected,locationId,destination:null,closed:1,opened:1,openedRemaining:200};
+  const request={p_household_id:HOUSEHOLD,p_operation_id:OPERATION,p_payload:payload};
+  const operation=processing(createInventoryOutboxDraft(scope,{workflow:action,confirmed:false,request},NOW));
+  const result={action,replayed:false,stockId:'source',destinationStockId:'stock-'+OPERATION,sourceDeleted:false,
+    locationId,closed:1,opened:1,openedRemaining:200,records:[{id:'source',kind:'stock'},{id:'stock-'+OPERATION,kind:'stock'},{id:'op:'+OPERATION,kind:'log'}]};
+  rpc.mockResolvedValueOnce({data:result,error:null}).mockResolvedValueOnce({data:{...result,openedRemaining:201},error:null})
+    .mockResolvedValueOnce({data:{...result,records:result.records.slice(1)},error:null});
+  await expect(submitOutboxOperation(context,operation)).resolves.toEqual(result);
+  await expect(submitOutboxOperation(context,operation)).rejects.toThrow('Invalid pantry stock transfer receipt');
+  await expect(submitOutboxOperation(context,operation)).rejects.toThrow('Receipt records do not match request');
+});
