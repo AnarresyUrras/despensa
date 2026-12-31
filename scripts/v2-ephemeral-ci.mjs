@@ -114,7 +114,7 @@ try {
 
   // SQL regression scripts are destructive only to their own rolled-back
   // fixtures. Run before parallel browser workers while database is empty.
-  for (const name of ['normalized_due_meal_plan.sql', 'normalized_consumption_daily_job.sql', 'normalized_shopping_recommendations.sql', 'normalized_linked_recipe_shopping.sql', 'normalized_measured_cooking.sql', 'normalized_recipe_labels.sql', 'budget_classification.sql', 'active_promotions.sql', 'normalized_pantry_stock_transfer.sql', 'delivery_invoice_purchase.sql', 'catalog_package_correction.sql']) {
+  for (const name of ['normalized_due_meal_plan.sql', 'normalized_consumption_daily_job.sql', 'normalized_shopping_recommendations.sql', 'normalized_linked_recipe_shopping.sql', 'normalized_measured_cooking.sql', 'normalized_recipe_labels.sql', 'budget_classification.sql', 'active_promotions.sql', 'normalized_pantry_stock_transfer.sql', 'delivery_invoice_purchase.sql', 'catalog_package_correction.sql', 'historical_package_correction.sql']) {
     const output = command('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', join(root, 'supabase/tests', name)], { env: pgEnv });
     if (!output.includes('PASS:')) throw new Error('SQL fixture failed: ' + name);
     console.log('PASS: ' + name);

@@ -2,6 +2,19 @@
 export const unavailableTranslation = 'Text nicht verfügbar';
 
 export const de = {
+  purchasePackageCorrection: {
+  "heading": "Packungsgrößen früherer Einkäufe korrigieren",
+  "hint": "Nur ausdrücklich ausgewählte Kaufzeilen ändern. Bezahlte Summe, Packungsanzahl, Bestand und bisherige Einsparungen bleiben unverändert.",
+  "empty": "Keine bestätigten Kaufzeilen verfügbar.",
+  "size": "Korrigierte Packungsgröße",
+  "unit": "Korrigierte Einheit",
+  "corrected": "Neuer Grundpreis:",
+  "cross": "Ich bestätige, dass die Maßeinheit falsch erfasst wurde.",
+  "changed": "Kaufdaten wurden geändert. Bitte schließen und neu öffnen.",
+  "failed": "Korrektur nicht bestätigt. Synchronisierung und Kaufdaten prüfen.",
+  "save": "Ausgewählte Kaufzeilen korrigieren",
+  "staleRecommendation": "Preisgrundlage geändert oder nicht verfügbar. Empfehlung erneut berechnen."
+},
   promotions: {
     "heading": "Aktuelle Aktionen",
     "hint": "Nur selbst erfasste Aktionen mit Quelle und Gültigkeitszeitraum. Vor dem Kauf Verfügbarkeit im Markt prüfen.",

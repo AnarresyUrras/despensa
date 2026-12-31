@@ -421,3 +421,66 @@ test('retains the past package price after correcting pieces to volume, without 
   expect(error).toBeNull();
   expect(offer).toBeNull();
 });
+
+test('corrects a selected historical package while retaining paid amount, other sizes and stock', async ({ page, ownerHousehold: households }) => {
+  const {a,shared}=households;
+  const id='product-'+randomUUID(), name='Fixture corrected historical drink';
+  const date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin'}).format(new Date());
+  const location=(await items(households,'location')).find(row=>row.type==='cabinet');
+  const retailer='retailer-'+randomUUID();
+  const buy=async (description,size,amount,first)=>{
+    const purchaseId=randomUUID();
+    const response=await a.client.rpc('register_normalized_purchase',{p_household_id:shared.id,p_operation_id:purchaseId,p_purchase:{
+      id:purchaseId,date,store:'Fixture historical market',retailerId:retailer,createRetailer:first,currency:'EUR',totalCents:amount,couponCents:0,
+      ...(first?{newProducts:[{id,name,categoryId:null,ean:'',stockUnit:'packages'}]}:{}),
+      lines:[{id:'row',description,productId:id,locationId:location.id,packageCount:4,packSize:size,packUnit:'ml',amountCents:amount,onOffer:false}] }});
+    expect(response.error).toBeNull();
+    return purchaseId;
+  };
+  const updateProductSize=async packSize=>{
+    const current=(await items(households,'product')).find(row=>row.id===id);
+    const stocks=(await items(households,'stock')).filter(row=>row.productId===id).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+    const result=await a.client.rpc('mutate_normalized_catalog_offer',{p_household_id:shared.id,p_operation_id:randomUUID(),
+      p_payload:{id,expectedProduct:current,product:{...current,packSize},expectedOffer:null,offer:null,expectedStocks:stocks}});
+    expect(result.error).toBeNull();
+  };
+  const incorrect=await buy('Wrong package fixture',1000,396,true);
+  await updateProductSize(750);
+  const genuine=await buy('Other package fixture',750,600,false);
+  await updateProductSize(500);
+  const originals=await items(households,'purchase');
+  const stock=await items(households,'stock'),logs=await items(households,'log');
+  await signIn(page,a);
+  await nav(page,'Angebote');
+  await page.locator('.ux07-product-list').getByRole('button',{name:new RegExp(name,'u')}).click();
+  const detail=page.getByRole('region',{name:'Details: '+name});
+  const open=button(detail,'Packungsgrößen früherer Einkäufe korrigieren');
+  const form=page.getByRole('form',{name:'Packungsgrößen früherer Einkäufe korrigieren'});
+  const selected=form.locator('.purchase-package-correction-row').filter({hasText:'Wrong package fixture'});
+  const save=button(form,'Ausgewählte Kaufzeilen korrigieren');
+  await open.click();
+  await expect(form.getByRole('checkbox')).toHaveCount(2);
+  await expect(save).toBeDisabled();
+  await selected.getByRole('checkbox').check();
+  await label(selected,'Korrigierte Packungsgröße').fill('500');
+  await expect(selected.getByText(/1,98/u)).toBeVisible();
+  await button(form,'Abbrechen').click();
+  expect(await items(households,'purchase')).toEqual(originals);
+  await open.click();
+  await selected.getByRole('checkbox').check();
+  await label(selected,'Korrigierte Packungsgröße').fill('500');
+  await save.click();
+  await persisted(households,'purchase',row=>row.id===incorrect && row.lines[0].packSize===500);
+  await expect(form).toHaveCount(0,{timeout:15000});
+  const after=await items(households,'purchase');
+  expect(after.find(row=>row.id===incorrect)).toEqual({...originals.find(row=>row.id===incorrect),
+    lines:[{...originals.find(row=>row.id===incorrect).lines[0],packSize:500}]});
+  expect(after.find(row=>row.id===genuine)).toEqual(originals.find(row=>row.id===genuine));
+  expect(await items(households,'stock')).toEqual(stock);
+  expect(await items(households,'log')).toEqual(logs);
+  await page.reload();
+  await nav(page,'Angebote');
+  await page.locator('.ux07-product-list').getByRole('button',{name:new RegExp(name,'u')}).click();
+  await open.click();
+  await expect(selected.getByText(/500 ml/u)).toBeVisible();
+});
