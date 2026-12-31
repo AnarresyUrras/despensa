@@ -13,6 +13,8 @@ import { Button, IconButton } from '../../components/ui/Button.jsx';
 import { NormalizedPurchaseForm } from '../spending/NormalizedPurchaseForm.jsx';
 import { normalizedOfferPurchaseDraft } from './normalizedOffers.js';
 import { ActivePromotions } from './ActivePromotions.jsx';
+import { FlyerImportReview } from './FlyerImportReview.jsx';
+import { hasOldCorrectedFlyerEvidence } from '../../domain/flyers/flyerReview.js';
 import { PurchasePackageCorrection } from './PurchasePackageCorrection.jsx';
 import './offers.css';
 
@@ -203,7 +205,7 @@ function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, 
 export function OffersView({ initialSelectedId, catalogForm, setCatalogForm, locations, addCatalog, onScan, catalogCount,
   searchBox, catalogView, untrackedProducts = [], isEditing, cancelEdit, saveCatalog, shopsOf, lastPrice, offerStock,
   addToStock, openHistory, setOpenHistory, startEdit, deleteCatalog, verdictFor, offerPrice, setOfferPrice,
-  savePrice, buyProduct, deletePrice, normalizedData, normalizedOffersReady = true, priceHistory, priceHistoryDate, onNormalizedPurchase, promotions, packageCorrection, t: translator, formats: formatters }) {
+  savePrice, buyProduct, deletePrice, normalizedData, normalizedOffersReady = true, priceHistory, priceHistoryDate, flyerConfirmedData, onNormalizedPurchase, promotions, packageCorrection, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const display = catalogPresentation(t, formats);
   const filters = promotions ? [legacyFilters[0], { id: 'offer', label: 'promotions.historicalOffer' }, { id: 'target', label: 'promotions.historicalTarget' }] : legacyFilters;
@@ -212,6 +214,23 @@ export function OffersView({ initialSelectedId, catalogForm, setCatalogForm, loc
   const [selectedId, setSelectedId] = useState(initialSelectedId ?? null);
   const [filter, setFilter] = useState('all');
   const [purchaseDraft, setPurchaseDraft] = useState(null);
+  const [flyerCorrection, setFlyerCorrection] = useState(null);
+  const [flyerReferenceRevision, setFlyerReferenceRevision] = useState(0);
+  const flyerReferencesBlocked = flyerCorrection && (flyerCorrection.pending ||
+    hasOldCorrectedFlyerEvidence(flyerConfirmedData,flyerCorrection.request));
+  if (flyerCorrection && !flyerReferencesBlocked) setFlyerCorrection(null);
+  const guardedPackageCorrection = packageCorrection?.onSubmit ? {...packageCorrection,onSubmit:async request=>{
+    setFlyerCorrection({request,pending:true});
+    setFlyerReferenceRevision(value=>value+1);
+    try {
+      const accepted=await packageCorrection.onSubmit(request);
+      setFlyerCorrection(accepted===false?null:{request,pending:false});
+      return accepted;
+    } catch (error) {
+      setFlyerCorrection(null);
+      throw error;
+    }
+  }} : packageCorrection;
   const startPurchase = (product, shop, observation) => {
     if (!normalizedData) return buyProduct(product, shop, observation);
     const draft = normalizedOfferPurchaseDraft(product, shop, observation);
@@ -261,7 +280,8 @@ export function OffersView({ initialSelectedId, catalogForm, setCatalogForm, loc
         </select></label>
       </div>}
       {formVisible && <CatalogForm catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={locations} addCatalog={addCatalog} ready={ready} normalized={Boolean(normalizedData)} t={t}/>}
-      {promotions && <ActivePromotions key={normalizedData.householdId} promotions={promotions.connection} rows={promotions.rows}
+      <FlyerImportReview key={'flyer:' + (normalizedData?.householdId ?? 'local')} confirmed={flyerReferencesBlocked?null:flyerConfirmedData} timeline={flyerReferencesBlocked?null:priceHistory} referenceRevision={flyerReferenceRevision} today={priceHistoryDate} t={t} formats={formats}/>
+      {promotions && <ActivePromotions key={'promotions:' + normalizedData.householdId} promotions={promotions.connection} rows={promotions.rows}
         products={promotions.products} categories={normalizedData.categories} today={promotions.today} busy={promotions.busy}
         onAdd={promotions.onAdd} initialProductId={selected?.product.id} t={t} formats={formats}/>}
       {promotions && <p className="muted">{t('promotions.historicalHint')}</p>}
@@ -288,7 +308,7 @@ export function OffersView({ initialSelectedId, catalogForm, setCatalogForm, loc
           } : {}),
           defaultLocationId: normalizedData ? selected.product.defaultLocationId ?? '' : legacyLocationId(locations, selected.product.defaultLocation), packSize: selected.product.packSizeKnown === false ? '' : selected.product.packSize }} extra={normalizedData && !selected.product.offerSnapshot ? <p className="muted">{t('catalog.form.metadataWithoutPrice')}</p> : null}
           busy={!ready} onCancel={cancelEdit} onSave={f => saveCatalog(selected.product.id, f)}/> :
-          <ProductDetail key={selected.product.id} product={selected.product} rows={selected.rows} offerStock={offerStock} addToStock={addToStock} openHistory={openHistory} setOpenHistory={setOpenHistory} startEdit={startEdit} deleteCatalog={deleteCatalog} verdictFor={verdictFor} offerPrice={offerPrice} setOfferPrice={setOfferPrice} savePrice={savePrice} buyProduct={startPurchase} canBookPurchase={!normalizedData || Boolean(onNormalizedPurchase)} ready={ready} deletePrice={deletePrice} t={t} formats={formats} display={display} priceHistory={priceHistory} priceHistoryDate={priceHistoryDate} packageCorrection={packageCorrection}/>)}
+          <ProductDetail key={selected.product.id} product={selected.product} rows={selected.rows} offerStock={offerStock} addToStock={addToStock} openHistory={openHistory} setOpenHistory={setOpenHistory} startEdit={startEdit} deleteCatalog={deleteCatalog} verdictFor={verdictFor} offerPrice={offerPrice} setOfferPrice={setOfferPrice} savePrice={savePrice} buyProduct={startPurchase} canBookPurchase={!normalizedData || Boolean(onNormalizedPurchase)} ready={ready} deletePrice={deletePrice} t={t} formats={formats} display={display} priceHistory={priceHistory} priceHistoryDate={priceHistoryDate} packageCorrection={guardedPackageCorrection}/>)}
       </div>
     </div>
   );

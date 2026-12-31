@@ -1,0 +1,139 @@
+import { useEffect, useRef, useState } from 'react';
+import { Button } from '../../components/ui/Button.jsx';
+import { verifiedFlyerMetadata } from '../../domain/newsletterOffers.js';
+import { compareReviewedFlyer, confirmLocalFlyerRow, flyerReferenceEvidence, parseFlyerPageSelection } from '../../domain/flyers/flyerReview.js';
+import { readLocalFlyers } from '../../services/flyers/flyerReader.js';
+import './flyerReview.css';
+
+const translationKey=value=>value.replace(/-([a-z])/gu,(_,letter)=>letter.toUpperCase());
+const initialMetadata={retailer:'Lidl',channel:'store',region:'',validFrom:'',validUntil:'',sourceUrl:''};
+const draftOf=candidate=>({name:candidate.name??'',price:String(candidate.priceCents/100),quantity:candidate.quantity==null?'':String(candidate.quantity),
+  unit:candidate.unit??'g',validFrom:candidate.validFrom,validUntil:candidate.validUntil,condition:candidate.condition==='conditional'?'conditional':'',
+  conditionText:candidate.conditionText??'',verified:false});
+
+function ReviewedCandidate({candidate,metadata,preview,context,t,formats,duplicateKeys,onConfirm}){
+  const [form,setForm]=useState(()=>draftOf(candidate));
+  const [expanded,setExpanded]=useState(false);
+  const [row,setRow]=useState(null);
+  const [selected,setSelected]=useState(()=>new Map());
+  const [invalid,setInvalid]=useState(false);
+  const update=key=>event=>{
+    if(row)onConfirm(null);
+    const value=key==='verified'?event.target.checked:event.target.value;
+    setForm(prev=>({...prev,[key]:value,...(key==='verified'?{}:{verified:false})}));
+    setRow(null);setSelected(new Map());setInvalid(false);
+  };
+  const submit=event=>{
+    event.preventDefault();
+    const reviewed=confirmLocalFlyerRow(candidate,metadata,form);
+    setInvalid(!reviewed);
+    if(reviewed){setRow(reviewed);onConfirm(reviewed.key);setSelected(new Map());}
+  };
+  const refs=row?flyerReferenceEvidence(row,context):[];
+  // A selected reference is tied to the exact paid-price record, not a mutable
+  // id alone. If a cloud update changes a purchase, ask for channel evidence again.
+  const signature=p=>JSON.stringify([context.referenceRevision,p.amountCents,p.comparableQuantity,p.packSize,p.packUnit,p.packageCount,p.retailer,p.date]);
+  const keys=new Set(refs.filter(p=>selected.get(p.key)===signature(p)).map(p=>p.key));
+  const result=row?compareReviewedFlyer(row,context,keys):null;
+  const blocked=candidate.type==='ordinary'||candidate.reasons.includes('starting-price-only');
+  return <details className="flyer-candidate" onToggle={e=>setExpanded(e.currentTarget.open)}>
+    <summary>{candidate.name||t('flyer.unknownName')} · {formats.formatEur(candidate.priceCents/100)} · {t('flyer.page',{number:candidate.page})}</summary>
+    {expanded&&preview&&<div className="flyer-preview"><img src={preview} alt={t('flyer.preview',{number:candidate.page})}/>
+      <span className="flyer-price-box" aria-hidden="true" style={{left:candidate.priceBox.x*100+'%',top:candidate.priceBox.y*100+'%',width:candidate.priceBox.width*100+'%',height:candidate.priceBox.height*100+'%'}}/>
+    </div>}
+    <p>{t('flyer.detected')}: {candidate.evidence.join(' · ')}</p>
+    <ul className="flyer-reasons">{candidate.reasons.map(reason=><li key={reason}>{t('flyer.evidence.'+translationKey(reason))}</li>)}</ul>
+    {blocked?<p>{t('flyer.blocked')}</p>:<form className="flyer-fields" onSubmit={submit}>
+      <label>{t('flyer.name')}<input maxLength={240} required value={form.name} onChange={update('name')}/></label>
+      <label>{t('promotions.packPrice')}<input required inputMode="decimal" value={form.price} onChange={update('price')}/></label>
+      <label>{t('promotions.packSize')}<input required inputMode="decimal" value={form.quantity} onChange={update('quantity')}/></label>
+      <label>{t('promotions.unit')}<select aria-label={t('promotions.unit')} value={form.unit} onChange={update('unit')}><option>g</option><option>kg</option><option>ml</option><option>l</option><option value="pieces">{t('shopping.row.pieces')}</option></select></label>
+      <label>{t('promotions.validFrom')}<input type="date" required min={metadata.validFrom} max={metadata.validUntil} value={form.validFrom} onChange={update('validFrom')}/></label>
+      <label>{t('promotions.validUntil')}<input type="date" required min={form.validFrom} max={metadata.validUntil} value={form.validUntil} onChange={update('validUntil')}/></label>
+      <label>{t('flyer.condition')}<select aria-label={t('flyer.condition')} required value={form.condition} onChange={update('condition')}><option value="">{t('flyer.choose')}</option><option value="unconditional" disabled={candidate.condition==='conditional'}>{t('flyer.unconditional')}</option><option value="conditional">{t('flyer.conditional')}</option></select></label>
+      {form.condition==='conditional'&&<label>{t('flyer.conditionDetail')}<input maxLength={300} required value={form.conditionText} onChange={update('conditionText')}/></label>}
+      <label className="flyer-check"><input type="checkbox" checked={form.verified} onChange={update('verified')}/>{t('flyer.verified')}</label>
+      <Button type="submit" disabled={!form.verified}>{t('flyer.confirm')}</Button>
+      {invalid&&<p role="alert">{t('flyer.invalid')}</p>}
+    </form>}
+    {row&&duplicateKeys.has(row.key)?<p role="status">{t('flyer.duplicate')}</p>:row&&<>
+      <p>{t('flyer.unitPrice',{amount:formats.formatEur(row.unitCents/100),unit:t('priceAnalysis.'+row.comparableUnit)})}</p>
+      {row.condition==='conditional'&&<p>{t('flyer.conditionDetail')}: {row.conditionText}</p>}
+      {refs.some(p=>!p.knownChannel)&&<fieldset><legend>{t('flyer.referenceHint')}</legend>{refs.filter(p=>!p.knownChannel).map(p=>
+        <label className="flyer-check" key={p.key}><input type="checkbox" checked={keys.has(p.key)} onChange={e=>{
+          const checked=e.target.checked;setSelected(prev=>{const next=new Map(prev);if(checked)next.set(p.key,signature(p));else next.delete(p.key);return next;});
+        }}/>{p.retailer.label||'–'} · {formats.formatDate(p.date)} · {formats.formatEur(p.amountCents/100)} / {formats.formatNumber(p.comparableQuantity)} {t('priceAnalysis.'+p.unit)}</label>)}</fieldset>}
+      <p role="status">{result.state==='cheaper'?t('flyer.saving',{saving:formats.formatNumber(result.alert.savingPercent,{maximumFractionDigits:1}),reference:formats.formatEur(result.alert.referenceUnitCents/100),unit:t('priceAnalysis.'+row.comparableUnit),count:result.alert.referenceCount}):
+        result.state==='review'?t('flyer.review.'+translationKey(result.reason)):t('flyer.'+translationKey(result.state))}</p>
+    </>}
+  </details>;
+}
+export function FlyerImportReview({confirmed,timeline,today,referenceRevision=0,t,formats,read=readLocalFlyers}){
+  const [open,setOpen]=useState(false);
+  const [metadata,setMetadata]=useState(initialMetadata);
+  const [files,setFiles]=useState([]);
+  const [pageSelection,setPageSelection]=useState('');
+  const [batch,setBatch]=useState(null);
+  const [error,setError]=useState('');
+  const [progress,setProgress]=useState(null);
+  const [keys,setKeys]=useState(()=>new Map());
+  const [comparisonRegion,setComparisonRegion]=useState('');
+  const controller=useRef(null);
+  useEffect(()=>()=>controller.current?.abort(),[]);
+  const close=()=>{
+    controller.current?.abort();controller.current=null;
+    setOpen(false);setFiles([]);setBatch(null);setError('');setProgress(null);setKeys(new Map());
+    setMetadata(initialMetadata);setPageSelection('');setComparisonRegion('');
+  };
+  const update=key=>e=>{
+    const value=e.target.value;
+    setMetadata(prev=>({...prev,[key]:value,...(key==='retailer'&&value!=='REWE'?{channel:'store'}:{})}));
+  };
+  const pdf=files.length===1&&files[0].type==='application/pdf';
+  const start=async e=>{
+    e.preventDefault();
+    const verified=verifiedFlyerMetadata({...metadata,sourceUrl:metadata.sourceUrl.trim()});
+    const pageNumbers=pdf?parseFlyerPageSelection(pageSelection):undefined;
+    if(!verified||pageNumbers===null||!files.length){setError('FLYER_FILE');return;}
+    const current=new AbortController();controller.current?.abort();controller.current=current;
+    setError('');setBatch(null);setKeys(new Map());setProgress({current:0,total:0});
+    try{
+      const data=await read(files,{metadata:verified,pageNumbers,signal:current.signal,onProgress:value=>{
+        if(controller.current===current)setProgress(value);
+      }});
+      if(controller.current===current&&!current.signal.aborted){setBatch(data);setComparisonRegion(data.metadata.region==='DE'?'':data.metadata.region);}
+    }catch(cause){if(controller.current===current&&!current.signal.aborted)setError(cause?.code||'FLYER_READ_FAILED');}
+    finally{if(controller.current===current){controller.current=null;setProgress(null);}}
+  };
+  return <section className="card flyer-review" aria-label={t('flyer.heading')}>
+    <Button variant="outline" aria-expanded={open} onClick={()=>open?close():setOpen(true)}>{t(open?'flyer.close':'flyer.heading')}</Button>
+    {open&&<>
+      <h2>{t('flyer.heading')}</h2><p>{t('flyer.hint')}</p>
+      {!batch&&<form className="flyer-fields" onSubmit={start}>
+        <label>{t('promotions.retailer')}<select aria-label={t('promotions.retailer')} disabled={Boolean(progress)} value={metadata.retailer} onChange={update('retailer')}>{['Lidl','REWE','NORMA','Kaufland'].map(retailer=><option key={retailer}>{retailer}</option>)}</select></label>
+        <label>{t('flyer.channel')}<select aria-label={t('flyer.channel')} disabled={Boolean(progress)} value={metadata.channel} onChange={update('channel')}><option value="store">{t('flyer.store')}</option>{metadata.retailer==='REWE'&&<option value="delivery">{t('flyer.delivery')}</option>}</select></label>
+        <label>{t('flyer.region')}<input disabled={Boolean(progress)} maxLength={5} required value={metadata.region} onChange={update('region')} pattern="([0-9]{5}|DE)"/></label>
+        <label>{t('promotions.validFrom')}<input disabled={Boolean(progress)} type="date" required value={metadata.validFrom} onChange={update('validFrom')}/></label>
+        <label>{t('promotions.validUntil')}<input disabled={Boolean(progress)} type="date" min={metadata.validFrom} required value={metadata.validUntil} onChange={update('validUntil')}/></label>
+        <label>{t('flyer.source')}<input disabled={Boolean(progress)} type="url" required maxLength={600} value={metadata.sourceUrl} onChange={update('sourceUrl')}/></label>
+        <label>{t('flyer.files')}<input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" multiple required disabled={Boolean(progress)} onChange={e=>{setFiles([...e.target.files]);setPageSelection('');}}/></label>
+        {pdf&&<label>{t('flyer.pages')}<input disabled={Boolean(progress)} maxLength={1000} value={pageSelection} onChange={e=>setPageSelection(e.target.value)} placeholder="1-3, 5, 102"/></label>}
+        <Button type="submit" pending={Boolean(progress)}>{t('flyer.read')}</Button>
+      </form>}
+      {progress&&<p role="status">{t('flyer.progress',progress)}</p>}
+      {error&&<p role="alert">{t(error==='FLYER_PAGE_SELECTION'||error==='FLYER_PAGE_LIMIT'?'flyer.pageError':'flyer.error')}</p>}
+      {batch&&<>
+        <p role="status">{t('flyer.result',{count:batch.candidates.length,pages:batch.pages.length})}</p>
+        <p>{t('flyer.regionHint')}</p>
+        {batch.metadata.region==='DE'&&<label>{t('flyer.comparisonRegion')}<input maxLength={5} inputMode="numeric" value={comparisonRegion} onChange={e=>setComparisonRegion(e.target.value)}/></label>}
+        <Button variant="outline" onClick={()=>{setBatch(null);setFiles([]);setKeys(new Map());}}>{t('flyer.restart')}</Button>
+        {batch.candidates.map((candidate,index)=>{
+          const duplicateKeys=new Set([...keys.entries()].filter(([other])=>other<index).map(([,key])=>key));
+          return <ReviewedCandidate key={index} candidate={candidate} metadata={batch.metadata} preview={batch.pages.find(p=>p.page===candidate.page)?.preview}
+            context={{confirmed,timeline,today,region:comparisonRegion,referenceRevision}} duplicateKeys={duplicateKeys}
+            onConfirm={key=>setKeys(prev=>{const next=new Map(prev);if(key)next.set(index,key);else next.delete(index);return next;})} t={t} formats={formats}/>;
+        })}
+      </>}
+    </>}
+  </section>;
+}
