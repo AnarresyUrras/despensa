@@ -1629,6 +1629,7 @@ function App({ localeCatalogs } = {}) {
             normalizedData={data.storageVersion === 2 ? data : undefined}
             normalizedOffersReady={data.storageVersion !== 2 || normalizedOfferRead.ready}
             priceHistory={priceHistory} priceHistoryDate={todayStr}
+            flyerConfirmedData={priceHistory ? confirmedPromotionData : null}
             packageCorrection={data.storageVersion === 2 && cloudReady && expenseVoids.confirmed &&
               confirmedData?.householdId === household?.id ? {
                 data: confirmedData, voided: expenseVoids.ids, today: todayStr,
