@@ -35,7 +35,7 @@ export function productPriceTimeline({ data, pricing, voided, today }) {
   const observations = [];
   const seen = new Set();
   const seenPurchases = new Set();
-  function append({ key, productId, date, retailerId, store, amountCents, packSize, packUnit, packageCount, source, onOffer }) {
+  function append({ key, productId, date, retailerId, store, amountCents, packSize, packUnit, packageCount, source, onOffer, unallocatedCoupon }) {
     const time = calendarDay(date);
     const conversion = units.get(packUnit);
     const quantity = packSize * packageCount;
@@ -49,7 +49,8 @@ export function productPriceTimeline({ data, pricing, voided, today }) {
     observations.push({
       key, productId, date, retailer: retailerInfo(retailers, retailerId, store), source,
       kind: source === 'catalog' ? 'observed' : onOffer === true ? 'promotion' : onOffer === false ? 'regular' : 'unknown',
-      amountCents, packSize, packageCount, packUnit, unit: conversion[0], unitCents, comparableQuantity
+      amountCents, packSize, packageCount, packUnit, unit: conversion[0], unitCents, comparableQuantity,
+      ...(unallocatedCoupon ? { unallocatedCoupon: true } : {})
     });
   }
   for (const purchase of data.purchases ?? []) {
@@ -66,7 +67,7 @@ export function productPriceTimeline({ data, pricing, voided, today }) {
       append({ key: JSON.stringify(['purchase', purchase.id, line.id]), productId: line.productId,
         date: purchase.date, retailerId: purchase.retailerId, store: purchase.store, amountCents: line.amountCents,
         packSize: line.packSize, packUnit: line.packUnit, packageCount: line.packageCount,
-        source: 'purchase', onOffer: line.onOffer });
+        source: 'purchase', onOffer: line.onOffer, unallocatedCoupon: coupon > 0 });
     }
   }
   for (const [productId, offer] of pricing) {

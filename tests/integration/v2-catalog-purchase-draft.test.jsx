@@ -63,6 +63,8 @@ test('confirmed paid prices appear with unit reference, no invented targets, and
   expect(screen.getAllByText(/3,98/).length).toBeGreaterThan(0);
   expect(screen.queryByText(/0,00/)).toBeNull();
   expect(screen.getByText('Bestätigter Einkauf')).toBeTruthy();
+  expect(screen.getByText('Geschätzt üblich', {exact:true})).toBeTruthy();
+  expect(screen.getByText(/Grundpreis üblich:.*3,98/u)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Produkt', exact: true }));
   fireEvent.change(screen.getByLabelText('Vorhandenem Produkt einen Referenzpreis geben'), { target: { value: hidden.id } });
   expect(startEdit).toHaveBeenCalledWith(hidden.id);
