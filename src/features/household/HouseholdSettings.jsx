@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { HouseholdOwnershipSettings } from './HouseholdOwnershipSettings.jsx';
 import { LocalePicker } from '../../i18n/LocalePicker.jsx';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { RestockEmailSettings } from './RestockEmailSettings.jsx';
@@ -5,6 +7,7 @@ import { HouseholdInvitationSettings } from './HouseholdInvitationSettings.jsx';
 
 export function HouseholdSettings({ cloudEnabled, signedIn, household, disabled = false, client, t: translator }) {
   const { t } = useAppLocale(translator);
+  const [ownershipVersion, setOwnershipVersion] = useState(0);
   const canAccessHousehold = Boolean(cloudEnabled && signedIn && household?.id);
 
   return (
@@ -17,13 +20,15 @@ export function HouseholdSettings({ cloudEnabled, signedIn, household, disabled 
         {canAccessHousehold ? (
           <>
             <p>{household.name}</p>
-            {client ? <HouseholdInvitationSettings key={household.id} client={client} householdId={household.id} disabled={disabled} t={t}/>
+            {client ? <HouseholdInvitationSettings key={household.id + ":" + ownershipVersion} client={client} householdId={household.id} disabled={disabled} t={t}/>
               : <p className="muted">{t('household.settings.noCode')}</p>}
           </>
         ) : (
           <p className="muted">{cloudEnabled ? t('household.settings.needsHousehold') : t('household.settings.local')}</p>
         )}
       </section>
+      {canAccessHousehold && client && <HouseholdOwnershipSettings key={household.id} client={client} householdId={household.id}
+        disabled={disabled} t={t} onOwnershipChanged={() => setOwnershipVersion(value => value + 1)}/>}
       <LocalePicker/>
       {canAccessHousehold && client && <RestockEmailSettings key={household.id} client={client} householdId={household.id} disabled={disabled} t={t}/>}
     </>

@@ -167,3 +167,59 @@ test('owner rotates and disables an invitation while existing members keep acces
   expect(active).not.toBe(shared.joinCode);
   expect((await c.client.rpc('join_household', { invite_code: active })).data).toBe(shared.id);
 });
+
+test('owner transfers household responsibility without losing shared inventory or membership', async ({ page, households }) => {
+  const { a, b, c, shared } = households;
+  const before = await a.client.rpc('get_household_membership', { p_household_id: shared.id });
+  expect(before.error).toBeNull();
+  const from = before.data.members.find(member => member.self);
+  const target = before.data.members.find(member => !member.self);
+  expect(from.role).toBe('owner');
+  expect(target.role).toBe('member');
+  expect(Object.keys(target).sort()).toEqual(['id', 'role', 'self']);
+  const stranger = await c.client.rpc('get_household_membership', { p_household_id: shared.id });
+  expect(stranger.data).toBeNull();
+  const priorInventory = await a.client.from('household_items').select('id,data').eq('household_id', shared.id).order('id');
+  expect(priorInventory.error).toBeNull();
+  expect(priorInventory.data.length).toBeGreaterThan(0);
+
+  await signIn(page, a);
+  await nav(page, 'Einstellungen');
+  await button(page, 'Mitglieder anzeigen').click();
+  await expect(page.getByText(target.id, { exact: true })).toBeVisible();
+  await button(page, 'Eigentümerschaft übertragen').click();
+  await page.getByRole('group', { name: 'Eigentümerschaft übertragen' }).getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(button(page, 'Eigentümerschaft übertragen')).toBeVisible();
+  expect((await a.client.rpc('get_household_membership', { p_household_id: shared.id })).data).toEqual(before.data);
+  await button(page, 'Eigentümerschaft übertragen').click();
+  await button(page, 'Übertragung bestätigen').click();
+  await expect(page.getByText('Eigentümerschaft übertragen. Du bleibst Mitglied.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Deine Rolle: Mitglied', { exact: true })).toBeVisible();
+  await expect(button(page, 'Einladungscode erneuern')).toHaveCount(0);
+
+  const changed = await b.client.rpc('get_household_membership', { p_household_id: shared.id });
+  expect(changed.error).toBeNull();
+  expect(changed.data.members).toEqual(expect.arrayContaining([
+    { id: from.id, role: 'member', self: false },
+    { id: target.id, role: 'owner', self: true }
+  ]));
+  const ownerReference = await b.client.from('households').select('created_by').eq('id', shared.id).single();
+  expect(ownerReference.data?.created_by).toBe(b.id);
+  const formerDenied = await a.client.rpc('transfer_household_ownership', {
+    p_household_id: shared.id, p_expected_revision: changed.data.revision, p_target_membership_id: from.id
+  });
+  expect(formerDenied.error?.code).toBe('42501');
+  expect((await a.client.from('household_items').select('id,data').eq('household_id', shared.id).order('id')).data).toEqual(priorInventory.data);
+  expect((await b.client.from('household_items').select('id,data').eq('household_id', shared.id).order('id')).data).toEqual(priorInventory.data);
+
+  // Restore fixture ownership for teardown, with the fresh revision and
+  // original member instance (not an Auth user ID or an email).
+  const restored = await b.client.rpc('transfer_household_ownership', {
+    p_household_id: shared.id, p_expected_revision: changed.data.revision, p_target_membership_id: from.id
+  });
+  expect(restored.error).toBeNull();
+  expect(restored.data.members).toEqual(expect.arrayContaining([
+    { id: from.id, role: 'owner', self: false },
+    { id: target.id, role: 'member', self: true }
+  ]));
+});
