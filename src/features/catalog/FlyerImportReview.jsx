@@ -3,6 +3,8 @@ import { Button } from '../../components/ui/Button.jsx';
 import { verifiedManualFlyerMetadata } from '../../domain/newsletterOffers.js';
 import { compareReviewedFlyer, confirmLocalFlyerRow, flyerReferenceEvidence, parseFlyerPageSelection } from '../../domain/flyers/flyerReview.js';
 import { readLocalFlyers } from '../../services/flyers/flyerReader.js';
+import { createFlyerLayoutProfile } from '../../domain/flyers/flyerEvidence.js';
+import { loadFlyerLayoutProfiles, rememberFlyerLayoutProfile, forgetFlyerLayoutProfiles } from '../../services/flyers/flyerProfileStore.js';
 import './flyerReview.css';
 
 const translationKey=value=>value.replace(/-([a-z])/gu,(_,letter)=>letter.toUpperCase());
@@ -17,6 +19,31 @@ function failureMessage(t,failure){
   const reason=t('flyer.reason.'+(failure.code==='FLYER_TIMEOUT'?'timeout':failure.code==='FLYER_CANDIDATE_LIMIT'?'limit':failure.code==='FLYER_OCR_UNAVAILABLE'?'unavailable':'read'));
   if(failure.page==null)return t('flyer.stageError',{stage,reason});
   return t('flyer.pageFailed',{page:failure.page,stage,reason,remaining:failure.remainingPages.join(', ')});
+}
+const layoutRoles=['currentId','previousId','discountId'];
+const roleNames={currentId:'current',previousId:'previous',discountId:'discount'};
+function LayoutCheck({sample,preview,t,formats,onDecision}){
+  const [selection,setSelection]=useState(()=>sample.proposed??{currentId:'',previousId:'',discountId:''});
+  const profile=createFlyerLayoutProfile(sample,selection);
+  return <section className="flyer-layout-check" aria-label={t('flyer.layout.heading')}>
+    <h3>{t('flyer.layout.page',{number:sample.page})}</h3>
+    <p>{t('flyer.layout.hint')}</p>
+    <div className="flyer-preview flyer-layout-preview"><img src={preview} alt={t('flyer.layout.preview',{number:sample.page})}/>
+      {layoutRoles.flatMap(role=>{
+        const box=sample.boxes.find(box=>box.id===selection[role]);
+        return box?[<span key={role} className={'flyer-role-box flyer-role-'+roleNames[role]} aria-hidden="true" style={{left:box.priceBox.x*100+'%',top:box.priceBox.y*100+'%',width:box.priceBox.width*100+'%',height:box.priceBox.height*100+'%'}}/>]:[];
+      })}
+    </div>
+    <div className="flyer-fields">{layoutRoles.map(role=><label key={role} className={'flyer-role-label flyer-role-'+roleNames[role]}>{t('flyer.layout.'+roleNames[role])}
+      <select value={selection[role]??''} onChange={event=>setSelection(previous=>({...previous,[role]:event.target.value||undefined}))}>
+        <option value="">{t(role==='currentId'?'flyer.choose':'flyer.layout.notPrinted')}</option>
+        {sample.boxes.map((box,index)=><option key={box.id} value={box.id} disabled={layoutRoles.some(other=>other!==role&&selection[other]===box.id)}>{index+1}. {box.text||formats.formatEur(box.amountCents/100)}</option>)}
+      </select>
+    </label>)}</div>
+    {!profile&&<p>{t('flyer.layout.invalid')}</p>}
+    <div className="flyer-layout-actions"><Button disabled={!profile} onClick={()=>onDecision(profile)}>{t('flyer.layout.confirm')}</Button>
+      <Button variant="outline" onClick={()=>onDecision(null)}>{t('flyer.layout.skip')}</Button></div>
+  </section>;
 }
 function ReviewedCandidate({candidate,metadata,preview,context,t,formats,duplicateKeys,onConfirm}){
   const [form,setForm]=useState(()=>draftOf(candidate));
@@ -85,12 +112,43 @@ export function FlyerImportReview({confirmed,timeline,today,referenceRevision=0,
   const [progress,setProgress]=useState(null);
   const [keys,setKeys]=useState(()=>new Map());
   const [comparisonRegion,setComparisonRegion]=useState('');
-  const controller=useRef(null);
+  const [profiles,setProfiles]=useState(loadFlyerLayoutProfiles);
+  const [layoutPrompt,setLayoutPrompt]=useState(null);
+  const [layoutNotice,setLayoutNotice]=useState('');
+  const [reusedCount,setReusedCount]=useState(0);
+  const controller=useRef(null),decisionRef=useRef(null);
+  function requestLayout(current,request){
+    if(controller.current!==current||current.signal.aborted)return Promise.resolve(null);
+    return new Promise(resolve=>{
+      const finish=decision=>{
+        current.signal.removeEventListener('abort',cancel);
+        if(decisionRef.current===finish){decisionRef.current=null;setLayoutPrompt(null);}
+        resolve(decision);
+      };
+      const cancel=()=>finish(null);
+      decisionRef.current=finish;setLayoutPrompt(request);
+      current.signal.addEventListener('abort',cancel,{once:true});
+    });
+  }
+  function decideLayout(profile){
+    const finish=decisionRef.current;if(!finish)return;
+    if(profile){
+      const saved=rememberFlyerLayoutProfile(profiles,profile);
+      setProfiles(saved.profiles);setLayoutNotice(saved.persisted?'flyer.layout.saved':'flyer.layout.sessionOnly');
+    }
+    finish(profile);
+  }
+  const layoutOptions=current=>({profiles,onLayout:request=>requestLayout(current,request),onProfile:()=>{
+    if(controller.current===current)setReusedCount(count=>count+1);
+  }});
+  const forgetFormats=()=>{
+    const forgotten=forgetFlyerLayoutProfiles();setProfiles([]);setLayoutNotice(forgotten?'flyer.layout.forgotten':'flyer.layout.forgetFailed');
+  };
   useEffect(()=>()=>controller.current?.abort(),[]);
   const close=()=>{
     controller.current?.abort();controller.current=null;
     setOpen(false);setFiles([]);setBatch(null);setError('');setProgress(null);setKeys(new Map());
-    setMetadata(initialMetadata);setPageSelection('');setComparisonRegion('');
+    setMetadata(initialMetadata);setPageSelection('');setComparisonRegion('');setLayoutNotice('');setReusedCount(0);
   };
   const update=key=>e=>{
     const value=e.target.value;
@@ -104,9 +162,9 @@ export function FlyerImportReview({confirmed,timeline,today,referenceRevision=0,
     if(pageNumbers===null){setError('FLYER_PAGE_SELECTION');return;}
     if(!verified||!files.length){setError('FLYER_FILE');return;}
     const current=new AbortController();controller.current?.abort();controller.current=current;
-    setError('');setBatch(null);setKeys(new Map());setProgress({current:0,total:0});
+    setError('');setBatch(null);setKeys(new Map());setProgress({current:0,total:0});setLayoutNotice('');setReusedCount(0);
     try{
-      const data=await read(files,{metadata:verified,pageNumbers,signal:current.signal,onProgress:value=>{
+      const data=await read(files,{metadata:verified,pageNumbers,signal:current.signal,...layoutOptions(current),onProgress:value=>{
         if(controller.current===current)setProgress(value);
       }});
       if(controller.current===current&&!current.signal.aborted){setBatch(data);setComparisonRegion(data.metadata.region==='DE'?'':data.metadata.region);}
@@ -120,7 +178,7 @@ export function FlyerImportReview({confirmed,timeline,today,referenceRevision=0,
     setError('');setProgress({current:0,total:prior.incomplete.remainingPages.length});
     try{
       const data=await read(files,{metadata:prior.metadata,pageNumbers:prior.incomplete.remainingPages,candidateLimit:1000-prior.candidates.length,
-        signal:current.signal,onProgress:value=>{if(controller.current===current)setProgress(value);}});
+        signal:current.signal,...layoutOptions(current),onProgress:value=>{if(controller.current===current)setProgress(value);}});
       if(controller.current===current&&!current.signal.aborted)setBatch({...data,pages:[...prior.pages,...data.pages],candidates:[...prior.candidates,...data.candidates]});
     }catch(cause){if(controller.current===current&&!current.signal.aborted)setError(cause?.failure??cause?.code??'FLYER_READ_FAILED');}
     finally{if(controller.current===current){controller.current=null;setProgress(null);}}
@@ -129,6 +187,10 @@ export function FlyerImportReview({confirmed,timeline,today,referenceRevision=0,
     <Button variant="outline" aria-expanded={open} onClick={()=>open?close():setOpen(true)}>{t(open?'flyer.close':'flyer.heading')}</Button>
     {open&&<>
       <h2>{t('flyer.heading')}</h2><p>{t('flyer.hint')}</p>
+      {profiles.length>0&&<div className="flyer-layout-actions"><p>{t('flyer.layout.savedCount',{count:profiles.length})}</p><Button variant="outline" disabled={Boolean(progress)} onClick={forgetFormats}>{t('flyer.layout.forget')}</Button></div>}
+      {layoutNotice&&<p>{t(layoutNotice)}</p>}
+      {reusedCount>0&&<p>{t('flyer.layout.reused',{count:reusedCount})}</p>}
+      {layoutPrompt&&<LayoutCheck key={layoutPrompt.sample.page+':'+(layoutPrompt.sample.proposed?.currentId??'manual')} {...layoutPrompt} t={t} formats={formats} onDecision={decideLayout}/>}
       {!batch&&<form className="flyer-fields" onSubmit={start}>
         <label>{t('promotions.retailer')}<select aria-label={t('promotions.retailer')} disabled={Boolean(progress)} value={metadata.retailer} onChange={update('retailer')}>{['Lidl','REWE','NORMA','Kaufland'].map(retailer=><option key={retailer}>{retailer}</option>)}</select></label>
         <label>{t('flyer.channel')}<select aria-label={t('flyer.channel')} disabled={Boolean(progress)} value={metadata.channel} onChange={update('channel')}><option value="store">{t('flyer.store')}</option>{metadata.retailer==='REWE'&&<option value="delivery">{t('flyer.delivery')}</option>}</select></label>
@@ -139,11 +201,18 @@ export function FlyerImportReview({confirmed,timeline,today,referenceRevision=0,
         {pdf&&<label>{t('flyer.pages')}<input disabled={Boolean(progress)} maxLength={1000} value={pageSelection} onChange={e=>setPageSelection(e.target.value)} placeholder="1-3, 5, 102"/></label>}
         <Button type="submit" pending={Boolean(progress)}>{t('flyer.read')}</Button>
       </form>}
-      {progress&&<p role="status">{t('flyer.progress',progress)}</p>}
+      {progress&&!layoutPrompt&&<p role="status">{t('flyer.progress',progress)}</p>}
       {error&&<p role="alert">{(error==='FLYER_PAGE_SELECTION'||error==='FLYER_PAGE_LIMIT'||['FLYER_PAGE_SELECTION','FLYER_PAGE_LIMIT'].includes(error?.code))?t('flyer.pageError'):typeof error==='object'?failureMessage(t,error):t('flyer.error')}</p>}
       {batch&&<>
         <p role="status">{t(batch.incomplete?'flyer.partialResult':'flyer.result',{count:batch.candidates.length,pages:batch.pages.length})}</p>
         {batch.incomplete&&<><p role="alert">{failureMessage(t,batch.incomplete)} {t('flyer.partialHint')}</p>{pdf&&batch.candidates.length<1000&&batch.incomplete.code!=='FLYER_CANDIDATE_LIMIT'&&<Button variant="outline" pending={Boolean(progress)} onClick={retryRemaining}>{t('flyer.retryRemaining')}</Button>}</>}
+        {batch.pages.some(page=>page.layoutReviewRequired)&&<section className="flyer-layout-deferred" aria-label={t('flyer.layout.deferredHeading')}>
+          <h3>{t('flyer.layout.deferredHeading')}</h3>
+          <p role="status">{t('flyer.layout.deferred',{pages:batch.pages.filter(page=>page.layoutReviewRequired).map(page=>page.page).join(', ')})}</p>
+          {batch.pages.filter(page=>page.layoutReviewRequired).map(page=><details key={page.page}>
+            <summary>{t('flyer.page',{number:page.page})}</summary><img className="flyer-deferred-preview" src={page.preview} alt={t('flyer.preview',{number:page.page})}/>
+          </details>)}
+        </section>}
         <p>{t('flyer.regionHint')}</p>
         {batch.metadata.region==='DE'&&<label>{t('flyer.comparisonRegion')}<input maxLength={5} inputMode="numeric" value={comparisonRegion} onChange={e=>setComparisonRegion(e.target.value)}/></label>}
         <Button variant="outline" disabled={Boolean(progress)} onClick={()=>{setBatch(null);setFiles([]);setKeys(new Map());setError('');}}>{t('flyer.restart')}</Button>

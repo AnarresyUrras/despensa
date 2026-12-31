@@ -124,3 +124,33 @@ test('partial PDF retains reviewed candidate and retries the exact remaining pag
  expect(row.getByLabelText('Produktbezeichnung',{exact:true}).value).toBe('Edited fixture');
  expect(screen.getByText(/mögliche Preisangaben auf 3 Seiten/u)).toBeTruthy();
 });
+
+for(const lang of ['de','es','en'])test(`manual price role correction and local persistence in ${lang}`,async()=>{
+ const translator=i18n.forLocale(lang),tr=translator.t;
+ const key='squiroo:flyer-layout-profiles:v1';localStorage.removeItem(key);
+ const sample={page:1,boxes:[
+   {id:'discount',text:'0,20 €',amountCents:20,priceBox:{x:.13,y:.20,width:.15,height:.0267}},
+   {id:'before',text:'1,69',amountCents:169,priceBox:{x:.165,y:.23,width:.05,height:.0147}},
+   {id:'current',text:'1,49',amountCents:149,priceBox:{x:.142,y:.247,width:.095,height:.033},anchor:true}
+ ]};
+ const reader=vi.fn(async(files,{onLayout})=>{
+   const profile=await onLayout({sample,preview:'data:image/jpeg;base64,AA=='});
+   expect(profile?.kind).toBe('triplet');
+   return {metadata:md,pages:[],candidates:[]};
+ });
+ render(<FlyerImportReview confirmed={null} timeline={null} today={md.validFrom} t={tr} formats={createLocaleFormatters(translator.locale)} read={reader}/>);
+ fireEvent.click(screen.getByRole('button',{name:tr('flyer.heading'),exact:true}));
+ fill(tr('flyer.region'),md.region);fill(tr('promotions.validFrom'),md.validFrom);fill(tr('promotions.validUntil'),md.validUntil);
+ fireEvent.change(screen.getByLabelText(tr('flyer.files'),{exact:true}),{target:{files:[new File(['fixture'],'fixture.pdf',{type:'application/pdf'})]}});
+ fireEvent.submit(screen.getByRole('button',{name:tr('flyer.read'),exact:true}).closest('form'));
+ const prompt=within(await screen.findByRole('region',{name:tr('flyer.layout.heading')}));
+ const confirm=prompt.getByRole('button',{name:tr('flyer.layout.confirm')});
+ expect(confirm.disabled).toBe(true);
+ fill(tr('flyer.layout.current'),'current',prompt);fill(tr('flyer.layout.previous'),'before',prompt);fill(tr('flyer.layout.discount'),'discount',prompt);
+ expect(confirm.disabled).toBe(false);
+ fireEvent.click(confirm);
+ await waitFor(()=>expect(screen.queryByRole('region',{name:tr('flyer.layout.heading')})).toBeNull());
+ expect(JSON.parse(localStorage.getItem(key))?.[0].kind).toBe('triplet');
+ expect(localStorage.getItem(key)).not.toMatch(/amountCents|0,20|1,49|before|discountId/);
+ localStorage.removeItem(key);
+});

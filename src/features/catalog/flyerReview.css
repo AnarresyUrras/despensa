@@ -12,3 +12,14 @@
 .flyer-preview img{display:block;width:100%;height:auto}
 .flyer-price-box{position:absolute;border:3px solid #e83530;box-sizing:border-box;pointer-events:none}
 .flyer-reasons{padding-inline-start:1.5rem}
+.flyer-layout-check{border:1px solid var(--border,#888);border-radius:.7rem;padding:.8rem;display:grid;gap:.7rem;min-width:0}
+.flyer-layout-preview{position:relative;max-width:100%;margin-inline:auto}
+.flyer-role-box{position:absolute;border:3px solid;pointer-events:none;box-sizing:border-box}
+.flyer-role-current{border-color:#16803c}
+.flyer-role-previous{border-color:#1854b3;border-style:dashed}
+.flyer-role-discount{border-color:#bc4f10;border-style:dotted}
+.flyer-role-label{border-inline-start:4px solid;padding-inline-start:.5rem}
+.flyer-layout-actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+
+.flyer-layout-deferred{border-left:3px solid var(--border,#b0b0b0);padding-inline-start:1rem;margin-block:1rem}
+.flyer-deferred-preview{display:block;max-width:100%;height:auto;margin-block:.5rem}
