@@ -1,5 +1,6 @@
 import { test, expect, authenticate, nav, signIn, signInViaUi } from './fixture.mjs';
 import { v2ApiUrl } from './environment.mjs';
+import { workflowEndpoint, matchesWorkflowRequest } from './workflow-request.mjs';
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const html = page => page.locator('html');
@@ -84,13 +85,14 @@ test('rejects an invalid invite, then handles an expired and revoked session wit
 test('closing a tab before its first shopping write is dispatched preserves the queued item', async ({ page, context, ownerHousehold: households }) => {
   const { a } = households;
   const name = 'Fixture persisted after closing tab';
-  const mutation = new URL('/rest/v1/rpc/add_normalized_manual_shopping_item', v2ApiUrl()).href;
+  const workflow = 'add_normalized_manual_shopping_item';
+  const mutation = workflowEndpoint(workflow);
   await signIn(page, a);
   await nav(page, 'Einkaufsliste');
 
-  const pendingRequest = page.waitForRequest(request => request.url() === mutation && request.method() === 'POST');
+  const pendingRequest = page.waitForRequest(request => matchesWorkflowRequest(request, workflow));
   await page.route(mutation, async route => {
-    if (route.request().method() !== 'POST') return route.continue();
+    if (!matchesWorkflowRequest(route.request(), workflow)) return route.continue();
     // Admission has saved the operation locally; never send its first attempt.
     await context.setOffline(true);
     await route.abort('internetdisconnected').catch(() => undefined);
@@ -104,8 +106,7 @@ test('closing a tab before its first shopping write is dispatched preserves the 
   await page.close();
 
   const reopened = await context.newPage();
-  const recovered = reopened.waitForResponse(response => response.url() === mutation &&
-    response.request().method() === 'POST' && response.request().postDataJSON()?.p_operation_id === operationId);
+  const recovered = reopened.waitForResponse(response => matchesWorkflowRequest(response.request(), workflow) && response.request().postDataJSON()?.p_operation_id === operationId);
   try {
     await context.setOffline(false);
     await reopened.goto(baseURL);

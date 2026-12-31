@@ -587,6 +587,29 @@ describe('normalized purchase outbox', () => {
     expect(context.client.rpc).toHaveBeenCalledWith('register_normalized_purchase', record.payload.request);
   });
 
+  test('submits a pinned purchase through the guarded facade and keeps original receipt validation', async () => {
+    const membership = createOutboxScope(scope.projectScope, USER, HOUSEHOLD, '00000000-0000-4000-8000-000000000004');
+    const original = normalizedDraft();
+    const record = { ...processing(original), ...membership, scopeKey: outboxScopeKey(membership) };
+    const { context } = setup();
+    context.scope = membership;
+    context.client.rpc.mockResolvedValue({ data: receipt(), error: null });
+    expect(await submitOutboxOperation(context, record)).toEqual(receipt());
+    expect(context.client.rpc).toHaveBeenCalledExactlyOnceWith('run_membership_inventory_workflow', {
+      p_household_id: HOUSEHOLD, p_membership_id: membership.membershipId, p_operation_id: OPERATION,
+      p_workflow: 'register_normalized_purchase', p_payload: original.payload.request.p_purchase
+    });
+  });
+
+  test('rejects a scoped legacy operation before any RPC or upload', async () => {
+    const membership = createOutboxScope(scope.projectScope, USER, HOUSEHOLD, '00000000-0000-4000-8000-000000000004');
+    const record = { ...processing(mutationDraft()), ...membership, scopeKey: outboxScopeKey(membership) };
+    const { context } = setup();
+    context.scope = membership;
+    await expect(submitOutboxOperation(context, record)).rejects.toThrow('Unsupported membership-scoped operation');
+    expect(context.client.rpc).not.toHaveBeenCalled();
+  });
+
   test.each(['missing product', 'expense stock', 'foreign record', 'wrong purchase'])(
     'rejects a malformed receipt: %s', async fault => {
       const record = processing(normalizedDraft());

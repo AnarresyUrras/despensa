@@ -26,6 +26,7 @@ const nodeTests = [
   'logic',
   'node-engine',
   'membership-workflow-boundary',
+  'membership-mutation-client',
   'normalize',
   'normalized-household',
   'legacy-location-selection',

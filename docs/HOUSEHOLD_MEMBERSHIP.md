@@ -193,3 +193,24 @@ Next connect the isolated private-client outbox and catch-up calls, test
 in-flight/rejoin through that browser path, audit direct RPC and Storage
 paths and plan explicit old-client recovery. No hosted/production
 activation, member removal, account erasure or change to data access.
+
+### Scoped outbox transport (phase 4b, isolated client)
+
+The private-client outbox sends its normalized workflows through the scoped
+facade with the persisted membership ID, including purchase payloads and
+the reconciliation/retry sequence. The original operation UUID and business
+payload do not change; the original strict receipt validation remains in
+place. A scoped authorization denial preserves the queue as requiring
+authorization, not proof of rollback. There is no retry through an older
+unguarded endpoint, and an unsupported legacy operation kind is rejected
+before attachment upload. Unscoped legacy clients retain their prior path.
+
+The real ephemeral browser matrix now intercepts the normalized workflow
+identity inside the scoped request, rather than assuming a dedicated RPC
+URL for each workflow. It still exercises committed-but-lost responses,
+stale edits, cancellation, receipt import and stock conservation.
+Retirement is not a public operation; the browser test deliberately
+substitutes a stale instance ID and the actual isolated API must reject it.
+SQL tests cover actual synthetic retirement and rejoin. This still does
+not authorize legacy cutover or cover direct settings RPCs, files or
+membership lifecycle mutations; those require further guards and tests.

@@ -1,6 +1,7 @@
 import { pantryTransferReceiptRecords } from '../../domain/pantryStockTransfer.js';
 import { normalizedRestockPurchaseRemaining } from '../../domain/normalizedRestockShopping.js';
 import { rpcWithConsumptionReconciliation } from '../consumptionReconciliation.js';
+import { membershipMutationClient } from './membershipMutationClient.js';
 import { verifyFreezerBatchReceipt } from '../../features/freezer/freezerBatchReceipt.js';
 import { layoutMutationReceiptRecords } from '../../features/freezer/layoutMutationReceipt.js';
 import { promotionShoppingId } from '../../domain/promotionShopping.js';
@@ -637,7 +638,13 @@ export async function submitOutboxOperation(context, record) {
   assertActive(context, record, 'processing');
 
   const operation = restoreOperation(record);
-  const client = context.client;
+  // A scoped operation may only use the explicitly guarded normalized RPCs.
+  // Reject unsupported old operation kinds before any attachment upload.
+  if (context.scope.membershipId && (record.type !== OPERATION_TYPES.INVENTORY_WORKFLOW ||
+      !isNormalizedInventoryWorkflow(operation.workflow))) {
+    throw new TypeError('Unsupported membership-scoped operation');
+  }
+  const client = membershipMutationClient(context.client, context.scope);
 
   // Processing has already been durably persisted.
   // Complete all required uploads before the mutation RPC.

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, signIn, nav } from './fixture.mjs';
 import { isEphemeralCi, v2ApiUrl } from './environment.mjs';
+import { matchesWorkflowRequest } from './workflow-request.mjs';
 import { createOutboxScope, createInventoryOutboxDraft, outboxScopeKey } from '../../src/services/outbox/operationContract.js';
 
 // Authorization is exercised over the actual private WebSocket, with the
@@ -143,8 +144,16 @@ test('legacy pending actions are quarantined on browser restart while the curren
     };
   }), record);
   let staleDispatch = false;
+  let unguardedDispatch = false;
+  const currentInstance = await instance(a, shared.id);
+  const currentRequest = [];
   page.on('request', request => {
-    if (request.method() === 'POST' && request.url().endsWith('/rpc/add_normalized_manual_shopping_item') && request.postDataJSON()?.p_operation_id === operationId) staleDispatch = true;
+    if (request.method() !== 'POST') return;
+    if (request.url().endsWith('/rpc/add_normalized_manual_shopping_item')) unguardedDispatch = true;
+    if (!matchesWorkflowRequest(request, 'add_normalized_manual_shopping_item')) return;
+    const payload = request.postDataJSON();
+    if (payload?.p_operation_id === operationId) staleDispatch = true;
+    currentRequest.push(payload);
   });
   await page.reload();
   await expect(page.getByText('Synchronisiert', { exact: true })).toBeVisible({ timeout: 25000 });
@@ -156,6 +165,10 @@ test('legacy pending actions are quarantined on browser restart while the curren
   await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
   await expect(page.getByRole('button', { name: currentName + ' abhaken', exact: true })).toBeVisible();
   expect(staleDispatch).toBe(false);
+  expect(unguardedDispatch).toBe(false);
+  expect(currentRequest).toHaveLength(1);
+  expect(currentRequest[0]).toMatchObject({ p_membership_id: currentInstance, p_household_id: shared.id,
+    p_workflow: 'add_normalized_manual_shopping_item', p_payload: { name: currentName } });
   await expect.poll(async () => {
     const result = await a.client.from('household_items').select('data').eq('household_id', shared.id).eq('kind','shopping');
     expect(result.error).toBeNull();
@@ -201,4 +214,44 @@ test('membership-scoped RPC validates current member and receipt binding through
   const rows = await b.client.from('household_items').select('id').eq('household_id', shared.id).eq('id', created.data.shoppingId);
   expect(rows.error).toBeNull();
   expect(rows.data).toEqual([{ id: created.data.shoppingId }]);
+});
+
+test('browser preserves a scoped operation when the server rejects an outdated membership without legacy fallback', async ({ page, ownerHousehold: households }) => {
+  test.skip(!isEphemeralCi(process.env), 'Membership guard is not deployed to hosted environments');
+  const { a, shared } = households;
+  const currentInstance = await instance(a, shared.id);
+  const oldId = randomUUID();
+  const workflow = 'add_normalized_manual_shopping_item';
+  const endpoint = new URL('/rest/v1/rpc/run_membership_inventory_workflow', v2ApiUrl()).href;
+  const name = 'Fictional stale instance submission';
+  const seen = [];
+  let legacy = false;
+  await signIn(page, a);
+  await nav(page, 'Einkaufsliste');
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().endsWith('/rpc/' + workflow)) legacy = true;
+  });
+  const inject = async route => {
+    if (!matchesWorkflowRequest(route.request(), workflow)) return route.fallback();
+    const request = route.request().postDataJSON();
+    seen.push(request);
+    // Model an already in-flight request whose captured instance is no longer
+    // valid. The actual API (not a mocked rejection) decides authorization.
+    return route.continue({ postData: { ...request, p_membership_id: oldId } });
+  };
+  await page.route(endpoint, inject);
+  try {
+    const rejected = page.waitForResponse(response => matchesWorkflowRequest(response.request(), workflow));
+    await page.getByRole('textbox', { name: 'Produkt hinzufügen', exact: true }).fill(name);
+    await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
+    expect(await (await rejected).json()).toMatchObject({ code: '42501' });
+    await expect.poll(() => seen.length).toBe(1);
+    expect(seen[0]).toMatchObject({ p_membership_id: currentInstance, p_household_id: shared.id, p_payload: { name } });
+    // The local queue remains explicitly reviewable after denial.
+    await expect(page.getByRole('region', { name: 'Synchronisierung' }).getByRole('alert')).toHaveText('Anmeldung erforderlich', { timeout: 15000 });
+    expect(legacy).toBe(false);
+    const rows = await a.client.from('household_items').select('data').eq('household_id', shared.id).eq('kind','shopping');
+    expect(rows.error).toBeNull();
+    expect(rows.data.some(row => row.data.name === name)).toBe(false);
+  } finally { await page.unroute(endpoint, inject); }
 });
