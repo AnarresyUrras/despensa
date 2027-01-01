@@ -39,6 +39,51 @@ const directNormalizedRoutes=Object.freeze([
   'transfer_normalized_freezer_portions',
   'void_normalized_expense'
 ]);
+// All callable legacy workflow paths and the four normalized SQL aliases.
+const legacyAliasRoutes=Object.freeze([
+  'add_catalog_stock',
+  'add_restock_shopping_item',
+  'complete_cooking',
+  'complete_cooking_with_compartment',
+  'complete_cooking_with_destination',
+  'complete_cooking_with_yield',
+  'create_cooked_meal',
+  'create_freezer_stock',
+  'create_stock',
+  'delete_inventory_item',
+  'edit_inventory_item',
+  'recook_meal',
+  'recook_meal_with_compartment',
+  'recook_meal_with_destination',
+  'recook_meal_with_yield',
+  'register_purchase',
+  'rename_pantry_location',
+  'set_shopping_done',
+  'transfer_meal_portions',
+  'complete_normalized_cooking',
+  'recook_normalized_meal',
+  'rename_normalized_pantry_location',
+  'add_normalized_restock_shopping_item',
+  'apply_household_mutation',
+  'complete_outbox_meal_plan',
+  'confirm_shopping_purchase',
+  'confirm_reviewed_shopping_purchase',
+  'register_receipt_purchase',
+  'register_reviewed_receipt_purchase',
+  'save_kitchen_layout'
+]);
+async function denyLegacyAliasRoutes(client,home){
+  for(const name of legacyAliasRoutes){
+    // Satisfy the old destination/compartment wrapper shape so the call
+    // reaches the protected shared business routine, not input validation.
+    const params={p_household_id:home.hid,p_operation_id:randomUUID(),
+      p_payload:{freezerLayoutId:'fictional-layout',freezerBoxId:'fictional-box'}};
+    denied(await client.rpc(name,params),'Old session reached legacy/alias definer: '+name);
+  }
+  denied(await client.rpc('adjust_inventory_quantity',{p_household_id:home.hid,p_operation_id:randomUUID(),p_item_id:'fictional',
+    p_quantity:'closed',p_delta:1}),'Old session reached legacy adjustment.');
+  denied(await client.rpc('complete_meal_plan',{p_household_id:home.hid,p_plan_id:'fictional'}),'Old session reached legacy meal plan.');
+}
 async function denyDirectNormalizedRoutes(client,home) {
   for(const name of directNormalizedRoutes){
     const args={p_household_id:home.hid,p_operation_id:randomUUID(),[name==='register_normalized_purchase'?'p_purchase':'p_payload']:{}};
@@ -264,6 +309,7 @@ export async function testMembershipSessions({ target, sql, admin, runId, bounda
           p_household_id:home.hid,p_operation_id:operationId,p_payload:{name:'Old session write'}}),
           'Readmitted old session reached original manual shopping definer.');
         await denyDirectNormalizedRoutes(old,home);
+        await denyLegacyAliasRoutes(old,home);
         denied(await old.rpc('create_normalized_manual_stock',settingsProbe.stockParams),
           'Readmitted old device replayed the actual fresh stock receipt.');
 
@@ -349,6 +395,7 @@ export async function testMembershipSessions({ target, sql, admin, runId, bounda
         denied(await staleBearer.rpc(rpc,params),'Signed-out bearer allowed settings RPC: '+rpc);
       }
       await denyDirectNormalizedRoutes(staleBearer,home);
+      await denyLegacyAliasRoutes(staleBearer,home);
       denied(await staleBearer.rpc('create_normalized_manual_stock',settingsProbe.stockParams),
         'Signed-out bearer recovered an existing stock receipt.');
 

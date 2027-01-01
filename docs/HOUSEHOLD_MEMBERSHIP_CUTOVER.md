@@ -454,3 +454,24 @@ child routes, and final strict membership-instance scope cutover are still
 outstanding; do not activate retirement on the basis of the session floor
 alone. Existing signed file grants and legacy Realtime paths remain
 separate cutover preconditions.
+
+### Legacy public and normalized alias session floor
+
+Migration 20270305 extends the checked floor to thirteen reviewed shared
+legacy/alias routine bodies. All historical patches remain in place; the
+fixed migration verifies SHA-256 source against the exact repository for
+eleven bodies and the actual isolated migrated catalog for the two historical
+patch chains (CI run 53203145927), checks the unique checked actor lock,
+inserts the floor before receipt access, and asserts exact resulting source,
+security mode and ACL. This covers the four normalized SQL aliases and
+the legacy public wrappers that share the same business functions. The
+disposable actual Auth fixture exercises thirty callable three-argument
+routes plus the legacy quantity adjustment and meal plan routes, including
+wrapper-specific valid destination fields; retired and signed-out tokens
+must return 42501 before privileged reads or writes. Local historical-body
+PG17 rehearsal verified the same anchors and all 32 API denials using
+partial Auth. The final deployed hashes are not reconstructed from older
+source. No V1 cutover or strict-mode activation; the existing full
+matrix continues validating current sessions. The strict instance scope,
+legacy table and Realtime transition, signed Storage grants, and actual
+retirement are still separate preconditions.
