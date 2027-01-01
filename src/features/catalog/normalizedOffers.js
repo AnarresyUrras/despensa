@@ -1,4 +1,5 @@
 import { isReservedPantryLocationName } from '../../domain/pantryLocationRename.js';
+import { estimatedUsualRetailer, isUsualRetailerLabel, knownUsualRetailer } from './usualRetailer.js';
 
 const unitToWire = { g: 'g', ml: 'ml', Stk: 'pieces' };
 const emptyOffer = () => ({ usualCents: 0, targetCents: 0, observations: [] });
@@ -59,6 +60,7 @@ export function projectNormalizedOffers(products, pricing, timeline) {
       unit: packUnit === 'pieces' ? 'Stk' : packUnit,
       packSizeKnown: product.packSize !== null,
       usualPrice: usualCents / 100,
+      usualRetailer: usualCents > 0 && isUsualRetailerLabel(offer?.usualRetailer) ? offer.usualRetailer : null,
       bestPrice: (comparable.length ? Math.min(...comparable.map(entry => entry.amountCents)) : usualCents) / 100,
       targetPrice: (offer?.targetCents ?? 0) / 100,
       priceHistory: manual,
@@ -67,6 +69,9 @@ export function projectNormalizedOffers(products, pricing, timeline) {
           observations.some(row => row.amountCents > 0) || positivePaid.length > 0,
         usualPrice: knownUsual,
         usualEstimated: usualCents <= 0 && knownUsual !== null,
+        ...(usualCents <= 0 && knownUsual !== null ? {
+          usualRetailer: estimatedUsualRetailer(regular.length ? regular : [firstPaid])
+        } : {}),
         targetPrice: offer?.targetCents > 0 ? offer.targetCents / 100 : null,
         bestPrice: referencePrices.length ? Math.min(...referencePrices) : knownUsual,
         lastPaid: paid[0] ?? null,
@@ -85,7 +90,7 @@ export function observeNormalizedOffer(product) {
   } : null;
 }
 
-export function normalizedOfferEdit(observed, draft, id, locations) {
+export function normalizedOfferEdit(observed, draft, id, locations, retailers = []) {
   const old = observed?.expectedProduct ?? null;
   const offer = observed?.expectedOffer ?? emptyOffer();
   const name = String(draft.name ?? '').trim();
@@ -94,6 +99,10 @@ export function normalizedOfferEdit(observed, draft, id, locations) {
   const packUnit = packSize === null ? null : unitToWire[draft.unit];
   const usualText = String(draft.usualPrice ?? '').trim();
   const usualCents = catalogCents(usualText);
+  const explicitRetailer = Object.hasOwn(draft, 'usualRetailer');
+  const usualRetailer = explicitRetailer ? draft.usualRetailer : offer.usualCents === usualCents ? offer.usualRetailer : null;
+  if (usualRetailer != null && usualRetailer !== '' && !knownUsualRetailer(usualRetailer, retailers, offer.usualRetailer)) return null;
+  if (usualRetailer && !usualCents) return null;
   const targetText = String(draft.targetPrice ?? '').trim();
   const targetCents = targetText ? catalogCents(targetText) : 0;
   const location = locations.find(entry => entry.id === draft.defaultLocationId);
@@ -111,8 +120,11 @@ export function normalizedOfferEdit(observed, draft, id, locations) {
   if (!old && !/^\d{0,80}$/u.test(ean)) return null;
   const product = { ...(old ?? { id, categoryId: null, stockUnit: 'packages' }), name, ean,
     stockUnit: old?.stockUnit ?? 'packages', defaultLocationId, packSize, packUnit };
+  const nextOffer = { ...offer, usualCents, targetCents };
+  if (usualRetailer) nextOffer.usualRetailer = usualRetailer;
+  else if (Object.hasOwn(offer, 'usualRetailer')) nextOffer.usualRetailer = null;
   return { id, expectedProduct: old, expectedOffer: observed?.expectedOffer ?? null,
-    product, offer: metadataOnly ? null : { ...offer, usualCents, targetCents } };
+    product, offer: metadataOnly ? null : nextOffer };
 }
 
 export function catalogPackageChanged({ expectedProduct, product }) {
@@ -158,7 +170,7 @@ export function normalizedOfferObservation(product, { shop, draftPrice, id, date
     if (!observed.expectedOffer && product.hasReferencePrice) return null;
     const usualCents = offer.usualCents || amountCents;
     const targetCents = offer.targetCents;
-    next = { usualCents, targetCents, observations: [...offer.observations, {
+    next = { ...offer, usualCents, targetCents, observations: [...offer.observations, {
       id, date, shop: canonicalShop, amountCents, size: stockSize, unit: stockUnit
     }].slice(-150) };
   }
@@ -207,7 +219,8 @@ export function isNormalizedCatalogOfferMutation(value) {
       new Set(value.expectedStocks.map(stock => stock.id)).size !== value.expectedStocks.length)) return false;
   const validOffer = offer => offer && Number.isSafeInteger(offer.usualCents) && offer.usualCents > 0 &&
     Number.isSafeInteger(offer.targetCents) && offer.targetCents >= 0 &&
-    Array.isArray(offer.observations) && offer.observations.length <= 150;
+    Array.isArray(offer.observations) && offer.observations.length <= 150 &&
+    (!Object.hasOwn(offer, 'usualRetailer') || offer.usualRetailer === null || isUsualRetailerLabel(offer.usualRetailer));
   return (value.expectedOffer === null || validOffer(value.expectedOffer)) &&
     (value.product === null ? value.expectedProduct !== null && value.offer === null :
       (value.offer === null ? value.expectedProduct !== null && value.expectedOffer === null : validOffer(value.offer)));

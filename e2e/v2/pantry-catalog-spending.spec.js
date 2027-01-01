@@ -64,8 +64,24 @@ test('creates a pantry location, saves and edits stock, then deletes both in the
   await select(page, 'Vorhandenem Produkt einen Referenzpreis geben').selectOption(product.id);
   await expect(label(page, 'Name')).toHaveValue(productName);
   await label(page, 'Üblicher Preis (€)').fill('2.50');
+  await select(page, 'Supermarkt des üblichen Preises').selectOption('Lidl');
   await button(page, 'Speichern').click();
-  await expect(page.locator('.ux07-product-list').getByRole('button', { name: new RegExp(productName) })).toBeVisible({ timeout: 15000 });
+  const tracked = page.locator('.ux07-product-list').getByRole('button', { name: new RegExp(productName) });
+  await expect(tracked).toBeVisible({ timeout: 15000 });
+  await expect(tracked).toContainText('Üblicher Supermarkt: Lidl');
+  const readOffer = async () => {
+    const { data, error } = await households.a.client.from('normalized_catalog_offers').select('data')
+      .eq('household_id', households.shared.id).eq('product_id', product.id).maybeSingle();
+    if (error) throw error;
+    return data?.data;
+  };
+  await expect.poll(readOffer).toMatchObject({usualCents:250, usualRetailer:'Lidl', targetCents:0, observations:[]});
+  await tracked.click();
+  const detail = page.getByRole('region', {name:'Details: '+productName});
+  const supermarket = detail.getByRole('row', {name:/Lidl/});
+  await expect(supermarket.getByRole('rowheader')).toContainText('Üblich:');
+  await expect(supermarket.getByText('Kein Preis erfasst')).toBeVisible();
+  expect(await items(households,'purchase')).toEqual([]);
   expect((await items(households, 'product')).filter(row => row.name === productName)).toHaveLength(1);
   await persisted(households, 'stock', row => row.id === stock.id && row.closed === 3);
   await nav(page, 'Vorrat');

@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 export function useCatalogUi() {
   const [catalogForm, setCatalogForm] = useState({
-    name: '', size: '', unit: 'g', usual: '', target: '',
+    name: '', size: '', unit: 'g', usual: '', usualRetailer: '', target: '',
     defaultLocationId: '', ean: ''
   });
   const [offerPrice, setOfferPrice] = useState({}); // key: `${id}|${shop}`
@@ -11,7 +11,7 @@ export function useCatalogUi() {
 
 
   function resetCatalogUi() {
-    setCatalogForm({ name: '', size: '', unit: 'g', usual: '', target: '', defaultLocationId: '', ean: '' });
+    setCatalogForm({ name: '', size: '', unit: 'g', usual: '', usualRetailer: '', target: '', defaultLocationId: '', ean: '' });
     setOfferPrice({});
     setOpenHistory({});
   }

@@ -1,4 +1,5 @@
 import { normalizeIngredientName } from './ingredientMatching.js';
+import { costExclusionPreference } from './recipeCostExclusions.js';
 import { collectRecipeEquivalences, hasIngredientReference, ingredientReference, matchesProductReference, selectionReference } from './recipeEquivalences.js';
 
 // Only a confirmed reusable reference or a normalized full-name match is
@@ -41,14 +42,13 @@ export function prepareImportedRecipeDetails(draft, previous, stock, meals, stor
   const recipeIngredients = draft.recipeIngredients.map((item, index) => {
     const name = names[index];
     const old = previousIngredients.filter(row => normalizeIngredientName(row.name) === name);
+    const exactOld = old.length === 1 && names.filter(value => value === name).length === 1 ? old[0] : null;
+    const preferred = exactOld ? { ...item, ...costExclusionPreference(exactOld) } : item;
     if (old.some(hasIngredientReference)) {
-      if (old.length === 1 && names.filter(value => value === name).length === 1) {
-        return { ...item, ...ingredientReference(old[0]) };
-      }
-      return item;
+      return exactOld ? { ...preferred, ...ingredientReference(exactOld) } : item;
     }
     const reference = automaticIngredientReference(item, stock, equivalences, storageVersion);
-    return reference ? { ...item, ...reference } : item;
+    return reference ? { ...preferred, ...reference } : preferred;
   });
   return { ...draft, recipeIngredients };
 }

@@ -1,4 +1,5 @@
 import { ingredientReference } from './recipeEquivalences.js';
+import { costExclusionPreference } from './recipeCostExclusions.js';
 
 const string = value => typeof value === 'string' ? value : '';
 
@@ -13,7 +14,7 @@ export function createRecipeDetailsDraft(meal = {}, linked = false) {
       name: string(item?.name),
       qty: typeof item?.qty === 'number' || typeof item?.qty === 'string' ? String(item.qty) : '',
       unit: string(item?.unit),
-      ...ingredientReference(item),
+      ...ingredientReference(item), ...costExclusionPreference(item),
       ...(item.shoppingIngredientId || linked ? { shoppingIngredientId: item.shoppingIngredientId || "legacy:" + index } : {})
     })) : []
   };
@@ -43,7 +44,7 @@ export function serializeRecipeDetails(draft) {
     const name = string(ingredient.name).trim();
     if (!name) throw new Error('Bitte einen Namen für jede Rezeptzutat angeben.');
     return { name, qty: culinaryQuantity(ingredient.qty), unit: string(ingredient.unit).trim(),
-      ...ingredientReference(ingredient), ...(ingredient.shoppingIngredientId ? { shoppingIngredientId: ingredient.shoppingIngredientId } : {}) };
+      ...ingredientReference(ingredient), ...costExclusionPreference(ingredient), ...(ingredient.shoppingIngredientId ? { shoppingIngredientId: ingredient.shoppingIngredientId } : {}) };
   });
   return { recipeServings: servings, recipeSteps, recipeIngredients };
 }
