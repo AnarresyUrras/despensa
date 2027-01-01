@@ -115,6 +115,51 @@ export async function testMembershipSessions({ target, sql, admin, runId, bounda
     }
 
     assert(current!==original,'Rejoin reused retired membership identity.');
+    // Create genuine shared settings after rejoin. Old devices must not be
+    // able to read an identical revision reply, mutate or settle the rule.
+    let settingsProbe;
+    if (boundary) {
+      const today=sql("select (statement_timestamp() AT TIME ZONE 'Europe/Berlin')::date");
+      const end=sql("select ((statement_timestamp() AT TIME ZONE 'Europe/Berlin')::date+5)::text");
+      assert(/^\d{4}-\d{2}-\d{2}$/u.test(today) && /^\d{4}-\d{2}-\d{2}$/u.test(end),'Invalid fixture dates.');
+      const [loc] = check(await owner.client.from('household_items').select('id,data').eq('household_id',home.hid).eq('kind','location'),'Fixture location query')
+        .filter(row=>row.data.type==='cabinet');
+      assert(loc?.id,'No synthetic cabinet found.');
+      const seeded=check(await owner.client.rpc('create_normalized_manual_stock',{
+        p_household_id:home.hid,p_operation_id:randomUUID(),
+        p_payload:{name:'Fictional session settings stock',ean:'',locationId:loc.id,stockUnit:'cans',packSize:400,
+          packUnit:'g',closed:7,opened:0,min:1,freezerLayoutId:null,freezerBoxId:null,openedRemaining:null,remainingEstimated:false,expiry:''}
+      }),'Create synthetic settings stock');
+      const budget={monthly:{},mealCents:null,basket:[],waste:[]},promoId=randomUUID();
+      const promotion={productId:seeded.productId,shop:'Fictional market',date:today,amountCents:100,size:400,
+        unit:'g',validFrom:today,validUntil:end,source:'Fictional flyer',active:true};
+      const rule={startDate:today,quantity:1,interval:1,intervalUnit:'day',minimumStock:1,enabled:false,notificationsEnabled:false};
+      const budgetParams={p_household_id:home.hid,p_expected_revision:0,p_settings:budget};
+      const promotionParams={p_household_id:home.hid,p_id:promoId,p_expected_revision:0,p_data:promotion};
+      const ruleParams={p_household_id:home.hid,p_stock_id:seeded.stockId,p_expected_unit:'cans',p_expected_revision:null,p_rule:rule};
+      const savedBudget=check(await fresh.client.rpc('save_household_food_budget',budgetParams),'Fresh direct budget');
+      const savedPromo=check(await fresh.client.rpc('save_active_promotion',promotionParams),'Fresh direct promotion');
+      const savedRule=check(await fresh.client.rpc('save_inventory_consumption_rule_checked',ruleParams),'Fresh direct rule');
+      assert(savedBudget.revision===1 && savedPromo===1 && savedRule.revision,'Fresh settings failed.');
+      const sameRule={...ruleParams,p_expected_revision:savedRule.revision};
+      const {p_expected_unit:ignoredUnit,...uncheckedRule}=sameRule;
+      assert(ignoredUnit==='cans','Wrong fixture unit.');
+      assert(check(await fresh.client.rpc('save_inventory_consumption_rule',uncheckedRule),'Fresh unchecked rule').revision===savedRule.revision,
+        'Fresh direct rule retry failed.');
+      const calls=[
+        ['save_household_food_budget',budgetParams],
+        ['save_active_promotion',promotionParams],
+        ['save_inventory_consumption_rule_checked',sameRule],
+        ['save_inventory_consumption_rule',uncheckedRule],
+        ['delete_inventory_consumption_rule',{p_household_id:home.hid,p_stock_id:seeded.stockId,p_expected_revision:savedRule.revision}],
+        ['reconcile_inventory_consumption',{p_household_id:home.hid}]
+      ];
+      assert(Array.isArray(check(await fresh.client.rpc(...calls[5]),'Fresh direct reconciliation')),'Fresh reconciliation failed.');
+      settingsProbe={calls,budgetParams,promotionParams,ruleParams:sameRule,revision:savedRule.revision};
+      assert(check(await peer.client.rpc('save_household_food_budget',{...budgetParams,p_household_id:other.hid}),'Other home budget').revision===1,
+        'Other home budget denied.');
+    }
+
 
     // The old rows cascade on removal. Seed the rejoined instance first so
     // denial of reads cannot pass merely because a table is empty.
@@ -144,6 +189,13 @@ export async function testMembershipSessions({ target, sql, admin, runId, bounda
         denied(await contract(old,home),'Old direct definer leaked storage contract.');
         denied(await restock(old,home),'Old direct definer leaked restock preference.');
         denied(await setRestock(old,home,false),'Old direct definer modified restock preference.');
+        for (const [rpc,params] of settingsProbe.calls) {
+          denied(await old.rpc(rpc,params),'Old direct settings RPC allowed: '+rpc);
+        }
+        const {budgetParams}=settingsProbe;
+        assert(check(await old.rpc('save_household_food_budget',{...budgetParams,p_household_id:other.hid}),'Other home budget retry').revision===1,
+          'Unrelated home settings retry denied.');
+
         assert(check(await old.rpc('get_household_invitation',{p_household_id:home.hid}),'Old invitation query')===null,
           'Old invitation RPC exposed a code.');
         assert(check(await old.rpc('get_household_membership',{p_household_id:home.hid}),'Old membership snapshot')===null,
@@ -178,6 +230,11 @@ export async function testMembershipSessions({ target, sql, admin, runId, bounda
     assert(check(await prefs(fresh.client,home),'Fresh read after rejected old writes')[0]?.expiry_days===9,'Old session changed fresh preferences.');
     if (boundary) {
       assert(check(await restock(fresh.client,home),'Restock after rejected old writes').enabled===true,'Old session changed fresh restock.');
+      assert(check(await fresh.client.rpc('save_household_food_budget',settingsProbe.budgetParams),'Fresh budget retry').revision===1,'Old session altered shared budget.');
+      assert(check(await fresh.client.rpc('save_active_promotion',settingsProbe.promotionParams),'Fresh promotion retry')===1,'Old session altered promotion.');
+      assert(check(await fresh.client.rpc('save_inventory_consumption_rule_checked',settingsProbe.ruleParams),'Fresh rule retry').revision===settingsProbe.revision,
+        'Old session altered/deleted rule.');
+
       const currentRows=check(await fresh.client.from('household_members').select('membership_id').eq('household_id',home.hid),'Fresh membership discovery');
       assert(currentRows.some(row=>row.membership_id===current),'Fresh membership unavailable.');
       assert(check(await fresh.client.rpc('is_household_member',{hid:home.hid}),'Fresh membership predicate'),'Fresh membership predicate false.');
@@ -207,6 +264,10 @@ export async function testMembershipSessions({ target, sql, admin, runId, bounda
       denied(await contract(staleBearer,home),'Signed-out bearer read storage contract.');
       denied(await restock(staleBearer,home),'Signed-out bearer read restock.');
       denied(await setRestock(staleBearer,home,false),'Signed-out bearer changed restock.');
+      for (const [rpc,params] of settingsProbe.calls) {
+        denied(await staleBearer.rpc(rpc,params),'Signed-out bearer allowed settings RPC: '+rpc);
+      }
+
     }
 
     assert(check(await prefs(peer.client,other),'Other device after local sign-out')[0]?.expiry_days===8,'Local sign-out invalidated another device.');

@@ -28,6 +28,7 @@ const nodeTests = [
   'membership-workflow-boundary',
   'membership-manual-shopping-boundary',
   'membership-session-definer-reads',
+  'membership-session-definer-settings',
   'membership-mutation-client',
   'membership-settings-client',
   'normalize',

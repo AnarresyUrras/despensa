@@ -390,3 +390,20 @@ membership snapshot routines are INVOKER and already use membership RLS;
 the real Auth fixture verifies their denial as well. This does not alter
 worker roles or the separate owner/invitation mutation lock order, and
 does not enable full membership retirement.
+
+### Direct settings and client reconciliation session gate
+
+Migration 20270302 covers the latest budget and promotion bodies, both
+consumption-rule save variants, rule deletion, and client consumption
+reconciliation. It evaluates the established floor after the actor
+membership lock and before payload validation, reading the previous
+revision or stock, returning a replay, or performing any write. These
+are narrow session checks rather than new strict settings flags. V1
+paths and the separately privileged daily worker retain their existing
+contracts. The real Auth fixture seeds a shared normalized stock, rule,
+budget and promotion, verifies valid fresh direct calls, and denies
+identical retries and rule deletion/settlement from the actual old and
+signed-out tokens, with another home still able to save/replay its
+budget. No production retirement is enabled. Invitation/ownership
+mutations require a separate deterministic actor/target-before-household
+locking review and concurrency proof.
