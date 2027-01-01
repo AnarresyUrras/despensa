@@ -3,6 +3,49 @@ import { createClient } from '@supabase/supabase-js';
 
 const fixtureImage = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64');
 const options = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
+
+// The remaining 32 directly defined normalized routes (not the 4 aliases).
+const directNormalizedRoutes=Object.freeze([
+  'add_normalized_recipe_shortages',
+  'add_promotion_to_shopping',
+  'adjust_normalized_closed_stock',
+  'adjust_normalized_freezer_portion',
+  'assign_normalized_recipe_stock',
+  'clear_normalized_freezer_batch',
+  'clear_normalized_meal_plan_history',
+  'complete_normalized_dated_meal_plan',
+  'confirm_normalized_recipe_purchase',
+  'correct_normalized_purchase_packages',
+  'create_existing_normalized_stock',
+  'create_normalized_freezer_batch',
+  'create_normalized_manual_stock',
+  'delete_normalized_stock',
+  'edit_normalized_freezer_ingredient',
+  'edit_normalized_stock',
+  'manage_normalized_pantry_location',
+  'move_normalized_pantry_stock',
+  'move_normalized_stock_to_freezer',
+  'mutate_normalized_catalog_offer',
+  'mutate_normalized_freezer_layout',
+  'mutate_normalized_recipe',
+  'mutate_normalized_restock_shopping_item',
+  'register_normalized_purchase',
+  'save_normalized_kitchen_layout',
+  'save_normalized_kitchen_layout_with_locations',
+  'set_normalized_cooking_slot',
+  'set_normalized_dated_meal_plan',
+  'set_normalized_shopping_recommendations',
+  'set_normalized_shopping_suggestion_visibility',
+  'transfer_normalized_freezer_portions',
+  'void_normalized_expense'
+]);
+async function denyDirectNormalizedRoutes(client,home) {
+  for(const name of directNormalizedRoutes){
+    const args={p_household_id:home.hid,p_operation_id:randomUUID(),[name==='register_normalized_purchase'?'p_purchase':'p_payload']:{}};
+    denied(await client.rpc(name,args),'Old session reached original definer: '+name);
+  }
+}
+
 const requireMatch = (value) => {
   if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(value)) {
     throw new Error('Invalid synthetic fixture identifier.');
@@ -125,11 +168,12 @@ export async function testMembershipSessions({ target, sql, admin, runId, bounda
       const [loc] = check(await owner.client.from('household_items').select('id,data').eq('household_id',home.hid).eq('kind','location'),'Fixture location query')
         .filter(row=>row.data.type==='cabinet');
       assert(loc?.id,'No synthetic cabinet found.');
-      const seeded=check(await owner.client.rpc('create_normalized_manual_stock',{
+      const stockParams={
         p_household_id:home.hid,p_operation_id:randomUUID(),
         p_payload:{name:'Fictional session settings stock',ean:'',locationId:loc.id,stockUnit:'cans',packSize:400,
           packUnit:'g',closed:7,opened:0,min:1,freezerLayoutId:null,freezerBoxId:null,openedRemaining:null,remainingEstimated:false,expiry:''}
-      }),'Create synthetic settings stock');
+      };
+      const seeded=check(await fresh.client.rpc('create_normalized_manual_stock',stockParams),'Fresh direct synthetic stock');
       const budget={monthly:{},mealCents:null,basket:[],waste:[]},promoId=randomUUID();
       const promotion={productId:seeded.productId,shop:'Fictional market',date:today,amountCents:100,size:400,
         unit:'g',validFrom:today,validUntil:end,source:'Fictional flyer',active:true};
@@ -155,7 +199,7 @@ export async function testMembershipSessions({ target, sql, admin, runId, bounda
         ['reconcile_inventory_consumption',{p_household_id:home.hid}]
       ];
       assert(Array.isArray(check(await fresh.client.rpc(...calls[5]),'Fresh direct reconciliation')),'Fresh reconciliation failed.');
-      settingsProbe={calls,budgetParams,promotionParams,ruleParams:sameRule,revision:savedRule.revision};
+      settingsProbe={calls,budgetParams,promotionParams,ruleParams:sameRule,revision:savedRule.revision,stockParams,stockId:seeded.stockId};
       assert(check(await peer.client.rpc('save_household_food_budget',{...budgetParams,p_household_id:other.hid}),'Other home budget').revision===1,
         'Other home budget denied.');
     }
@@ -219,6 +263,10 @@ export async function testMembershipSessions({ target, sql, admin, runId, bounda
         denied(await old.rpc('add_normalized_manual_shopping_item',{
           p_household_id:home.hid,p_operation_id:operationId,p_payload:{name:'Old session write'}}),
           'Readmitted old session reached original manual shopping definer.');
+        await denyDirectNormalizedRoutes(old,home);
+        denied(await old.rpc('create_normalized_manual_stock',settingsProbe.stockParams),
+          'Readmitted old device replayed the actual fresh stock receipt.');
+
         const path=home.hid+'/recipes/member-'+current+'-'+randomUUID()+'.png';
         const upload=await old.storage.from('household-files').upload(path,fixtureImage,{contentType:'image/png'});
         if (!upload.error) {
@@ -234,6 +282,11 @@ export async function testMembershipSessions({ target, sql, admin, runId, bounda
       assert(check(await fresh.client.rpc('save_active_promotion',settingsProbe.promotionParams),'Fresh promotion retry')===1,'Old session altered promotion.');
       assert(check(await fresh.client.rpc('save_inventory_consumption_rule_checked',settingsProbe.ruleParams),'Fresh rule retry').revision===settingsProbe.revision,
         'Old session altered/deleted rule.');
+      const stockReplay=check(await fresh.client.rpc('create_normalized_manual_stock',settingsProbe.stockParams),'Fresh direct stock receipt replay');
+      assert(stockReplay.replayed===true && stockReplay.stockId===settingsProbe.stockId,'Fresh stock receipt changed.');
+      assert(sql("select count(*) from public.inventory_operations where household_id='"+home.hid+"' and operation_id='"+settingsProbe.stockParams.p_operation_id+"'")==='1',
+        'Fresh stock operation duplicated.');
+
 
       const currentRows=check(await fresh.client.from('household_members').select('membership_id').eq('household_id',home.hid),'Fresh membership discovery');
       assert(currentRows.some(row=>row.membership_id===current),'Fresh membership unavailable.');
@@ -295,6 +348,10 @@ export async function testMembershipSessions({ target, sql, admin, runId, bounda
       for (const [rpc,params] of settingsProbe.calls) {
         denied(await staleBearer.rpc(rpc,params),'Signed-out bearer allowed settings RPC: '+rpc);
       }
+      await denyDirectNormalizedRoutes(staleBearer,home);
+      denied(await staleBearer.rpc('create_normalized_manual_stock',settingsProbe.stockParams),
+        'Signed-out bearer recovered an existing stock receipt.');
+
 
     }
 

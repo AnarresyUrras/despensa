@@ -121,6 +121,17 @@ try {
   command('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f',
     join(root, 'scripts/audit-membership-cutover.sql')], { env: pgEnv });
   console.log('PASS: membership cutoff metadata inventory (read-only).');
+  // The two oldest shared workflow bodies have multiple reviewed historical
+  // migration-time patches. Fingerprint actual disposable catalog source
+  // (not rows, function text, or credentials) for the next exact guard.
+  const legacyFingerprints=sql("select string_agg(p.proname||'='||encode(sha256(convert_to(p.prosrc,'UTF8')),'hex'),',' order by case when p.proname='_apply_inventory_workflow' then 0 else 1 end) " +
+    "from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.oid in " +
+    "('public._apply_inventory_workflow(uuid,uuid,text,jsonb)'::regprocedure,'public.adjust_inventory_quantity(uuid,uuid,text,text,integer)'::regprocedure)");
+  if (!/^_apply_inventory_workflow=[a-f0-9]{64},adjust_inventory_quantity=[a-f0-9]{64}$/u.test(legacyFingerprints)) {
+    throw new Error('Legacy workflow source fingerprint inventory incomplete.');
+  }
+  console.log('Legacy workflow source fingerprints: '+legacyFingerprints);
+
 
   // SQL regression scripts are destructive only to their own rolled-back
   // fixtures. Run before parallel browser workers while database is empty.

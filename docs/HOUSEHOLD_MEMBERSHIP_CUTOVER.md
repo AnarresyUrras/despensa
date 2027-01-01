@@ -431,3 +431,26 @@ with advisory barriers proved both orders; the real provider test also
 covers denial of an old device after its freshly signed-in instance
 legitimately becomes owner, including invitation rotation and ownership
 transfer, with the original owner restored. No real member removal.
+
+### Direct normalized write session floor
+
+Migration 20270304 covers the remaining 32 directly implemented normalized
+business RPCs; the earlier five manual shopping paths are already covered.
+A fixed migration-time list of exact signatures, SHA-256 source fingerprints
+(including the two reviewed 20270208 cart patches), and unique checked
+membership-lock anchors inserts the existing session floor immediately after
+the member lock/denial and before any data access or receipt replay. It
+asserts the original and resulting source and ACL match exactly; any drift
+aborts the migration. The functions retain original OID, arguments,
+business bodies, security mode and permissions. This is not a caller
+dispatch mechanism and adds no endpoint, strict flag, or actual retirement.
+
+The real Auth fixture exercises all 32 direct endpoints from old and
+signed-out tokens, as well as a real stock receipt created by the fresh
+session and replayed from both the old and fresh sessions. The full
+authenticated browser matrix continues to exercise normal current sessions.
+The separate four SQL aliases, shared legacy wrappers, non-idempotent
+child routes, and final strict membership-instance scope cutover are still
+outstanding; do not activate retirement on the basis of the session floor
+alone. Existing signed file grants and legacy Realtime paths remain
+separate cutover preconditions.

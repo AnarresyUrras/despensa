@@ -30,6 +30,7 @@ const nodeTests = [
   'membership-session-definer-reads',
   'membership-session-definer-settings',
   'membership-ownership-lock-order',
+  'membership-normalized-floor',
   'membership-mutation-client',
   'membership-settings-client',
   'normalize',
