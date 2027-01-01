@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { expect,test,vi } from 'vitest';
 import { RecipeCost } from '../../src/features/recipes/RecipeCost.jsx';
 import { MealPlanView } from '../../src/features/meal-planning/MealPlanView.jsx';
+import { TodayMeal } from '../../src/features/dashboard/TodayMeal.jsx';
 import { createRecipeCostContext } from '../../src/features/recipes/recipeCost.js';
 import { i18n,createLocaleFormatters } from '../../src/i18n/index.js';
 const date='2026-12-29';
@@ -13,19 +14,47 @@ const context=createRecipeCostContext(data,{householdId:'home',confirmed:true,vo
 const locale=lang=>({t:i18n.forLocale(lang).t,formats:createLocaleFormatters(lang)});
 
 test('renders complete estimated serving and batch amount and updates without misleading partial costs',()=>{
-  const {rerender}=render(<RecipeCost meal={meal} context={context} servings={8} showBatch {...locale('de')}/>);
+  const {rerender,container}=render(<RecipeCost meal={meal} context={context} servings={8} showBatch {...locale('de')}/>);
   expect(screen.getByText(/Geschätzt 1,00\s*€ pro Portion/u)).toBeTruthy();
   expect(screen.getByText(/Geschätzt 8,00\s*€ für 8/u)).toBeTruthy();
   rerender(<RecipeCost meal={{...meal,recipeIngredients:[...meal.recipeIngredients,{name:'Salt',qty:1,unit:'g'}]}} context={context} showBatch {...locale('es')}/>);
-  expect(screen.getByText('No se puede estimar el coste')).toBeTruthy();
-  expect(screen.getByText(/Faltan precios.*Salt/u)).toBeTruthy();
+  expect(container.querySelector('.recipe-cost')).toBeNull();
+  expect(screen.queryByText(/Salt/u)).toBeNull();
   expect(screen.queryByText(/por porción/u)).toBeNull();
   rerender(<RecipeCost meal={meal} context={null} {...locale('es')}/>);
-  expect(screen.getByText(/tras confirmar la sincronización/u)).toBeTruthy();
+  expect(container.querySelector('.recipe-cost')).toBeNull();
 });
 test('planner displays planned rather than default serving count while leaving controls intact',()=>{
   render(<MealPlanView days={[date]} todayDate={date} planByDate={{[date]:{mealId:meal.id,portions:2}}} meals={[meal]} fileUrls={{}}
     recipeCostContext={context} fillPlan={vi.fn()} setPickerDay={vi.fn()} removePlan={vi.fn()} {...locale('de')}/>);
   expect(screen.getByText(/Geschätzt 1,00\s*€ pro Portion/u)).toBeTruthy();
   expect(screen.getByText(/Geschätzt 2,00\s*€ für 2/u)).toBeTruthy();
+});
+
+const unavailableMeals=[
+  {label:'missing price',meal:{...meal,recipeIngredients:[...meal.recipeIngredients,{name:'Salt',qty:1,unit:'g'}]},context},
+  {label:'invalid recipe servings',meal:{...meal,recipeServings:null},context},
+  {label:'missing ingredients',meal:{...meal,recipeIngredients:[]},context},
+  {label:'unconfirmed synchronization',meal,context:null},
+];
+test.each(unavailableMeals)('planner and today card omit the entire price for $label',({meal:unavailable,context:costContext})=>{
+  const entry={mealId:unavailable.id,portions:2};
+  const change=vi.fn(),remove=vi.fn();
+  const {container}=render(<><MealPlanView days={[date]} todayDate={date} planByDate={{[date]:entry}} meals={[unavailable]} fileUrls={{}}
+    recipeCostContext={costContext} fillPlan={vi.fn()} setPickerDay={change} removePlan={remove} {...locale('es')}/>
+    <TodayMeal date={date} entry={entry} meals={[unavailable]} fileUrls={{}} recipeCostContext={costContext} onPlan={change} {...locale('es')}/></>);
+  expect(container.querySelector('.recipe-cost')).toBeNull();
+  expect(screen.getAllByText(unavailable.name)).toHaveLength(2);
+  expect(screen.getByText('2 raciones')).toBeTruthy();
+  expect(screen.getByText('Raciones planificadas: 2')).toBeTruthy();
+  expect(screen.getAllByRole('button').length).toBeGreaterThanOrEqual(3);
+});
+
+test('communicates the exclusion only with a valid estimate and omits all-excluded cost',()=>{
+  const ignored={name:'Salt',qty:'to taste',unit:''};
+  const {container,rerender}=render(<RecipeCost meal={{...meal,recipeIngredients:[...meal.recipeIngredients,ignored]}} context={context} {...locale('es')}/>);
+  expect(container.querySelector('.recipe-cost')).not.toBeNull();
+  expect(screen.getByText('Ingredientes excluidos: 1')).toBeTruthy();
+  rerender(<RecipeCost meal={{...meal,recipeIngredients:[ignored]}} context={context} {...locale('es')}/>);
+  expect(container.querySelector('.recipe-cost')).toBeNull();
 });

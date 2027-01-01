@@ -98,3 +98,19 @@ describe('RECIPE-02: serving adjustment and rollout', () => {
     assert.equal(isStructuredRecipeEditingEnabled(false, 'false'), true);
   });
 });
+
+test('cost exclusions preserve explicit true and false through edit and scaling without changing ingredients',()=>{
+  const meal = { recipeServings: 4, recipeIngredients: [
+    {name:'Salz',qty:null,unit:'',ignoreCost:false},
+    {name:'Butter',qty:10,unit:'g',stockId:'butter',ignoreCost:true},
+    {name:'Rice',qty:300,unit:'g'}
+  ] };
+  const draft = createRecipeDetailsDraft(meal);
+  assert.deepEqual(serializeRecipeDetails(draft).recipeIngredients, meal.recipeIngredients);
+  const scaled = serializeRecipeDetails(scaleRecipeDetails(draft,8)).recipeIngredients;
+  assert.equal(scaled[0].ignoreCost,false);
+  assert.equal(scaled[1].ignoreCost,true);
+  assert.equal(scaled[1].qty,20);
+  assert.equal(scaled[1].stockId,'butter');
+  assert.equal(Object.hasOwn(scaled[2],'ignoreCost'),false);
+});

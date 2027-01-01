@@ -264,6 +264,10 @@ export const de = {
     "category.offer": "Zielpreis erreicht"
   },
   recipeCost: {
+    "ignoreIngredient": "Zutat bei der Preisberechnung ignorieren",
+    "ignoreIngredientIndexed": "Preisberechnung: Zutat {index} ignorieren – {name}",
+    "ingredientExcluded": "Vom Preis ausgeschlossen",
+    "excludedCount": "Ausgeschlossene Zutaten: {count}",
     "coverage": "Kosten nicht schätzbar · {priced}/{total} Zutaten",
     "lessThanCent": "unter {amount}",
     "estimateHint": "Schätzung aus bestätigten Einkaufspreisen der letzten 90 Tage, keine tatsächlich angefallenen Kosten.",
@@ -1853,6 +1857,10 @@ export const de = {
     'field.packSize': 'Packungsgröße',
     'field.targetPrice': 'Zielpreis (€)',
     'field.unit': 'Einheit',
+    'field.usualRetailer': 'Supermarkt des üblichen Preises',
+    'form.unspecifiedRetailer': 'Nicht angegeben',
+    'detail.usualRetailer': 'Üblicher Supermarkt: {shop}',
+    'validation.usualRetailer': 'Wähle einen gültigen Supermarkt und einen positiven üblichen Preis.',
     'field.usualPrice': 'Üblicher Preis (€)',
     'filter.all': 'Alle ({count})',
     'filter.label': 'Preisfilter',

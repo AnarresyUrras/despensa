@@ -3,8 +3,10 @@ import { Button } from '../../components/ui/Button.jsx';
 import { IngredientStockSelection } from './IngredientStockSelection.jsx';
 import { hasIngredientReference, matchesProductReference } from './recipeEquivalences.js';
 import { matchRecipeIngredient } from './ingredientMatching.js';
+import { excludesRecipeCost } from './recipeCostExclusions.js';
+import { IngredientCostExclusion } from './IngredientCostExclusion.jsx';
 
-export function CompactIngredientAssignments({ ingredients, stock, equivalences, onAssign, onReuse, t, formats }) {
+export function CompactIngredientAssignments({ ingredients, stock, equivalences, onAssign, onReuse, onIgnoreCost, t, formats }) {
   const [pendingOnly, setPendingOnly] = useState(false);
   const [openIndex, setOpenIndex] = useState(null);
   const count = index => formats.formatNumber(index + 1, { useGrouping: false });
@@ -31,6 +33,7 @@ export function CompactIngredientAssignments({ ingredients, stock, equivalences,
             <strong>{name}</strong>{amount && <small>{amount}</small>}
             <small>{linked ? t('recipes.match.linkedTo', { name: linked.name }) :
               hasIngredientReference(ingredient) ? t('recipes.match.notAvailable') : t('recipes.match.noneSelected')}</small>
+            {excludesRecipeCost(ingredient) && <small>{t('recipeCost.ingredientExcluded')}</small>}
           </div>
           <Button variant="secondary" aria-expanded={open} aria-label={t('recipes.match.openAssignment', { index: count(index), name })}
             onClick={() => setOpenIndex(open ? null : index)}>{t(open ? 'recipes.match.closeAssignment' : linked ? 'recipes.match.changeAssignment' : 'recipes.match.assign')}</Button>
@@ -52,6 +55,8 @@ export function CompactIngredientAssignments({ ingredients, stock, equivalences,
         {open && <div className="structured-recipe-compact-picker">
           <IngredientStockSelection ingredient={ingredient} index={index} stock={stock} equivalences={equivalences} searchable
             t={t} formats={formats} onChange={stockId => onAssign(index, stockId)} onReuse={reuseMapping => onReuse(index, reuseMapping)}/>
+          <IngredientCostExclusion ingredient={ingredient} index={index} t={t} formats={formats}
+            onChange={ignoreCost => onIgnoreCost(index,ignoreCost)}/>
         </div>}
       </div>;
     })}

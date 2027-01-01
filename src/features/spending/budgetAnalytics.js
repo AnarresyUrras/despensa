@@ -2,6 +2,7 @@ import { shiftMonth } from '../../utils/dates.js';
 import { normalizePackageMetadata, getAvailableQuantity } from '../../domain/stockPackageRules.js';
 import { isFreezerIngredient } from '../../domain/freezerItemType.js';
 import { parseQuantity } from '../recipes/ingredientConversion.js';
+import { excludesRecipeCost } from '../recipes/recipeCostExclusions.js';
 
 export const EMPTY_BUDGET = Object.freeze({ monthly: {}, mealCents: null, basket: [], waste: [] });
 export const PRICE_MAX_AGE = 90;
@@ -186,7 +187,8 @@ function physicalQuantity(qty, unit) {
 export function recipeEstimate(meal, data, index, cutoff, servings = meal.recipeServings) {
   const validServings = safe(servings) && servings > 0 && safe(meal.recipeServings) && meal.recipeServings > 0;
   const ingredients = Array.isArray(meal.recipeIngredients) ? meal.recipeIngredients : [];
-  const lines = ingredients.map(ingredient => {
+  const included = ingredients.filter(ingredient => !excludesRecipeCost(ingredient));
+  const lines = included.map(ingredient => {
     const { quantity, unit } = physicalQuantity(ingredient.qty, ingredient.unit);
     const productId = ingredient.productId ?? data.stock?.find(row => row.id === ingredient.stockId)?.productId;
     const result = validServings ? estimatedLine(index, { productId, unit,
@@ -194,7 +196,7 @@ export function recipeEstimate(meal, data, index, cutoff, servings = meal.recipe
     return { ...result, name: ingredient.name };
   });
   const result = summarizeEstimates(lines);
-  return { ...result, servings: validServings ? servings : null,
+  return { ...result, ignoredCount: ingredients.length - included.length, servings: validServings ? servings : null,
     perServingCents: result.complete ? money(result.amountCents / servings) : null };
 }
 
@@ -216,7 +218,7 @@ export function inventoryEstimate(data, index, cutoff) {
     if (isFreezerIngredient(meal)) return { name: meal.name, status: 'missing', amountCents: null };
     const result = recipeEstimate(meal, data, index, cutoff, meal.portions);
     return { name: meal.name, status: result.complete ? 'priced' : result.stale ? 'stale' : 'missing',
-      amountCents: result.complete ? result.amountCents : null };
+      amountCents: result.complete ? result.amountCents : null, partial: result.ignoredCount > 0 };
   });
   return summarizeEstimates([...stockLines, ...cookedLines]);
 }
@@ -231,7 +233,7 @@ export function wasteEstimate(waste, index, from, to) {
 }
 
 export function hypotheticalAvoidedCost(recipe, mealCents) {
-  if (!recipe.complete || !safe(mealCents) || mealCents < 0 || !safe(recipe.servings)) return null;
+  if (!recipe.complete || recipe.ignoredCount > 0 || !safe(mealCents) || mealCents < 0 || !safe(recipe.servings)) return null;
   return money(mealCents * recipe.servings - recipe.amountCents);
 }
 
