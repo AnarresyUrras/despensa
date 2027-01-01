@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { createI18n, createLocaleFormatters } from '../../src/i18n/index.js';
+import { createI18n, createLocaleFormatters, i18n } from '../../src/i18n/index.js';
 import { de } from '../../src/i18n/locales/de.js';
 import { OffersView } from '../../src/features/catalog/OffersView.jsx';
 import { projectNormalizedOffers, observeNormalizedOffer } from '../../src/features/catalog/normalizedOffers.js';
 import { createCatalogActions } from '../../src/features/catalog/catalogActions.js';
-import { lastPrice, verdictFor } from '../../src/features/catalog/priceRules.js';
+import { lastPrice, shopsOf, verdictFor } from '../../src/features/catalog/priceRules.js';
 import { createBarcodeActions } from '../../src/features/inventory/barcodeActions.js';
 import { createPurchaseActions } from '../../src/features/spending/purchaseActions.js';
 import { lookupEan } from '../../src/services/openFoodFacts.js';
@@ -188,4 +188,53 @@ test('does not turn a derived usual price into a manual price when correcting an
   }]);
   expect(setEditing).toHaveBeenCalledWith(null);
   expect(dependencies.normalizedOffers.refresh).toHaveBeenCalledOnce();
+});
+
+test('selects and saves the usual-price supermarket from the Spanish edit form without a purchase', () => {
+  const id = 'product-00000000-0000-4000-8000-000000000022';
+  const raw = { id, name: 'Fictional beans', packSize: 400, packUnit: 'g', ean: '',
+    defaultLocationId: locations[0].id, categoryId: null, stockUnit: 'packages' };
+  const oldOffer = { usualCents: 500, targetCents: 300, observations: [] };
+  const [row] = projectNormalizedOffers([raw], new Map([[id, oldOffer]]), []);
+  const data = { storageVersion: 2, householdId: 'fixture-household', stock: [],
+    retailers: [{ id:'retailer-fake', name:'Fixture local market', aliases: [] }] };
+  const runInventoryWorkflow = vi.fn((_action, _payload, done) => { done(); return true; });
+  const spanish = { t: i18n.forLocale('es-ES').t, formats: createLocaleFormatters('es-ES') };
+  const setEditing = vi.fn();
+  const { saveCatalog } = createCatalogActions({ ...spanish, dataRef: { current: data },
+    normalizedOffers: { ready: true, locations, refresh: vi.fn() },
+    editing: { id, observed: observeNormalizedOffer(row) }, setEditing, setMessage: vi.fn(),
+    runInventoryWorkflow });
+  const common = { ...spanish, catalogView: [row], shopsOf, normalizedData: data, saveCatalog };
+  fixture({ ...common, isEditing: selected => selected === id });
+  const field = screen.getByLabelText('Supermercado del precio habitual');
+  expect(field.value).toBe('');
+  expect(within(field).getByRole('option', {name:'Fixture local market'})).toBeTruthy();
+  expect(within(field).getByRole('option', {name:'Lidl'})).toBeTruthy();
+  expect(within(field).queryByRole('option', {name:'Andere'})).toBeNull();
+  fireEvent.change(field, {target:{value:'Fixture local market'}});
+  fireEvent.click(screen.getByRole('button',{name:'Guardar'}));
+  expect(runInventoryWorkflow).toHaveBeenCalledOnce();
+  const [action, payload] = runInventoryWorkflow.mock.calls[0];
+  expect(action).toBe('mutate_normalized_catalog_offer');
+  expect(payload.offer).toEqual({ ...oldOffer, usualRetailer:'Fixture local market' });
+  expect(payload.product).toEqual(raw);
+  expect(setEditing).toHaveBeenLastCalledWith(null);
+});
+
+test('tracked reference retailer appears in the list, detail and supermarket row, not as a recorded price', () => {
+  const id = 'product-00000000-0000-4000-8000-000000000022';
+  const raw = { id, name: 'Fictional beans', packSize: 400, packUnit: 'g', ean: '',
+    defaultLocationId: locations[0].id, categoryId: null, stockUnit: 'packages' };
+  const [row] = projectNormalizedOffers([raw], new Map([[id, { usualCents: 500, targetCents: 300,
+    observations: [], usualRetailer:'Fixture local market' }]]), []);
+  const spanish = { t: i18n.forLocale('es-ES').t, formats: createLocaleFormatters('es-ES') };
+  fixture({ ...spanish, catalogView: [row], shopsOf,
+    normalizedData: { storageVersion: 2, householdId: 'fixture-household' } });
+  expect(document.querySelector('.ux07-product').textContent).toContain('Supermercado habitual: Fixture local market');
+  expect(document.querySelector('.ux07-price-summary').textContent).toContain('Supermercado habitual: Fixture local market');
+  const retailerRow = screen.getByRole('row', {name:/Fixture local market/});
+  expect(within(retailerRow).getByRole('rowheader').textContent).toMatch(/Habitual:.*5,00/u);
+  expect(within(retailerRow).getByText('Sin precio registrado')).toBeTruthy();
+  expect(within(retailerRow).getAllByRole('button')[1].disabled).toBe(true);
 });

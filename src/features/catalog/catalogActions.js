@@ -14,6 +14,7 @@ function catalogPackageFields(size, unit) {
     : { packSize: metadata.packSize, unit: metadata.packUnit, packSizeKnown: true };
 }
 import { recordPrice, removePrice } from './priceRules.js';
+import { knownUsualRetailer } from './usualRetailer.js';
 
 export function createCatalogActions({
   supabase,
@@ -58,13 +59,14 @@ export function createCatalogActions({
       const defaultLocationId = effectiveLocationId(catalogForm.defaultLocationId, normalizedOffers?.locations ?? []);
       return dispatchNormalized(normalizedOfferEdit(null, {
         name: catalogForm.name, packSize: catalogForm.size, unit: catalogForm.unit,
-        usualPrice: catalogForm.usual, targetPrice: catalogForm.target, ean: catalogForm.ean, defaultLocationId
-      }, 'product-' + crypto.randomUUID(), normalizedOffers?.locations ?? current.locations), () => {
-        setCatalogForm(previous => ({ ...previous, name: '', size: '', usual: '', target: '', ean: '' }));
+        usualPrice: catalogForm.usual, usualRetailer: catalogForm.usualRetailer, targetPrice: catalogForm.target, ean: catalogForm.ean, defaultLocationId
+      }, 'product-' + crypto.randomUUID(), normalizedOffers?.locations ?? current.locations, current.retailers), () => {
+        setCatalogForm(previous => ({ ...previous, name: '', size: '', usual: '', usualRetailer: '', target: '', ean: '' }));
       });
     }
 
     if (!catalogForm.name.trim() || !(+catalogForm.usual > 0)) return;
+    if (catalogForm.usualRetailer && !knownUsualRetailer(catalogForm.usualRetailer, dataRef.current.retailers)) return fail('catalog.validation.usualRetailer');
     let defaultLocation;
     try {
       const locations = dataRef.current.categories;
@@ -79,6 +81,7 @@ export function createCatalogActions({
       name: catalogForm.name.trim(),
       ...catalogPackageFields(catalogForm.size, catalogForm.unit),
       usualPrice: +catalogForm.usual,
+      ...(catalogForm.usualRetailer ? { usualRetailer: catalogForm.usualRetailer } : {}),
       bestPrice: +catalogForm.usual,
       targetPrice: +catalogForm.target || +catalogForm.usual * 0.8,
       bought8Weeks: 0,
@@ -88,7 +91,7 @@ export function createCatalogActions({
     }), () => {
       setCatalogForm({
       ...catalogForm,
-        name: '', size: '', usual: '', target: '', ean: ''
+        name: '', size: '', usual: '', usualRetailer: '', target: '', ean: ''
       });
     }, formRetry('add-catalog', catalogForm));
   };
@@ -96,7 +99,7 @@ export function createCatalogActions({
   const saveCatalog = (id, f) => {
     if (currentNormalized()) {
       if (editing?.id !== id || !editing.observed) return fail('catalog.validation.normalizedOffer');
-      const payload = normalizedOfferEdit(editing.observed, f, id, normalizedOffers?.locations ?? []);
+      const payload = normalizedOfferEdit(editing.observed, f, id, normalizedOffers?.locations ?? [], dataRef.current.retailers);
       if (!payload) return { validationError: t('catalog.validation.normalizedOffer') };
       const correction = inspectCatalogPackageCorrection(dataRef.current, payload);
       if (correction?.error) return { validationError: t(correction.error) };
@@ -106,6 +109,8 @@ export function createCatalogActions({
       }
       return dispatchNormalized(payload, () => setEditing(null));
     }
+    if (f.usualRetailer && (!(num(f.usualPrice) > 0) || !knownUsualRetailer(f.usualRetailer, dataRef.current.retailers,
+      dataRef.current.catalog.find(entry => entry.id === id)?.usualRetailer))) return { validationError: t('catalog.validation.usualRetailer') };
     let defaultLocation;
     try {
       defaultLocation = legacyLocationName(dataRef.current.categories, f.defaultLocationId);
@@ -124,6 +129,8 @@ export function createCatalogActions({
       c.name = f.name.trim() || c.name;
       Object.assign(c, catalogPackageFields(f.packSize, f.unit));
       c.usualPrice = num(f.usualPrice);
+      if (f.usualRetailer && c.usualPrice > 0) c.usualRetailer = f.usualRetailer;
+      else if (Object.hasOwn(f, 'usualRetailer') || !(c.usualPrice > 0)) delete c.usualRetailer;
       c.bestPrice = num(f.bestPrice);
       c.targetPrice = num(f.targetPrice);
       c.defaultLocation = defaultLocation;

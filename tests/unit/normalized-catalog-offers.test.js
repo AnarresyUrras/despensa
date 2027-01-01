@@ -186,3 +186,38 @@ test('uses the earliest eligible paid price until a regular purchase is confirme
   expect(project([later]).usualPrice).toBe(2);
   expect(project([unknown],new Map([[id,prices]])).usualPrice).toBe(prices.usualCents/100);
 });
+
+test('saves and clears an explicit usual retailer without touching history or target', () => {
+  const offer = { ...prices, observations: [observation] };
+  const [row] = projectNormalizedOffers([product], new Map([[id, offer]]), []);
+  const request = normalizedOfferEdit(observeNormalizedOffer(row), { ...form, usualRetailer: 'Lidl' }, id, [location]);
+  expect(request.offer).toEqual({ ...offer, usualCents: 510, targetCents: 320, usualRetailer: 'Lidl' });
+  expect(isNormalizedCatalogOfferMutation(request)).toBe(true);
+  const [updated] = projectNormalizedOffers([product], new Map([[id, request.offer]]), []);
+  expect(updated.usualRetailer).toBe('Lidl');
+  expect(normalizedOfferObservation(updated, { removeId: observation.id }).offer.usualRetailer).toBe('Lidl');
+  const cleared = normalizedOfferEdit(observeNormalizedOffer(updated), { ...form, usualRetailer: '' }, id, [location]);
+  expect(cleared.offer.usualRetailer).toBeNull();
+  expect(cleared.offer.observations).toEqual([observation]);
+  expect(projectNormalizedOffers([product], new Map([[id, cleared.offer]]), [])[0].usualRetailer).toBeNull();
+  expect(normalizedOfferEdit(observeNormalizedOffer(updated), { ...form, usualRetailer: 'Unknown market' }, id, [location])).toBeNull();
+  expect(normalizedOfferEdit(observeNormalizedOffer(updated), { ...form, usualRetailer: 'Fixture market' }, id, [location], [{ name: 'Fixture market' }]).offer.usualRetailer).toBe('Fixture market');
+  expect(normalizedOfferEdit(observeNormalizedOffer(row), { ...form, usualRetailer: 'Andere' }, id, [location])).toBeNull();
+  expect(isNormalizedCatalogOfferMutation({ ...request, offer: { ...request.offer, usualRetailer: 17 } })).toBe(false);
+  const [untracked] = projectNormalizedOffers([product]);
+  expect(normalizedOfferEdit(observeNormalizedOffer(untracked), { ...form, usualPrice: '', targetPrice: '', usualRetailer: 'Lidl' }, id, [location])).toBeNull();
+});
+
+test('estimated usual retailer is only the actual single known source, not last paid or a mixed average', () => {
+  const known = { key: 'first', productId: id, date: '2026-03-16', retailer: { id: 'lidl', label: 'Lidl' },
+    source: 'purchase', kind: 'unknown', amountCents: 396, packSize: 400, packUnit: 'g', packageCount: 4 };
+  const later = { ...known, key: 'later', date: '2026-03-17', retailer: { id: 'rewe', label: 'Rewe' } };
+  const project = (history, pricing=new Map()) => projectNormalizedOffers([product], pricing, history)[0];
+  expect(project([later, known])).toMatchObject({ usualPrice: .99, usualEstimated: true, usualRetailer: 'Lidl' });
+  expect(project([{ ...known, kind: 'regular' }, { ...later, kind: 'regular' }]).usualRetailer).toBeNull();
+  expect(project([{ ...known, retailer: {id: null, label: ''} }]).usualRetailer).toBeNull();
+  expect(project([known], new Map([[id, prices]])).usualRetailer).toBeNull();
+  expect(project([known], new Map([[id, {...prices, usualRetailer: 'Rewe'}]])).usualRetailer).toBe('Rewe');
+  const estimated = project([known]);
+  expect(normalizedOfferEdit(observeNormalizedOffer(estimated), form, id, [location]).offer.usualRetailer).toBeUndefined();
+});
