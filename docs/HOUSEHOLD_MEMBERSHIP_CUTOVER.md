@@ -348,3 +348,27 @@ SQL-language aliases and non-idempotent methods need distinct treatment.
 A scoped helper must not mint a marker via its own Data API route, and
 the old unscoped application cannot be transitioned until every relevant
 read/write path and client recovery behavior have been verified.
+
+### First additive write boundary: manual shopping
+
+The [normalized write source inventory](HOUSEHOLD_NORMALIZED_WRITE_CUTOFF_INVENTORY.md)
+records the latest source/lock/receipt landmarks and exceptions. Migration
+20270228 replaces the latest reviewed original bodies for adding, editing,
+checking, deleting and clearing manual shopping rows. This preserves their
+OID, ACL, input validation, linked-recipe handling and receipt replay. Each
+now checks the session floor and, only for a household in the private
+manual-shopping strict table, requires the exact private transaction scope.
+The existing public INVOKER facade dispatches these five through a single
+fixed non-exposed definer; the other 36 workflows retain their original
+dispatch and lock checks.
+
+The private strict table is empty on installation; no activation endpoint
+exists. Scope starts only after the actual membership/session/operation
+locks, is bound to the exact transaction, actor, home, member, operation and
+workflow, and is removed after a successful operation; a failure rolls
+back the scope and binding. A separate disposable real-API verification
+exercises all five actual endpoints in a synthetic strict household,
+direct new calls and completed replays, malformed input, foreign member,
+old session, private API exposure, stale committed marker, the unaffected
+other home and cleanup. This is a staged boundary for five routes, not
+complete household removal or permission to activate it in a real home.

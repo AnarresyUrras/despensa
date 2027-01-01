@@ -138,6 +138,9 @@ export async function testMembershipSessions({ target, sql, admin, runId, bounda
           p_operation_id:operationId,p_workflow:'mutate_normalized_recipe',p_payload:{}}),'Old workflow reached business validation.');
         assert(sql("select count(*) from squiroo_mutation.operation_memberships where operation_id='"+operationId+"'")==='0',
           'Old session bound a workflow ID.');
+        denied(await old.rpc('add_normalized_manual_shopping_item',{
+          p_household_id:home.hid,p_operation_id:operationId,p_payload:{name:'Old session write'}}),
+          'Readmitted old session reached original manual shopping definer.');
         const path=home.hid+'/recipes/member-'+current+'-'+randomUUID()+'.png';
         const upload=await old.storage.from('household-files').upload(path,fixtureImage,{contentType:'image/png'});
         if (!upload.error) {
