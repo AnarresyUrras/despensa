@@ -245,3 +245,47 @@ implementation would need coordinated contract locking (including legacy
 read paths), reliable private-schema API exclusion, nested scope handling,
 actual API and concurrent/pool tests, and verification of every other route.
 No authorization behavior or production settings changed by this experiment.
+
+### Fresh sign-in after removal (approved product behavior)
+
+Decision on 1 January 2027: a deliberate readmission must not reactivate
+previously signed-in devices. A new sign-in, not a refresh of an old access
+token, is required. Do not globally sign out the account or other households.
+
+The proposed per-household/account retirement floor is recorded by the
+server in the same transaction that retires the membership, under the
+established lock order. Compare a verified JWT's session ID with the
+corresponding Auth session's account and creation timestamp, strictly after
+the latest retirement instant. Access also requires a live new membership.
+A session created after removal may accept a new invitation; a device still
+holding an older session must authenticate again before accessing that home.
+Refreshing or copying an old session ID is not a new sign-in. Store no tokens
+or passwords. A session's presence alone does not establish all Auth
+timeout/lifetime rules; verify configured restrictions before production.
+
+The test-only session prototype installs restrictive policies on the two
+notification tables in the empty disposable stack, **not as a migration**.
+It exercises real Auth sign-ins, rejoin, current vs retired membership IDs,
+a real refresh from an older device, legacy direct table writes, scoped RPCs,
+other-household continuity and local sign-out. Seed real new-instance rows
+before checking read denial to prevent an empty-table false positive.
+The private retirement ledger has no client table grants or Data API route.
+The runner deletes its fictional accounts and households and drops all
+prototype policies/schema before the ordinary browser matrix. In local PG
+rehearsal a minimal Auth/session schema stub is used only to validate the SQL
+and RLS contract, not to claim real Auth or PostgREST verification.
+
+This remains a narrow proof, not a full release gate: the old join endpoint,
+membership discovery, reads, write paths, queued operations, realtime
+transport and Storage are not yet uniformly gated by session age. The
+coordinated cutoff must reject old sessions before new invitation acceptance
+or any access, including existing receipts and files, without making other
+households unavailable. For eligible existing households during migration,
+no retirement row means the current protocol until a separately approved
+transition. Do not activate removal on this prototype. Review actual
+database-owned timestamps and Auth policy settings, including race and
+lifetime boundaries. Explicit retirement and leave APIs, UI for new login
+without erasing quarantined actions and tests against the actual API
+routes are required before the ticket can be closed.
+
+References: [Auth session claims and sign-out checks](https://supabase.com/docs/guides/auth/sessions).

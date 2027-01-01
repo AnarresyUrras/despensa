@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import { readV2Environment } from '../e2e/v2/environment.mjs';
 import { parseStatus } from '../e2e/v2/ephemeral-status.mjs';
+import { testMembershipSessions } from './membership-session-prototype.mjs';
 import { ephemeralArguments } from '../e2e/v2/ephemeral-arguments.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -135,6 +136,26 @@ try {
   if (!kitchenAutoResult.includes('PASS:')) throw new Error('Kitchen auto location SQL fixture failed.');
   console.log('PASS: kitchen_auto_locations.sql');
   if (sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0' || sql('select count(*) from public.household_issued_invites') !== '0' || sql('select count(*) from squiroo_mutation.operation_memberships') !== '0' || sql('select count(*) from public.notification_preferences') !== '0' || sql('select count(*) from public.notification_personal_state') !== '0') throw new Error('SQL regression left fixture rows behind.');
+  // Real Auth sessions and actual PostgREST authorization, scoped to the
+  // disposable stack. The prototype is NOT a migration; remove all test
+  // policies/schema before the ordinary browser matrix, even on failure.
+  try {
+    command('psql', ['-X','-q','-v','ON_ERROR_STOP=1','-f',
+      join(root,'supabase/tests/household_membership_session_prototype_setup.sql')], { env:pgEnv });
+    await testMembershipSessions({ target,sql,admin,runId });
+    if (sql('select count(*) from auth.users') !== '0' ||
+        sql('select count(*) from public.households') !== '0' ||
+        sql('select count(*) from auth.sessions') !== '0' ||
+        sql('select count(*) from squiroo_session_test.retirements') !== '0') {
+      throw new Error('Membership session prototype left fixtures behind.');
+    }
+    console.log('PASS: membership session prototype (real Auth/PostgREST, fresh login, old refresh, sign-out, other household and cleanup).');
+  } finally {
+    sql('drop policy if exists session_prototype_preferences on public.notification_preferences; drop policy if exists session_prototype_state on public.notification_personal_state; drop schema if exists squiroo_session_test cascade;');
+  }
+  if (sql("select (to_regnamespace('squiroo_session_test') is null)::text") !== 'true') {
+    throw new Error('Membership session prototype DDL survived teardown.');
+  }
   const testEnv = {
     ...env, E2E_V2_TARGET: 'ephemeral-ci', E2E_V2_LOCAL_RUN_ID: runId,
     E2E_V2_LOCAL_PACING_FILE: join(process.env.RUNNER_TEMP, runId + '.auth-pacing'),
