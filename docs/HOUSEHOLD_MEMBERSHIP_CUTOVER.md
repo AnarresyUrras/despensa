@@ -315,3 +315,36 @@ No client can create or reset a retirement floor. A future strict-mode
 cutover must still close all original definer RPCs and the old publication;
 the session gate alone is not a complete authorization policy. Existing
 signed grants remain a separate precondition before any real removal.
+
+### Legacy definer cutoff experiment
+
+The disposable workflow experiment temporarily adds exactly one private
+scope check to the existing manual shopping RPC, after its established
+membership, contract and household locks but **before** its input checks
+and operation receipt lookup. It preserves the original function OID and
+ACL, rather than moving its implementation to another schema and possibly
+leaving OID-bound callers unguarded. The runner captures and restores the
+exact original definition; no migration or production endpoint changes.
+
+A test-only, fixed typed definer performs the existing membership/operation
+lock, creates a private marker bound to transaction ID, actor, household,
+membership instance, operation ID and workflow, calls only that business
+RPC and deletes the marker. Failure must roll back both marker and operation
+binding. A strict household rejects old public RPC calls even for completed
+operations; a household without the test cutoff remains unchanged. A
+synthetic stale marker cannot authorize a different transaction, even if
+the same physical PostgREST backend is reused. A test-only invoker probe
+records the backend PID, and the runner requires actual reuse with denied
+access, rather than assuming a pooled connection was reused. The test
+also checks the direct RPC, forged request headers, foreign membership,
+legacy receipt adoption, original validation, idempotency and cleanup.
+
+This is a representative experiment only, not the strict-mode migration.
+All test functions, private fixture state and altered source are removed
+before the authenticated browser matrix. Before extending the pattern,
+inventory each latest function's lock order, read/write dependencies,
+security settings, explicit grants, nested callers and receipt reads;
+SQL-language aliases and non-idempotent methods need distinct treatment.
+A scoped helper must not mint a marker via its own Data API route, and
+the old unscoped application cannot be transitioned until every relevant
+read/write path and client recovery behavior have been verified.

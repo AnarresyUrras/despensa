@@ -6,6 +6,7 @@ import { createClient } from '@supabase/supabase-js';
 import { readV2Environment } from '../e2e/v2/environment.mjs';
 import { parseStatus } from '../e2e/v2/ephemeral-status.mjs';
 import { testMembershipSessions } from './membership-session-prototype.mjs';
+import { testWorkflowCutoff } from './membership-workflow-cutoff-prototype.mjs';
 import { ephemeralArguments } from '../e2e/v2/ephemeral-arguments.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -167,6 +168,26 @@ try {
     throw new Error('Membership session boundary left fixtures behind.');
   }
   console.log('PASS: membership session boundary (real Auth, invitation, direct membership, scoped API, Storage and cleanup).');
+  // The actual representative legacy definer body is temporarily guarded.
+  // Restore exact source and remove all test-only endpoints before the matrix.
+  try {
+    command('psql',['-X','-q','-v','ON_ERROR_STOP=1','-f',
+      join(root,'supabase/tests/household_membership_workflow_cutoff_setup.sql')],{env:pgEnv});
+    await testWorkflowCutoff({target,sql,admin,runId});
+    if (sql('select count(*) from public.households') !== '0' ||
+        sql('select count(*) from auth.users') !== '0' ||
+        sql('select count(*) from squiroo_workflow_test.markers') !== '0' ||
+        sql('select count(*) from squiroo_mutation.operation_memberships') !== '0') {
+      throw new Error('Membership workflow cutoff left fixtures behind.');
+    }
+    console.log('PASS: membership workflow cutoff (actual definer, exact pooled backend reuse, receipt replay, rollback, legacy home and cleanup).');
+  } finally {
+    command('psql',['-X','-q','-v','ON_ERROR_STOP=1','-f',
+      join(root,'supabase/tests/household_membership_workflow_cutoff_teardown.sql')],{env:pgEnv});
+  }
+  if (sql("select (to_regnamespace('squiroo_workflow_test') is null and to_regprocedure('public.test_scoped_shopping_cutoff(uuid,uuid,uuid,jsonb)') is null and to_regprocedure('public.test_unscoped_shopping_cutoff(uuid,uuid,jsonb)') is null)::text") !== 'true') {
+    throw new Error('Membership workflow cutoff prototype survived teardown.');
+  }
   const testEnv = {
     ...env, E2E_V2_TARGET: 'ephemeral-ci', E2E_V2_LOCAL_RUN_ID: runId,
     E2E_V2_LOCAL_PACING_FILE: join(process.env.RUNNER_TEMP, runId + '.auth-pacing'),
