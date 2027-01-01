@@ -8,7 +8,9 @@ import { parseStatus } from '../e2e/v2/ephemeral-status.mjs';
 import { testMembershipSessions } from './membership-session-prototype.mjs';
 import { testWorkflowCutoff } from './membership-workflow-cutoff-prototype.mjs';
 import { testManualShoppingBoundary } from './membership-manual-shopping-boundary.mjs';
+import { testStockBoundary } from './membership-stock-boundary.mjs';
 import { testLifecycleLockOrder } from './membership-lifecycle-lock-order.mjs';
+import { testMembershipReadMatrix } from './membership-read-matrix.mjs';
 import { ephemeralArguments } from '../e2e/v2/ephemeral-arguments.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -135,7 +137,7 @@ try {
 
   // SQL regression scripts are destructive only to their own rolled-back
   // fixtures. Run before parallel browser workers while database is empty.
-  for (const name of ['normalized_due_meal_plan.sql', 'normalized_consumption_daily_job.sql', 'normalized_shopping_recommendations.sql', 'normalized_linked_recipe_shopping.sql', 'normalized_measured_cooking.sql', 'normalized_recipe_labels.sql', 'budget_classification.sql', 'active_promotions.sql', 'normalized_pantry_stock_transfer.sql', 'delivery_invoice_purchase.sql', 'catalog_package_correction.sql', 'historical_package_correction.sql', 'household_invitation_lifecycle.sql', 'household_ownership_transfer.sql', 'household_private_realtime.sql', 'household_membership_mutation_boundary.sql', 'household_membership_settings_boundary.sql', 'household_membership_notification_boundary.sql', 'household_membership_attachment_boundary.sql', 'household_membership_cutoff_prototype.sql', 'household_manual_shopping_boundary.sql', 'beta_admission_hook.sql']) {
+  for (const name of ['normalized_due_meal_plan.sql', 'normalized_consumption_daily_job.sql', 'normalized_shopping_recommendations.sql', 'normalized_linked_recipe_shopping.sql', 'normalized_measured_cooking.sql', 'normalized_recipe_labels.sql', 'budget_classification.sql', 'active_promotions.sql', 'normalized_pantry_stock_transfer.sql', 'delivery_invoice_purchase.sql', 'catalog_package_correction.sql', 'historical_package_correction.sql', 'household_invitation_lifecycle.sql', 'household_ownership_transfer.sql', 'household_private_realtime.sql', 'household_membership_mutation_boundary.sql', 'household_membership_settings_boundary.sql', 'household_membership_notification_boundary.sql', 'household_membership_attachment_boundary.sql', 'household_membership_cutoff_prototype.sql', 'household_manual_shopping_boundary.sql', 'household_strict_stock_boundary.sql', 'beta_admission_hook.sql']) {
     const output = command('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', join(root, 'supabase/tests', name)], { env: pgEnv });
     if (!output.includes('PASS:')) throw new Error('SQL fixture failed: ' + name);
     console.log('PASS: ' + name);
@@ -210,12 +212,29 @@ try {
     throw new Error('Membership manual shopping boundary left fixtures behind.');
   }
   console.log('PASS: membership manual shopping boundary (five real Auth workflows, direct denial, replay, other home and cleanup).');
+  await testStockBoundary({target,sql,admin,runId});
+  if (sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0' ||
+      sql('select count(*) from auth.sessions') !== '0' || sql('select count(*) from squiroo_mutation.operation_memberships') !== '0' ||
+      sql('select count(*) from squiroo_mutation.membership_retirements') !== '0' ||
+      sql('select count(*) from squiroo_mutation.stock_scopes') !== '0' || sql('select count(*) from squiroo_mutation.strict_stock_homes') !== '0') {
+    throw new Error('Membership strict stock boundary left fixtures behind.');
+  }
+  console.log('PASS: membership strict stock boundary (five real Auth workflows, fresh/old direct denial, replay, other home and cleanup).');
   await testLifecycleLockOrder({target,sql,admin,runId,pgEnv});
   if (sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0' ||
       sql('select count(*) from auth.sessions') !== '0' || sql('select count(*) from public.household_members') !== '0') {
     throw new Error('Membership lifecycle lock order left fixtures behind.');
   }
   console.log('PASS: membership lifecycle lock order (retire-first and transfer-first real blocked calls, owner FK and cleanup).');
+  await testMembershipReadMatrix({target,sql,admin,runId});
+  for (const table of ['auth.users','auth.sessions','public.households','public.household_members',
+    'squiroo_mutation.membership_retirements','public.household_items','public.household_food_budget',
+    'public.active_promotions','public.inventory_consumption_rules','public.normalized_catalog_offers',
+    'public.normalized_shopping_recommendations','public.normalized_expense_voids','public.inventory_restock_episodes',
+    'public.household_data']) {
+    if (sql('select count(*) from '+table) !== '0') throw new Error('Membership read matrix left fixtures behind: '+table);
+  }
+  console.log('PASS: membership read matrix (nonempty real V2/V1 data; old and refreshed sessions denied after readmission, fresh/other-home reads and cleanup).');
   const testEnv = {
     ...env, E2E_V2_TARGET: 'ephemeral-ci', E2E_V2_LOCAL_RUN_ID: runId,
     E2E_V2_LOCAL_PACING_FILE: join(process.env.RUNNER_TEMP, runId + '.auth-pacing'),

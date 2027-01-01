@@ -475,3 +475,46 @@ source. No V1 cutover or strict-mode activation; the existing full
 matrix continues validating current sessions. The strict instance scope,
 legacy table and Realtime transition, signed Storage grants, and actual
 retirement are still separate preconditions.
+
+### Strict stock CRUD/closed-adjustment scope (no activation)
+
+`20270308_household_strict_stock_cutoff.sql` is a separate additive boundary
+for the five directly callable normalized stock routes: manual stock creation,
+existing-product placement, stock edit (including opened-package consumption),
+stock deletion and closed-count adjustment. Installation creates an empty,
+private strict-stock registry and exact scope state; it activates no home and
+exposes no API to mark a home strict or mint an independent scope.
+
+Each original definer is preserved with the same OID and ACL; the migration
+verifies an exact SHA-256 of both the already-reviewed session-floor source
+and the resulting source. Only an exact, single post-household-lock guard is
+inserted. The typed inventory facade still selects only known routes and the
+five named operations are dispatched through a separate private, fixed-case
+scope helper. The helper acquires the common membership-instance lock,
+contract lock, household lock and operation binding before calling the
+original. The guard checks the current session, live membership identity,
+actor, transaction ID, operation ID and exact route before examining a prior
+receipt or changing any business row. Successful replay stays idempotent;
+legacy receipt adoption/direct replay is denied in a marked home. A failure
+rolls back both its operation binding and scope. No business calculation,
+validation, stock ID, movement, or other household behaviour is replaced.
+
+The disposable-stack ACL test confirms no strict state on installation.
+The real authenticated fixture temporarily marks only its fictional household
+and verifies all five routes (six modes), no direct access, exact retries,
+re-admission using a separately authenticated session, and no leakage to a
+second household. It checks the direct and private Data API boundaries and
+fixture cleanup. The local PostgreSQL 17 rehearsal additionally exercises
+the actual original business bodies with real synthetic stock and movement
+rows and rolls the entire test back.
+
+This is not a global stock-write cutoff: purchase, cooking, transfer, freezer,
+and other normalized workflows that produce stock remain separately gated
+by the session floor, not by this particular strict scope. The remaining
+strict scopes, stale read/download paths, provider grants and Realtime
+publication/channel drainage are still required before member retirement can
+be enabled in a real household. No production data or retirement was changed.
+
+### Read verification and catalog migration order
+
+The disposable Auth matrix additionally establishes nonempty legacy and normalized rows before retirement, verifies old and refreshed sessions cannot read the rejoined homes while their unrelated homes still work, and verifies fresh sessions and fixture cleanup. This is coverage, not an activation of retirement. The normalized offer source guard accepts only the two reviewed exact function bodies (before/after the usual-retailer migration), with unchanged ACLs; the independently reviewed local PG17 rehearsal verified both orderings converge and rejects all other source drift. Production retirement, legacy-channel retirement and already-issued Storage URL expiry still require a coordinated cutover.

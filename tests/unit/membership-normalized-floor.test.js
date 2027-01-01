@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
@@ -11,6 +11,32 @@ const manual=new Set(['add_normalized_manual_shopping_item','edit_normalized_man
   'delete_normalized_manual_shopping_item','clear_normalized_completed_shopping_items']);
 const sources=Object.fromEntries([...inventory.matchAll(/\[`([a-z_]+)`\]\(\.\.\/supabase\/migrations\/([^#]+)#L\d+\)/gu)].map(([,name,file])=>[name,file]));
 const hash=text=>createHash('sha256').update(text,'utf8').digest('hex');
+const retailerPath=new URL('../../supabase/migrations/20270307_usual_price_retailer.sql',import.meta.url);
+const reviewedRetailerValidation=`
+      -- An older client can omit the new metadata when recording a quote.
+      -- Retain the source only when the usual price has not changed.
+      IF NOT next_offer ? 'usualRetailer' AND old_offer ? 'usualRetailer'
+        AND next_offer->'usualCents' IS NOT DISTINCT FROM old_offer->'usualCents' THEN
+        next_offer := next_offer || jsonb_build_object('usualRetailer',old_offer->'usualRetailer');
+      END IF;
+      IF next_offer ? 'usualRetailer' AND next_offer->'usualRetailer'<>'null'::jsonb THEN
+        IF jsonb_typeof(next_offer->'usualRetailer') IS DISTINCT FROM 'string'
+          OR btrim(next_offer->>'usualRetailer')=''
+          OR btrim(next_offer->>'usualRetailer')<>next_offer->>'usualRetailer'
+          OR length(next_offer->>'usualRetailer')>120
+          OR next_offer->>'usualRetailer' ~ '[[:cntrl:]]'
+          OR lower(next_offer->>'usualRetailer')='andere'
+          OR NOT (
+            next_offer->>'usualRetailer' IN ('Rewe','Kaufland','Lidl','Norma','Aldi')
+            OR (old_offer->'usualRetailer' IS NOT DISTINCT FROM next_offer->'usualRetailer')
+            OR EXISTS (SELECT 1 FROM public.household_items r
+              WHERE r.household_id=p_household_id AND r.kind='retailer'
+                AND r.data->>'name'=next_offer->>'usualRetailer')
+          ) THEN
+          RAISE EXCEPTION 'Invalid usual price retailer' USING ERRCODE='22023';
+        END IF;
+      END IF;
+`;
 const patches={
   add_normalized_recipe_shortages:["data=jsonb_set(data,'{qty}',entry->'qty')","data=jsonb_set(CASE WHEN data->'qty' IS DISTINCT FROM entry->'qty' THEN data-'cartChecked' ELSE data END,'{qty}',entry->'qty')"],
   confirm_normalized_recipe_purchase:["data=jsonb_set(data,'{qty}',to_jsonb(remaining))","data=jsonb_set(data-'cartChecked','{qty}',to_jsonb(remaining))"]
@@ -40,6 +66,48 @@ describe('normalized session floor exact body inventory',()=>{
     expect(anchor).toContain("'42501'");
     expect(original.indexOf(anchor)).toBeLessThan(original.indexOf('FOR NO KEY UPDATE'));
     expect(hash(original.replace(anchor,anchor+guard))).toBe(after);
+  });
+  it('accepts only the two exact catalog bodies and proves the independent retailer patch commutes',()=>{
+    const row=rows.find(([,name])=>name==='mutate_normalized_catalog_offer');
+    const [,name,baseHash,floorHash,anchor]=row;
+    const source=read(sources[name]).split('CREATE OR REPLACE FUNCTION public.'+name+'(')[1];
+    const tag=source.match(/\bAS\s+(\$\w*\$)/iu);
+    const base=source.slice(tag.index+tag[0].length,source.indexOf(tag[1],tag.index+tag[0].length));
+    const key="next_offer-ARRAY['usualCents','targetCents','observations']<>'{}'::jsonb";
+    const nextKey="next_offer-ARRAY['usualCents','targetCents','observations','usualRetailer']<>'{}'::jsonb";
+    const retailerAnchor="PERFORM public._inventory_number(next_offer->'targetCents',max_safe,true);";
+    // The feature may be deployed before #322. Retain the reviewed fixture
+    // even on branches not yet containing #363; check actual replacement
+    // constants against it whenever merging that migration into this tree.
+    if(existsSync(retailerPath)){
+      const retained=readFileSync(retailerPath,'utf8');
+      expect(retained).toContain('$anchor$'+key+'$anchor$');
+      expect(retained).toContain('$replacement$'+nextKey+'$replacement$');
+      expect(retained).toContain('$anchor$'+retailerAnchor+'$anchor$');
+      expect(retained).toContain('$replacement$'+reviewedRetailerValidation+'$replacement$');
+    }
+    const addRetailer=body=>{
+      expect(body.split(key)).toHaveLength(2);
+      expect(body.split(retailerAnchor)).toHaveLength(2);
+      return body.replace(key,nextKey).replace(retailerAnchor,()=>retailerAnchor+reviewedRetailerValidation);
+    };
+    const addFloor=body=>{
+      expect(body.split(anchor)).toHaveLength(2);
+      return body.replace(anchor,()=>anchor+guard);
+    };
+    expect(hash(base)).toBe(baseHash);
+    expect(hash(addFloor(base))).toBe(floorHash);
+    const retailerBefore=hash(addRetailer(base));
+    const bothAfter=hash(addFloor(addRetailer(base)));
+    expect(addRetailer(addFloor(base))).toBe(addFloor(addRetailer(base)));
+    expect(retailerBefore).toBe('44136b89ea386f6e345025f4bedf438c62b755ca724f4497ed0660ca0ed32b8d');
+    expect(bothAfter).toBe('293e685eb1bc50e84c3f6d8886eefcf2058e5c3186579fd6f4c298cadac738a2');
+    expect(migration).toContain("IF target='public.mutate_normalized_catalog_offer(uuid,uuid,jsonb)'::regprocedure THEN");
+    expect(migration).toContain("before_hash:='"+retailerBefore+"';");
+    expect(migration).toContain("after_hash:='"+bothAfter+"';");
+    expect(migration).toContain("has_function_privilege('authenticated',target,'EXECUTE')");
+    expect(migration).toContain("has_function_privilege('anon',target,'EXECUTE')");
+    expect(migration).toContain("has_function_privilege('service_role',target,'EXECUTE')");
   });
   it('fails closed on source drift and preserves the ACL and fixed signature',()=>{
     expect(migration).toContain("encode(sha256(convert_to(before_source,'UTF8')),'hex') IS DISTINCT FROM before_hash");

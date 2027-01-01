@@ -28,6 +28,7 @@ const nodeTests = [
   'node-engine',
   'membership-workflow-boundary',
   'membership-manual-shopping-boundary',
+  'membership-strict-stock',
   'membership-session-definer-reads',
   'membership-session-definer-settings',
   'membership-ownership-lock-order',

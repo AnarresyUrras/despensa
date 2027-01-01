@@ -227,6 +227,21 @@ $anchor$)
  LOOP
    SELECT p.prosrc,p.proacl,p.prosecdef INTO STRICT before_source,previous_acl,is_definer
    FROM pg_proc p WHERE p.oid=target;
+   -- #363 can be installed before this cutoff. Only the exact reviewed
+   -- retailer-enabled catalog body is an alternative; all other routines
+   -- and arbitrary catalog changes retain the original fail-closed check.
+   IF target='public.mutate_normalized_catalog_offer(uuid,uuid,jsonb)'::regprocedure THEN
+     IF NOT has_function_privilege('authenticated',target,'EXECUTE')
+       OR has_function_privilege('anon',target,'EXECUTE')
+       OR has_function_privilege('service_role',target,'EXECUTE') THEN
+       RAISE EXCEPTION 'Unexpected catalog offer permissions: %',target;
+     END IF;
+     IF encode(sha256(convert_to(before_source,'UTF8')),'hex') =
+       '44136b89ea386f6e345025f4bedf438c62b755ca724f4497ed0660ca0ed32b8d' THEN
+       before_hash:='44136b89ea386f6e345025f4bedf438c62b755ca724f4497ed0660ca0ed32b8d';
+       after_hash:='293e685eb1bc50e84c3f6d8886eefcf2058e5c3186579fd6f4c298cadac738a2';
+     END IF;
+   END IF;
    IF NOT is_definer OR encode(sha256(convert_to(before_source,'UTF8')),'hex') IS DISTINCT FROM before_hash THEN
      RAISE EXCEPTION 'Unexpected normalized source: %',target;
    END IF;
