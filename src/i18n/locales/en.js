@@ -262,6 +262,10 @@ export const en = {
     "category.offer": "Target price reached"
   },
   recipeCost: {
+    "ignoreIngredient": "Ignore ingredient for price calculation",
+    "ignoreIngredientIndexed": "Ignore ingredient {index} for price calculation: {name}",
+    "ingredientExcluded": "Excluded from price",
+    "excludedCount": "Excluded ingredients: {count}",
     "coverage": "Cost not estimable · {priced}/{total} ingredients",
     "lessThanCent": "under {amount}",
     "estimateHint": "Estimate from confirmed purchase prices in the last 90 days, not actual recorded recipe cost.",

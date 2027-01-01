@@ -8,6 +8,7 @@ import { automaticIngredientReference, completeIngredientReferences } from './au
 import { normalizeIngredientName } from './ingredientMatching.js';
 import { CompactIngredientAssignments } from './CompactIngredientAssignments.jsx';
 import { IngredientStockSelection } from './IngredientStockSelection.jsx';
+import { IngredientCostExclusion } from './IngredientCostExclusion.jsx';
 import './structuredRecipeEditor.css';
 
 export function StructuredRecipeEditor({ value, onChange, stock = [], meals = [], storageVersion = 1, compactInitially = false, t: translator, formats: formatters }) {
@@ -73,7 +74,8 @@ export function StructuredRecipeEditor({ value, onChange, stock = [], meals = []
       {!detailed && ingredients.length > 0 && <Button variant="secondary" disabled={!canComplete}
         onClick={() => change({ recipeIngredients: completedIngredients })}>{t('recipes.match.complete')}</Button>}
       {!detailed && <CompactIngredientAssignments ingredients={ingredients} stock={stock} equivalences={equivalences}
-        t={t} formats={formats} onAssign={assignIngredient} onReuse={(index, reuseMapping) => changeIngredient(index, { reuseMapping })}/>}
+        t={t} formats={formats} onAssign={assignIngredient} onReuse={(index, reuseMapping) => changeIngredient(index, { reuseMapping })}
+        onIgnoreCost={(index, ignoreCost) => changeIngredient(index, { ignoreCost })}/>}
       {detailed && ingredients.map((ingredient, index) => (
         <div className="structured-recipe-row" key={index}>
           <FormField label={t('recipes.editor.ingredient', { index: count(index) })} required value={ingredient.name}
@@ -97,6 +99,8 @@ export function StructuredRecipeEditor({ value, onChange, stock = [], meals = []
             equivalences={equivalences}
             onChange={stockId => assignIngredient(index, stockId)}
             onReuse={reuseMapping => changeIngredient(index, { reuseMapping })}/>
+          <IngredientCostExclusion ingredient={ingredient} index={index} t={t} formats={formats}
+            onChange={ignoreCost => changeIngredient(index,{ignoreCost})}/>
           <Button variant="secondary" onClick={() => change({ recipeIngredients: ingredients.filter((_, i) => i !== index) })}>
             {t('recipes.editor.removeIngredient', { index: count(index) })}
           </Button>

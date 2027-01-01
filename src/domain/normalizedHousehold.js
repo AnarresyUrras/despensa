@@ -179,7 +179,11 @@ function validateLiveReferences(data, products, stocks, locations) {
     for (const field of ['ingredients', 'recipeIngredients']) {
       if (meal[field] === undefined || meal[field] === null) continue;
       requireValid(Array.isArray(meal[field]), 'ingredient list');
-      for (const ingredient of meal[field]) validateProductReference(ingredient, products, stocks, { recipe: true });
+      for (const ingredient of meal[field]) {
+        validateProductReference(ingredient, products, stocks, { recipe: true });
+        if (field === 'recipeIngredients') requireValid(ingredient.ignoreCost === undefined ||
+          typeof ingredient.ignoreCost === 'boolean', 'recipe ingredient cost exclusion');
+      }
     }
   }
   for (const item of data.shopping) {

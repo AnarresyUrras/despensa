@@ -37,3 +37,37 @@ describe('recipe cost',()=>{
     expect(estimateRecipeCost({...meal,recipeServings:null},context())).toMatchObject({complete:false,perServingCents:null,servings:null});
   });
 });
+
+describe('cost-only ingredient exclusions',()=>{
+  it('excludes salt and pepper to taste, but not measured amounts or unrelated ingredients',()=>{
+    for(const salt of [
+      {name:'Salz',qty:'nach Geschmack',unit:''},
+      {name:'Schwarzer Pfeffer (ca., optional)',qty:null,unit:''},
+      {name:'sal',qty:'al gusto',unit:''},
+      {name:'black pepper',qty:'to taste',unit:''}
+    ]){
+      expect(estimateRecipeCost({...meal,recipeIngredients:[...meal.recipeIngredients,salt]},context())).toMatchObject({
+        complete:true,amountCents:200,perServingCents:50,ignoredCount:1
+      });
+    }
+    for(const included of [{name:'Salz',qty:500,unit:'g'},
+      {name:'Salzgebäck',qty:'nach Geschmack'}, {name:'Paprika',qty:'to taste'},
+      {name:'Salz',qty:'nach Geschmack',ignoreCost:false}]){
+      expect(estimateRecipeCost({...meal,recipeIngredients:[...meal.recipeIngredients,included]},context())).toMatchObject({
+        complete:false,perServingCents:null,ignoredCount:0
+      });
+    }
+  });
+  it('honors explicit exclusion without returning zero for entirely excluded or unpriced included recipes',()=>{
+    const ignored={name:'Oil',qty:10,unit:'ml',ignoreCost:true};
+    expect(estimateRecipeCost({...meal,recipeIngredients:[...meal.recipeIngredients,ignored]},context())).toMatchObject({
+      complete:true,amountCents:200,ignoredCount:1
+    });
+    expect(estimateRecipeCost({...meal,recipeIngredients:[ignored]},context())).toMatchObject({
+      complete:false,amountCents:null,perServingCents:null,ignoredCount:1
+    });
+    expect(estimateRecipeCost({...meal,recipeIngredients:[ignored,{name:'Rice',qty:5,unit:'g'}]},context())).toMatchObject({
+      complete:false,perServingCents:null,ignoredCount:1
+    });
+  });
+});

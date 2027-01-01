@@ -13,6 +13,7 @@ export function RecipeCost({ meal, context, servings, showBatch = false, t: tran
   const money = cents => cents === 0 ? t('recipeCost.lessThanCent', { amount: formats.formatEur(0.01) }) : formats.formatEur(cents / 100);
   return <span className="recipe-cost" title={t('recipeCost.estimateHint')}>
     <strong>{t('recipeCost.perServing', { amount: money(result.perServingCents) })}</strong>
+    {result.ignoredCount > 0 && <small>{t('recipeCost.excludedCount',{count:formats.formatNumber(result.ignoredCount)})}</small>}
     {showBatch && <small>{t('recipeCost.batch', {
       count: formats.formatNumber(result.servings), amount: money(result.amountCents)
     })}</small>}

@@ -49,3 +49,12 @@ test.each(unavailableMeals)('planner and today card omit the entire price for $l
   expect(screen.getByText('Raciones planificadas: 2')).toBeTruthy();
   expect(screen.getAllByRole('button').length).toBeGreaterThanOrEqual(3);
 });
+
+test('communicates the exclusion only with a valid estimate and omits all-excluded cost',()=>{
+  const ignored={name:'Salt',qty:'to taste',unit:''};
+  const {container,rerender}=render(<RecipeCost meal={{...meal,recipeIngredients:[...meal.recipeIngredients,ignored]}} context={context} {...locale('es')}/>);
+  expect(container.querySelector('.recipe-cost')).not.toBeNull();
+  expect(screen.getByText('Ingredientes excluidos: 1')).toBeTruthy();
+  rerender(<RecipeCost meal={{...meal,recipeIngredients:[ignored]}} context={context} {...locale('es')}/>);
+  expect(container.querySelector('.recipe-cost')).toBeNull();
+});
