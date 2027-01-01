@@ -121,3 +121,18 @@ describe('Angebote: „Gekauft“ und Vorrat', () => {
     expect(state().stock[0].closed).toBe(3);
   });
 });
+
+test('records the optional usual retailer when adding a catalog product without spending or recording a quote', () => {
+  openOffers();
+  const purchases = state().purchases;
+  click(screen.getByRole('button', { name: 'Produkt', exact: true }));
+  type(screen.getByLabelText('Name'), 'Fictional beans');
+  type(screen.getByLabelText('Packungsgröße'), '400');
+  type(screen.getByLabelText('Üblicher Preis (€)'), '2.5');
+  fireEvent.change(screen.getByLabelText('Supermarkt des üblichen Preises'), {target:{value:'Norma'}});
+  click(screen.getByRole('button', { name: 'Zur Beobachtung hinzufügen' }));
+  const saved = state().catalog.find(item => item.name === 'Fictional beans');
+  expect(saved).toMatchObject({ usualPrice:2.5, usualRetailer:'Norma', priceHistory:[] });
+  expect(state().purchases).toEqual(purchases);
+  expect(screen.getByLabelText('Supermarkt des üblichen Preises').value).toBe('');
+});
