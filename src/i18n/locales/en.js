@@ -262,6 +262,10 @@ export const en = {
     "category.offer": "Target price reached"
   },
   recipeCost: {
+    "ignoreIngredient": "Ignore ingredient for price calculation",
+    "ignoreIngredientIndexed": "Ignore ingredient {index} for price calculation: {name}",
+    "ingredientExcluded": "Excluded from price",
+    "excludedCount": "Excluded ingredients: {count}",
     "coverage": "Cost not estimable · {priced}/{total} ingredients",
     "lessThanCent": "under {amount}",
     "estimateHint": "Estimate from confirmed purchase prices in the last 90 days, not actual recorded recipe cost.",
@@ -2182,6 +2186,10 @@ export const en = {
     'field.packSize': 'Pack size',
     'field.targetPrice': 'Target price (€)',
     'field.unit': 'Unit',
+    'field.usualRetailer': 'Supermarket for usual price',
+    'form.unspecifiedRetailer': 'Unspecified',
+    'detail.usualRetailer': 'Usual price supermarket: {shop}',
+    'validation.usualRetailer': 'Choose a valid supermarket and a positive usual price.',
     'field.usualPrice': 'Usual price (€)',
     'filter.all': 'All ({count})',
     'filter.label': 'Filter by price',

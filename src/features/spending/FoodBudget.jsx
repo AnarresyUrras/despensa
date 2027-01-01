@@ -261,6 +261,7 @@ export function FoodBudget({ client, data, purchases, month, confirmed, t, forma
       </div>
       {cost && <>
         <CostSummary result={cost} t={t} formats={formats}/>
+        {cost.ignoredCount > 0 && <small>{t('recipeCost.excludedCount',{count:formats.formatNumber(cost.ignoredCount)})}</small>}
         <dl className="budget-values">
           <div><dt>{t('budget.perServing')}</dt><dd>{costValue(formats, cost.perServingCents)}</dd></div>
           <div><dt>{t('budget.avoided')}</dt><dd>{costValue(formats, hypotheticalAvoidedCost(cost, settings.mealCents))}</dd></div>

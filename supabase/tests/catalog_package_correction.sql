@@ -127,6 +127,42 @@ BEGIN
   IF (SELECT data FROM public.normalized_catalog_offers WHERE household_id=hid AND product_id=pid2) IS DISTINCT FROM manual_offer THEN
     RAISE EXCEPTION 'Existing manual price or observation changed';
   END IF;
+  -- #363: manual usual-price source uses an existing retailer or a known
+  -- supermarket, is not a new observation, and is retained by older clients.
+  old_product:=new_product||'{"name":"Fixture bottle corrected"}'::jsonb;
+  request:=jsonb_build_object('id',pid2,'expectedProduct',old_product,'expectedOffer',manual_offer,
+    'product',old_product,'offer',manual_offer);
+  FOR result IN SELECT jsonb_build_object('offer',manual_offer||jsonb_build_object('usualRetailer',candidate))
+    FROM jsonb_array_elements('["","Andere","Unknown fixture supermarket",17,{}]'::jsonb) candidate LOOP
+    BEGIN
+      PERFORM public.mutate_normalized_catalog_offer(hid,gen_random_uuid(),request||result);
+      RAISE EXCEPTION 'Unrecognized usual-price retailer accepted: %',result;
+    EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+  END LOOP;
+  PERFORM public.mutate_normalized_catalog_offer(hid,gen_random_uuid(),
+    request||jsonb_build_object('offer',manual_offer||'{"usualRetailer":"Fixture market"}'::jsonb));
+  IF (SELECT data FROM public.normalized_catalog_offers WHERE household_id=hid AND product_id=pid2)
+    IS DISTINCT FROM manual_offer||'{"usualRetailer":"Fixture market"}'::jsonb THEN
+    RAISE EXCEPTION 'Usual retailer not saved exactly';
+  END IF;
+  request:=request||jsonb_build_object('expectedOffer',manual_offer||'{"usualRetailer":"Fixture market"}'::jsonb);
+  PERFORM public.mutate_normalized_catalog_offer(hid,gen_random_uuid(),request);
+  IF (SELECT data FROM public.normalized_catalog_offers WHERE household_id=hid AND product_id=pid2)
+    IS DISTINCT FROM manual_offer||'{"usualRetailer":"Fixture market"}'::jsonb THEN
+    RAISE EXCEPTION 'Older request removed usual retailer for unchanged price';
+  END IF;
+  PERFORM public.mutate_normalized_catalog_offer(hid,gen_random_uuid(),
+    request||jsonb_build_object('offer',manual_offer||'{"usualRetailer":"Lidl"}'::jsonb));
+  request:=request||jsonb_build_object('expectedOffer',manual_offer||'{"usualRetailer":"Lidl"}'::jsonb);
+  PERFORM public.mutate_normalized_catalog_offer(hid,gen_random_uuid(),
+    request||jsonb_build_object('offer',manual_offer||'{"usualRetailer":null}'::jsonb));
+  IF (SELECT data FROM public.normalized_catalog_offers WHERE household_id=hid AND product_id=pid2)
+    IS DISTINCT FROM manual_offer||'{"usualRetailer":null}'::jsonb
+    OR (SELECT data FROM public.household_items WHERE household_id=hid AND id=purchase_id) IS DISTINCT FROM historical_purchase
+    OR (SELECT jsonb_agg(data ORDER BY id COLLATE "C") FROM public.household_items WHERE household_id=hid AND kind IN ('stock','log','purchase')) IS DISTINCT FROM before_rows THEN
+    RAISE EXCEPTION 'Clear usual retailer changed historical amounts, stock or observations';
+  END IF;
+  RAISE NOTICE 'PASS: usual retailer metadata persists without additional purchases or observations';
   RAISE NOTICE 'PASS: package correction preserves stock, measured remaining contents and historical prices';
 END;
 $test$;

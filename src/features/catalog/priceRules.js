@@ -1,5 +1,7 @@
 import { SHOPS } from '../../constants/shops.js';
 import { today } from '../../utils/dates.js';
+import { isUsualRetailerLabel } from './usualRetailer.js';
+import { normalizeRetailerName } from '../../domain/retailerAliases.js';
 
 export const verdictFor = (p, v, size) => {
   const ps = p.packSize || 1;
@@ -24,10 +26,17 @@ export const lastPrice = (p, shop) =>
       (!p.normalizedProduct || h.unit === (p.normalizedProduct.packUnit ?? 'pieces')));
 
 export const shopsOf = p => {
-  const extra = [...new Set(
-    (p.comparisonHistory ?? p.priceHistory ?? []).map(h => (h.shop || '').trim()).filter(Boolean)
-  )].filter(n => !SHOPS.some(x => x.toLowerCase() === n.toLowerCase()));
-  return [...SHOPS, ...extra];
+  const extra = [
+    ...(p.comparisonHistory ?? p.priceHistory ?? []).map(h => (h.shop || '').trim()).filter(Boolean),
+    ...(p.usualPrice > 0 && isUsualRetailerLabel(p.usualRetailer) ? [p.usualRetailer] : [])
+  ];
+  const seen = new Set(SHOPS.map(normalizeRetailerName));
+  return [...SHOPS, ...extra.filter(label => {
+    const key = normalizeRetailerName(label);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  })];
 };
 
 export const offerStock = (stock, p) =>

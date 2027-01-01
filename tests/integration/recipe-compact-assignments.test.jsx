@@ -81,3 +81,20 @@ test('existing library form defaults to compact, but a newly created recipe star
   fireEvent.click(button('Rezeptzutat hinzufügen'));
   expect(screen.getByLabelText('Rezeptzutat 1')).toBeTruthy();
 });
+
+test('cost exclusions can be changed from compact and detailed editors without altering ingredient links',()=>{
+  render(<Harness/>);
+  fireEvent.click(button('Zuordnung für Zutat 2: Salz'));
+  const salt=screen.getByRole('checkbox',{name:'Preisberechnung: Zutat 2 ignorieren – Salz'});
+  expect(salt.checked).toBe(true);
+  fireEvent.click(salt);
+  expect(read().recipeIngredients[1]).toMatchObject({name:'Salz',qty:'nach Geschmack',stockId:'salt',productId:'ps',ignoreCost:false});
+  fireEvent.click(button('Zuordnung für Zutat 4: Pfeffer'));
+  const pepper=screen.getByRole('checkbox',{name:'Preisberechnung: Zutat 4 ignorieren – Pfeffer'});
+  expect(pepper.checked).toBe(false);
+  fireEvent.click(pepper);
+  expect(read().recipeIngredients[3]).toMatchObject({name:'Pfeffer',qty:1,unit:'TL',ignoreCost:true});
+  fireEvent.click(button('Rezeptdetails bearbeiten'));
+  expect(screen.getByRole('checkbox',{name:'Preisberechnung: Zutat 2 ignorieren – Salz'}).checked).toBe(false);
+  expect(screen.getByRole('checkbox',{name:'Preisberechnung: Zutat 4 ignorieren – Pfeffer'}).checked).toBe(true);
+});

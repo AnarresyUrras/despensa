@@ -200,7 +200,7 @@ export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCre
               key={meal.id} aria-pressed={selected?.id === meal.id} onClick={() => choose(meal)}>
               <RecipeImage meal={meal} fileUrls={fileUrls}/><span className="recipe-library-row-content"><b>{meal.name}</b>
                 <span className="muted">{categoryLabel(meal.category, t)}</span><RecipeMetadata meal={meal} t={t}/>
-                <RecipeCost meal={meal} context={recipeCostContext} compact/>
+                <RecipeCost meal={meal} context={recipeCostContext}/>
                 {recommendationsOpen && <RecommendationSummary recommendation={recommendations.find(entry => entry.meal.id === meal.id)}/>}</span><ChevronRight size={19}/>
             </button>)}</div>}
         </section>
