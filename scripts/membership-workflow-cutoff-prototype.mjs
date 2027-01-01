@@ -35,10 +35,15 @@ export async function testWorkflowCutoff({target,sql,admin,runId}) {
   const counts=h=>sql("select count(*) from public.inventory_operations where household_id='"+h+"'");
   const markerCount=()=>sql('select count(*) from squiroo_workflow_test.markers');
   try {
-    const owner=await account('owner'),peer=await account('peer');
-    const h=await home(owner.client,'strict'), other=await home(owner.client,'legacy');
+    const owner=await account('owner'),peer=await account('peer'),otherOwner=await account('other-owner');
+    // Bootstrap intentionally disallows creating another home once an
+    // account is a member. Create independently, then join the other home.
+    const h=await home(owner.client,'strict'), other=await home(otherOwner.client,'legacy');
     const invite=check(await owner.client.rpc('get_household_invitation',{p_household_id:h}),'Invitation').code;
+    const otherInvite=check(await otherOwner.client.rpc('get_household_invitation',{p_household_id:other}),'Other invitation').code;
     check(await peer.client.rpc('join_household',{invite_code:invite}),'Join fixture');
+    assert(check(await owner.client.rpc('join_household',{invite_code:otherInvite}),'Join other fixture')===other,'Other membership missing.');
+    mid(other,owner);
     const ownerMid=mid(h,owner), peerMid=mid(h,peer), op=id(randomUUID()), oldOp=id(randomUUID());
     // Before cutoff, ordinary legacy behavior and existing data are unchanged.
     const before=check(await legacy(owner.client,h,oldOp),'Legacy before cutoff');
