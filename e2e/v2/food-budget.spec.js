@@ -235,6 +235,15 @@ test('shows confirmed per-serving and planned portion costs in recipe library an
   await button(page.getByRole('form',{name:'Fehlerhaften Einkauf stornieren'}),'Nur Ausgabe stornieren').click();
   await expect(row.getByRole('status')).toHaveText('Storniert');
   await nav(page,'Rezepte');
+  await expect(recipe).toHaveCount(1);
+  // The selected detail remains open on mobile after navigation. Verify it
+  // as well, then explicitly return to the list before asserting visibility.
+  if (await detail.isVisible()) {
+    await expect(detail).toContainText(name);
+    await expect(detail.locator('.recipe-cost')).toHaveCount(0);
+    const back=detail.locator('.recipe-library-back');
+    if (await back.isVisible()) await back.click();
+  }
   await expect(recipe).toBeVisible();
   await expect(recipe.locator('.recipe-cost')).toHaveCount(0);
   await nav(page,'Übersicht');
