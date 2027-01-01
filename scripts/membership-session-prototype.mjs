@@ -105,6 +105,133 @@ const assert = (condition, label) => { if (!condition) throw new Error(label); }
 const denied = (result, label) => assert(result.error?.code === '42501', label);
 const claims = session => JSON.parse(Buffer.from(session.access_token.split('.')[1], 'base64url').toString('utf8'));
 
+// Legacy paths deliberately remain compatible with current members. Test the
+// actual Storage HTTP routes, not just SQL grants or the scoped upload helper.
+// A DELETE can succeed with zero rows under RLS, so prove file bytes survive.
+// Signed links already issued before removal have their own expiration: this
+// only checks *new* signed-upload issuance, not revocation of existing links.
+async function verifyLegacyStorage({ actor, observer, home, sql, allowed, phase }) {
+  const bucket = actor.storage.from('household-files');
+  const witness = observer.storage.from('household-files');
+  const paths = [];
+  const path = () => {
+    const name = requireMatch(home.hid)+'/recipes/'+randomUUID()+'.png';
+    paths.push(name);
+    return name;
+  };
+  const source = path(), direct = path(), copied = path(), moved = path(), signed = path();
+  const writeOptions = {contentType:'image/png'};
+  const count = name => sql("select count(*) from storage.objects where bucket_id='household-files' and name='"+name+"'");
+  const absent = name => assert(count(name)==='0',phase+': unexpected object created.');
+  const intact = async name => {
+    assert(count(name)==='1',phase+': expected object missing.');
+    const file = check(await witness.download(name),phase+': observer reads fixture');
+    assert(Buffer.from(await file.arrayBuffer()).equals(fixtureImage),phase+': fixture bytes changed.');
+  };
+  const expect = (result,label) => {
+    if (allowed) return check(result,phase+': '+label);
+    assert(result.error && !result.data,phase+': old session allowed '+label+'.');
+  };
+  const failures = [];
+  try {
+    check(await witness.upload(source,fixtureImage,writeOptions), phase+': seed legacy source');
+    await intact(source);
+    for (const name of [direct,copied,moved,signed]) absent(name);
+    expect(await bucket.upload(direct,fixtureImage,writeOptions),'legacy upload');
+    if (allowed) await intact(direct); else absent(direct);
+    // An existing object exercises UPDATE rather than INSERT; the attempt to
+    // overwrite it is a separate access route from creating a new file.
+    expect(await bucket.update(source,fixtureImage,writeOptions),'legacy update');
+    await intact(source);
+    expect(await bucket.upload(source,fixtureImage,{...writeOptions,upsert:true}),'legacy upsert');
+    await intact(source);
+    expect(await bucket.copy(source,copied),'legacy copy');
+    if (allowed) await intact(copied); else absent(copied);
+    await intact(source);
+    expect(await bucket.move(source,moved),'legacy move');
+    if (allowed) {
+      absent(source);
+      await intact(moved);
+    } else {
+      absent(moved);
+      await intact(source);
+    }
+    const issuance=await bucket.createSignedUploadUrl(signed);
+    const issued=expect(issuance,'legacy signed upload issuance');
+    absent(signed);
+    if (allowed) {
+      assert(issued.path===signed && !!issued.token, phase+': signed-upload token missing.');
+      check(await bucket.uploadToSignedUrl(signed,issued.token,fixtureImage,writeOptions),phase+': consume signed upload');
+      await intact(signed);
+    }
+    const deleteTarget=allowed?moved:source;
+    const removal=await bucket.remove([deleteTarget]);
+    if (allowed) {
+      check(removal,phase+': legacy delete');
+      absent(deleteTarget);
+    } else {
+      assert(removal.error || (Array.isArray(removal.data) && removal.data.length===0),phase+': old session removed a file.');
+      await intact(deleteTarget);
+    }
+  } catch (error) { failures.push(error); }
+  finally {
+    try {
+      // Delete only the exact random paths minted by this invocation, using a
+      // still-authorized household account, even after an unexpected write.
+      const remaining=paths.filter(name=>count(name)!=='0');
+      if (remaining.length) check(await witness.remove(remaining),phase+': cleanup fixture files');
+      for (const name of paths) absent(name);
+    } catch (error) { failures.push(error); }
+  }
+  if (failures.length) throw new AggregateError(failures,phase+': legacy Storage matrix failed.');
+}
+
+// A permitted source must not authorize a retired destination, and vice
+// versa. Test both directions because the service checks copy/move separately.
+async function verifyCrossHomeStorage({ actor, from, to, observerFrom, observerTo, sql, allowed, phase }) {
+  const bucket=actor.storage.from('household-files');
+  const sourceBucket=observerFrom.storage.from('household-files');
+  const targetBucket=observerTo.storage.from('household-files');
+  const source=requireMatch(from.hid)+'/recipes/'+randomUUID()+'.png';
+  const copied=requireMatch(to.hid)+'/recipes/'+randomUUID()+'.png';
+  const moved=requireMatch(to.hid)+'/recipes/'+randomUUID()+'.png';
+  const exists=name=>sql("select count(*) from storage.objects where bucket_id='household-files' and name='"+name+"'")==='1';
+  const intact=async (witness,name)=>{
+    assert(exists(name),phase+': missing fixture.');
+    const file=check(await witness.download(name),phase+': verify actual file');
+    assert(Buffer.from(await file.arrayBuffer()).equals(fixtureImage),phase+': corrupted fixture.');
+  };
+  const failures=[];
+  try {
+    check(await sourceBucket.upload(source,fixtureImage,{contentType:'image/png'}),phase+': seed source');
+    assert(!exists(copied) && !exists(moved),phase+': unexpected initial target.');
+    const copy=await bucket.copy(source,copied);
+    if (allowed) {
+      check(copy,phase+': cross-home copy');
+      await intact(targetBucket,copied);
+    } else assert(copy.error && !exists(copied),phase+': retired endpoint allowed cross-home copy.');
+    await intact(sourceBucket,source);
+    const move=await bucket.move(source,moved);
+    if (allowed) {
+      check(move,phase+': cross-home move');
+      assert(!exists(source),phase+': cross-home move retained source.');
+      await intact(targetBucket,moved);
+    } else {
+      assert(move.error && !exists(moved),phase+': retired endpoint allowed cross-home move.');
+      await intact(sourceBucket,source);
+    }
+  } catch (error) { failures.push(error); }
+  finally {
+    try {
+      if (exists(source)) check(await sourceBucket.remove([source]),phase+': clean source');
+      const remaining=[copied,moved].filter(exists);
+      if (remaining.length) check(await targetBucket.remove(remaining),phase+': clean destinations');
+      assert(!exists(source) && !exists(copied) && !exists(moved),phase+': Storage fixture cleanup failed.');
+    } catch (error) { failures.push(error); }
+  }
+  if (failures.length) throw new AggregateError(failures,phase+': cross-home Storage matrix failed.');
+}
+
 /** Only the dedicated runner can call this, after checking the empty loopback
  * stack and applying its test-only policies. No production endpoint exists. */
 export async function testMembershipSessions({ target, sql, admin, runId, boundary = false }) {
@@ -174,6 +301,7 @@ export async function testMembershipSessions({ target, sql, admin, runId, bounda
       assert(check(await contract(peer.client,home),'Original storage contract').version===2,'Original contract missing.');
       assert(check(await setRestock(peer.client,home,true),'Original personal restock').enabled===true,'Restock setting unavailable.');
       assert(check(await setRestock(peer.client,other,true),'Other home restock').enabled===true,'Other restock setting unavailable.');
+      await verifyLegacyStorage({actor:peer.client,observer:owner.client,home,sql,allowed:true,phase:'Original member'});
     }
 
     assert(check(await prefs(olderDevice.client,home),'Old peer before retirement')[0]?.expiry_days===7,'Peer read before retirement failed.');
@@ -183,6 +311,7 @@ export async function testMembershipSessions({ target, sql, admin, runId, bounda
     sql("begin; insert into "+retirementTable+" values ('"+home.hid+"','"+peer.id+"','"+original+"',clock_timestamp()); delete from public.household_members where household_id='"+home.hid+"' and user_id='"+peer.id+"' and membership_id='"+original+"'; commit");
     assert(sql("select count(*) from public.household_members where membership_id='"+original+"'")==='0','Synthetic retirement did not occur.');
     assert(check(await prefs(peer.client,home),'Old session while retired').length===0,'Retired member read data.');
+    if (boundary) await verifyLegacyStorage({actor:peer.client,observer:owner.client,home,sql,allowed:false,phase:'Retired member'});
 
     if (boundary) {
       // The old join endpoint itself must deny readmission, before inserting
@@ -200,6 +329,8 @@ export async function testMembershipSessions({ target, sql, admin, runId, bounda
       assert(check(await contract(fresh.client,home),'Fresh storage contract').version===2,'Fresh bootstrap denied.');
       assert(check(await setRestock(fresh.client,home,true),'Fresh personal restock').enabled===true,'Fresh restock write denied.');
       assert(check(await restock(fresh.client,home),'Fresh personal restock read').enabled===true,'Fresh restock read denied.');
+      await verifyLegacyStorage({actor:fresh.client,observer:owner.client,home,sql,allowed:true,phase:'Fresh rejoined member'});
+      await verifyCrossHomeStorage({actor:fresh.client,from:home,to:other,observerFrom:owner.client,observerTo:otherOwner.client,sql,allowed:true,phase:'Fresh cross-home control'});
     }
 
     assert(current!==original,'Rejoin reused retired membership identity.');
@@ -274,6 +405,12 @@ export async function testMembershipSessions({ target, sql, admin, runId, bounda
         'Old session wrote directly.');
       assert(check(await prefs(old,other),'Other household read')[0]?.expiry_days===8,'Unrelated household session was revoked.');
       if (boundary) {
+        await verifyLegacyStorage({actor:old,observer:owner.client,home,sql,allowed:false,phase:old===peer.client?'Old session after rejoin':'Refreshed old session after rejoin'});
+        await verifyLegacyStorage({actor:old,observer:otherOwner.client,home:other,sql,allowed:true,phase:'Old device in unrelated home'});
+        if (old===peer.client) {
+          await verifyCrossHomeStorage({actor:old,from:home,to:other,observerFrom:owner.client,observerTo:otherOwner.client,sql,allowed:false,phase:'Retired source to allowed home'});
+          await verifyCrossHomeStorage({actor:old,from:other,to:home,observerFrom:otherOwner.client,observerTo:owner.client,sql,allowed:false,phase:'Allowed source to retired home'});
+        }
         denied(await old.rpc('join_household',{invite_code:home.invite}),'Old rejoin returned success after readmission.');
         denied(await contract(old,home),'Old direct definer leaked storage contract.');
         denied(await restock(old,home),'Old direct definer leaked restock preference.');
@@ -388,6 +525,7 @@ export async function testMembershipSessions({ target, sql, admin, runId, bounda
     assert(check(await prefs(staleBearer,home),'Signed-out session read').length===0,'Signed-out session retained access.');
     denied(await writePrefs(staleBearer,home,current,10),'Signed-out session retained writes.');
     if (boundary) {
+      await verifyLegacyStorage({actor:staleBearer,observer:owner.client,home,sql,allowed:false,phase:'Signed-out bearer'});
       denied(await contract(staleBearer,home),'Signed-out bearer read storage contract.');
       denied(await restock(staleBearer,home),'Signed-out bearer read restock.');
       denied(await setRestock(staleBearer,home,false),'Signed-out bearer changed restock.');
