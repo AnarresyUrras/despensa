@@ -79,6 +79,15 @@ export async function testMembershipSessions({ target, sql, admin, runId, bounda
     check(await writeState(peer.client,home,original),'Original state');
     check(await writePrefs(peer.client,other,otherMid,8),'Other household preferences');
     check(await writePrefs(owner.client,home,ownerMid,20),'Owner preferences');
+    const contract=(c,h)=>c.rpc('get_household_storage_contract',{p_household_id:h.hid});
+    const restock=(c,h)=>c.rpc('get_restock_email_preference',{p_household_id:h.hid});
+    const setRestock=(c,h,enabled)=>c.rpc('set_restock_email_preference',{p_household_id:h.hid,p_enabled:enabled});
+    if (boundary) {
+      assert(check(await contract(peer.client,home),'Original storage contract').version===2,'Original contract missing.');
+      assert(check(await setRestock(peer.client,home,true),'Original personal restock').enabled===true,'Restock setting unavailable.');
+      assert(check(await setRestock(peer.client,other,true),'Other home restock').enabled===true,'Other restock setting unavailable.');
+    }
+
     assert(check(await prefs(olderDevice.client,home),'Old peer before retirement')[0]?.expiry_days===7,'Peer read before retirement failed.');
 
     // Only the isolated runner can set a retirement and delete its own
@@ -99,6 +108,12 @@ export async function testMembershipSessions({ target, sql, admin, runId, bounda
     assert(fresh.sid!==peer.sid && fresh.sid!==olderDevice.sid,'Fresh sign-in reused an old session.');
     await join(fresh.client,home);
     const current = mid(home,peer);
+    if (boundary) {
+      assert(check(await contract(fresh.client,home),'Fresh storage contract').version===2,'Fresh bootstrap denied.');
+      assert(check(await setRestock(fresh.client,home,true),'Fresh personal restock').enabled===true,'Fresh restock write denied.');
+      assert(check(await restock(fresh.client,home),'Fresh personal restock read').enabled===true,'Fresh restock read denied.');
+    }
+
     assert(current!==original,'Rejoin reused retired membership identity.');
 
     // The old rows cascade on removal. Seed the rejoined instance first so
@@ -126,6 +141,17 @@ export async function testMembershipSessions({ target, sql, admin, runId, bounda
       assert(check(await prefs(old,other),'Other household read')[0]?.expiry_days===8,'Unrelated household session was revoked.');
       if (boundary) {
         denied(await old.rpc('join_household',{invite_code:home.invite}),'Old rejoin returned success after readmission.');
+        denied(await contract(old,home),'Old direct definer leaked storage contract.');
+        denied(await restock(old,home),'Old direct definer leaked restock preference.');
+        denied(await setRestock(old,home,false),'Old direct definer modified restock preference.');
+        assert(check(await old.rpc('get_household_invitation',{p_household_id:home.hid}),'Old invitation query')===null,
+          'Old invitation RPC exposed a code.');
+        assert(check(await old.rpc('get_household_membership',{p_household_id:home.hid}),'Old membership snapshot')===null,
+          'Old membership RPC exposed rows.');
+        assert(check(await contract(old,other),'Other home storage contract').version===2 &&
+          check(await restock(old,other),'Other home restock preference').enabled===true,
+          'Unrelated home read was revoked.');
+
         assert(check(await old.from('household_members').select('membership_id').eq('household_id',home.hid),'Old membership discovery').length===0,
           'Old session discovered membership rows.');
         assert(check(await old.from('households').select('id').eq('id',home.hid),'Old household discovery').length===0,
@@ -151,6 +177,7 @@ export async function testMembershipSessions({ target, sql, admin, runId, bounda
     }
     assert(check(await prefs(fresh.client,home),'Fresh read after rejected old writes')[0]?.expiry_days===9,'Old session changed fresh preferences.');
     if (boundary) {
+      assert(check(await restock(fresh.client,home),'Restock after rejected old writes').enabled===true,'Old session changed fresh restock.');
       const currentRows=check(await fresh.client.from('household_members').select('membership_id').eq('household_id',home.hid),'Fresh membership discovery');
       assert(currentRows.some(row=>row.membership_id===current),'Fresh membership unavailable.');
       assert(check(await fresh.client.rpc('is_household_member',{hid:home.hid}),'Fresh membership predicate'),'Fresh membership predicate false.');
@@ -176,6 +203,12 @@ export async function testMembershipSessions({ target, sql, admin, runId, bounda
     const staleBearer=createClient(target.url,target.publishable,{...options,global:{headers:{Authorization:'Bearer '+signedOutBearer}}});
     assert(check(await prefs(staleBearer,home),'Signed-out session read').length===0,'Signed-out session retained access.');
     denied(await writePrefs(staleBearer,home,current,10),'Signed-out session retained writes.');
+    if (boundary) {
+      denied(await contract(staleBearer,home),'Signed-out bearer read storage contract.');
+      denied(await restock(staleBearer,home),'Signed-out bearer read restock.');
+      denied(await setRestock(staleBearer,home,false),'Signed-out bearer changed restock.');
+    }
+
     assert(check(await prefs(peer.client,other),'Other device after local sign-out')[0]?.expiry_days===8,'Local sign-out invalidated another device.');
   } catch (error) {
     failures.push(error);

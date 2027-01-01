@@ -372,3 +372,21 @@ direct new calls and completed replays, malformed input, foreign member,
 old session, private API exposure, stale committed marker, the unaffected
 other home and cleanup. This is a staged boundary for five routes, not
 complete household removal or permission to activate it in a real home.
+
+### Direct bootstrap and personal restock session gate
+
+The source inventory of public definer routines with no direct business
+writes identifies two additional actual member reads: the storage
+contract bootstrap and personal restock preference. (The daily email
+candidate list is service-role only; other apparent read-only definers
+delegate to writes and require separate review.) Migration 20270301
+retains the original signatures, privileges, storage contract result and
+preference validation, adding the existing session floor immediately after
+the member check and before any result is read. The paired restock
+preference write checks the same floor after its established membership
+lock, before email verification or insertion. The normal no-floor
+bootstrap remains compatible with existing accounts. The invitation and
+membership snapshot routines are INVOKER and already use membership RLS;
+the real Auth fixture verifies their denial as well. This does not alter
+worker roles or the separate owner/invitation mutation lock order, and
+does not enable full membership retirement.
