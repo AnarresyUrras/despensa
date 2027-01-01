@@ -253,6 +253,34 @@ export async function testMembershipSessions({ target, sql, admin, runId, bounda
       }
     }
     assert(check(await prefs(owner.client,home),'Owner read')[0]?.expiry_days===20,'Owner state changed.');
+    if (boundary) {
+      const currentOwnership=check(await owner.client.rpc('get_household_membership',{p_household_id:home.hid}),'Current owner snapshot');
+      const transferred=check(await owner.client.rpc('membership_transfer_household_ownership',{
+        p_household_id:home.hid,p_membership_id:ownerMid,p_expected_revision:currentOwnership.revision,p_target_membership_id:current
+      }),'Transfer to fresh member');
+      assert(transferred.members.some(m=>m.id===current && m.role==='owner'),'Fresh member did not become owner.');
+      const currentInvite=check(await fresh.client.rpc('get_household_invitation',{p_household_id:home.hid}),'Fresh owner invite');
+      for (const old of [peer.client,olderDevice.client]) {
+        denied(await old.rpc('change_household_invitation',{p_household_id:home.hid,p_expected_revision:currentInvite.revision,p_enable:true}),
+          'Old device rotated fresh owner invitation.');
+        denied(await old.rpc('transfer_household_ownership',{
+          p_household_id:home.hid,p_expected_revision:transferred.revision,p_target_membership_id:ownerMid}),
+          'Old device transferred fresh owner household.');
+        denied(await old.rpc('membership_transfer_household_ownership',{
+          p_household_id:home.hid,p_membership_id:current,p_expected_revision:transferred.revision,p_target_membership_id:ownerMid}),
+          'Old device transferred using current owner instance.');
+      }
+      const rotated=check(await fresh.client.rpc('membership_change_household_invitation',{
+        p_household_id:home.hid,p_membership_id:current,p_expected_revision:currentInvite.revision,p_enable:true}),
+        'Fresh owner invitation rotation');
+      assert(rotated.code!==currentInvite.code,'Fresh owner invitation did not rotate.');
+      const restored=check(await fresh.client.rpc('membership_transfer_household_ownership',{
+        p_household_id:home.hid,p_membership_id:current,p_expected_revision:transferred.revision,p_target_membership_id:ownerMid}),
+        'Fresh owner restores ownership');
+      assert(restored.members.some(m=>m.id===ownerMid && m.role==='owner') && restored.members.some(m=>m.id===current && m.role==='member'),
+        'Ownership restoration lost a member.');
+    }
+
     // Capture the real signed JWT before local sign-out and use that bearer
     // explicitly, so the SDK cannot silently substitute a new session.
     const signedOutBearer=fresh.session.access_token;

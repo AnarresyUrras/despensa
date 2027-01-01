@@ -407,3 +407,27 @@ signed-out tokens, with another home still able to save/replay its
 budget. No production retirement is enabled. Invitation/ownership
 mutations require a separate deterministic actor/target-before-household
 locking review and concurrency proof.
+
+### Invitation and ownership session and lock order
+
+Migration 20270303 pins the invitation actor before the household and
+evaluates the session floor before invitation access/change. Ownership
+transfer now pins the exact actor and target rows in immutable membership
+identity order, before acquiring the household lock; the original role,
+revision, FK and target checks are retained. The scoped INVOKER transfer
+facade calls a fixed non-exposed definer which pins both members, checks V2
+contract, and then invokes the original guarded transfer. It no longer
+takes the household via lock_scope before the target. No public activation
+or removal endpoint. The old owner stays a member; transfer keeps the
+created_by reference atomic.
+
+The disposable provider race test observes an actual scoped PostgREST call
+waiting on a locked target before synthetic target retirement commits, and
+the opposite order (actual scoped SQL transfer holds its transaction;
+a retirement fixture waits on the target and then rechecks its new
+owner role/FK). Fail on timeout, failure to observe blocking, deadlock,
+incorrect receipt, or missing cleanup. Local PG17 exact function rehearsal
+with advisory barriers proved both orders; the real provider test also
+covers denial of an old device after its freshly signed-in instance
+legitimately becomes owner, including invitation rotation and ownership
+transfer, with the original owner restored. No real member removal.

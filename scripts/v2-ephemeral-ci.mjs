@@ -8,6 +8,7 @@ import { parseStatus } from '../e2e/v2/ephemeral-status.mjs';
 import { testMembershipSessions } from './membership-session-prototype.mjs';
 import { testWorkflowCutoff } from './membership-workflow-cutoff-prototype.mjs';
 import { testManualShoppingBoundary } from './membership-manual-shopping-boundary.mjs';
+import { testLifecycleLockOrder } from './membership-lifecycle-lock-order.mjs';
 import { ephemeralArguments } from '../e2e/v2/ephemeral-arguments.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -198,6 +199,12 @@ try {
     throw new Error('Membership manual shopping boundary left fixtures behind.');
   }
   console.log('PASS: membership manual shopping boundary (five real Auth workflows, direct denial, replay, other home and cleanup).');
+  await testLifecycleLockOrder({target,sql,admin,runId,pgEnv});
+  if (sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0' ||
+      sql('select count(*) from auth.sessions') !== '0' || sql('select count(*) from public.household_members') !== '0') {
+    throw new Error('Membership lifecycle lock order left fixtures behind.');
+  }
+  console.log('PASS: membership lifecycle lock order (retire-first and transfer-first real blocked calls, owner FK and cleanup).');
   const testEnv = {
     ...env, E2E_V2_TARGET: 'ephemeral-ci', E2E_V2_LOCAL_RUN_ID: runId,
     E2E_V2_LOCAL_PACING_FILE: join(process.env.RUNNER_TEMP, runId + '.auth-pacing'),
