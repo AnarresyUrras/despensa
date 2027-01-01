@@ -34,6 +34,6 @@ BEGIN
       OR strpos(pg_get_functiondef(p),'require_manual_shopping_scope')=0
       THEN RAISE EXCEPTION 'Legacy definition or ACL changed for %',f; END IF;
   END LOOP;
-  RAISE NOTICE 'PASS: manual shopping boundary inactive, exact route security and private scope ACL';
 END $test$;
 ROLLBACK;
+SELECT 'PASS: manual shopping boundary inactive, exact route security and private scope ACL';
