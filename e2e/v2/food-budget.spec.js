@@ -195,7 +195,15 @@ test('shows confirmed per-serving and planned portion costs in recipe library an
   await signIn(page,a);
   await nav(page,'Rezepte');
   const recipe=page.locator('.recipe-library-row').filter({hasText:name});
-  await expect(recipe).toContainText('Kosten nicht schätzbar');
+  await expect(recipe).toBeVisible();
+  await expect(recipe.locator('.recipe-cost')).toHaveCount(0);
+  await nav(page,'Übersicht');
+  const day=page.locator('.plan-card[data-date="'+tomorrow+'"]');
+  await expect(day).toContainText(name);
+  await expect(day.getByText('2 Portionen',{exact:true})).toBeVisible();
+  await expect(day.locator('.recipe-cost')).toHaveCount(0);
+  await expect(day.getByRole('button',{name:/^Ändern –/u})).toBeEnabled();
+  await expect(day.getByRole('button',{name:/^Entfernen –/u})).toBeEnabled();
   await nav(page,'Ausgaben');
   const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
   await button(page,'Einkauf erfassen').click();
@@ -214,7 +222,6 @@ test('shows confirmed per-serving and planned portion costs in recipe library an
   const detail=page.getByRole('article',{name:'Rezeptdetails'});
   await expect(detail).toContainText(/Geschätzt 4,00\s*€ für 4/u);
   await nav(page,'Übersicht');
-  const day=page.locator('.plan-card[data-date="'+tomorrow+'"]');
   await expect(day).toContainText(/Geschätzt 1,00\s*€ pro Portion/u);
   await expect(day).toContainText(/Geschätzt 2,00\s*€ für 2/u);
   await expect.poll(()=>day.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
@@ -228,5 +235,9 @@ test('shows confirmed per-serving and planned portion costs in recipe library an
   await button(page.getByRole('form',{name:'Fehlerhaften Einkauf stornieren'}),'Nur Ausgabe stornieren').click();
   await expect(row.getByRole('status')).toHaveText('Storniert');
   await nav(page,'Rezepte');
-  await expect(recipe).toContainText('Kosten nicht schätzbar');
+  await expect(recipe).toBeVisible();
+  await expect(recipe.locator('.recipe-cost')).toHaveCount(0);
+  await nav(page,'Übersicht');
+  await expect(day).toContainText(name);
+  await expect(day.locator('.recipe-cost')).toHaveCount(0);
 });
