@@ -2163,6 +2163,7 @@ export const de = {
     register: 'Registrieren',
     existingAccount: 'Ich habe bereits ein Konto',
     confirmation: 'Konto verarbeitet. Bei einer Registrierung bitte das E-Mail-Postfach prüfen, falls Supabase eine Bestätigung verlangt.',
+    betaInviteRequired: 'Die Registrierung für die Beta ist zurzeit nur auf Einladung möglich.',
     recoveryRequest: 'Passwort vergessen?',
     recoveryExplanation: 'Gib deine E-Mail-Adresse ein, um ein neues Passwort anzufordern.',
     sendRecovery: 'Link anfordern',

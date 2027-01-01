@@ -77,6 +77,19 @@ describe('ARCH-05: Authentication lifecycle characterization', () => {
     expectNoPrivateAccess();
   });
 
+  test('a rejected beta signup keeps login available and uses a localized message', async () => {
+    client.auth.signUp.mockResolvedValueOnce({ error: { message: 'Registration is currently by invitation.' } });
+    await enterCredentials();
+    fireEvent.click(screen.getByRole('button', { name: 'Konto erstellen' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Registrieren' })); });
+    expect(await screen.findByText('Die Registrierung für die Beta ist zurzeit nur auf Einladung möglich.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Registrieren' }).disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Ich habe bereits ein Konto' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Anmelden' })); });
+    expect(client.auth.signInWithPassword).toHaveBeenCalledWith({ email: 'test@example.invalid', password: 'fictional-password' });
+    expectNoPrivateAccess();
+  });
+
   test('a newer sign-out event wins over a delayed initial session and unmount unsubscribes', async () => {
     let resolveSession;
     client.auth.getSession.mockReturnValueOnce(new Promise(resolve => { resolveSession = resolve; }));
