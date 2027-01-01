@@ -46,7 +46,12 @@ test('corrected quantities propagate to recipe cost and shopping estimates; the 
   const opts = { householdId:'home', confirmed:true, voided:new Set(), cutoff:'2026-03-16' };
   const meal = { id:'fixture',name:'Fixture beverage recipe',recipeServings:2,recipeIngredients:[{ name:'Fixture beverage',productId:product.id,qty:1000,unit:'ml' }] };
   expect(estimateRecipeCost(meal,createRecipeCostContext(resolved,opts))).toMatchObject({ amountCents:150,perServingCents:75 });
-  expect(estimateRecipeCost(meal,createRecipeCostContext(next,opts))).toMatchObject({ amountCents:199,perServingCents:100 });
+  // Offers displays the normalized usual price rounded to cents per 500 ml.
+  // 1196 cents / 6000 ml * 500 ml rounds to 100 cents, so 1 l costs 200.
+  expect(projectNormalizedOffers([product],new Map(),productPriceTimeline({data:next,pricing:new Map(),voided:new Set(),today:opts.cutoff}))[0].usualPrice).toBe(1);
+  expect(estimateRecipeCost(meal,createRecipeCostContext(next,opts))).toMatchObject({ amountCents:200,perServingCents:100 });
+  const pricing=new Map([[product.id,{usualCents:125,targetCents:0,observations:[]}]]);
+  for(const snapshot of [resolved,next]) expect(estimateRecipeCost(meal,createRecipeCostContext(snapshot,{...opts,pricing}))).toMatchObject({amountCents:250,perServingCents:125});
   const correctedObservation = collectShoppingObservations(next,new Map(),new Set(),'2026-03-16')
     .find(row => row.referenceId === 'a');
   expect(correctedObservation).toMatchObject({ size:500,unitCents:198 });
