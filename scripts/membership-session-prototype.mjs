@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 
+const fixtureImage = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64');
 const options = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
 const requireMatch = (value) => {
   if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(value)) {
@@ -18,12 +19,13 @@ const claims = session => JSON.parse(Buffer.from(session.access_token.split('.')
 
 /** Only the dedicated runner can call this, after checking the empty loopback
  * stack and applying its test-only policies. No production endpoint exists. */
-export async function testMembershipSessions({ target, sql, admin, runId }) {
+export async function testMembershipSessions({ target, sql, admin, runId, boundary = false }) {
   if (process.env.CI !== 'true' || process.env.GITHUB_ACTIONS !== 'true' ||
       !/^squiroo-v2-ci-\d+-\d+$/u.test(runId) || target.url !== 'http://127.0.0.1:54321' ||
       sql('select count(*) from auth.users') !== '0' || sql('select count(*) from public.households') !== '0') {
     throw new Error('Membership session prototype requires the verified empty ephemeral stack.');
   }
+  const retirementTable = boundary ? 'squiroo_mutation.membership_retirements' : 'squiroo_session_test.retirements';
   const ids = [];
   const failures = [];
   const prefix = 'e2e-session-'+randomUUID();
@@ -81,9 +83,17 @@ export async function testMembershipSessions({ target, sql, admin, runId }) {
 
     // Only the isolated runner can set a retirement and delete its own
     // exact synthetic membership; the actual retirement RPC is future work.
-    sql("begin; insert into squiroo_session_test.retirements values ('"+home.hid+"','"+peer.id+"','"+original+"',clock_timestamp()); delete from public.household_members where household_id='"+home.hid+"' and user_id='"+peer.id+"' and membership_id='"+original+"'; commit");
+    sql("begin; insert into "+retirementTable+" values ('"+home.hid+"','"+peer.id+"','"+original+"',clock_timestamp()); delete from public.household_members where household_id='"+home.hid+"' and user_id='"+peer.id+"' and membership_id='"+original+"'; commit");
     assert(sql("select count(*) from public.household_members where membership_id='"+original+"'")==='0','Synthetic retirement did not occur.');
     assert(check(await prefs(peer.client,home),'Old session while retired').length===0,'Retired member read data.');
+
+    if (boundary) {
+      // The old join endpoint itself must deny readmission, before inserting
+      // any new membership. A valid invitation is not a fresh Auth session.
+      denied(await peer.client.rpc('join_household',{invite_code:home.invite}),'Old session rejoined.');
+      assert(sql("select count(*) from public.household_members where household_id='"+home.hid+"' and user_id='"+peer.id+"'")==='0',
+        'Old join created a membership.');
+    }
 
     const fresh = await signIn(peer);
     assert(fresh.sid!==peer.sid && fresh.sid!==olderDevice.sid,'Fresh sign-in reused an old session.');
@@ -98,7 +108,9 @@ export async function testMembershipSessions({ target, sql, admin, runId }) {
     check(await writeState(fresh.client,home,current),'Fresh session state write');
     assert(check(await prefs(fresh.client,home),'Fresh read')[0]?.expiry_days===9,'New session did not regain data.');
     assert(check(await readState(fresh.client,home),'Fresh state read').length===1,'New state unavailable.');
-    const privateResult=await fresh.client.schema('squiroo_session_test').from('retirements').select('retired_at');
+    const privateResult=await (boundary
+      ? fresh.client.schema('squiroo_mutation').from('membership_retirements').select('retired_at')
+      : fresh.client.schema('squiroo_session_test').from('retirements').select('retired_at'));
     assert(privateResult.error && !privateResult.data,'Private retirement state exposed through API.');
 
     // A real refresh of an old device must not count as a new login.
@@ -112,8 +124,47 @@ export async function testMembershipSessions({ target, sql, admin, runId }) {
       denied(await old.from('notification_preferences').upsert({household_id:home.hid,user_id:peer.id,expiry_days:6}),
         'Old session wrote directly.');
       assert(check(await prefs(old,other),'Other household read')[0]?.expiry_days===8,'Unrelated household session was revoked.');
+      if (boundary) {
+        denied(await old.rpc('join_household',{invite_code:home.invite}),'Old rejoin returned success after readmission.');
+        assert(check(await old.from('household_members').select('membership_id').eq('household_id',home.hid),'Old membership discovery').length===0,
+          'Old session discovered membership rows.');
+        assert(check(await old.from('households').select('id').eq('id',home.hid),'Old household discovery').length===0,
+          'Old session discovered retired household.');
+        assert(!check(await old.rpc('is_household_member',{hid:home.hid}),'Old membership predicate'),'Old membership predicate returned true.');
+        denied(await old.rpc('membership_read_notification_preferences',{p_household_id:home.hid,p_membership_id:current}),
+          'Old scoped read accepted the current membership.');
+        const operationId=randomUUID();
+        denied(await old.rpc('run_membership_inventory_workflow',{p_household_id:home.hid,p_membership_id:current,
+          p_operation_id:operationId,p_workflow:'mutate_normalized_recipe',p_payload:{}}),'Old workflow reached business validation.');
+        assert(sql("select count(*) from squiroo_mutation.operation_memberships where operation_id='"+operationId+"'")==='0',
+          'Old session bound a workflow ID.');
+        const path=home.hid+'/recipes/member-'+current+'-'+randomUUID()+'.png';
+        const upload=await old.storage.from('household-files').upload(path,fixtureImage,{contentType:'image/png'});
+        if (!upload.error) {
+          check(await fresh.client.storage.from('household-files').remove([path]),'Remove unexpected synthetic file');
+          throw new Error('Old scoped upload was accepted.');
+        }
+      }
     }
     assert(check(await prefs(fresh.client,home),'Fresh read after rejected old writes')[0]?.expiry_days===9,'Old session changed fresh preferences.');
+    if (boundary) {
+      const currentRows=check(await fresh.client.from('household_members').select('membership_id').eq('household_id',home.hid),'Fresh membership discovery');
+      assert(currentRows.some(row=>row.membership_id===current),'Fresh membership unavailable.');
+      assert(check(await fresh.client.rpc('is_household_member',{hid:home.hid}),'Fresh membership predicate'),'Fresh membership predicate false.');
+      const path=home.hid+'/recipes/member-'+current+'-'+randomUUID()+'.png';
+      const bucket=fresh.client.storage.from('household-files');
+      try {
+        check(await bucket.upload(path,fixtureImage,{contentType:'image/png'}),'Fresh scoped upload');
+        const downloaded=check(await bucket.download(path),'Fresh file read');
+        assert(Buffer.from(await downloaded.arrayBuffer()).equals(fixtureImage),'Fresh read had wrong bytes.');
+        for (const old of [peer.client,olderDevice.client]) {
+          assert((await old.storage.from('household-files').download(path)).error,'Old session downloaded fresh file.');
+          assert((await old.storage.from('household-files').createSignedUrl(path,60)).error,'Old session obtained a new signed link.');
+        }
+      } finally {
+        check(await bucket.remove([path]),'Remove synthetic uploaded file');
+      }
+    }
     assert(check(await prefs(owner.client,home),'Owner read')[0]?.expiry_days===20,'Owner state changed.');
     // Capture the real signed JWT before local sign-out and use that bearer
     // explicitly, so the SDK cannot silently substitute a new session.

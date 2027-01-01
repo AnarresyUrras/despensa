@@ -289,3 +289,29 @@ without erasing quarantined actions and tests against the actual API
 routes are required before the ticket can be closed.
 
 References: [Auth session claims and sign-out checks](https://supabase.com/docs/guides/auth/sessions).
+
+### Additive session boundaries
+
+The next migration, `20270227_household_membership_session_boundary.sql`,
+keeps a private, RLS-enabled retirement ledger with no client table grants
+or public retirement writer. Entries remain absent for existing households.
+The session-age guard is used in invitation acceptance, the restrictive
+membership-discovery policy, the existing membership predicate, the exact
+scope lock before receipts/settings and the scoped Storage upload boundary.
+Existing RLS subqueries that consult membership now observe the read gate.
+The disposable runner repeats the real Auth journey against these
+definitions, without test-only policies. It also checks denial of direct
+membership/household discovery, old invitation acceptance, operation-ID
+binding, new Storage upload/download/signing from old sessions, and valid
+fresh-session access; previously issued links are not revoked by this.
+
+The join routine rechecks the invitation and live session under the household
+lock, takes an existing caller membership lock first, and avoids an
+unnecessary insert when already a member. The retirement API must use the
+same lock order, record the floor and delete the exact membership atomically,
+and rotate/deactivate the prior invitation in the same transaction so an
+expelled account cannot join again just by retaining the old code.
+No client can create or reset a retirement floor. A future strict-mode
+cutover must still close all original definer RPCs and the old publication;
+the session gate alone is not a complete authorization policy. Existing
+signed grants remain a separate precondition before any real removal.

@@ -135,7 +135,7 @@ try {
   const kitchenAutoResult = command('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', join(root, 'supabase/tests', 'kitchen_auto_locations.sql')], { env: pgEnv });
   if (!kitchenAutoResult.includes('PASS:')) throw new Error('Kitchen auto location SQL fixture failed.');
   console.log('PASS: kitchen_auto_locations.sql');
-  if (sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0' || sql('select count(*) from public.household_issued_invites') !== '0' || sql('select count(*) from squiroo_mutation.operation_memberships') !== '0' || sql('select count(*) from public.notification_preferences') !== '0' || sql('select count(*) from public.notification_personal_state') !== '0') throw new Error('SQL regression left fixture rows behind.');
+  if (sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0' || sql('select count(*) from public.household_issued_invites') !== '0' || sql('select count(*) from squiroo_mutation.operation_memberships') !== '0' || sql('select count(*) from squiroo_mutation.membership_retirements') !== '0' || sql('select count(*) from public.notification_preferences') !== '0' || sql('select count(*) from public.notification_personal_state') !== '0') throw new Error('SQL regression left fixture rows behind.');
   // Real Auth sessions and actual PostgREST authorization, scoped to the
   // disposable stack. The prototype is NOT a migration; remove all test
   // policies/schema before the ordinary browser matrix, even on failure.
@@ -156,6 +156,17 @@ try {
   if (sql("select (to_regnamespace('squiroo_session_test') is null)::text") !== 'true') {
     throw new Error('Membership session prototype DDL survived teardown.');
   }
+  // Repeat the same real Auth journey against the additive migration's
+  // actual membership/join/scope/Storage boundaries, with no test RLS.
+  await testMembershipSessions({ target,sql,admin,runId,boundary:true });
+  if (sql('select count(*) from auth.users') !== '0' ||
+      sql('select count(*) from public.households') !== '0' ||
+      sql('select count(*) from auth.sessions') !== '0' ||
+      sql('select count(*) from storage.objects') !== '0' ||
+      sql('select count(*) from squiroo_mutation.membership_retirements') !== '0') {
+    throw new Error('Membership session boundary left fixtures behind.');
+  }
+  console.log('PASS: membership session boundary (real Auth, invitation, direct membership, scoped API, Storage and cleanup).');
   const testEnv = {
     ...env, E2E_V2_TARGET: 'ephemeral-ci', E2E_V2_LOCAL_RUN_ID: runId,
     E2E_V2_LOCAL_PACING_FILE: join(process.env.RUNNER_TEMP, runId + '.auth-pacing'),
@@ -176,7 +187,7 @@ try {
   if (sql('select count(*) from public.households') !== '0' ||
       sql('select count(*) from auth.users') !== '0' ||
       sql('select count(*) from storage.objects') !== '0' ||
-      sql('select count(*) from public.household_issued_invites') !== '0' || sql('select count(*) from squiroo_mutation.operation_memberships') !== '0' || sql('select count(*) from public.notification_preferences') !== '0' || sql('select count(*) from public.notification_personal_state') !== '0') throw new Error('Fixture teardown did not remove all synthetic records.');
+      sql('select count(*) from public.household_issued_invites') !== '0' || sql('select count(*) from squiroo_mutation.operation_memberships') !== '0' || sql('select count(*) from squiroo_mutation.membership_retirements') !== '0' || sql('select count(*) from public.notification_preferences') !== '0' || sql('select count(*) from public.notification_personal_state') !== '0') throw new Error('Fixture teardown did not remove all synthetic records.');
   console.log('PASS: all v2 fixtures cleaned from ephemeral stack.');
   console.log('Ephemeral setup + SQL + browser wall time (s): ' + ((Date.now()-start)/1000).toFixed(1));
 } finally {
