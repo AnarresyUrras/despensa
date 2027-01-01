@@ -5,6 +5,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 // retain the original jsdom environment until explicitly reviewed.
 const nodeTests = [
   'restock-email-worker',
+  'privacy-inbox-notice',
   'cloudPagination',
   'commerce-actions',
   'commerce-rules',
