@@ -526,6 +526,7 @@ export const en = {
     register: 'Sign up',
     existingAccount: 'I already have an account',
     confirmation: 'Account processed. If you just signed up, check your inbox in case Supabase asks you to confirm your email address.',
+    betaInviteRequired: 'Registration for the beta is currently by invitation.',
     recoveryRequest: 'Forgot password?',
     recoveryExplanation: 'Enter your email address to request a password reset.',
     sendRecovery: 'Request link',

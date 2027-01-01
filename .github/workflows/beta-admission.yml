@@ -1,0 +1,46 @@
+name: Beta admission Auth check
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'supabase/migrations/*beta_admission_hook.sql'
+      - 'supabase/tests/beta_admission_hook.sql'
+      - 'scripts/beta-admission-ephemeral.mjs'
+      - 'e2e/v2/beta-admission-guard.test.mjs'
+      - 'e2e/v2/ephemeral-config.json'
+      - '.github/workflows/beta-admission.yml'
+  push:
+    branches: [main, 'feature/**', 'fix/**', 'work/**']
+    paths:
+      - 'supabase/migrations/*beta_admission_hook.sql'
+      - 'supabase/tests/beta_admission_hook.sql'
+      - 'scripts/beta-admission-ephemeral.mjs'
+      - 'e2e/v2/beta-admission-guard.test.mjs'
+      - 'e2e/v2/ephemeral-config.json'
+      - '.github/workflows/beta-admission.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: beta-admission-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  isolated-auth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: npm
+      - run: npm ci
+      - name: Validate isolation guard
+        run: node --test e2e/v2/beta-admission-guard.test.mjs
+      - name: Real isolated Auth hook with synthetic accounts only
+        run: node scripts/beta-admission-ephemeral.mjs
