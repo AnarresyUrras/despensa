@@ -1,3 +1,4 @@
+import { sanitizeRecipeConflict } from './recipeConflict.js';
 import { sanitizeManualStockConflict } from './manualStockConflict.js';
 import { pantryTransferReceiptRecords } from '../../domain/pantryStockTransfer.js';
 import { normalizedRestockPurchaseRemaining } from '../../domain/normalizedRestockShopping.js';
@@ -672,7 +673,8 @@ export async function submitOutboxOperation(context, record) {
         if (error) throw {
           code: error.code,
           status: error.status ?? status,
-          ...sanitizeManualStockConflict(record, error)
+          ...sanitizeManualStockConflict(record, error),
+          ...sanitizeRecipeConflict(record, error)
         };
         receipt = data;
       } else {
