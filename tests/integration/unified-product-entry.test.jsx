@@ -32,7 +32,7 @@ test.each([false, true])('unified entry searches by name/barcode and chooses cor
   fireEvent.change(entry.getByLabelText('Produkt'), { target: { value: '  Test   Reis ' } });
   expect(entry.getByRole('button', { name: 'Neues Produkt im Bestand speichern' }).disabled).toBe(true);
   fireEvent.change(entry.getByLabelText('Produkt'), { target: { value: product.ean } });
-  fireEvent.click(entry.getByRole('button', { name: /Vorhandenes Produkt verwenden: Test Reis/u }));
+  fireEvent.click(entry.getByRole('button', { name: 'Vorhandenes Produkt verwenden: Test Reis', exact: true }));
   const existing = within(screen.getByRole('form', { name: 'Bestand für ein vorhandenes Produkt' }));
   expect(save).not.toHaveBeenCalled();
   expect(addStock).not.toHaveBeenCalled();
@@ -56,13 +56,13 @@ test.each([false, true])('selected cabinet plus preselects mapped location, canc
   expect(entry.getByLabelText('Lagerort').value).toBe(destination.id);
   expect(document.activeElement).toBe(entry.getByLabelText('Produkt'));
   fireEvent.change(entry.getByLabelText('Produkt'), { target: { value: 'reis' } });
-  fireEvent.click(entry.getByRole('button', { name: /Vorhandenes Produkt verwenden: Test Reis/u }));
+  fireEvent.click(entry.getByRole('button', { name: 'Vorhandenes Produkt verwenden: Test Reis', exact: true }));
   let existing = within(screen.getByRole('form', { name: 'Bestand für ein vorhandenes Produkt' }));
   expect(existing.getByLabelText('Zielort').value).toBe(destination.id);
   fireEvent.click(existing.getByRole('button', { name: 'Schließen' }));
   expect(save).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: /Produkt hinzufügen: .*Map cabinet/u }));
-  fireEvent.click(screen.getByRole('button', { name: /Vorhandenes Produkt verwenden: Test Reis/u }));
+  fireEvent.click(screen.getByRole('button', { name: 'Vorhandenes Produkt verwenden: Test Reis', exact: true }));
   existing = within(screen.getByRole('form', { name: 'Bestand für ein vorhandenes Produkt' }));
   fireEvent.click(existing.getByRole('button', { name: 'Im Bestand speichern' }));
   expect(save).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ productId: product.id, locationId: destination.id,
