@@ -21,4 +21,25 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://www.squiroo.app/welcome/en.html"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://www.squiroo.app/welcome/de.html"/>
   </url>
+  <url>
+    <loc>https://www.squiroo.app/welcome/freezer-de.html</loc>
+    <xhtml:link rel="alternate" hreflang="de" href="https://www.squiroo.app/welcome/freezer-de.html"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.squiroo.app/welcome/freezer-es.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.squiroo.app/welcome/freezer-en.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.squiroo.app/welcome/freezer-de.html"/>
+  </url>
+  <url>
+    <loc>https://www.squiroo.app/welcome/freezer-es.html</loc>
+    <xhtml:link rel="alternate" hreflang="de" href="https://www.squiroo.app/welcome/freezer-de.html"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.squiroo.app/welcome/freezer-es.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.squiroo.app/welcome/freezer-en.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.squiroo.app/welcome/freezer-de.html"/>
+  </url>
+  <url>
+    <loc>https://www.squiroo.app/welcome/freezer-en.html</loc>
+    <xhtml:link rel="alternate" hreflang="de" href="https://www.squiroo.app/welcome/freezer-de.html"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.squiroo.app/welcome/freezer-es.html"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.squiroo.app/welcome/freezer-en.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.squiroo.app/welcome/freezer-de.html"/>
+  </url>
 </urlset>

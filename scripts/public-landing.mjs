@@ -1,4 +1,7 @@
 import { PUBLIC_LANDING_LOCALES, publicLandingPath } from '../src/constants/publicLanding.js';
+import { freezerGuidePath, freezerGuideCopy } from './public-freezer-guide.mjs';
+
+export const publicPageGroups = [publicLandingPath, freezerGuidePath];
 
 export const publicOrigin = 'https://www.squiroo.app';
 const canonical = locale => publicOrigin + publicLandingPath(locale);
@@ -171,7 +174,8 @@ export function renderPublicLanding(locale) {
   const features = copy.features.map(([title, description], index) => `        <article class="feature">
           <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${iconMarkup[index]}</svg></span>
           <h3>${h(title)}</h3>
-          <p>${h(description)}</p>
+          <p>${h(description)}</p>${index === 1 ? `
+          <a class="guide-link" href="${freezerGuidePath(locale)}">${h(freezerGuideCopy[locale].link)}</a>` : ''}
         </article>`).join('\n');
   const steps = copy.steps.map(([title, description]) => `        <li><div><h3>${h(title)}</h3><p>${h(description)}</p></div></li>`).join('\n');
   const install = copy.install.map(([title, description]) => `        <div class="install-card"><h3>${h(title)}</h3><p>${h(description)}</p></div>`).join('\n');
@@ -287,11 +291,11 @@ ${install}
 }
 
 export function renderPublicSitemap() {
-  const pages = PUBLIC_LANDING_LOCALES.map(locale => `  <url>
-    <loc>${canonical(locale)}</loc>
-${PUBLIC_LANDING_LOCALES.map(language => `    <xhtml:link rel="alternate" hreflang="${language}" href="${canonical(language)}"/>`).join('\n')}
-    <xhtml:link rel="alternate" hreflang="x-default" href="${canonical('de')}"/>
-  </url>`).join('\n');
+  const pages = publicPageGroups.flatMap(path => PUBLIC_LANDING_LOCALES.map(locale => `  <url>
+    <loc>${publicOrigin + path(locale)}</loc>
+${PUBLIC_LANDING_LOCALES.map(language => `    <xhtml:link rel="alternate" hreflang="${language}" href="${publicOrigin + path(language)}"/>`).join('\n')}
+    <xhtml:link rel="alternate" hreflang="x-default" href="${publicOrigin + path('de')}"/>
+  </url>`)).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
 ${pages}

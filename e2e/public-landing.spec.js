@@ -70,3 +70,33 @@ test('keeps content and keyboard focus usable at narrow mobile and desktop width
     }
   }
 });
+
+test('freezer guide is linked, readable without JavaScript and switches to corresponding translated guide',async({browser})=>{
+  const context=await browser.newContext({javaScriptEnabled:false,viewport:{width:320,height:824},serviceWorkers:'block'});
+  try{
+    const page=await context.newPage();
+    const base=test.info().project.use.baseURL;
+    const requests=[];
+    page.on('request',req=>requests.push(req));
+    await page.goto(new URL('/welcome/de.html',base).href);
+    await page.getByRole('link',{name:'Anleitung: Gefrierschrank organisieren',exact:true}).click();
+    await expect(page.getByRole('heading',{level:1})).toHaveText('Gefrierschrank organisieren, ohne jede Schublade zu öffnen.');
+    await page.getByRole('link',{name:'Español',exact:true}).click();
+    await expect(page.getByRole('heading',{level:1})).toHaveText('Organiza el congelador sin abrir todos los cajones.');
+    await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href','https://www.squiroo.app/welcome/freezer-es.html');
+    await page.getByRole('link',{name:'English',exact:true}).click();
+    await expect(page.getByRole('heading',{level:1})).toHaveText('Organise your freezer without opening every drawer.');
+    for (const width of [320,390,1440]){
+      await page.setViewportSize({width,height:824});
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      const cta=await page.locator('.hero .cta').boundingBox();
+      expect(cta.height).toBeGreaterThanOrEqual(44);
+      expect(cta.x+cta.width).toBeLessThanOrEqual(width);
+      await expect.poll(()=>page.locator('figure img').evaluate(img=>img.complete&&img.naturalWidth===1440)).toBe(true);
+    }
+    await page.getByRole('link',{name:'All Squiroo features',exact:true}).click();
+    await expect(page).toHaveURL(/\/welcome\/en\.html$/);
+    expect(requests.filter(req=>['script','xhr','fetch','websocket'].includes(req.resourceType()))).toEqual([]);
+    expect(requests.every(req=>new URL(req.url()).origin===new URL(base).origin)).toBe(true);
+  }finally{await context.close();}
+});
