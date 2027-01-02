@@ -411,3 +411,39 @@ operation UUID inside the same transaction. Marking both without a precise
 nested scope would break legitimate parent operations. Do not loosen scope
 matching or allow parent scope to authorize arbitrary child writes; resolve
 that exact nested structure separately before enabling a strict household.
+
+### Strict kitchen and pantry-location extension (staged, inactive)
+
+Migration `20270319_household_strict_kitchen_cutoff.sql` closes the last four
+formerly direct branches of the normalized inventory facade (32→36 routes in
+the private inventory scope, plus the already separate manual shopping
+scope). The facade no longer has a fall-through direct workflow branch.
+Location management is guarded directly; V2 rename verifies its exact private
+shared helper and unchanged V1/V2 wrapper signatures. V1 behavior is unchanged.
+
+The nested automatic kitchen save is not granted a wider marker. The original
+verified plain layout validator is moved unchanged except for the exact guard
+into a new private INVOKER helper; API roles have no EXECUTE privilege.
+The public plain-layout definer preserves its OID, owner, ACL, config and
+signature, and invokes that helper with **no parent**. Only the exact
+automatic-location parent definer invokes the same helper with its original
+parent operation ID and a new generated child ID. The child requires that
+same transaction's exact parent scope and workflow, distinct child identity
+with no existing receipt, same actor, exact parent action, and a still
+in-progress parent receipt. It cannot authorize itself, replay a completed
+parent, adopt a child receipt, modify the scope marker, or alter unrelated
+data. The original child receipt (not independently membership-bound)
+remains immutable/unadoptable. Parent replay retains the same result and
+does not create another child receipt. Unmarked V2 compatibility is preserved.
+
+The exact migration checks owners, ACLs, search paths, source fingerprints,
+unique anchor and parent call-site, previous constraint and dormant registries.
+All four writes and the nested actual validator are tested in the local
+partial PostgreSQL stack, including geometric rollback, child receipt trace,
+direct and typed child replay denial, API helper refusal, and trusted-fixture
+synthetic marker with completed/mismatched parent refusal. The full isolated
+Auth/PostgREST CI additionally tests legacy aliases, old/fresh membership and
+unmarked nested compatibility. No scope is activated, no production data is
+modified. Other settings/notification actions, immutable attachment handling,
+legacy read and Realtime publication, and membership retirement activation
+remain separate; inventory facade coverage alone is not full revocation.
