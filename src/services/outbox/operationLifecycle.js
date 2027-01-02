@@ -1,6 +1,7 @@
 import {
   cloneOperationPayload
 } from './operationContract.js';
+import { manualStockFailureCode } from './manualStockConflict.js';
 
 export const RETRY_POLICY = Object.freeze({
   maxAttempts: 8,
@@ -339,6 +340,10 @@ export function transitionOperation(record, event) {
       requireStatus(record, 'processing');
 
       let failure = classifyOutboxError(event.error);
+      if (failure.kind === 'conflict') {
+        const code = manualStockFailureCode(record, event.error);
+        if (code) failure = { kind: 'conflict', code };
+      }
       // Revision 1 is the first dispatch, not a reset retry counter.
       // Only a structured, definite rejection permits discarding the purchase.
       if (reviewedPurchaseActions.has(record.payload?.rpc)) {
