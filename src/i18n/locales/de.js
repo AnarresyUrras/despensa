@@ -265,6 +265,8 @@ export const de = {
   },
   recipeCost: {
     "averageItemWeight": "Enthält durchschnittliche Stückgewichte",
+    "associate": "Vorratsprodukt zuordnen",
+    "associateNamed": "Vorratsprodukt zuordnen: {name}",
     "ignoreIngredient": "Zutat bei der Preisberechnung ignorieren",
     "ignoreIngredientIndexed": "Preisberechnung: Zutat {index} ignorieren – {name}",
     "ingredientExcluded": "Vom Preis ausgeschlossen",

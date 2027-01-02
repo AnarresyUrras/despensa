@@ -187,11 +187,12 @@ function physicalQuantity(qty, unit) {
 export function recipeEstimate(meal, data, index, cutoff, servings = meal.recipeServings, usualPrices, averageItemWeights) {
   const validServings = safe(servings) && servings > 0 && safe(meal.recipeServings) && meal.recipeServings > 0;
   const ingredients = Array.isArray(meal.recipeIngredients) ? meal.recipeIngredients : [];
-  const included = ingredients.filter(ingredient => !excludesRecipeCost(ingredient));
-  const lines = included.map(ingredient => {
+  const included = ingredients.map((ingredient, ingredientIndex) => ({ingredient, ingredientIndex}))
+    .filter(({ingredient}) => !excludesRecipeCost(ingredient));
+  const lines = included.map(({ingredient, ingredientIndex}) => {
     let { quantity, unit } = physicalQuantity(ingredient.qty, ingredient.unit);
     const productId = ingredient.productId ?? data.stock?.find(row => row.id === ingredient.stockId)?.productId;
-    const missing = reason => ({ status: 'missing', amountCents: null, reason, name: ingredient.name });
+    const missing = reason => ({ status: 'missing', amountCents: null, reason, name: ingredient.name, ingredientIndex });
     if (!validServings) return missing('servings');
     if (!productId) return missing('product');
     // A user-entered average mass is only recipe-price evidence. Blank or
@@ -218,13 +219,13 @@ export function recipeEstimate(meal, data, index, cutoff, servings = meal.recipe
       if (usual.packUnit !== unit) return missing('unit');
       const amountCents = money(usual.amountCents / usual.packSize * scaled);
       if (amountCents === null || amountCents < 0) return missing('price');
-      return { status: 'priced', amountCents, source: 'usual', name: ingredient.name, ...(useWeight ? { averageItemGrams: weight } : {}) };
+      return { status: 'priced', amountCents, source: 'usual', name: ingredient.name, ingredientIndex, ...(useWeight ? { averageItemGrams: weight } : {}) };
     }
     const convertedResult = estimatedLine(index, { productId, unit, quantity: scaled }, cutoff);
     const result = useWeight && convertedResult.status === 'missing' && directPiecePurchase?.status === 'stale'
       ? directPiecePurchase : convertedResult;
     return { ...result, ...(result.status === 'priced' ? { source: 'purchase', ...(useWeight ? { averageItemGrams: weight } : {}) } :
-      { reason: result.status === 'stale' ? 'stale' : 'price' }), name: ingredient.name };
+      { reason: result.status === 'stale' ? 'stale' : 'price' }), name: ingredient.name, ingredientIndex };
   });
   const result = summarizeEstimates(lines);
   return { ...result, ...(lines.some(line => line.averageItemGrams) ? { usesAverageItemWeight: true } : {}), ignoredCount: ingredients.length - included.length, servings: validServings ? servings : null,

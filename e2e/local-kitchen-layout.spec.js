@@ -179,3 +179,48 @@ test('kitchen object can create a named storage location and remain selectable i
   await expect(kitchen(page).getByRole('region', { name: 'Produkte der Küche' })
     .getByRole('heading', { name: 'Fixture countertop – Obstschale', exact: true })).toBeVisible();
 });
+
+test('manual product draft follows explicit cabinet clicks without saving until submitted', async ({ page }) => {
+  await openKitchen(page);
+  const ids = await page.evaluate(() => {
+    const key = 'vorratsmanager:v2:demo';
+    const data = JSON.parse(localStorage.getItem(key));
+    const first = data.categories.find(row => row.name === 'Schrank 1');
+    const second = data.categories.find(row => row.name === 'Schrank 2');
+    data.kitchenLayouts = [{ id: 'kitchen-layout:household', walls: [{
+      id: 'fixture-wall', name: 'Fixture wall', width: 16, height: 10, furniture: [
+        { id: 'fixture-cabinet-a', name: 'Fixture cabinet', type: 'lower-cabinet', color: '#AABBCC', x: 1, y: 1, width: 4, height: 4, locationId: first.id },
+        { id: 'fixture-cabinet-b', name: 'Fixture bowl', type: 'fruit-bowl', color: '#E3D4B9', x: 6, y: 1, width: 3, height: 2, locationId: second.id },
+        { id: 'fixture-unmapped', name: 'Unmapped cabinet', type: 'lower-cabinet', color: '#E3D4B9', x: 10, y: 1, width: 4, height: 4, locationId: null }
+      ]
+    }] }];
+    localStorage.setItem(key, JSON.stringify(data));
+    return [first.id, second.id];
+  });
+  await page.reload();
+  await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name: 'Vorrat', exact: true }).click();
+  const before = await page.evaluate(() => JSON.parse(localStorage.getItem('vorratsmanager:v2:demo')).stock);
+  await button(page, 'Manuell hinzufügen').click();
+  const form = page.getByRole('form', { name: 'Produkt manuell hinzufügen' });
+  const location = form.getByRole('combobox', { name: 'Lagerort', exact: true });
+  await location.selectOption(ids[0]);
+  await form.getByLabel('Produkt', { exact: true }).fill('Fixture manual beans');
+  await form.getByLabel('Geschlossene Packungen', { exact: true }).fill('3');
+  await button(page, 'Meine Küche').click();
+  await expect(form).toBeVisible();
+  const plan = name => kitchen(page).getByRole('button', { name: new RegExp(`^Fixture wall – ${name}:.*Plan`) });
+  await plan('Fixture bowl').click();
+  await expect(location).toHaveValue(ids[1]);
+  await expect(form.getByLabel('Produkt', { exact: true })).toHaveValue('Fixture manual beans');
+  await expect(form.getByLabel('Geschlossene Packungen', { exact: true })).toHaveValue('3');
+  await location.selectOption(ids[0]);
+  await plan('Unmapped cabinet').click();
+  await expect(location).toHaveValue(ids[0]);
+  await kitchen(page).getByRole('combobox', { name: 'Lagerobjekt auswählen', exact: true }).selectOption('fixture-cabinet-b');
+  await expect(location).toHaveValue(ids[1]);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('vorratsmanager:v2:demo')).stock)).toEqual(before);
+  await button(form, 'Im Bestand speichern').click();
+  await expect.poll(async () => page.evaluate(() => JSON.parse(localStorage.getItem('vorratsmanager:v2:demo')).stock)).toEqual([
+    ...before, expect.objectContaining({ name: 'Fixture manual beans', location: 'Schrank 2', closed: 3 })
+  ]);
+});

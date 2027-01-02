@@ -1,10 +1,11 @@
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { isFreezerIngredient } from '../../domain/freezerItemType.js';
 import { estimateRecipeCost } from './recipeCost.js';
+import { RecipeCostStockAssignment } from './RecipeCostStockAssignment.jsx';
 import './recipeCost.css';
 
 // Display estimates only. Never book a purchase or imply an historical cost.
-export function RecipeCost({ meal, context, servings, showBatch = false, diagnostics = false, t: translator, formats: formatters }) {
+export function RecipeCost({ meal, context, servings, showBatch = false, diagnostics = false, assignmentStock = [], equivalences = [], assignmentDisabled = false, onAssignRecipeStock, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   if (!meal || isFreezerIngredient(meal) || context === undefined) return null;
   const result = estimateRecipeCost(meal, context, servings);
@@ -28,7 +29,14 @@ export function RecipeCost({ meal, context, servings, showBatch = false, diagnos
     {!result ? <p>{t('recipeCost.unconfirmed')}</p> : !result.servings ? <p>{t('recipeCost.missingServings')}</p> :
       !lines.length ? <p>{t(result.ignoredCount ? 'recipeCost.allExcluded' : 'recipeCost.missingIngredients')}</p> : <>
         <p>{t('recipeCost.coverage', { priced: result.priced, total: result.count })}</p>
-        <ul>{visible.map((line, index) => <li key={index}><span>{line.name}</span><small>{t('recipeCost.reason.' + (line.reason ?? 'price'))}</small></li>)}</ul>
+        <ul>{visible.map((line, index) => {
+          const canAssign = onAssignRecipeStock && Number.isInteger(line.ingredientIndex) && meal.recipeIngredients?.[line.ingredientIndex];
+          return <li key={line.ingredientIndex ?? index}><span>{line.name}</span>
+            {(!canAssign || line.reason !== 'product') && <small>{t('recipeCost.reason.' + (line.reason ?? 'price'))}</small>}
+            {canAssign && <RecipeCostStockAssignment key={`${meal.id}:${line.ingredientIndex}`} meal={meal} index={line.ingredientIndex}
+              stock={assignmentStock} equivalences={equivalences} disabled={assignmentDisabled} onAssign={onAssignRecipeStock} t={t} formats={formats}/>}
+          </li>;
+        })}</ul>
       </>}
     {result?.ignoredCount > 0 && <small>{t('recipeCost.excludedCount', { count: formats.formatNumber(result.ignoredCount) })}</small>}
   </details>;
