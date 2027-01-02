@@ -1,12 +1,12 @@
 import { pathToFileURL } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { PUBLIC_LANDING_LOCALES, publicLandingPath } from '../src/constants/publicLanding.js';
-import { publicOrigin } from './public-landing.mjs';
+import { publicOrigin, publicPageGroups } from './public-landing.mjs';
 
-const canonical = locale => publicOrigin + publicLandingPath(locale);
-const expectedAlternates = Object.fromEntries([...PUBLIC_LANDING_LOCALES.map(locale => [locale, canonical(locale)]), ['x-default', canonical('de')]]);
+const canonical = (locale,path=publicLandingPath) => publicOrigin + path(locale);
+const alternatesFor = path => Object.fromEntries([...PUBLIC_LANDING_LOCALES.map(locale => [locale, canonical(locale,path)]), ['x-default', canonical('de',path)]]);
 const bareOrigin = 'https://squiroo.app';
-const alternateMatches = pairs => pairs.length === Object.keys(expectedAlternates).length &&
+const alternateMatches = (pairs,expectedAlternates) => pairs.length === Object.keys(expectedAlternates).length &&
   pairs.every(([locale, href]) => expectedAlternates[locale] === href) && new Set(pairs.map(([locale]) => locale)).size === pairs.length;
 const directive = (value, word) => new RegExp(`(?:^|[\\s,;:])${word}(?:$|[\\s,;])`, 'i').test(value ?? '');
 
@@ -23,10 +23,10 @@ export async function auditPublicSeo(read = fetchPublicSeoPage) {
   const checks = [];
   const check = (name, condition) => checks.push({ name, ok: Boolean(condition) });
   for (const profile of [{name:'ordinary'}, {name:'crawler-like',ua:'Googlebot'}]) {
-    for (const locale of PUBLIC_LANDING_LOCALES) {
-      const url = canonical(locale);
+    for (const path of publicPageGroups) for (const locale of PUBLIC_LANDING_LOCALES) {
+      const url = canonical(locale,path);
       const response = await read(url, profile.ua);
-      const label = `${profile.name} ${locale}`;
+      const label = `${profile.name} ${path===publicLandingPath?'':'guide '}${locale}`;
       const doc = new JSDOM(response.body).window.document;
       check(`${label}: direct HTTP 200 HTML`, response.status === 200 && !response.headers.get('location') && /text\/html/i.test(response.headers.get('content-type') ?? ''));
       check(`${label}: self-canonical URL`, doc.querySelectorAll('link[rel=canonical]').length === 1 && doc.querySelector('link[rel=canonical]')?.getAttribute('href') === url);
@@ -34,7 +34,7 @@ export async function auditPublicSeo(read = fetchPublicSeoPage) {
         [...doc.querySelectorAll('meta[name=robots],meta[name=googlebot]')].every(meta => !directive(meta.content,'noindex') && !directive(meta.content,'none')) &&
         !doc.querySelector('meta[http-equiv=refresh i]') && [...doc.querySelectorAll('script')].every(script=>script.type==='application/ld+json'));
       check(`${label}: localized headings and description`, doc.documentElement.lang === locale && doc.title.trim() && doc.querySelector('h1')?.textContent.trim() && doc.querySelector('meta[name=description]')?.content.trim());
-      check(`${label}: reciprocal hreflang`, alternateMatches([...doc.querySelectorAll('link[rel=alternate][hreflang]')].map(link=>[link.hreflang,link.getAttribute('href')])));
+      check(`${label}: reciprocal hreflang`, alternateMatches([...doc.querySelectorAll('link[rel=alternate][hreflang]')].map(link=>[link.hreflang,link.getAttribute('href')]),alternatesFor(path)));
     }
   }
   const sitemap = await read(publicOrigin + '/sitemap.xml');
@@ -44,9 +44,13 @@ export async function auditPublicSeo(read = fetchPublicSeoPage) {
     const xml = new JSDOM(sitemap.body,{contentType:'text/xml'}).window.document;
     const entries = [...xml.getElementsByTagNameNS('http://www.sitemaps.org/schemas/sitemap/0.9','url')];
     const urls = entries.map(entry=>entry.getElementsByTagNameNS('http://www.sitemaps.org/schemas/sitemap/0.9','loc')[0]?.textContent);
-    const canonicalUrls = PUBLIC_LANDING_LOCALES.map(canonical);
+    const canonicalUrls = publicPageGroups.flatMap(path=>PUBLIC_LANDING_LOCALES.map(locale=>canonical(locale,path)));
     check('sitemap contains only the localized canonical pages', urls.length===canonicalUrls.length && canonicalUrls.every(url=>urls.includes(url)));
-    check('sitemap hreflang is reciprocal', entries.length===canonicalUrls.length && entries.every(entry=>alternateMatches([...entry.getElementsByTagNameNS('http://www.w3.org/1999/xhtml','link')].filter(link=>link.getAttribute('rel')==='alternate').map(link=>[link.getAttribute('hreflang'),link.getAttribute('href')]))));
+    check('sitemap hreflang is reciprocal', entries.length===canonicalUrls.length && entries.every(entry=>{
+      const url=entry.getElementsByTagNameNS('http://www.sitemaps.org/schemas/sitemap/0.9','loc')[0]?.textContent;
+      const path=publicPageGroups.find(candidate=>PUBLIC_LANDING_LOCALES.some(locale=>canonical(locale,candidate)===url));
+      return path&&alternateMatches([...entry.getElementsByTagNameNS('http://www.w3.org/1999/xhtml','link')].filter(link=>link.getAttribute('rel')==='alternate').map(link=>[link.getAttribute('hreflang'),link.getAttribute('href')]),alternatesFor(path));
+    }));
   } catch { check('sitemap parses as XML', false); }
   const robots = await read(publicOrigin+'/robots.txt');
   check('robots permits the welcome paths and points to canonical sitemap', robots.status===200 && /^Allow:\s*\/welcome\/\s*$/mi.test(robots.body) && robots.body.includes(`Sitemap: ${publicOrigin}/sitemap.xml`));

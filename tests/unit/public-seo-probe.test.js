@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { auditPublicSeo } from '../../scripts/check-public-seo.mjs';
-import { publicOrigin, renderPublicLanding, renderPublicSitemap } from '../../scripts/public-landing.mjs';
+import { publicOrigin, landingCopy, renderPublicLanding, renderPublicSitemap } from '../../scripts/public-landing.mjs';
+import { renderFreezerGuide } from '../../scripts/public-freezer-guide.mjs';
 
 const reply = (body,status=200,headers={'content-type':'text/html'})=>({body,status,headers:new Headers(headers)});
 const read = async url=>{
@@ -10,6 +11,7 @@ const read = async url=>{
   if(parsed.pathname==='/robots.txt')return reply(readFileSync('public/robots.txt','utf8'));
   if(parsed.pathname==='/sitemap.xml')return reply(renderPublicSitemap());
   if(parsed.pathname==='/')return reply(readFileSync('index.html','utf8'));
+  if(parsed.pathname.startsWith('/welcome/freezer-'))return reply(renderFreezerGuide(parsed.pathname.split('-').at(-1).slice(0,2),publicOrigin,landingCopy));
   return reply(renderPublicLanding(parsed.pathname.split('/').at(-1).slice(0,2)));
 };
 test('validates generated public pages and preserves the intentional noindex app and redirect',async()=>{
