@@ -33,7 +33,7 @@ test.describe('Spanish', () => {
     };
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('lang', 'es');
-    await expect(page.getByRole('heading', { name: '¿Qué tenemos en casa?' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Hoy', exact: true })).toBeVisible();
     await expect.poll(async () => (await readDemo())?.catalog.length ?? 0).toBeGreaterThan(0);
     const before = await readDemo();
     for (const [label, heading] of [
@@ -75,7 +75,7 @@ test.describe('English', () => {
     };
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    await expect(page.getByRole('heading', { name: 'What do we have at home?' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Today', exact: true })).toBeVisible();
     await expect.poll(async () => (await readDemo())?.catalog.length ?? 0).toBeGreaterThan(0);
     const before = await readDemo();
     for (const [label, heading] of [

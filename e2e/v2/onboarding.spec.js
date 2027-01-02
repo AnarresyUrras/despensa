@@ -15,7 +15,7 @@ test('a new household can invite a second account and share a v2 list without a 
     await expect(page.getByRole('heading', { name: 'Haushalt einrichten' })).toBeVisible();
     await page.getByLabel('Name des Haushalts', { exact: true }).fill(name);
     await page.getByRole('button', { name: 'Haushalt erstellen', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Was haben wir zu Hause?' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Heute', exact: true })).toBeVisible();
     let home;
     await expect.poll(async () => {
       const result = await a.client.from('households').select('id,join_code').eq('name', name).maybeSingle();
@@ -60,7 +60,7 @@ test('a new household can invite a second account and share a v2 list without a 
     await authenticate(other, b);
     await other.getByLabel('Einladungscode', { exact: true }).fill(home.join_code);
     await other.getByRole('button', { name: 'Beitreten', exact: true }).click();
-    await expect(other.getByRole('heading', { name: 'Was haben wir zu Hause?' })).toBeVisible();
+    await expect(other.getByRole('heading', { level: 1, name: 'Heute', exact: true })).toBeVisible();
     await expect(other.getByText('Synchronisiert', { exact: true })).toBeVisible({ timeout: 25000 });
     const peerGuide = other.getByRole('region', { name: 'Erste Schritte', exact: true });
     await expect(peerGuide.getByText(/Willkommen im Haushalt/)).toBeVisible();

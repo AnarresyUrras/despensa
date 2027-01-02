@@ -2193,7 +2193,7 @@ export const de = {
   },
   dashboard: {
     'header.eyebrow': 'ÜBERSICHT',
-    'header.title': 'Was haben wir zu Hause?',
+    'header.title': 'Heute',
     'header.description': 'Ein schneller Überblick über Vorrat, Gefrierschrank und Einkäufe.',
     'planning.label': 'Essens- und Kochplanung',
     'summary.pantryTitle': 'Erfasste Produkte',

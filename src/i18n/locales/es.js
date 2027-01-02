@@ -2191,7 +2191,7 @@ export const es = {
   },
   dashboard: {
     'header.eyebrow': 'RESUMEN',
-    'header.title': '¿Qué tenemos en casa?',
+    'header.title': 'Hoy',
     'header.description': 'Tu despensa, congelador y compras de un vistazo.',
     'planning.label': 'Plan de comidas y de cocina',
     'summary.pantryTitle': 'Productos registrados',

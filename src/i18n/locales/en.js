@@ -495,7 +495,7 @@ export const en = {
   },
   dashboard: {
     'header.eyebrow': 'OVERVIEW',
-    'header.title': 'What do we have at home?',
+    'header.title': 'Today',
     'header.description': 'Your pantry, freezer and shopping at a glance.',
     'planning.label': 'Meal and cooking plans',
     'summary.pantryTitle': 'Tracked products',
