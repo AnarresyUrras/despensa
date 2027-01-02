@@ -1,10 +1,12 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { PUBLIC_LANDING_LOCALES, publicLandingPath } from '../src/constants/publicLanding.js';
-import { publicOrigin, renderPublicLanding, renderPublicSitemap } from './public-landing.mjs';
+import { publicOrigin, landingCopy, renderPublicLanding, renderPublicSitemap } from './public-landing.mjs';
+import { freezerGuidePath, renderFreezerGuide } from './public-freezer-guide.mjs';
 
 mkdirSync(new URL('../public/welcome/', import.meta.url), { recursive: true });
 for (const locale of PUBLIC_LANDING_LOCALES) {
   writeFileSync(new URL('../public' + publicLandingPath(locale), import.meta.url), renderPublicLanding(locale));
+  writeFileSync(new URL('../public' + freezerGuidePath(locale), import.meta.url), renderFreezerGuide(locale, publicOrigin, landingCopy));
 }
 writeFileSync(new URL('../public/sitemap.xml', import.meta.url), renderPublicSitemap());
 writeFileSync(new URL('../public/robots.txt', import.meta.url),
