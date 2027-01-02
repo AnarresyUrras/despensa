@@ -66,15 +66,19 @@ test('authenticated V2 compares a reviewed flyer against corrected paid history,
    await button(form,'Ausgewählte Kaufzeilen korrigieren').click();
    await expect.poll(()=>seen,{timeout:15000}).toBe(true);
    expect(heldPayloadMatches).toBe(true);
-   await button(page,'Aktuelle Angebote').click();
-   await expect(panel).toHaveCount(1);
+   // The app disables editing/navigation during the real atomic write. The
+   // mounted but hidden review must nevertheless discard its stale evidence.
+   await expect(button(page,'Aktuelle Angebote')).toBeDisabled();
+   const hiddenPanel=page.locator('.flyer-review');
+   const hiddenRow=hiddenPanel.locator('.flyer-candidate').first();
+   await expect(hiddenPanel).toHaveCount(1);
+   await expect(hiddenPanel).toBeHidden();
    await expect(page.locator('.active-promotions')).toHaveCount(1);
-   await expect(purchase).toHaveCount(0);
-   await expect(row.getByRole('status')).toContainText('Kein bestätigter Haushalts-Preisverlauf');
+   await expect(hiddenRow.locator('label').filter({hasText:'Fixture receipt market'}).locator('input[type=checkbox]')).toHaveCount(0);
+   await expect(hiddenRow.locator('[role=status]')).toContainText('Kein bestätigter Haushalts-Preisverlauf');
    expect(await rows()).toEqual(before);
  } finally {release();}
  await page.unroute(endpoint,hold);
- await button(page,'Preise verfolgen').click();
  await expect(form).toHaveCount(0,{timeout:15000});
  await button(page,'Aktuelle Angebote').click();
  const after=before.map(record=>record.kind==='purchase'&&record.data.id===purchaseId?{...record,data:{...record.data,lines:record.data.lines.map(line=>line.id==='line-1'?{...line,packSize:500}:line)}}:record);
