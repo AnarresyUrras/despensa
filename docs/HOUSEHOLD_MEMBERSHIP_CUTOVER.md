@@ -628,34 +628,31 @@ fresh/old session denial, outsider and unrelated household compatibility, and
 cleanup. Local partial PostgreSQL rehearsal exercised the original processor
 and scheduler using the synthetic table setup; full CI remains required.
 
-### Remaining consumption-rule and owner lifecycle cutover
+### Scoped consumption-rule save and deletion (dormant)
 
-Do not finish the rule boundary by allowing any storage transaction marker
-to bypass the generation check. Current public `save_inventory_consumption_rule_checked`
-calls the public unchecked `save_inventory_consumption_rule` under the same
-member/contract/home/stock locks. A direct fresh-session caller can therefore
-write an unchecked rule in a marked home until this final family is secured.
-The legacy private `_finish_product_consumption_change` also calls the checked
-save or delete RPC from the legacy combined stock editor. V2 stock creation
-and editing in the current client use normalized workflows; rule editing is
-a separate typed Settings call, not the legacy combined payload.
+The checked consumption-rule and deletion stage keeps the original unchecked
+save, checked save and delete business logic in fixed private invoker helpers
+with no API execute grants. The two typed public invokers delegate to fixed
+private scoped definers that validate the actual live membership with
+`lock_scope`; only the checked save forwards its trusted scope to the unchecked
+private helper. There is deliberately no scoped unchecked API and no storage
+transaction marker is used as evidence of membership generation. Legacy
+public wrappers pass unscoped state and reject marked households after the
+existing member/contract/home lock order, before stock/rule lookup, idempotent
+delete return, V2 marker creation or worker call. The original source and
+privileges of the worker, scheduler and legacy combined product hook are
+fingerprinted before and after the migration, and table RLS and direct DML
+privileges are checked. No worker, scheduler, legacy hook, or registry is edited.
 
-Before activation, prepare a separate exact-source migration: move the
-unchecked save, checked save and delete business logic behind fixed private
-invoker helpers with no API execute grants. Legacy public wrappers pass
-unscoped state and fail in marked households before stock/rule lookup,
-idempotent-delete return, V2 marker creation or worker call. Typed public
-invokers call fixed scoped private definers that validate the actual live
-membership via `lock_scope`; only the checked save may call the unchecked
-private helper using that fixed trusted scope. Do not allow direct unchecked
-save, direct checked save, cross-household calls or raw private helper use.
-Verify the legacy combined-create/edit hook still succeeds in V1/unmarked
-homes, and that no V2 scoped workflow is allowed to call the legacy hook
-without a precise parent scope. Verify the complete normalized call graph
-rather than assume that a pre-existing V2 write marker proves membership
-generation. Test due deduction and rule revision/unit CAS, failed save and
-delete rollback, idempotent delete rejection for stale member, older/fresh
-bearer matrix, no worker/cron changes, and whole fixture cleanup.
+The rollback-only SQL fixture checks actual scoped writes, revision/unit CAS,
+due deduction on save and delete, identical save and idempotent delete,
+private ACLs, marked direct denial and unmarked V1/V2 compatibility (including
+the legacy combined create/edit product hook). A disposable real Auth/PostgREST
+fixture covers cross-household, outsider, old/retired/fresh member sessions,
+peer edits, unmarked compatibility, direct and private denial, and cleanup.
+Local partial PG17 rehearsal passed the actual V2 core, legacy V1 finish hook and unchanged worker with fictional records; rejected altered source before any helper creation. The complete legacy controller and Auth paths require hosted CI.
+
+### Remaining owner lifecycle cutover
 
 Invitation rotation/disable and ownership transfer require their own
 owner-specific, exact-generation cutoffs and concurrency matrix. Preserve
