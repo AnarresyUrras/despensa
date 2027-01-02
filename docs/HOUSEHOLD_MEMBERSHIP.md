@@ -447,3 +447,37 @@ unmarked nested compatibility. No scope is activated, no production data is
 modified. Other settings/notification actions, immutable attachment handling,
 legacy read and Realtime publication, and membership retirement activation
 remain separate; inventory facade coverage alone is not full revocation.
+
+### Strict personal notification writes (staged, inactive)
+
+Migration `20270320_household_strict_notification_cutoff.sql` closes the
+remaining legacy direct notification-preferences and personal-state table
+writes in a strict-marked household. Existing per-user/member RLS and SELECT
+policies remain; six additional restrictive write-command policies disallow
+direct INSERT/UPDATE/DELETE (both sides of row reassignment) for marked homes.
+Direct write attempts via PostgREST INSERT/upsert report denial; UPDATE/DELETE
+against an invisible writable row affect zero rows. The predicate discloses
+no marker for unrelated households. Unmarked household direct compatibility
+and existing foreign-key membership cascade are retained. The app's two
+typed write facades still support exactly their original upserts.
+
+The two original public INVOKER facades keep their identity, grants, search
+path and signatures. Their exact original DML, auth.uid() row keys and
+membership-generation/session lock move unchanged behind two fixed private
+DEFINER functions owned by the verified table owner. Only those specific
+operations are granted EXECUTE to authenticated on the unexposed schema;
+no arbitrary user ID, table label, SQL or reusable marker can be supplied.
+The exact live membership gate, original RLS source and ownership/ACLs are
+checked before replacement. Table checks remain in force. No new direct
+table grants, no activation, no member removal. The migration locks both
+scope registries and both notification tables while confirming dormancy.
+
+For future coordinated activation, acquire the same table locks with the
+membership/contract/household activation lock order to drain in-flight
+legacy notification DML before marking a household; do not casually toggle
+a marker while another device writes. This is a prerequisite, not a command
+or authorization to activate. Personal data cascade was exercised only
+with synthetic memberships in isolated tests. Real Auth CI covers cross-
+household writes, fresh/old sessions, retired instance denial, row privacy,
+unmarked compatibility and cleanup. Settings RPCs and background worker
+authorization, Storage and Realtime remain separately outstanding.
