@@ -1864,6 +1864,12 @@ export const de = {
     'shortages.recipe': 'Rezept: {name}'
   },
   catalog: {
+    'mode.label': "Preisansicht",
+    'mode.tracking': "Preise verfolgen",
+    'mode.promotions': "Aktuelle Angebote",
+    'mode.trackingHint': "Übliche Preise, Zielpreise und zuletzt erfasste Preise im Vergleich.",
+    'mode.promotionsHint': "Hier findest du erfasste Aktionen mit Gültigkeitszeitraum und kannst Prospekte prüfen. Keine Live-Abfrage der Supermärkte.",
+    'mode.localPromotions': "In diesem Modus kannst du lokale Prospekte prüfen. Gespeicherte Aktionen sind nur im verbundenen Haushalt verfügbar.",
     'contextual.enterCountWeight': "Stückgewicht angeben ({unit})",
     'contextual.averageCountWeight': "Durchschnittsgewicht der Zähleinheit ({unit}) in g",
     'contextual.averageCountHint': "Das Gewicht einer einzelnen Zähleinheit des Rezepts ({unit}) angeben, nicht das Gewicht der Packung oder einer ganzen Knolle.",

@@ -9,6 +9,7 @@ async function open(page){
  const nav=page.getByRole('navigation',{name:'Hauptnavigation'});
  if(!await button(nav,'Angebote').isVisible())await button(nav,'Mehr').click();
  await button(nav,'Angebote').click();
+ await button(page,'Aktuelle Angebote').click();
  const panel=page.getByRole('region',{name:'Prospekte prüfen (Pilot)',exact:true});
  await button(panel,'Prospekte prüfen (Pilot)').click();
  return panel;

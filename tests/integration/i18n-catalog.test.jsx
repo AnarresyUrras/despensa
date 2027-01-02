@@ -68,7 +68,7 @@ describe('I18N-07 catalog and offers', () => {
     const { buyProduct } = fixture();
     expect(screen.getByRole('heading', { name: 'Offers and prices' })).toBeTruthy();
     expect(screen.getByRole('textbox', { name: 'Search products' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Mit Angebot (1)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Historisch günstige Preise (1)' })).toBeTruthy();
     const row = within(screen.getByRole('table', { name: 'Compare by retailer' })).getByRole('row', { name: /Retailer/ });
     expect(within(row).getByRole('rowheader').textContent).toBe(shop);
     expect(within(row).getByText('€4.50')).toBeTruthy();
@@ -78,7 +78,7 @@ describe('I18N-07 catalog and offers', () => {
     expect(screen.getByRole('region', { name: 'Details: ' + product.name })).toBeTruthy();
     fireEvent.click(within(row).getByRole('button', { name: 'Bought at ' + shop }));
     expect(buyProduct).toHaveBeenCalledExactlyOnceWith(product, shop, observation);
-    fireEvent.click(screen.getByRole('button', { name: 'Low price (0)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Historisch am Zielpreis (0)' }));
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.getByText('Keine Produkte gefunden.')).toBeTruthy();
   });

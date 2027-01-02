@@ -22,9 +22,9 @@ describe('UX-07: compact catalog and on-demand expense forms', () => {
     click(productList().getByRole('button', { name: /Zucker/ }));
     expect(detail('Zucker')).toBeTruthy();
     expect(within(detail('Zucker')).getAllByText('Kein Preis erfasst')).toHaveLength(4);
-    click(productList().getByRole('button', { name: 'Mit Angebot (2)' }));
+    click(productList().getByRole('button', { name: 'Historisch günstige Preise (2)' }));
     expect(productList().queryByRole('button', { name: /Zucker/ })).toBeNull();
-    click(productList().getByRole('button', { name: 'Niedriger Preis (1)' }));
+    click(productList().getByRole('button', { name: 'Historisch am Zielpreis (1)' }));
     expect(productList().queryByRole('button', { name: /Mehl/ })).toBeNull();
     expect(detail('Apfelmus')).toBeTruthy();
     type(screen.getByPlaceholderText('Produkt suchen…'), 'not found');

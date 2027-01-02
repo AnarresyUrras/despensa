@@ -1646,6 +1646,7 @@ function App({ localeCatalogs } = {}) {
           <OffersView
             key={supabase ? (session?.user?.id ?? 'none') + ':' + (household?.id ?? 'none') : 'local'}
             initialSelectedId={notificationTarget?.destination === 'offers' ? notificationTarget.entityId : undefined}
+            initialPromotionId={notificationTarget?.destination === 'offers' ? notificationTarget.promotionId : undefined}
             catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={displayLocations}
             addCatalog={addCatalog} onScan={() => setScanTarget('catalog')}
             catalogCount={trackedOffers.length} searchBox={searchBox} catalogView={offersForDisplay} untrackedProducts={untrackedOffers}
