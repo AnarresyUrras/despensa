@@ -163,7 +163,7 @@ test('links a genuinely catalog-only product and a zero-stock product to price a
   const location=(await rows('location')).find(row=>row.type==='cabinet').id;
   const fresh={id:'product-'+randomUUID(),name:'Fixture Paprika',ean:'',categoryId:null,defaultLocationId:location,
     stockUnit:'packages',packSize:500,packUnit:'g'};
-  const usual={usualCents:239,targetCents:0,observations:[],usualRetailer:'REWE'};
+  const usual={usualCents:239,targetCents:0,observations:[],usualRetailer:'Rewe'};
   await rpc('mutate_normalized_catalog_offer',{id:fresh.id,expectedProduct:null,expectedOffer:null,product:fresh,offer:usual});
   const createStock=async(name,size,closed)=>rpc('create_normalized_manual_stock',{name,ean:'',locationId:location,freezerLayoutId:null,freezerBoxId:null,stockUnit:'packages',packSize:size,packUnit:'g',closed,opened:0,openedRemaining:null,remainingEstimated:false,min:0,expiry:''});
   const zeroStock=await createStock('Fixture Aubergine',500,0);
