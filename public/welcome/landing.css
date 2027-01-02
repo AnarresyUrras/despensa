@@ -185,3 +185,10 @@ figcaption { margin-top: .8rem; color: var(--muted); font-size: .85rem; text-ali
   .feature-grid { grid-template-columns: 1fr; }
   .steps li { grid-template-columns: 2rem minmax(0, 1fr); gap: .75rem; }
 }
+
+/* Feature guide links and readable, bounded walkthroughs. */
+.guide-link, .guide-back { display: inline-flex; align-items: center; min-height: 44px; margin-top: .5rem; font-weight: 650; }
+.guide-hero { padding-top: 1.5rem; }
+.guide-steps { max-width: 52rem; }
+.guide-steps .steps { margin-top: 1.5rem; }
+.guide-limit { margin-top: 1rem; }
