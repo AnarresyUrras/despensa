@@ -206,3 +206,40 @@ test('moves an opened product from the selected kitchen cabinet to another cabin
   expect((await items(households, 'stock')).filter(row => row.productId === source.productId)).toEqual([expect.objectContaining(preserved)]);
   expect(await items(households, 'purchase')).toEqual([]);
 });
+
+test('corrects the existing product g→ml in place without losing the pending second-location stock draft', async ({page, ownerHousehold:households})=>{
+  const name='E2E Kochsahne correction', target='E2E cream shelf', op=randomUUID();
+  const source=await stock(households,name);
+  await rpc(households,'manage_normalized_pantry_location',{mode:'create',name:target},op);
+  await signIn(page,households.a);
+  await nav(page,'Vorrat');
+  const before=await items(households,'stock');
+  const history=await items(households,'log');
+  await button(page,'Produkt hinzufügen').click();
+  const entry=page.getByRole('form',{name:'Produkt manuell hinzufügen'});
+  await field(entry,'Produkt').fill(name);
+  await button(entry,'Vorhandenes Produkt verwenden: '+name).click();
+  const form=page.getByRole('form',{name:'Bestand für ein vorhandenes Produkt'});
+  await form.getByRole('combobox',{name:'Zielort',exact:true}).selectOption('loc-'+op);
+  await field(form,'Geschlossene Packungen').fill('2');
+  await field(form,'Geöffnete Packungen').fill('1');
+  await field(form,'Restmenge (%)').fill('50');
+  await button(form,'Produkt bearbeiten').click();
+  const dialog=page.getByRole('dialog',{name,exact:true});
+  await expect(field(dialog,'Packungsgröße')).toHaveValue('400');
+  await dialog.getByRole('combobox',{name:'Einheit',exact:true}).selectOption('ml');
+  page.once('dialog',modal=>modal.accept());
+  await button(dialog,'Speichern').click();
+  await expect(dialog).toHaveCount(0,{timeout:15000});
+  await poll(()=>items(households,'product',source.productId)).toEqual([expect.objectContaining({packSize:400,packUnit:'ml'})]);
+  expect(await items(households,'stock')).toEqual(before);
+  expect(await items(households,'log')).toEqual(history);
+  await expect(form.getByRole('combobox',{name:'Produkt',exact:true})).toHaveValue(source.productId);
+  await expect(form.getByRole('combobox',{name:'Zielort',exact:true})).toHaveValue('loc-'+op);
+  await expect(field(form,'Geschlossene Packungen')).toHaveValue('2');
+  await expect(field(form,'Geöffnete Packungen')).toHaveValue('1');
+  await expect(field(form,'Restmenge (%)')).toHaveValue('50');
+  await button(form,'Im Bestand speichern').click();
+  await poll(async()=>(await items(households,'stock')).find(row=>row.locationId==='loc-'+op))
+    .toMatchObject({productId:source.productId,closed:2,opened:1,openedRemaining:200,remainingEstimated:true});
+});

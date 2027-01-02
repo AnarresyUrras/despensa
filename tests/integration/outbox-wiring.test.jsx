@@ -11,7 +11,8 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor
+  waitFor,
+  within
 } from '@testing-library/react';
 
 import { IDBFactory } from 'fake-indexeddb';
@@ -400,11 +401,14 @@ describe('DB-02: Application outbox wiring', () => {
       const reopened = render(<App />);
 
       try {
-        await screen.findByText(
-          'Bestands\u00e4nderung noch nicht vollst\u00e4ndig best\u00e4tigt.',
-          {},
-          { timeout: 15000 }
+        const recovery = await screen.findByRole(
+          'region', { name: 'Synchronisierung' }, { timeout: 15000 }
         );
+
+        expect(within(recovery).getByText('1 ausstehender Vorgang')).toBeTruthy();
+        expect(within(recovery).getByRole('button', { name: 'Jetzt synchronisieren' })).toBeTruthy();
+        expect(within(recovery).getByText('Einkaufsliste bearbeiten', { exact: true })).toBeTruthy();
+        expect(within(recovery).getAllByText('Wartet auf Wiederholung').length).toBeGreaterThan(0);
 
         expect(
           (await observer.get(

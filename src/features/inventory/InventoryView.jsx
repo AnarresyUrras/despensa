@@ -160,9 +160,9 @@ function InventoryContents({
     if (focus) setEntryFocusRequest(previous => previous + 1);
   }
 
-  function editExistingPlacement(stockId, locationId) {
+  function editExistingPlacement(stockId, locationId, preserveDraft = false) {
     if (!stockGroups.some(group => group.cat.id === locationId && group.items.some(item => item.id === stockId))) return;
-    setExistingDraft(null);
+    if (!preserveDraft) setExistingDraft(null);
     setShowStockForm(false);
     setLocationFilter(`location:${locationId}`);
     setCabinetView({ locationId, query: '', expanded: [stockId] });
@@ -509,7 +509,10 @@ function InventoryContents({
               {desktopStock && addPetLocation}
             </div>
 
-            {existingDraft && !showStockForm && existingPantryStock && <ExistingStockForm {...existingPantryStock} initialProductId={existingDraft.productId} locationId={existingDraft.locationId} onLocationChange={locationId => setExistingDraft(previous => ({ ...previous, locationId }))} onEditPlacement={editExistingPlacement} locations={displayLocations.filter(location => existingPantryStock.locations.some(item => item.id === location.id))}
+            {existingDraft && !showStockForm && existingPantryStock && <ExistingStockForm {...existingPantryStock} initialProductId={existingDraft.productId} locationId={existingDraft.locationId} onLocationChange={locationId => setExistingDraft(previous => ({ ...previous, locationId }))} onEditPlacement={editExistingPlacement} onEditProduct={productDetail?.renderProductEditor ? (product,trigger) => {
+                productDetailTrigger.current=trigger;
+                setSelectedProductDetail({id:product.id,name:product.name,edit:true});
+              } : undefined} locations={displayLocations.filter(location => existingPantryStock.locations.some(item => item.id === location.id))}
               save={(payload, close) => existingPantryStock.save(payload, () => {
                 setStockForm(previous => ({ ...previous, name: '', ean: '' }));
                 close();
@@ -540,7 +543,7 @@ function InventoryContents({
                       onClick={() => {
                         setExistingDraft({ productId: product.id, locationId: stockForm.locationId });
                         setShowStockForm(false);
-                      }}>{t('inventory.entry.useExisting', { name: product.ean ? `${product.name} (${product.ean})` : product.name })}</button>)}
+                      }}>{t('inventory.entry.useExisting', { name: product.name })}</button>)}
                     {entryCandidates.some(product => !product.stockUnit) && <small className="muted">{t('inventory.entry.catalogOnly')}</small>}
                     {entryCandidates.length > 12 && <small className="muted">{t('inventory.entry.refineSearch')}</small>}
                     {entryQuery && !entryCandidates.length && <small role="status">{t('inventory.entry.noMatch')}</small>}
@@ -686,7 +689,11 @@ function InventoryContents({
         product={detailProducts.get(selectedProductDetail.id)} fallbackName={selectedProductDetail.name}
         stock={stockGroups.flatMap(group => group.items)} locations={displayLocations} freezerLayouts={placements}
         priceHistory={productDetail?.priceHistory} priceHistoryDate={productDetail?.priceHistoryDate}
-        renderPriceEditor={productDetail?.renderPriceEditor} busy={productDetail?.busy}
+        renderPriceEditor={productDetail?.renderPriceEditor} renderProductEditor={productDetail?.renderProductEditor}
+        initiallyOpen={selectedProductDetail.edit} onEditPlacement={stock => {
+          const group=stockGroups.find(row=>row.items.some(item=>item.id===stock.id));
+          if(group){setSelectedProductDetail(null);editExistingPlacement(stock.id,group.cat.id,true);}
+        }} busy={productDetail?.busy}
         getReturnFocus={() => productDetailTrigger.current} onClose={() => setSelectedProductDetail(null)} t={t} formats={formats}/>}
       {stockView === 'log' && (
         <ActivityView

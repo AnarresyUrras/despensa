@@ -1,0 +1,7 @@
+.outbox-review { scroll-margin-block: 4.5rem; min-width: 0; }
+.outbox-review .outbox-primary-action { margin-block: .4rem; overflow-wrap: anywhere; }
+.outbox-review pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 18rem; overflow: auto; margin-block: .5rem; }
+.outbox-review textarea { width: 100%; min-height: 8rem; }
+.outbox-review .outbox-operation-list { padding-inline-start: 1.25rem; overflow-wrap: anywhere; }
+.outbox-review details { margin-block: .5rem; }
+.outbox-review button { white-space: normal; max-width: 100%; }

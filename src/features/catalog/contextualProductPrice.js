@@ -2,7 +2,7 @@ import { normalizedOfferEdit, observeNormalizedOffer } from './normalizedOffers.
 
 // The only fields this inline editor may change. The normal catalog RPC
 // still validates every value and checks the exact observed product/offer.
-const keys=new Set(['packSize','unit','averageItemGrams','usualPrice','usualRetailer']);
+const keys=new Set(['packSize','unit','averageItemGrams','preparedYieldLiters','usualPrice','usualRetailer']);
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 
 export function contextualProductPriceEdit({observed,changes}={},data,pricing,locations) {
@@ -28,7 +28,9 @@ export function contextualProductPriceEdit({observed,changes}={},data,pricing,lo
   request.product={...old,
     ...(packageEdit ? {packSize:request.product.packSize,packUnit:request.product.packUnit} : {}),
     ...(Object.hasOwn(changes,'averageItemGrams') && Object.hasOwn(request.product,'averageItemGrams') ?
-      {averageItemGrams:request.product.averageItemGrams} : {})};
+      {averageItemGrams:request.product.averageItemGrams} : {}),
+    ...(Object.hasOwn(changes,'preparedYieldLiters') && Object.hasOwn(request.product,'preparedYield') ?
+      {preparedYield:request.product.preparedYield} : {})};
   if(!priceEdit)request.offer=offer;
   return request;
 }

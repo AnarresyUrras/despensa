@@ -213,3 +213,90 @@ test('links a genuinely catalog-only product and a zero-stock product to price a
   expect((await saved()).recipeIngredients).toEqual(result);
   expect(await Promise.all(snapshotKinds.map(rows))).toEqual(before);
 });
+
+test('enters broth preparation yield directly from recipe, persists and prices another recipe without stock changes',async({page,ownerHousehold:{a,shared}})=>{
+  const rpc=async(action,payload)=>{const {data,error}=await a.client.rpc(action,{p_household_id:shared.id,p_operation_id:randomUUID(),p_payload:payload});expect(error).toBeNull();return data;};
+  const rows=async kind=>{const {data,error}=await a.client.from('household_items').select('data').eq('household_id',shared.id).eq('kind',kind);expect(error).toBeNull();return data.map(row=>row.data);};
+  const location=(await rows('location')).find(row=>row.type==='cabinet').id;
+  const name='Fixture Gemüsebrühe';
+  const stock=await rpc('create_normalized_manual_stock',{name,ean:'',locationId:location,freezerLayoutId:null,freezerBoxId:null,stockUnit:'packages',packSize:150,packUnit:'g',closed:2,opened:0,openedRemaining:null,remainingEstimated:false,min:0,expiry:''});
+  const product=(await rows('product')).find(row=>row.id===stock.productId);
+  const offer={usualCents:149,targetCents:0,observations:[],usualRetailer:'Rewe'};
+  await rpc('mutate_normalized_catalog_offer',{id:product.id,expectedProduct:product,expectedOffer:null,product,offer});
+  for(const [recipeName,qty,unit] of [['Fixture broth half litre',500,'ml'],['Fixture broth full litre',1,'l']]){
+    await rpc('mutate_normalized_recipe',{id:randomUUID(),expected:null,changes:{name:recipeName,ingredients:[],recipeServings:1,recipeIngredients:[{name:'Gemüsebrühe',qty,unit,productId:product.id}],recipeSteps:['Cook.']}});
+  }
+  const before=await Promise.all(['stock','shopping','cook','plan','purchase','meal'].map(rows));
+  await signIn(page,a);await nav(page,'Rezepte');
+  await page.locator('.recipe-library-row').filter({hasText:'Fixture broth half litre'}).click();
+  const detail=page.getByRole('article',{name:'Rezeptdetails'});
+  await detail.getByText('Preis pro Portion berechnen',{exact:true}).click();
+  await detail.getByRole('button',{name:'Packung und Preis prüfen: '+name,exact:true}).click();
+  await detail.getByLabel('Ergiebigkeit pro Packung (Liter)',{exact:true}).fill('7.5');
+  await detail.locator('.recipe-cost-contextual').getByRole('button',{name:'Speichern',exact:true}).click();
+  await expect.poll(async()=> (await rows('product')).find(row=>row.id===product.id)).toEqual({...product,preparedYield:{grams:150,liters:7.5}});
+  await expect(detail.locator('.recipe-cost')).toContainText(/Geschätzt 0,10\s*€ pro Portion/u);
+  await expect(detail.locator('.recipe-cost')).toContainText('Zubereitungsausbeute berücksichtigt');
+  await page.reload();await nav(page,'Rezepte');
+  await page.locator('.recipe-library-row').filter({hasText:'Fixture broth full litre'}).click();
+  await expect(detail.locator('.recipe-cost')).toContainText(/Geschätzt 0,20\s*€ pro Portion/u);
+  expect(await Promise.all(['stock','shopping','cook','plan','purchase','meal'].map(rows))).toEqual(before);
+  const storedOffer=await a.client.from('normalized_catalog_offers').select('data').eq('household_id',shared.id).eq('product_id',product.id).single();
+  expect(storedOffer.error).toBeNull();expect(storedOffer.data.data).toEqual(offer);
+});
+
+test('corrects mistakenly entered grams to millilitres and adds missing price directly in recipe',async({page,ownerHousehold:{a,shared}})=>{
+  const rpc=async(action,payload)=>{const {data,error}=await a.client.rpc(action,{p_household_id:shared.id,p_operation_id:randomUUID(),p_payload:payload});expect(error).toBeNull();return data;};
+  const rows=async kind=>{const {data,error}=await a.client.from('household_items').select('data').eq('household_id',shared.id).eq('kind',kind);expect(error).toBeNull();return data.map(row=>row.data);};
+  const location=(await rows('location')).find(row=>row.type==='cabinet').id;
+  const name='Fixture Kochsahne';
+  const stock=await rpc('create_normalized_manual_stock',{name,ean:'',locationId:location,freezerLayoutId:null,freezerBoxId:null,stockUnit:'packages',packSize:200,packUnit:'g',closed:1,opened:0,openedRemaining:null,remainingEstimated:false,min:0,expiry:''});
+  const product=(await rows('product')).find(row=>row.id===stock.productId);
+  const recipeIngredients=[{name:'Sahne zum Kochen',qty:100,unit:'ml',productId:product.id}];
+  await rpc('mutate_normalized_recipe',{id:randomUUID(),expected:null,changes:{name:'Fixture actionable cream estimate',ingredients:[],recipeServings:1,recipeIngredients,recipeSteps:['Cook.']}});
+  const before=await Promise.all(['stock','shopping','cook','plan','purchase','meal'].map(rows));
+  await signIn(page,a);await nav(page,'Rezepte');
+  await page.locator('.recipe-library-row').filter({hasText:'Fixture actionable cream estimate'}).click();
+  const detail=page.getByRole('article',{name:'Rezeptdetails'});
+  await detail.getByText('Preis pro Portion berechnen',{exact:true}).click();
+  await expect(detail.getByText('Die Einheit der Zutat passt nicht zur Produkteinheit',{exact:true})).toBeVisible();
+  await detail.getByRole('button',{name:'Packung und Preis prüfen: '+name,exact:true}).click();
+  await detail.getByRole('combobox',{name:'Einheit',exact:true}).selectOption('ml');
+  await detail.getByLabel('Üblicher Preis (€)',{exact:true}).fill('1.40');
+  page.once('dialog',dialog=>dialog.accept());
+  await detail.locator('.recipe-cost-contextual').getByRole('button',{name:'Speichern',exact:true}).click();
+  await expect.poll(async()=> (await rows('product')).find(row=>row.id===product.id)).toEqual({...product,packUnit:'ml'});
+  await expect(detail.locator('.recipe-cost')).toContainText(/Geschätzt 0,70\s*€ pro Portion/u);
+  expect(await Promise.all(['stock','shopping','cook','plan','purchase','meal'].map(rows))).toEqual(before);
+});
+
+test('cost correction opens only the exact ninth ingredient, focuses amount and saves a changed unit',async({page,ownerHousehold:{a,shared}})=>{
+  const rpc=async(action,payload)=>{const {data,error}=await a.client.rpc(action,{p_household_id:shared.id,p_operation_id:randomUUID(),p_payload:payload});expect(error).toBeNull();return data;};
+  const rows=async kind=>{const {data,error}=await a.client.from('household_items').select('data').eq('household_id',shared.id).eq('kind',kind);expect(error).toBeNull();return data.map(row=>row.data);};
+  const location=(await rows('location')).find(row=>row.type==='cabinet').id;
+  const name='Fixture Vollkornbaguette';
+  const stock=await rpc('create_normalized_manual_stock',{name,ean:'',locationId:location,freezerLayoutId:null,freezerBoxId:null,stockUnit:'packages',packSize:1,packUnit:'pieces',closed:1,opened:0,openedRemaining:null,remainingEstimated:false,min:0,expiry:''});
+  const product=(await rows('product')).find(row=>row.id===stock.productId);
+  await rpc('mutate_normalized_catalog_offer',{id:product.id,expectedProduct:product,expectedOffer:null,product,offer:{usualCents:149,targetCents:0,observations:[]}});
+  const recipeIngredients=Array.from({length:12},(_,i)=>i===8?{name:'Vollkornbaguette',qty:150,unit:'g',productId:product.id}:
+    {name:'Fixture ingredient '+i,qty:10,unit:'g',ignoreCost:true});
+  const id=randomUUID();
+  await rpc('mutate_normalized_recipe',{id,expected:null,changes:{name:'Fixture focused recipe amount',ingredients:[],recipeServings:1,recipeIngredients,recipeSteps:['Cook.']}});
+  const before=await Promise.all(['stock','shopping','cook','plan','purchase'].map(rows));
+  await signIn(page,a);await nav(page,'Rezepte');
+  await page.locator('.recipe-library-row').filter({hasText:'Fixture focused recipe amount'}).click();
+  const detail=page.getByRole('article',{name:'Rezeptdetails'});
+  await detail.getByText('Preis pro Portion berechnen',{exact:true}).click();
+  await detail.getByRole('button',{name:'Menge im Rezept korrigieren: Vollkornbaguette',exact:true}).click();
+  const quantity=page.getByLabel('Menge der Rezeptzutat 9',{exact:true});
+  await expect(quantity).toBeFocused();
+  await expect(quantity).toBeInViewport();
+  await expect(page.getByLabel('Menge der Rezeptzutat 1',{exact:true})).toHaveCount(0);
+  await expect(page.getByLabel('Menge der Rezeptzutat 12',{exact:true})).toHaveCount(0);
+  await quantity.fill('1');
+  await page.getByLabel('Einheit der Rezeptzutat 9',{exact:true}).fill('Stk');
+  await page.getByRole('button',{name:'Rezept hier speichern',exact:true}).click();
+  await expect.poll(async()=> (await rows('meal')).find(row=>row.id===id)?.recipeIngredients).toEqual(recipeIngredients.map((ingredient,i)=>i===8?{...ingredient,qty:1,unit:'Stk'}:ingredient));
+  await expect(page.getByRole('button',{name:'Rezept bearbeiten',exact:true})).toBeVisible();
+  expect(await Promise.all(['stock','shopping','cook','plan','purchase'].map(rows))).toEqual(before);
+});

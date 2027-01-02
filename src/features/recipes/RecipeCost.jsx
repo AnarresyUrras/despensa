@@ -20,6 +20,7 @@ export function RecipeCost({ meal, context, servings, showBatch = false, diagnos
     <strong>{t('recipeCost.perServing', { amount: money(result.perServingCents) })}</strong>
     {result.ignoredCount > 0 && <small>{t('recipeCost.excludedCount',{count:formats.formatNumber(result.ignoredCount)})}</small>}
     {result.usesRecipePackageMeasure && <small>{t(result.usesApproximateRecipePackageMeasure?'recipeCost.approximatePackageMeasure':'recipeCost.recipePackageMeasure')}</small>}
+    {result.usesPreparedYield && <small>{t('recipeCost.preparedYield')}</small>}
     {result.usesAverageItemWeight && <small>{t('recipeCost.averageItemWeight')}</small>}
     {showBatch && <small>{t('recipeCost.batch', {
       count: formats.formatNumber(result.servings), amount: money(result.amountCents)
@@ -40,9 +41,9 @@ export function RecipeCost({ meal, context, servings, showBatch = false, diagnos
             {(!canAssign || line.reason !== 'product') && <small>{t('recipeCost.reason.' + (line.reason ?? 'price'))}</small>}
             {pricePlan && <ContextualProductPriceEditor key={'price:'+meal.id+':'+line.ingredientIndex+':'+pricePlan.product.id}
               {...pricePlan} disabled={assignmentDisabled} onSave={onSaveProductPrice} t={t} formats={formats}/>}
-            {!pricePlan && onEditRecipeQuantity && ['quantity','unit'].includes(line.reason) &&
+            {(!pricePlan || pricePlan.fields.resolveMismatch) && onEditRecipeQuantity && ['quantity','unit','price'].includes(line.reason) &&
               <Button variant="outline" disabled={assignmentDisabled} aria-label={t('recipeCost.editQuantityNamed',{name:line.name})}
-                onClick={onEditRecipeQuantity}>{t('recipeCost.editQuantity')}</Button>}
+                onClick={()=>onEditRecipeQuantity(line.ingredientIndex)}>{t('recipeCost.editQuantity')}</Button>}
             {canAssign && <RecipeCostStockAssignment key={`assign:${meal.id}:${line.ingredientIndex}`} meal={meal} index={line.ingredientIndex}
               products={context?.data?.products ?? []} stock={context?.data?.stock ?? []} equivalences={equivalences} disabled={assignmentDisabled} onAssign={onAssignRecipeStock} t={t} formats={formats}/>}
             {onIgnoreRecipeCost && Number.isInteger(line.ingredientIndex) && meal.recipeIngredients?.[line.ingredientIndex] &&

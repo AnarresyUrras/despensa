@@ -1,3 +1,4 @@
+import { sanitizeRecipeConflict } from './recipeConflict.js';
 import { sanitizeManualStockConflict } from './manualStockConflict.js';
 import { pantryTransferReceiptRecords } from '../../domain/pantryStockTransfer.js';
 import { normalizedRestockPurchaseRemaining } from '../../domain/normalizedRestockShopping.js';
@@ -198,10 +199,10 @@ function expectedReceiptRecords(record, operation, receipt) {
 
   const actual = validateRecords(receipt);
   if (operation.workflow === 'mutate_normalized_catalog_offer') {
-    const { id, product } = operation.request.p_payload;
+    const { id, product, expectedRecipes = [] } = operation.request.p_payload;
     if (typeof receipt.replayed !== 'boolean' || receipt.productId !== id ||
         receipt.deleted !== (product === null)) throw new Error('Invalid normalized catalog receipt');
-    requireExactRecords(actual, new Map([[id, 'product']]));
+    requireExactRecords(actual, new Map([[id, 'product'], ...expectedRecipes.map(row => [row.id, 'meal'])]));
     return actual;
   }
   if (operation.workflow === 'correct_normalized_purchase_packages') {
@@ -672,7 +673,8 @@ export async function submitOutboxOperation(context, record) {
         if (error) throw {
           code: error.code,
           status: error.status ?? status,
-          ...sanitizeManualStockConflict(record, error)
+          ...sanitizeManualStockConflict(record, error),
+          ...sanitizeRecipeConflict(record, error)
         };
         receipt = data;
       } else {
