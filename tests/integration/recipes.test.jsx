@@ -12,7 +12,7 @@ const withIngredients = (ingredients, mealPortions = 0) => ({
 const slots = () => screen.getAllByText('Rezept wählen');
 const choose = name => click(screen.getByText(name, { selector: 'b' }).closest('button'));
 
-describe('Kochen diese Woche', () => {
+describe('Kochplan für die Woche', () => {
   test('zwei Plätze; ein vorhandenes Rezept wählen', () => {
     renderApp(withIngredients([]));
     expect(slots()).toHaveLength(2);

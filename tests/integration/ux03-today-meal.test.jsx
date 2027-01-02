@@ -13,7 +13,7 @@ describe('UX-03: today meal panel', () => {
     renderApp({ plan: [plan(isoDay(1))] }, 'Übersicht');
     const before = state();
     expect(panel().getByText('Noch nichts geplant')).toBeTruthy();
-    fireEvent.click(panel().getByRole('button', { name: 'Für heute planen' }));
+    fireEvent.click(panel().getByRole('button', { name: 'Essen für heute planen' }));
     expect(screen.getByText('Speichern')).toBeTruthy();
     expect(state()).toEqual(before);
   });
@@ -23,7 +23,7 @@ describe('UX-03: today meal panel', () => {
     expect(panel().getByRole('heading', { name: 'Linsen' })).toBeTruthy();
     expect(panel().getByText('Geplante Portionen: 2')).toBeTruthy();
     expect(state().freezerMeals.find(meal => meal.id === 'm1').portions).toBe(3);
-    fireEvent.click(panel().getByRole('button', { name: 'Heutigen Plan ändern' }));
+    fireEvent.click(panel().getByRole('button', { name: 'Heutiges Essen ändern' }));
     fireEvent.click(screen.getByText('Gulasch', { selector: 'b' }).closest('button'));
     fireEvent.click(screen.getByText('Speichern'));
     expect(panel().getByRole('heading', { name: 'Gulasch' })).toBeTruthy();
@@ -68,14 +68,14 @@ describe('UX-03: today meal panel', () => {
     expect(panel().getByRole('heading', { name: 'Linsen' })).toBeTruthy();
     expect(panel().getByText('Das geplante Gericht ist nicht mehr verfügbar.')).toBeTruthy();
     expect(document.querySelector('.dashboard-today img')).toBeNull();
-    fireEvent.click(panel().getByRole('button', { name: 'Heutigen Plan ändern' }));
+    fireEvent.click(panel().getByRole('button', { name: 'Heutiges Essen ändern' }));
     expect(onPlan).toHaveBeenCalledWith('2026-12-13');
   });
 
   it('disables the action while blocked and never invokes the planner', () => {
     const onPlan = vi.fn();
     render(<TodayMeal date="2026-12-13" meals={[]} fileUrls={{}} disabled onPlan={onPlan}/>);
-    const button = panel().getByRole('button', { name: 'Für heute planen' });
+    const button = panel().getByRole('button', { name: 'Essen für heute planen' });
     expect(button.disabled).toBe(true);
     fireEvent.click(button);
     expect(onPlan).not.toHaveBeenCalled();

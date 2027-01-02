@@ -5,7 +5,7 @@ import { inventoryValidationText, InventoryLocale, inventoryQuantity, useInvento
 import { stockFields } from './formFields.js';
 import { NormalizedConsumptionRuleForm } from './NormalizedConsumptionRuleForm.jsx';
 import { NormalizedProductEditForm } from './NormalizedProductEditForm.jsx';
-import { useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { StockPlacementFields } from './StockPlacementFields.jsx';
 import { StockPantryTransfer } from './StockPantryTransfer.jsx';
 import { StockFreezerTransfer } from './StockFreezerTransfer.jsx';
@@ -78,7 +78,25 @@ function InventoryContents({
   const displayGroups = stockGroups.map(group => ({ ...group, cat: { ...group.cat,
     name: groupName(group), canonicalName: locationDisplayName(group.cat, t) } }));
   const editFields = fields ?? stockFields(baseLocations, t);
-  const [showExistingForm, setShowExistingForm] = useState(false);
+  const [existingDraft, setExistingDraft] = useState(null);
+  const entryInput = useRef(null);
+  const [entryFocusRequest, setEntryFocusRequest] = useState(0);
+  useEffect(() => {
+    if (entryFocusRequest) entryInput.current?.focus();
+  }, [entryFocusRequest]);
+  const entryUnified = Boolean(existingPantryStock && !onManualFormOpened);
+  const entryQuery = String(stockForm?.name ?? '').trim();
+  const entryCatalog = existingPantryStock?.catalogProducts ?? existingPantryStock?.products ?? [];
+  const entryMatches = entryUnified && showStockForm && entryQuery
+    ? filterCabinetProducts(entryCatalog, entryQuery, () => false, formats.locale).items
+    : [];
+  const exactNameKey = value => String(value ?? '').normalize('NFC').trim().replace(/\s+/gu, ' ').toLowerCase();
+  const isExactEntry = product => exactNameKey(product.name) === exactNameKey(entryQuery) || product.ean === entryQuery;
+  const barcodeMatches = entryUnified && showStockForm && entryQuery
+    ? entryCatalog.filter(product => product.ean?.includes(entryQuery) || isExactEntry(product)) : [];
+  const entryCandidates = [...new Map([...entryMatches, ...barcodeMatches].map(product => [product.id, product])).values()]
+    .sort((a, b) => Number(isExactEntry(b)) - Number(isExactEntry(a)));
+  const exactEntryMatch = entryCandidates.some(isExactEntry);
   const [renameDraft, setRenameDraft] = useState(null);
   const [expandedLocations, setExpandedLocations] = useState([]);
   const placements = onMoveStockToFreezer ? normalizedFreezerLayouts : freezerLayouts;
@@ -113,6 +131,7 @@ function InventoryContents({
 
   function submitStock(event) {
     event.preventDefault();
+    if (exactEntryMatch) return;
     let change;
     try {
       change = buildProductConsumptionChange({ draft: stockForm.consumptionDraft, unit: stockForm.unit, available: Boolean(consumptionConnection?.available && globalThis.navigator?.onLine !== false) });
@@ -124,12 +143,40 @@ function InventoryContents({
     addStock(event, change);
   }
 
+  function scanFromEntry() {
+    onScan(kitchenActive && selectedLocation !== 'all' ? selectedLocation.slice('location:'.length) : undefined);
+  }
+
+  function openProductEntry(locationId, focus = false) {
+    const destination = locations.some(location => location.id === locationId) ? locationId : null;
+    setStockForm(previous => ({ ...previous,
+      locationId: destination ?? effectiveLocationId(previous.locationId, locations),
+      ...(destination ? { freezerBoxId: '' } : {})
+    }));
+    setExistingDraft(null);
+    setShowStockForm(true);
+    onManualFormOpened?.();
+    if (focus) setEntryFocusRequest(previous => previous + 1);
+  }
+
+  function editExistingPlacement(stockId, locationId) {
+    if (!stockGroups.some(group => group.cat.id === locationId && group.items.some(item => item.id === stockId))) return;
+    setExistingDraft(null);
+    setShowStockForm(false);
+    setLocationFilter(`location:${locationId}`);
+    setCabinetView({ locationId, query: '', expanded: [stockId] });
+    setExpandedLocations(previous => previous.includes(locationId) ? previous : [...previous, locationId]);
+    startEdit(stockId);
+  }
+
   function chooseManualLocation(locationId) {
     // Only explicit furniture selection changes an open manual draft.
     // Filter resets, layout edits and other inventory entry flows stay independent.
-    if (!showStockForm || locationId === STOCK_FREEZER_OPTION ||
-      locations.filter(location => location.id === locationId).length !== 1) return;
-    setStockForm(previous => ({ ...previous, locationId, freezerBoxId: '' }));
+    if (locationId === STOCK_FREEZER_OPTION || locations.filter(location => location.id === locationId).length !== 1) return;
+    if (showStockForm) setStockForm(previous => ({ ...previous, locationId, freezerBoxId: '' }));
+    else if (existingDraft && existingPantryStock.locations.some(location => location.id === locationId)) {
+      setExistingDraft(previous => ({ ...previous, locationId }));
+    }
   }
 
   function selectKitchenLocation(id) {
@@ -219,6 +266,9 @@ function InventoryContents({
       {visibleGroups.map(({ cat, items, virtual }) => {
         const editing = items.some(item => isEditing(item.id));
         const compactCabinet = kitchenActive && selectedLocation === `location:${cat.id}`;
+        const canAddToCabinet = entryUnified && compactCabinet && !virtual &&
+          existingPantryStock.locations.some(location => location.id === cat.id) &&
+          currentKitchen?.walls.some(wall => wall.furniture.some(item => item.locationId === cat.id));
         const cabinetQuery = compactCabinet && cabinetView.locationId === cat.id ? cabinetView.query : '';
         const cabinetResults = compactCabinet ? filterCabinetProducts(items, cabinetQuery, isEditing, formats.locale) : { items, matchCount: items.length };
         const expanded = filtering || editing || expandedLocations.includes(cat.id);
@@ -249,7 +299,8 @@ function InventoryContents({
                 </button>
                 {!virtual && (
                   <InventoryLocationActions name={name}
-                    onScan={() => { setScanLocationId(cat.id); onScan(); }}
+                    onAdd={canAddToCabinet ? () => openProductEntry(cat.id, true) : undefined}
+                    onScan={() => { setScanLocationId(cat.id); onScan(cat.id); }}
                     onDelete={() => deleteCategory(cat)}
                     onRename={renameLocation && canRenamePantryLocation(cat)
                       ? () => setRenameDraft({ id: cat.id, name: cat.name, displayName: locationDisplayName(cat, t), qualifiedName: name }) : undefined}
@@ -415,6 +466,8 @@ function InventoryContents({
         <div className="inventory-section-nav">{desktop && renderDesktopViewControl ? renderDesktopViewControl(
           desktopKitchen ? 'kitchen' : stockView, selectDesktopView) : viewControl}
           {desktopKitchen && <div className="kitchen-top-filters">{inventoryFilters}</div>}
+          {desktopKitchen && entryUnified && <button type="button" className="primary inventory-kitchen-scan" onClick={scanFromEntry}
+            aria-label={t('inventory.scan.title')}><ScanLine size={18} aria-hidden="true"/> {t('inventory.scan.title')}</button>}
         </div>
       </div>
 
@@ -430,7 +483,7 @@ function InventoryContents({
                     type="button"
                     className="primary"
                     aria-label={t('inventory.scan.title')}
-                    onClick={onScan}
+                    onClick={scanFromEntry}
                   >
                     <ScanLine size={18} aria-hidden="true"/> <span className="inventory-desktop-label">{t('inventory.scan.title')}</span><span className="inventory-mobile-label" aria-hidden="true">{t('inventory.scan.compact')}</span>
                   </button>
@@ -438,22 +491,12 @@ function InventoryContents({
                   <button
                     type="button"
                     className="secondary"
-                    aria-label={t('inventory.entry.manualButton')}
-                    onClick={() => {
-                      setStockForm(previous => ({ ...previous, locationId: effectiveLocationId(previous.locationId, locations) }));
-                      setShowExistingForm(false);
-                      setShowStockForm(true);
-                      onManualFormOpened?.();
-                    }}
+                    aria-label={t(entryUnified ? 'inventory.entry.title' : 'inventory.entry.manualButton')}
+                    onClick={() => openProductEntry(entryUnified && kitchenActive && selectedLocation !== 'all' ? selectedLocation.slice('location:'.length) : undefined)}
                   >
-                    <Plus size={18} aria-hidden="true"/> <span className="inventory-desktop-label">{t('inventory.entry.manualButton')}</span><span className="inventory-mobile-label" aria-hidden="true">{t('inventory.entry.compact')}</span>
+                    <Plus size={18} aria-hidden="true"/> <span className="inventory-desktop-label">{t(entryUnified ? 'inventory.entry.title' : 'inventory.entry.manualButton')}</span><span className="inventory-mobile-label" aria-hidden="true">{t('inventory.entry.compact')}</span>
                   </button>
-                  {existingPantryStock?.products.length > 0 && (
-                    <button type="button" className="secondary inventory-existing-action" onClick={() => {
-                      setShowStockForm(false);
-                      setShowExistingForm(true);
-                    }}>{t('inventory.existing.button')}</button>
-                  )}
+
 
                 </div>
 
@@ -465,7 +508,11 @@ function InventoryContents({
               {desktopStock && addPetLocation}
             </div>
 
-            {showExistingForm && existingPantryStock && <ExistingStockForm {...existingPantryStock} locations={displayLocations.filter(location => existingPantryStock.locations.some(item => item.id === location.id))} close={() => setShowExistingForm(false)}/>}
+            {existingDraft && !showStockForm && existingPantryStock && <ExistingStockForm {...existingPantryStock} initialProductId={existingDraft.productId} locationId={existingDraft.locationId} onLocationChange={locationId => setExistingDraft(previous => ({ ...previous, locationId }))} onEditPlacement={editExistingPlacement} locations={displayLocations.filter(location => existingPantryStock.locations.some(item => item.id === location.id))}
+              save={(payload, close) => existingPantryStock.save(payload, () => {
+                setStockForm(previous => ({ ...previous, name: '', ean: '' }));
+                close();
+              })} close={() => setExistingDraft(null)}/>}
 
             {showStockForm && (
               <form className="form-card card inventory-manual-form" aria-label={t('inventory.entry.manualTitle')} onSubmit={submitStock} onInvalid={event => localizeConstraint(event, t)} onInput={clearConstraint}>
@@ -476,6 +523,7 @@ function InventoryContents({
                     {t('inventory.form.product')}
                     <input
                       required
+                      ref={entryInput}
                       data-onboarding-product-name
                       placeholder={t('inventory.entry.productExample')}
                       value={stockForm.name}
@@ -484,6 +532,19 @@ function InventoryContents({
                       }
                     />
                   </label>
+                  {entryUnified && entryCatalog.length > 0 && <div className="inventory-entry-matches">
+                    <small className="muted">{t('inventory.entry.searchExisting')}</small>
+                    {entryCandidates.slice(0, 12).map(product => <button key={product.id} type="button" className="secondary"
+                      disabled={!existingPantryStock.products.some(item => item.id === product.id)}
+                      onClick={() => {
+                        setExistingDraft({ productId: product.id, locationId: stockForm.locationId });
+                        setShowStockForm(false);
+                      }}>{t('inventory.entry.useExisting', { name: product.ean ? `${product.name} (${product.ean})` : product.name })}</button>)}
+                    {entryCandidates.some(product => !product.stockUnit) && <small className="muted">{t('inventory.entry.catalogOnly')}</small>}
+                    {entryCandidates.length > 12 && <small className="muted">{t('inventory.entry.refineSearch')}</small>}
+                    {entryQuery && !entryCandidates.length && <small role="status">{t('inventory.entry.noMatch')}</small>}
+                    {exactEntryMatch && <p role="status">{t('inventory.entry.exactMatch')}</p>}
+                  </div>}
 
                   <StockPlacementFields locations={baseLocations} layouts={placements} kitchenLayout={currentKitchen}
                     selected={effectiveLocationId(stockForm.locationId, locations)} boxId={stockForm.freezerBoxId}
@@ -564,8 +625,8 @@ function InventoryContents({
                   onChange={draft => { setStockForm(previous => ({ ...previous, consumptionDraft: draft })); setConsumptionError(''); }}/>}
                 {consumptionError && <p role="alert" className="inventory-consumption-error">{consumptionError}</p>}
                 <div className="inventory-manual-actions">
-                  <button className="primary">
-                    <Plus size={16}/> {t('inventory.entry.save')}
+                  <button className="primary" disabled={exactEntryMatch}>
+                    <Plus size={16}/> {t(entryUnified && entryCatalog.length ? 'inventory.entry.createNew' : 'inventory.entry.save')}
                   </button>
                   <button
                     type="button"

@@ -46,7 +46,7 @@ describe('I18N-04 dashboard presentation', () => {
       needs={{ byStock: new Map() }} fillPlan={vi.fn()} setPickerDay={vi.fn()} setCookPicker={vi.fn()} />);
     expect(screen.getByRole('heading', { name: '¿Qué tenemos en casa?' })).toBeTruthy();
     expect(screen.getByRole('group', { name: 'Plan de comidas y cocina' }).disabled).toBe(true);
-    expect(screen.getByRole('heading', { name: 'Kochen diese Woche' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Kochplan für die Woche' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Essensplan' })).toBeTruthy();
     expect(screen.getByText('Spartipp')).toBeTruthy();
     const card = screen.getByRole('button', { name: /Productos registrados.*12,5.*1 por debajo/ });
