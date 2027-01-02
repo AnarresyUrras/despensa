@@ -15,7 +15,7 @@ it('shows compact lines, explicit assignment and opens missing inventory details
   const submit=vi.fn();
   const {container}=render(<NormalizedPurchaseForm compactReceipt initialDraft={draft} data={{retailers:[],locations:[],products:[]}} onSubmit={submit}/>);
   const details=[...container.querySelectorAll('.receipt-line-fields')];
-  expect(details.every(item=>!item.open)).toBe(true);
+  expect(details.map(item=>item.open)).toEqual([true,false]);
   expect(screen.getByText('Lager')).toBeTruthy();
   expect(screen.getAllByLabelText('Zuordnung').map(select=>select.value)).toEqual(['','expense']);
   expect(screen.getByLabelText('Datum').value).toBe('');
@@ -29,18 +29,25 @@ it('shows compact lines, explicit assignment and opens missing inventory details
   expect(submit).not.toHaveBeenCalled();
 });
 
-it('interpolates Spanish receipt amounts and allows explicit format selection before drafting', () => {
+it('opens review directly and permits explicit Spanish format reparse after confirmation', () => {
   const snapshot = vi.fn();
   const submit = vi.fn();
   const photo = new File(['fictional'],'receipt.jpg',{type:'image/jpeg'});
   render(<ReceiptPreparation photo={photo} initialSnapshot={{result:{text:'Unreadable\nRice 1.99 € A\nSumme 1.99 €',confidence:60}}}
     onSnapshot={snapshot} onClose={vi.fn()} onRetake={vi.fn()} purchaseData={{storageVersion:2,retailers:[],locations:[],products:[]}}
     onNormalizedPurchase={submit} t={i18n.forLocale('es').t} formats={createLocaleFormatters('es')}/>);
+  expect(screen.getByRole('heading',{name:i18n.forLocale('es').t('receipts.review.heading')})).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'Revisar compra'})).toBeNull();
+  fireEvent.click(screen.getByText('Lectores, formato y recuperación'));
   fireEvent.change(screen.getByLabelText('Formato del ticket'),{target:{value:'NORMA'}});
+  const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+  fireEvent.click(screen.getByRole('button',{name:i18n.forLocale('es').t('receipts.review.reparse')}));
+  expect(snapshot.mock.calls.at(-1)[0].retailerOverride).toBe('');
+  fireEvent.click(screen.getByRole('button',{name:i18n.forLocale('es').t('receipts.review.reparse')}));
+  confirm.mockRestore();
   expect(screen.getByText(/Líneas: 1 · Total: 1,99/u)).toBeTruthy();
   expect(screen.queryByText(/\{amount\}/u)).toBeNull();
   expect(snapshot.mock.calls.at(-1)[0].retailerOverride).toBe('NORMA');
-  fireEvent.click(screen.getByRole('button',{name:'Revisar compra'}));
   expect(screen.getByLabelText('Tienda').value).toBe('NORMA');
   expect(screen.getByLabelText('Fecha').value).toBe('');
   expect(submit).not.toHaveBeenCalled();
@@ -166,4 +173,75 @@ it('assigns a new product without losing an explicitly measured dot-decimal OCR 
   expect(screen.getByLabelText('Inhalt je Verpackung').value).toBe('750');
   expect(screen.getByLabelText('Einheit').value).toBe('ml');
   expect(changes.mock.calls.at(-1)[0].lines[0]).toMatchObject({destination:'new',packageCount:'1',packSize:'750',packUnit:'ml'});
+});
+
+it.each(['de','es','en'])('direct compact review in %s distinguishes complete rows from four actual issues and keeps all 20 editable',async locale=>{
+  const location={id:'loc-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',type:'custom',customName:'Fixture shelf'};
+  const retailer={id:'retailer-bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',name:'Fixture Market',aliases:[]};
+  const products=Array.from({length:18},(_,index)=>({
+    id:'product-00000000-0000-4000-8000-'+String(index+1).padStart(12,'0'),
+    name:'Fixture item '+index,packSize:index===17?null:500,packUnit:index===17?null:'g',defaultLocationId:location.id
+  }));
+  const items=Array.from({length:20},(_,index)=>({
+    kind:'product',description:index===19?'':'Fixture item '+index,amountCents:100,
+    ...(index===16?{}:{quantity:1,unitPriceCents:100})
+  }));
+  const draft=createNormalizedReceiptDraft({retailer:retailer.name,date:'2026-03-16',totalCents:2000,items});
+  const submit=vi.fn(),changes=vi.fn(),t=i18n.forLocale(locale).t,formats=createLocaleFormatters(locale);
+  const props={compactReceipt:true,initialDraft:draft,data:{retailers:[retailer],locations:[location],products},onSubmit:submit,onDraftChange:changes,t,formats};
+  const {container,unmount}=render(<NormalizedPurchaseForm {...props}/>);
+  const rows=[...container.querySelectorAll('.receipt-review-line')];
+  expect(rows).toHaveLength(20);
+  expect(rows.filter(row=>row.dataset.receiptReady==='true')).toHaveLength(16);
+  expect(rows.filter(row=>row.querySelector('details').open)).toEqual(rows.slice(16));
+  expect(screen.getByText(t('receipts.prepare.reviewProgress',{ready:formats.formatNumber(16),remaining:formats.formatNumber(4)}))).toBeTruthy();
+  expect(container.querySelector('.receipt-review-overview [data-reconciled]').dataset.reconciled).toBe('true');
+  expect(submit).not.toHaveBeenCalled();
+  // User can edit a recognized item, and a bad change is immediately visible.
+  fireEvent.click(rows[0].querySelector('summary'));
+  const amount=rows[0].querySelector('input[inputmode=decimal]');
+  fireEvent.change(amount,{target:{value:'1.10'}});
+  expect(container.querySelector('.receipt-review-overview [data-reconciled]').dataset.reconciled).toBe('false');
+  fireEvent.change(amount,{target:{value:'1.00'}});
+  // Clearing a verified quantity creates a real issue; no silent inference.
+  const quantity=rows[0].querySelector('input[type=number]');
+  fireEvent.change(quantity,{target:{value:''}});
+  expect(rows[0].dataset.receiptReady).toBe('false');
+  const saved=changes.mock.calls.at(-1)[0];
+  expect(saved.lines[0]).toMatchObject({amount:'1.00',packageCount:''});
+  unmount();
+  const resumed=render(<NormalizedPurchaseForm {...props} resumeDraft={saved}/>);
+  expect(resumed.container.querySelector('.receipt-review-line').querySelector('details').open).toBe(true);
+  expect(submit).not.toHaveBeenCalled();
+});
+
+it('retains the purchase identity and edited draft on declined reparse, then resumes an explicit same-photo reparse', ()=>{
+  const photo=new File(['fictional'],'receipt.jpg',{type:'image/jpeg'});
+  const data={storageVersion:2,retailers:[],locations:[],products:[]};
+  const snapshot=vi.fn(),submit=vi.fn();
+  const props={photo,initialSnapshot:{result:{text:'NORMA\nReis 1,99 € A\nSumme 1,99 €',confidence:60}},
+    onSnapshot:snapshot,onClose:vi.fn(),onRetake:vi.fn(),purchaseData:data,onNormalizedPurchase:submit};
+  const view=render(<ReceiptPreparation {...props}/>);
+  const id=snapshot.mock.calls.at(-1)[0].normalizedDraft.id;
+  fireEvent.change(screen.getByLabelText('Datum'),{target:{value:'2027-01-02'}});
+  fireEvent.change(screen.getByLabelText('Beschreibung'),{target:{value:'Corrected rice'}});
+  fireEvent.click(screen.getByText('Leser, Format und Wiederherstellung'));
+  fireEvent.change(screen.getByLabelText(i18n.forLocale('de').t('receipts.review.format')),{target:{value:'NORMA'}});
+  const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+  fireEvent.click(screen.getByRole('button',{name:i18n.forLocale('de').t('receipts.review.reparse')}));
+  expect(snapshot.mock.calls.at(-1)[0].formDraft).toMatchObject({id,date:'2027-01-02',lines:[{description:'Corrected rice'}]});
+  fireEvent.click(screen.getByRole('button',{name:i18n.forLocale('de').t('receipts.review.reparse')}));
+  confirm.mockRestore();
+  const latest=snapshot.mock.calls.at(-1)[0];
+  expect(latest.normalizedDraft.id).toBe(id);
+  expect(latest.formDraft.id).toBe(id);
+  expect(latest.retailerOverride).toBe('NORMA');
+  fireEvent.change(screen.getByLabelText('Datum'),{target:{value:'2027-01-03'}});
+  const saved=snapshot.mock.calls.at(-1)[0];
+  view.unmount();
+  render(<ReceiptPreparation {...props} initialSnapshot={saved}/>);
+  expect(screen.getByLabelText('Datum').value).toBe('2027-01-03');
+  expect(screen.getByLabelText('Geschäft').value).toBe('NORMA');
+  expect(snapshot.mock.calls.at(-1)[0].formDraft.id).toBe(id);
+  expect(submit).not.toHaveBeenCalled();
 });

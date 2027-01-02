@@ -1210,6 +1210,22 @@ export const de = {
     'wake.unsupported': 'Bildschirm aktiv halten nicht unterstützt'
   },
   receipts: {
+    'prepare.discardReview': "Die aktuelle Prüfung und deine Änderungen werden verworfen. Möchtest du schließen?",
+    'prepare.readerOptions': "Leser, Format und Wiederherstellung",
+    'prepare.retakeReview': "Die aktuelle Prüfung und deine Änderungen werden verworfen. Foto neu aufnehmen?",
+    'prepare.reviewOverview': "Prüfübersicht",
+    'prepare.reviewProgress': "Positionen bereit: {ready} · zu klären: {remaining}",
+    'prepare.balanceUnknown': "Gesamtsumme noch nicht prüfbar",
+    'prepare.discountPending': "Rabatte zu klären: {count}",
+    'prepare.assignedProduct': "Zugeordnet: {name}",
+    'prepare.issue.description': "Bezeichnung fehlt",
+    'prepare.issue.amount': "Betrag prüfen",
+    'prepare.issue.destination': "Zuordnung fehlt",
+    'prepare.issue.product': "Produktzuordnung prüfen",
+    'prepare.issue.location': "Lagerort prüfen",
+    'prepare.issue.quantity': "Anzahl prüfen",
+    'prepare.issue.package': "Verpackungsinhalt prüfen",
+
     "invoice.close": "Rechnung schließen",
     "invoice.open": "PDF-Rechnung importieren",
     "invoice.heading": "Lieferrechnung prüfen",

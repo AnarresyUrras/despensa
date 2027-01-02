@@ -1661,6 +1661,22 @@ export const en = {
     'wake.unsupported': 'Keeping the screen on isn\'t supported'
   },
   receipts: {
+    'prepare.discardReview': "The current review and edits will be discarded. Close the review?",
+    'prepare.readerOptions': "Readers, format and recovery",
+    'prepare.retakeReview': "The current review and edits will be discarded. Retake the photo?",
+    'prepare.reviewOverview': "Review overview",
+    'prepare.reviewProgress': "Lines ready: {ready} · to resolve: {remaining}",
+    'prepare.balanceUnknown': "Total cannot be reconciled yet",
+    'prepare.discountPending': "Discounts to resolve: {count}",
+    'prepare.assignedProduct': "Assigned: {name}",
+    'prepare.issue.description': "Description missing",
+    'prepare.issue.amount': "Check amount",
+    'prepare.issue.destination': "Destination missing",
+    'prepare.issue.product': "Check product assignment",
+    'prepare.issue.location': "Check location",
+    'prepare.issue.quantity': "Check quantity",
+    'prepare.issue.package': "Check package contents",
+
     "invoice.close": "Close invoice",
     "invoice.open": "Import PDF invoice",
     "invoice.heading": "Review delivery invoice",

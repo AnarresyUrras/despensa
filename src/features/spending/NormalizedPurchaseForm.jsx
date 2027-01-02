@@ -38,6 +38,49 @@ function cents(value, t, allowNegative = false) {
   return result;
 }
 
+// UI readiness only: the existing purchase validator is still authoritative.
+function receiptLineIssues(line, {data,store,locations,candidates,lineCents,discountCents}) {
+  const issues=[];
+  if(!String(line.description ?? '').trim()) issues.push('description');
+  try {
+    const amount=lineCents(line);
+    if((line.invoiceAdjustment==='deposit-return' && amount>0) || discountCents(line)>amount && !line.invoiceAdjustment) issues.push('amount');
+  } catch { issues.push('amount'); }
+  if(line.invoiceAdjustment){
+    if(line.destination!=='expense' || !['deposit-charge','deposit-return','delivery-fee'].includes(line.invoiceAdjustment))issues.push('destination');
+    return issues;
+  }
+  if(!['expense','existing','new'].includes(line.destination)) issues.push('destination');
+  if(line.destination==='existing'){
+    if(!data.products.some(product=>product.id===line.productId) || !isCurrentReceiptSuggestion(line,store,data)) issues.push('product');
+  }
+  if(line.destination==='new' && !line.allowNewVariant && candidates(line).length) issues.push('product');
+  if(['existing','new'].includes(line.destination)){
+    if(!locations.some(location=>location.id===line.locationId)) issues.push('location');
+    const count=Number(line.packageCount);
+    const measure=canonicalPackageMeasure(line.packSize,line.packUnit);
+    if(!Number.isSafeInteger(count) || count<1) issues.push('quantity');
+    if(!measure || (Number.isSafeInteger(count) && count>0 && measure.size*count>Number.MAX_SAFE_INTEGER)) issues.push('package');
+  }
+  return issues;
+}
+
+// Open actual unresolved lines on first display and when evidence becomes
+// newly invalid. Do not close a user's open editor as they type the last
+// missing value, or reopen a manually collapsed unchanged issue.
+function ReceiptLineDetails({issues,summary,children}){
+  const key=issues.join(',');
+  const ref=useRef(null);
+  const former=useRef(null);
+  useLayoutEffect(()=>{
+    if(ref.current && key && key!==former.current)ref.current.open=true;
+    former.current=key;
+  },[key]);
+  return <details ref={ref} className="receipt-line-fields">
+    <summary>{summary}</summary>{children}
+  </details>;
+}
+
 export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraftChange, onSubmit, onCancel, compactReceipt = false, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const restored = resumeDraft?.id && resumeDraft.id === initialDraft?.id ? resumeDraft : null;
@@ -81,6 +124,19 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
   }
   const change = (id, patch) => setLines(previous => previous.map(line => line.id === id ? { ...line, ...patch } : line));
   const candidates = line => getReceiptProductCandidates(line, store, data);
+  const discountCents=line=>discounts.filter(item=>discountTargets.get(item.id)===`line:${line.id}`).reduce((sum,item)=>sum+cents(item.amount,t),0);
+  const reviewIssues=compactReceipt ? lines.map(line=>receiptLineIssues(line,{data,store,locations,candidates,lineCents,discountCents})) : [];
+  const unresolvedCount=reviewIssues.filter(issues=>issues.length>0).length;
+  const unresolvedDiscounts=compactReceipt ? discounts.filter(discount=>{
+    const target=discountTargets.get(discount.id);
+    if(target==='coupon'){try{cents(discount.amount,t);return false;}catch{return true;}}
+    const line=lines.find(line=>target===`line:${line.id}` && !line.invoiceAdjustment);
+    if(!line)return true;
+    try{
+      const assigned=discountCents(line);
+      return assigned>lineCents(line);
+    }catch{return true;}
+  }).length : 0;
   function assign(line, destination, origin) {
     const clearDefault = destination === 'new' && line.packMetadataSource === 'product-default';
     const suggestion = compactReceipt && destination === 'new' && (clearDefault || (!line.packSize && !line.packUnit))
@@ -184,7 +240,15 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
   }
   return <><form className={'form-card card' + (initialDraft ? ' receipt-review-form' : '')} onSubmit={submit}>
     <h2>{t(initialDraft ? 'receipts.review.heading' : 'spending.form.heading')}</h2>
-    {compactReceipt && <p className="muted">{t('receipts.prepare.reviewInstructions')}</p>}
+    {compactReceipt && <>
+      <p className="muted">{t('receipts.prepare.reviewInstructions')}</p>
+      <section className="receipt-review-overview" aria-label={t('receipts.prepare.reviewOverview')}>
+        <p role="status">{t('receipts.prepare.reviewProgress',{ready:formats.formatNumber(lines.length-unresolvedCount),remaining:formats.formatNumber(unresolvedCount)})}</p>
+        <p role="status" data-reconciled={lines.length>0 && balance?.remaining===0 && unresolvedDiscounts===0}>{balance ? t('receipts.prepare.balance',{net:formats.formatEur(balance.net/100),remaining:formats.formatEur(balance.remaining/100)}) : t('receipts.prepare.balanceUnknown')}</p>
+        {lines.length>0 && balance?.remaining===0 && unresolvedDiscounts===0 && <small>{t('receipts.review.reconciled')}</small>}
+        {unresolvedDiscounts>0 && <p role="status">{t('receipts.prepare.discountPending',{count:formats.formatNumber(unresolvedDiscounts)})}</p>}
+      </section>
+    </>}
 
     <fieldset disabled={busy}>
       <label>{t('spending.field.date')}<input required type="date" value={date} onChange={event => setDate(event.target.value)}/></label>
@@ -194,11 +258,15 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
       {initialDraft && <label>{t('spending.field.expectedTotal')}<input readOnly={Boolean(invoice)} required inputMode="decimal" value={expectedTotal} onChange={event => setExpectedTotal(event.target.value)}/></label>}
       {invoice && <p className="notice">{t('receipts.invoice.paymentSplit',{bonus:formats.formatEur(invoice.bonusCents/100),card:formats.formatEur(invoice.cardCents/100)})}</p>}
       {lines.map((line, index) => {
-        if(invoice && line.invoiceAdjustment) return <fieldset key={line.id} className="receipt-review-line">
+        if(invoice && line.invoiceAdjustment) return <fieldset key={line.id} className="receipt-review-line" data-receipt-ready={!reviewIssues[index]?.length}>
           <legend>{t('receipts.prepare.lineNumber',{count:formats.formatNumber(index+1)})}</legend>
           <div className="receipt-line-summary"><strong>{line.description}</strong><span>{formats.formatEur(Number(line.amount))}</span></div>
           <small>{t('receipts.invoice.adjustment')}</small>
         </fieldset>;
+        const issues = reviewIssues[index] ?? [];
+        let displayAmount=t('receipts.review.notDetected');
+        try{displayAmount=formats.formatEur(lineCents(line)/100);}catch{/* Invalid amounts are unresolved, not a quoted price. */}
+        const needsReview = issues.length > 0;
         const destinationControl = (
         <label>{t('spending.field.destination')}<select required value={line.destination} onChange={event => {
           assign(line, event.target.value, event.target);
@@ -248,6 +316,7 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
         <Button type="button" disabled={lines.length === 1} onClick={() => setLines(previous => previous.filter(item => item.id !== line.id))}>{t('spending.form.removeLine')}</Button>
         </>;
         return <fieldset key={line.id} className={initialDraft ? 'receipt-review-line' : undefined}
+          data-receipt-ready={compactReceipt ? !needsReview : undefined}
           onInvalidCapture={event => {
             const details = event.target.closest('details');
             if (details) details.open = true;
@@ -255,24 +324,25 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
           {initialDraft && <legend>{t('receipts.prepare.lineNumber', { count: formats.formatNumber(index + 1) })}</legend>}
           {compactReceipt ? <>
             <div className="receipt-line-summary"><strong>{line.description || t('spending.form.unnamed')}</strong>
-              <span>{line.amount ? formats.formatEur(Number(String(line.amount).replace(',', '.'))) : t('receipts.review.notDetected')}</span>
+              <span>{displayAmount}</span>
             </div>
             {line.receiptKind === 'deposit' && <small>{t('receipts.prepare.depositLine')}</small>}
             {line.receiptQuantity && line.destination !== 'expense' && <small>{t('receipts.prepare.quantityHint', { count: line.receiptQuantity })}</small>}
-            {destinationControl}
-            {line.destination === 'existing' && line.suggestedProductId && <div className="notice">
-              <small>{t('spending.quick.recognized', { name: data.products.find(product => product.id === line.productId)?.name ?? line.description })}</small>
+            {needsReview && <small className="receipt-line-issues">{issues.map(issue=>t('receipts.prepare.issue.'+issue)).join(' · ')}</small>}
+            {line.destination === 'existing' && <div className={needsReview ? 'notice' : 'receipt-recognized-summary'}>
+              <small>{t(line.suggestedProductId ? 'spending.quick.recognized' : 'receipts.prepare.assignedProduct', { name: data.products.find(product => product.id === line.productId)?.name ?? line.description })}</small>
               {line.locationId && <small> · {locations.find(location => location.id === line.locationId)?.displayName ?? locations.find(location => location.id === line.locationId)?.name ?? ''}</small>}
-              {line.packSize && line.packUnit && <small> · {line.packSize} {line.packUnit}</small>}
+              {line.packSize && line.packUnit && <small> · {line.packageCount ? line.packageCount + ' × ' : ''}{line.packSize} {line.packUnit}</small>}
               {!isCurrentReceiptSuggestion(line, store, data) && <Button type="button" variant="outline" onClick={() => change(line.id, { suggestedProductId: null })}>{t('spending.quick.confirmChangedMatch')}</Button>}
-              {!line.packageCount && <Button type="button" variant="outline" onClick={() => change(line.id, { packageCount: '1' })}>{t('spending.quick.onePackage')}</Button>}
+              {line.suggestedProductId && !line.packageCount && <Button type="button" variant="outline" onClick={() => change(line.id, { packageCount: '1' })}>{t('spending.quick.onePackage')}</Button>}
             </div>}
             {line.destination === '' && candidates(line).map(product => <Button key={product.id} type="button" variant="outline" onClick={() => linkExisting(line, product)}>{t('spending.quick.useExisting', { name: product.name })}</Button>)}
             {line.destination === '' && <Button type="button" variant="outline" onClick={event => assign(line, 'new', event.currentTarget)}>{t('spending.form.newProduct')}</Button>}
-            <details className="receipt-line-fields" ref={node => { if (node && !line.description.trim()) node.open = true; }}>
-              <summary>{t('receipts.prepare.editLine')}</summary>
+            {!needsReview && line.destination!=='existing' && <small>{t(line.destination==='expense'?'spending.form.expenseOnly':'spending.form.newProduct')}</small>}
+            <ReceiptLineDetails issues={issues} summary={t('receipts.prepare.editLine')}>
+              {destinationControl}
               {lineFields}
-            </details>
+            </ReceiptLineDetails>
           </> : <>{destinationControl}{lineFields}</>}
         </fieldset>;
       })}
@@ -301,7 +371,7 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
       <label>{t('spending.field.coupon')}<input required inputMode="decimal" value={coupon} onChange={event => setCoupon(event.target.value)}/></label>
       {!invoice && <label><input type="checkbox" checked={allowDuplicate} onChange={event => setAllowDuplicate(event.target.checked)}/> {t('spending.form.allowDuplicate')}</label>}
     </fieldset>
-    {balance && <p className="notice" role="status">{t('receipts.prepare.balance', { net: formats.formatEur(balance.net / 100), remaining: formats.formatEur(balance.remaining / 100) })}</p>}
+    {balance && !compactReceipt && <p className="notice" role="status">{t('receipts.prepare.balance', { net: formats.formatEur(balance.net / 100), remaining: formats.formatEur(balance.remaining / 100) })}</p>}
     {error && <p role="alert">{error}</p>}
     <div className={initialDraft ? 'receipt-review-actions' : undefined}>
       <Button type="button" variant={initialDraft ? 'secondary' : 'primary'} disabled={busy} onClick={onCancel}>{t('common.actions.cancel')}</Button>
