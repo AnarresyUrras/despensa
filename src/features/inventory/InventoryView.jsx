@@ -143,6 +143,10 @@ function InventoryContents({
     addStock(event, change);
   }
 
+  function scanFromEntry() {
+    onScan(kitchenActive && selectedLocation !== 'all' ? selectedLocation.slice('location:'.length) : undefined);
+  }
+
   function openProductEntry(locationId, focus = false) {
     const destination = locations.some(location => location.id === locationId) ? locationId : null;
     setStockForm(previous => ({ ...previous,
@@ -462,6 +466,8 @@ function InventoryContents({
         <div className="inventory-section-nav">{desktop && renderDesktopViewControl ? renderDesktopViewControl(
           desktopKitchen ? 'kitchen' : stockView, selectDesktopView) : viewControl}
           {desktopKitchen && <div className="kitchen-top-filters">{inventoryFilters}</div>}
+          {desktopKitchen && entryUnified && <button type="button" className="primary inventory-kitchen-scan" onClick={scanFromEntry}
+            aria-label={t('inventory.scan.title')}><ScanLine size={18} aria-hidden="true"/> {t('inventory.scan.title')}</button>}
         </div>
       </div>
 
@@ -477,7 +483,7 @@ function InventoryContents({
                     type="button"
                     className="primary"
                     aria-label={t('inventory.scan.title')}
-                    onClick={() => onScan(kitchenActive && selectedLocation !== 'all' ? selectedLocation.slice('location:'.length) : undefined)}
+                    onClick={scanFromEntry}
                   >
                     <ScanLine size={18} aria-hidden="true"/> <span className="inventory-desktop-label">{t('inventory.scan.title')}</span><span className="inventory-mobile-label" aria-hidden="true">{t('inventory.scan.compact')}</span>
                   </button>

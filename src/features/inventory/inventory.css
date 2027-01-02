@@ -1230,3 +1230,12 @@
     grid-column: 4;
   }
 }
+
+/* Desktop kitchen intentionally hides the pantry-entry card. Keep its scanner
+   directly available in the workspace header; the cabinet owns Add. */
+.inventory-kitchen-scan {
+  min-height: var(--touch-target);
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

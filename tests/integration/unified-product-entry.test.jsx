@@ -69,7 +69,14 @@ test.each([false, true])('selected cabinet plus preselects mapped location, canc
     stockUnit: product.stockUnit, packSize: 400, packUnit: 'g', closed: 1, opened: 0 }), expect.any(Function));
   expect(addStock).not.toHaveBeenCalled();
   expect(startEdit).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Barcode scannen', exact: true }));
+  const desktopScan = document.querySelector('.inventory-kitchen-scan');
+  if (desktop) {
+    expect(desktopScan).toBeTruthy();
+    fireEvent.click(desktopScan);
+  } else {
+    expect(desktopScan).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Barcode scannen', exact: true }));
+  }
   expect(onScan).toHaveBeenCalledExactlyOnceWith(destination.id);
 });
 
