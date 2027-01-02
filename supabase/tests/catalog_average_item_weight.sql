@@ -85,3 +85,5 @@ BEGIN
 END
 $test$;
 ROLLBACK;
+
+SELECT 'PASS: catalog average item grams set/preserve/clear, stale and invalid writes denied; stock/history unchanged';
