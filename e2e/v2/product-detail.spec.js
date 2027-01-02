@@ -39,6 +39,17 @@ test('canonical product detail from kitchen shows all placements and usual price
   const cabinet = page.getByRole('button', { name: /^Fixture detail wall – Fixture cupboard:.*Plan/ });
   await cabinet.click();
   const kitchen = page.getByRole('region', { name: 'Produkte der Küche' });
+  const disclosure = button(kitchen, 'Produkt ein- oder ausklappen: ' + name);
+  await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
+  await expect(button(kitchen, 'Details: ' + name)).toHaveCount(0);
+  const search = kitchen.getByRole('searchbox', { name: 'In diesem Möbel suchen…' });
+  await search.fill('does not match');
+  await expect(disclosure).toHaveCount(0);
+  await search.fill('CONTEXTUAL RICE');
+  await expect(disclosure).toBeVisible();
+  await expect(cabinet).toHaveAttribute('aria-pressed', 'true');
+  expect(await rows('stock')).toEqual(beforeStock);
+  await disclosure.click();
   const opener = button(kitchen, 'Details: ' + name);
   await opener.click();
   const detail = page.getByRole('dialog', { name, exact: true });

@@ -34,6 +34,10 @@ test('opens the exact product from the kitchen, retains the selected wall and re
     productDetail={{ products, renderPriceEditor }} {...{ saveStock, consumeStock, deleteStock }}/>);
   const cabinet = screen.getByRole('button', { name: /^Fixture wall – Cupboard A:.*Plan/ });
   fireEvent.click(cabinet);
+  const disclosure = screen.getByRole('button', { name: 'Produkt ein- oder ausklappen: Fictional beans' });
+  expect(disclosure.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByRole('button', { name: 'Details: Fictional beans' })).toBeNull();
+  fireEvent.click(disclosure);
   const opener = screen.getByRole('button', { name: 'Details: Fictional beans' });
   opener.focus();
   fireEvent.click(opener);

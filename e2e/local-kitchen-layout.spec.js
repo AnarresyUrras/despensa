@@ -78,7 +78,7 @@ test('mobile provides a compact cabinet selector and wall selection without a re
 });
 
 
-test('mapped cupboard expands the existing stock cards beside desktop and below mobile without inner scroll', async ({ page }, testInfo) => {
+test('mapped cupboard shows an alphabetical compact list beside desktop and below mobile without inner scroll', async ({ page }, testInfo) => {
   const mobile = testInfo.project.name === 'chromium-mobile';
   await page.setViewportSize(mobile ? { width: 360, height: 800 } : { width: 1490, height: 770 });
   await page.goto('/');
@@ -114,10 +114,23 @@ test('mapped cupboard expands the existing stock cards beside desktop and below 
   await first.click();
   await expect(first).toHaveAttribute('aria-pressed', 'true');
   await expect(first).toHaveAttribute('aria-controls', await results.getAttribute('id'));
-  const products = results.locator('.inventory-product');
+  const products = results.locator('.kitchen-stock-item');
   await expect(results.getByRole('heading', { name: 'Fixture wall – Schrank 1', exact: true })).toHaveCount(1);
   await expect(results.getByRole('heading', { name: 'Fixture wall – Schrank 1', exact: true, level: 3 })).toBeVisible();
   await expect(products).toHaveCount(2);
+  await expect(products.locator('.kitchen-stock-toggle')).toHaveText(['Fictional pasta', 'Fictional rice']);
+  await expect(results.locator('.inventory-product:visible')).toHaveCount(0);
+  const search = results.getByRole('searchbox', { name: 'In diesem Möbel suchen…' });
+  await search.fill('RIC');
+  await expect(products.locator('.kitchen-stock-toggle')).toHaveText(['Fictional rice']);
+  await expect(results.getByText('Fictional pasta', { exact: true })).toHaveCount(0);
+  await search.fill('');
+  await expect(products).toHaveCount(2);
+  await button(results, 'Produkt ein- oder ausklappen: Fictional rice').click();
+  await expect(results.locator('.inventory-product:visible')).toHaveCount(1);
+  await expect(button(results, 'Geschlossene Packung verbrauchen: Fictional rice')).toBeEnabled();
+  await button(results, 'Produkt ein- oder ausklappen: Fictional rice').click();
+  await expect(results.locator('.inventory-product:visible')).toHaveCount(0);
   await expect(results.getByText('Fictional rice', { exact: true })).toBeVisible();
   await expect(results.getByText('Fictional pasta', { exact: true })).toBeVisible();
   await expect(results.getByText('Fictional oats', { exact: true })).toHaveCount(0);
@@ -135,8 +148,8 @@ test('mapped cupboard expands the existing stock cards beside desktop and below 
     expect(Math.abs(resultsRect.y - stage.y)).toBeLessThanOrEqual(2);
     const a = await products.nth(0).boundingBox();
     const b = await products.nth(1).boundingBox();
-    expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(2);
-    expect(a.x).not.toBe(b.x);
+    expect(Math.abs(a.x - b.x)).toBeLessThanOrEqual(2);
+    expect(b.y).toBeGreaterThanOrEqual(a.y + a.height);
   } else {
     expect(resultsRect.y).toBeGreaterThanOrEqual(planRect.y + planRect.height);
     const a = await products.nth(0).boundingBox();
@@ -145,7 +158,8 @@ test('mapped cupboard expands the existing stock cards beside desktop and below 
     expect(b.y).toBeGreaterThanOrEqual(a.y + a.height);
   }
   await second.click();
-  await expect(results.locator('.inventory-product')).toHaveCount(1);
+  await expect(results.locator('.kitchen-stock-item')).toHaveCount(1);
+  await expect(search).toHaveValue('');
   await expect(results.getByText('Fictional oats', { exact: true })).toBeVisible();
   await expect(results.getByText('Fictional rice', { exact: true })).toHaveCount(0);
   await expect(results.getByRole('heading', { name: 'Fixture wall – Second cupboard', exact: true })).toBeVisible();

@@ -34,3 +34,16 @@ export function filterInventoryGroups(groups, { search, location, status, isEdit
   });
   return { visibleGroups, matchCount };
 }
+
+// The cabinet search is local to the selected location; keep any open editor
+// visible and preserve exact stock identity. Accent-insensitive name matching.
+export function filterCabinetProducts(items, query, isEditing, locale) {
+  const nameKey = value => String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
+  const needle = nameKey(query);
+  const matches = items.filter(item => nameKey(item.name).includes(needle));
+  const ids = new Set(matches.map(item => item.id));
+  const collator = new Intl.Collator(locale, { sensitivity: 'base', numeric: true });
+  const visible = items.filter(item => ids.has(item.id) || isEditing(item.id));
+  visible.sort((a, b) => collator.compare(a.name, b.name) || String(a.id).localeCompare(String(b.id)));
+  return { items: visible, matchCount: matches.length };
+}
