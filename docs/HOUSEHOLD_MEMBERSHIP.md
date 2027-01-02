@@ -326,3 +326,26 @@ cart reconciliation, exact receipt replay, accounting void preservation, foreign
 membership and retired-session rejection, isolated unmarked home compatibility,
 and zero fixture residue. Physical-device operation and production activation
 are not tested or authorized by this staging work.
+
+### Strict freezer extension (staged, inactive)
+
+Migration `20270316_household_strict_freezer_cutoff.sql` expands the same
+fourteen-route private typed scope to twenty routes: freezer layout mutation,
+freezer batch creation, portion adjustment, portion transfer, frozen ingredient
+metadata edit, and batch clearing. Original session guards, lock order, exact
+business validation, transaction receipts, function ownership/config/grants,
+and compatibility for unmarked homes remain unchanged. The layout guard follows
+the original household existence check so its PL/pgSQL `FOUND` semantics are
+preserved. The shared creator helper still has the independent private
+V2-transaction marker authorization; an old alias cannot forge it.
+
+The previous fourteen-route constraint, fixed gateway bodies, and all six
+sources are fingerprinted; expanded registries must remain empty. No marker is
+activated. Disposable SQL and real isolated Auth CI fixtures cover all six
+routes, legacy receipt non-adoption, direct denial, fresh membership after
+retirement, exact replay, stale snapshots, portion conservation, ingredient
+metadata, and privacy of the marker. Local partial PostgreSQL additionally
+covers five actual writes, creation direct denial and scoped input validation;
+the complete batch creation uses the shared helper available in full CI.
+The cooking lifecycle still has separate shared aliases, plans, and write paths
+and must not be regarded as a complete strict revocation boundary yet.
