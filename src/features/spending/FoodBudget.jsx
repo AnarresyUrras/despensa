@@ -3,6 +3,7 @@ import { Button } from '../../components/ui/Button.jsx';
 import { shiftMonth, today } from '../../utils/dates.js';
 import { isFreezerIngredient } from '../../domain/freezerItemType.js';
 import { CategoryClassificationEditor, ExpenseBreakdown } from './ExpenseBreakdown.jsx';
+import { estimateRecipeCost } from '../recipes/recipeCost.js';
 import { useFoodBudgetSettings } from './useFoodBudgetSettings.js';
 import {
   aggregateBudgetPurchases, basketComparison, basketEstimate, budgetCsv, budgetMonthRange,
@@ -136,7 +137,7 @@ function exportReport({ range, report, waste, formats, t }) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function FoodBudget({ client, data, purchases, month, confirmed, t, formats }) {
+export function FoodBudget({ client, data, purchases, month, confirmed, recipeCostContext, t, formats }) {
   const { snapshot, problem, saving, save, retry } = useFoodBudgetSettings(client, data.householdId);
   const [editing, setEditing] = useState(null);
   const [customRange, setCustomRange] = useState(null);
@@ -186,7 +187,8 @@ export function FoodBudget({ client, data, purchases, month, confirmed, t, forma
   const recipes = data.freezerMeals.filter(meal => !isFreezerIngredient(meal));
   const recipe = recipes.find(meal => meal.id === recipeId);
   const servings = servingInput ? Number(servingInput) : recipe?.recipeServings;
-  const cost = recipe ? recipeEstimate(recipe, data, index, now, servings) : null;
+  const cost = recipe ? (recipeCostContext === undefined ? recipeEstimate(recipe, data, index, now, servings) :
+    estimateRecipeCost(recipe, recipeCostContext, servings)) : null;
   return <section className="card food-budget" aria-label={t('budget.heading')}>
     <div className="budget-title"><h2>{t('budget.heading')}</h2>
       <Button variant="outline" onClick={() => setEditing(editing ? null : snapshot)} aria-expanded={Boolean(editing)} disabled={saving}>{t('budget.configure')}</Button>
@@ -260,6 +262,7 @@ export function FoodBudget({ client, data, purchases, month, confirmed, t, forma
           onChange={event => setServingInput(event.target.value)}/></label>}
       </div>
       {cost && <>
+        <p className="muted">{t('recipeCost.estimateHint')}</p>
         <CostSummary result={cost} t={t} formats={formats}/>
         {cost.ignoredCount > 0 && <small>{t('recipeCost.excludedCount',{count:formats.formatNumber(cost.ignoredCount)})}</small>}
         <dl className="budget-values">

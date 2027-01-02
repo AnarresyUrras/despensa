@@ -921,8 +921,8 @@ function App({ localeCatalogs } = {}) {
 
   const recipeCostContext = useMemo(() => data.storageVersion === 2 ? (createRecipeCostContext(confirmedData, {
     householdId: household?.id, confirmed: cloudReady && expenseVoids.confirmed,
-    voided: expenseVoids.ids, cutoff: todayStr
-  }) ?? null) : undefined, [data.storageVersion, confirmedData, household?.id, cloudReady, expenseVoids.confirmed, expenseVoids.ids, todayStr]);
+    voided: expenseVoids.ids, cutoff: todayStr, pricing: normalizedOfferRead.pricing, pricingReady: normalizedOfferRead.ready
+  }) ?? null) : undefined, [data.storageVersion, confirmedData, household?.id, cloudReady, expenseVoids.confirmed, expenseVoids.ids, todayStr, normalizedOfferRead.pricing, normalizedOfferRead.ready]);
 
   const kitchenLayout = data.kitchenLayouts?.[0];
   const displayLocations = useMemo(() => withKitchenLocationNames(locations, kitchenLayout), [locations, kitchenLayout]);
@@ -1676,7 +1676,7 @@ function App({ localeCatalogs } = {}) {
               confirmedData.householdId === household?.id ? confirmedData : null}
             budgetClient={cloudReady ? supabase : null} budgetScope={session?.user?.id && household?.id ? session.user.id + ":" + household.id : null}
             expensesConfirmed={expenseVoids.confirmed}
-            priceHistory={priceHistory}
+            priceHistory={priceHistory} recipeCostContext={recipeCostContext}
             forecastData={forecastData} forecastContext={forecastContext} forecastItems={forecastItems}
             forecastPurchases={forecastPurchases} onNavigateShopping={() => navigateTo('shopping')}
             onVoidExpense={data.storageVersion === 2 && expenseVoids.confirmed && cloudReady ? request =>
