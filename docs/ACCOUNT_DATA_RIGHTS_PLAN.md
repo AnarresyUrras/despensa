@@ -148,6 +148,10 @@ appropriate household exports and a support request workflow.
 
 ## Stage B — closure prerequisites and confirmation
 
+The draft [private operator handling and closure preflight](ACCOUNT_RIGHTS_OPERATOR_RUNBOOK.md)
+records the next read-only diagnostic and manual workflow; it does not
+activate any account or household export or deletion.
+
 Show a non-mutating checklist scoped to the requesting verified account.
 Display household names and the person's role, pending local work, shared
 attachment impact, and any required ownership transfer. Do not expose
