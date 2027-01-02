@@ -347,7 +347,7 @@ test('an open manual pantry draft chooses a mapped cabinet or object without wri
   const before = await items(households, 'stock');
   await signIn(page, a);
   await nav(page, 'Vorrat');
-  await button(page, 'Manuell hinzufügen').click();
+  await button(page, 'Produkt hinzufügen').click();
   const form = page.getByRole('form', { name: 'Produkt manuell hinzufügen' });
   const destination = form.getByRole('combobox', { name: 'Lagerort', exact: true });
   await form.getByLabel('Produkt', { exact: true }).fill('Fixture manual beans');
@@ -370,7 +370,7 @@ test('an open manual pantry draft chooses a mapped cabinet or object without wri
   await expect(form.getByLabel('Geschlossene Packungen', { exact: true })).toHaveValue('3');
   await expect(form.getByLabel('Füllmenge', { exact: true })).toHaveValue('400');
   expect(await items(households, 'stock')).toEqual(before);
-  await button(form, 'Im Bestand speichern').click();
+  await form.getByRole('button', { name: /^(Neues Produkt im Bestand speichern|Im Bestand speichern)$/u }).click();
   await persisted(async () => (await items(households, 'product', 'Fixture manual beans'))[0]).toMatchObject({ name: 'Fixture manual beans', packSize: 400, packUnit: 'g' });
   const [product] = await items(households, 'product', 'Fixture manual beans');
   await persisted(async () => (await items(households, 'stock')).filter(row => row.productId === product.id)).toEqual([
@@ -380,7 +380,19 @@ test('an open manual pantry draft chooses a mapped cabinet or object without wri
   await nav(page, 'Vorrat');
   await button(page, 'Meine Küche').click();
   await page.getByRole('button', { name: /^Fixture manual wall – Fixture bowl:.*Plan/ }).click();
-  await expect(page.getByRole('region', { name: 'Produkte der Küche' }).getByText('Fixture manual beans', { exact: true })).toBeVisible();
+  const cabinetRegion = page.getByRole('region', { name: 'Produkte der Küche' });
+  await expect(cabinetRegion.getByText('Fixture manual beans', { exact: true })).toBeVisible();
+  const afterCreation = await items(households, 'stock');
+  await cabinetRegion.getByRole('button', { name: /Produkt hinzufügen: .*Fixture bowl/u }).click();
+  const entry = page.getByRole('form', { name: 'Produkt manuell hinzufügen' });
+  await expect(entry.getByLabel('Lagerort', { exact: true })).toHaveValue(second);
+  await entry.getByLabel('Produkt', { exact: true }).fill('Fixture manual beans');
+  await entry.getByRole('button', { name: 'Vorhandenes Produkt verwenden: Fixture manual beans' }).click();
+  const existing = page.getByRole('form', { name: 'Bestand für ein vorhandenes Produkt' });
+  await expect(existing.getByLabel('Zielort', { exact: true })).toHaveValue(second);
+  await existing.getByRole('button', { name: 'Vorhandenen Bestand bearbeiten' }).click();
+  await expect(cabinetRegion.getByLabel('Geschlossene Packungen', { exact: true })).toHaveValue('3');
+  expect(await items(households, 'stock')).toEqual(afterCreation);
 });
 
 test('two authenticated kitchen writers cannot create orphan automatic locations from the same layout', async ({ households }) => {

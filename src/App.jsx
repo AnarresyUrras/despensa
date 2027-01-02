@@ -1552,16 +1552,16 @@ function App({ localeCatalogs } = {}) {
               if (next !== 'kitchen') setSearch('');
             }} logCount={stockLogAll.length} resetSearch={false} showKitchen/>}
             setStockView={setStockView}
-            onScan={() => {
+            onScan={locationId => {
               const eligible = data.storageVersion === 2 ? pantryBarcodeLocations(locations) : locations;
-              setScanLocationId(previous => effectiveLocationId(previous, eligible));
+              setScanLocationId(previous => effectiveLocationId(locationId ?? previous, eligible));
               setScanTarget('stock');
             }} showStockForm={showStockForm} setShowStockForm={setShowStockForm}
             effectiveScanLocationId={data.storageVersion === 2 ? scanLocationId : effectiveScanLocationId} setScanLocationId={setScanLocationId} locations={locations}
             scanned={scanned} saveScanned={saveScanned} scanQty={scanQty} setScanQty={setScanQty} setScanned={setScanned}
             stockForm={stockForm} setStockForm={setStockForm} addStock={addStock}
             existingPantryStock={supabase && data.storageVersion === 2 ? {
-              products: data.products.filter(product => product.stockUnit), stock: data.stock,
+              products: data.products.filter(product => product.stockUnit), catalogProducts: data.products, stock: data.stock,
               locations: locations.filter(location => data.locations.some(raw => raw.id === location.id &&
                 raw.customName?.trim().toLowerCase() !== 'gefrierschrank')),
               save: (payload, close) => runInventoryWorkflow('create_existing_normalized_stock', payload, () => {

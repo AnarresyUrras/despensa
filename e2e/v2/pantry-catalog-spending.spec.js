@@ -42,12 +42,12 @@ test('creates a pantry location, saves and edits stock, then deletes both in the
   const location = await persisted(households, 'location', row => row.customName === locationName);
   const stockLocation = (await items(households, 'location')).find(row => row.type === 'cabinet');
   expect(stockLocation).toBeTruthy();
-  await button(page, 'Manuell hinzufügen').click();
+  await button(page, 'Produkt hinzufügen').click();
   const form = page.getByRole('form', { name: 'Produkt manuell hinzufügen' });
   await label(form, 'Produkt').fill(productName);
   await select(form, 'Lagerort').selectOption(stockLocation.id);
   await label(form, 'Geschlossene Packungen').fill('2');
-  await button(form, 'Im Bestand speichern').click();
+  await form.getByRole('button', { name: /^(Neues Produkt im Bestand speichern|Im Bestand speichern)$/u }).click();
   const product = await persisted(households, 'product', row => row.name === productName);
   const stock = await persisted(households, 'stock', row => row.productId === product.id && row.locationId === stockLocation.id && row.closed === 2);
   const region = await showLocation(page, 'Schrank '+stockLocation.number);
