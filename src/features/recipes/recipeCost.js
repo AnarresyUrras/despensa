@@ -2,6 +2,7 @@ import { recordedPriceIndex, recipeEstimate } from '../spending/budgetAnalytics.
 import { productPriceTimeline } from '../../domain/productPriceTimeline.js';
 import { projectNormalizedOffers } from '../catalog/normalizedOffers.js';
 import { normalizePackageMetadata } from '../../domain/stockPackageRules.js';
+import { explicitRecipePackageMeasure, isRecipeAverageCountUnit, explicitAverageCountLabel } from './recipePackageMeasure.js';
 import { parseQuantity } from './ingredientConversion.js';
 import { isFreezerIngredient } from '../../domain/freezerItemType.js';
 
@@ -35,7 +36,7 @@ export function createRecipeCostContext(data, { householdId, confirmed, voided, 
 
 export function estimateRecipeCost(meal, context, servings) {
   if (!context || !meal || isFreezerIngredient(meal)) return null;
-  return recipeEstimate(meal, context.data, context.index, context.cutoff, servings, context.usualPrices, context.averageItemWeights);
+  return recipeEstimate(meal, context.data, context.index, context.cutoff, servings, context.usualPrices, context.averageItemWeights, true);
 }
 
 // Only an existing explicit association is eligible; do not name-match a
@@ -49,8 +50,10 @@ export function recipeProductPricePlan(ingredient,context,line){
   const amount=parseQuantity(ingredient.qty);
   if(!raw || !(amount>0) || amount>Number.MAX_SAFE_INTEGER)return null;
   const sourceUnit=String(ingredient.unit??'').trim().toLowerCase();
-  const byCount=['','pieces','stk','stück'].includes(sourceUnit);
-  const physical=normalizePackageMetadata({packSize:amount,packUnit:sourceUnit==='pieces'?'Stk':sourceUnit});
+  const byCount=isRecipeAverageCountUnit(sourceUnit);
+  const packageMeasure=explicitRecipePackageMeasure(ingredient);
+  const physical=packageMeasure ? {packSize:packageMeasure.quantity,packUnit:packageMeasure.unit} :
+    normalizePackageMetadata({packSize:amount,packUnit:sourceUnit==='pieces'?'Stk':sourceUnit});
   // Blank count units only become grams after an entered average mass;
   // an existing piece package still needs an explicit recipe unit.
   const unknownPack=raw.packSize===null && raw.packUnit===null;
@@ -63,5 +66,7 @@ export function recipeProductPricePlan(ingredient,context,line){
   const pack=unknownPack;
   if(!needsWeight && !price && !pack)return null;
   const units=pack ? (byCount ? (physical.packUnit==='Stk'?['Stk','g']:['g']) : [physical.packUnit]) : undefined;
-  return {product,fields:{pack,weight:needsWeight,price,units,restrictWeightToGrams:true},retailers:context.data.retailers??[]};
+  return {product,fields:{pack,weight:needsWeight,price,units,restrictWeightToGrams:true},
+    ...(needsWeight && explicitAverageCountLabel(ingredient.unit) ? {countUnit:explicitAverageCountLabel(ingredient.unit)} : {}),
+    retailers:context.data.retailers??[]};
 }

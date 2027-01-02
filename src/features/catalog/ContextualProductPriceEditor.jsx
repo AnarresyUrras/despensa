@@ -14,7 +14,7 @@ const initialValues=product=>({
   usualRetailer:product.offerSnapshot?.usualRetailer??''
 });
 
-export function ContextualProductPriceEditor({product,fields={pack:true,weight:true,price:true},retailers=[],disabled=false,onSave,t,formats}){
+export function ContextualProductPriceEditor({product,fields={pack:true,weight:true,price:true},retailers=[],disabled=false,onSave,t,formats,countUnit}){
   const panelId=useId();
   const [observed,setObserved]=useState(null);
   const [values,setValues]=useState(null);
@@ -25,8 +25,9 @@ export function ContextualProductPriceEditor({product,fields={pack:true,weight:t
   const stale=observed && !sameObservedProductPrice(product,observed);
   if(!product?.normalizedProduct || !onSave)return null;
   const allowedUnits=fields.units??CATALOG_UNITS;
-  const action=t(fields.weight&&!fields.pack&&!fields.price?'catalog.contextual.enterWeight':
-    fields.price&&!fields.pack&&!fields.weight?'catalog.contextual.enterPrice':'catalog.contextual.edit');
+  const weightOnly=fields.weight&&!fields.pack&&!fields.price;
+  const action=t(weightOnly&&countUnit?'catalog.contextual.enterCountWeight':weightOnly?'catalog.contextual.enterWeight':
+    fields.price&&!fields.pack&&!fields.weight?'catalog.contextual.enterPrice':'catalog.contextual.edit',{unit:countUnit});
   const showWeight=fields.weight && (fields.pack ? values?.unit==='g' : product.normalizedProduct.packUnit==='g' || !fields.restrictWeightToGrams);
   function open(){
     setObserved(observeNormalizedOffer(product));
@@ -68,8 +69,9 @@ export function ContextualProductPriceEditor({product,fields={pack:true,weight:t
         <small>{t('catalog.contextual.packageHint')}</small>
       </>}
       {showWeight && <>
-        <label>{t('catalog.field.averageItemGrams')}<input type="number" min="0.001" step="any" value={values.averageItemGrams} onChange={change('averageItemGrams')}/></label>
+        <label>{countUnit?t('catalog.contextual.averageCountWeight',{unit:countUnit}):t('catalog.field.averageItemGrams')}<input type="number" min="0.001" step="any" value={values.averageItemGrams} onChange={change('averageItemGrams')}/></label>
         <small>{t('catalog.form.averageItemGramsHint')}</small>
+        {countUnit && <small>{t('catalog.contextual.averageCountHint',{unit:countUnit})}</small>}
       </>}
       {fields.price && <>
         <label>{t('catalog.field.usualPrice')}<input type="number" min="0.01" step="0.01" value={values.usualPrice} onChange={change('usualPrice')}/></label>

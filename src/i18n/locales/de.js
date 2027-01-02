@@ -264,6 +264,11 @@ export const de = {
     "category.offer": "Zielpreis erreicht"
   },
   recipeCost: {
+    "recipePackageMeasure": "Verwendet Verpackungsmengen aus dem Rezept",
+    "approximatePackageMeasure": "Verwendet ungefähre Verpackungsmengen aus dem Rezept",
+    "editQuantity": "Menge im Rezept korrigieren",
+    "editQuantityNamed": "Menge im Rezept korrigieren: {name}",
+
     "averageItemWeight": "Enthält durchschnittliche Stückgewichte",
     "associate": "Vorratsprodukt zuordnen",
     "associateNamed": "Vorratsprodukt zuordnen: {name}",
@@ -1838,6 +1843,10 @@ export const de = {
     'shortages.recipe': 'Rezept: {name}'
   },
   catalog: {
+    'contextual.enterCountWeight': "Stückgewicht angeben ({unit})",
+    'contextual.averageCountWeight': "Durchschnittsgewicht der Zähleinheit ({unit}) in g",
+    'contextual.averageCountHint': "Das Gewicht einer einzelnen Zähleinheit des Rezepts ({unit}) angeben, nicht das Gewicht der Packung oder einer ganzen Knolle.",
+
     'contextual.enterWeight': "Stückgewicht angeben",
     'contextual.enterPrice': "Üblichen Preis angeben",
     'contextual.actionNamed': "{action}: {name}",

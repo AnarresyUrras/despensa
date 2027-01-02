@@ -245,3 +245,33 @@ test('enters a compatible missing package and usual supermarket price together, 
   expect(recipe.recipeIngredients[1].productId).toBe(id);
   expect(screen.getByText('Ausgeschlossene Zutaten: 1')).toBeTruthy();
 });
+
+test('shows approximate recipe container amounts using the actual stated per-can quantity, not a different catalog package',()=>{
+  const produce={...data,products:[{id:'rice',packUnit:'g',packSize:500}],purchases:[]};
+  const context=createRecipeCostContext(produce,{householdId:'home',confirmed:true,voided:new Set(),cutoff:date,
+    pricing:new Map([['rice',{usualCents:250,targetCents:0,observations:[]}]])});
+  const byPack={...meal,recipeIngredients:[{name:'geschälte Tomaten (je ca. 400 g)',qty:2,unit:'Dosen',productId:'rice'}]};
+  const {rerender}=render(<RecipeCost meal={byPack} context={context} diagnostics {...locale('es')}/>);
+  expect(screen.getByText('Usa cantidades aproximadas por envase de la receta')).toBeTruthy();
+  expect(screen.getByText(/Estimación: 1,00\s*€ por porción/u)).toBeTruthy();
+  const edit=vi.fn();
+  rerender(<RecipeCost meal={{...byPack,recipeIngredients:[{...byPack.recipeIngredients[0],name:'Tomatoes (400 g)'}]}} context={context}
+    diagnostics onEditRecipeQuantity={edit} {...locale('es')}/>);
+  fireEvent.click(screen.getByText('Calcular precio por ración'));
+  fireEvent.click(screen.getByRole('button',{name:'Corregir cantidad en la receta: Tomatoes (400 g)'}));
+  expect(edit).toHaveBeenCalledOnce();
+  expect(produce.products[0].packSize).toBe(500);
+});
+
+test('names the specific counted clove unit in the contextual average-weight editor and uses confirmed grams',()=>{
+  const produce={...data,products:[{id:'rice',name:'Knoblauch',packUnit:'g',packSize:200}],purchases:[]};
+  const pricing=new Map([['rice',{usualCents:119,targetCents:0,observations:[]}]]);
+  const ctx=product=>createRecipeCostContext({...produce,products:[product]},{householdId:'home',confirmed:true,voided:new Set(),cutoff:date,pricing});
+  const byClove={...meal,recipeIngredients:[{name:'Knoblauch',qty:2,unit:'Zehen',productId:'rice'}]};
+  const {rerender}=render(<RecipeCost meal={byClove} context={ctx(produce.products[0])} diagnostics onSaveProductPrice={vi.fn()} {...locale('de')}/>);
+  fireEvent.click(screen.getByText('Preis pro Portion berechnen'));
+  fireEvent.click(screen.getByRole('button',{name:'Stückgewicht angeben (Zehen): Knoblauch'}));
+  expect(screen.getByLabelText('Durchschnittsgewicht der Zähleinheit (Zehen) in g')).toBeTruthy();
+  rerender(<RecipeCost meal={byClove} context={ctx({...produce.products[0],averageItemGrams:7})} diagnostics {...locale('de')}/>);
+  expect(screen.getByText(/Geschätzt 0,02\s*€ pro Portion/u)).toBeTruthy();
+});
