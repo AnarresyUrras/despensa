@@ -200,7 +200,7 @@ function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, 
   );
 }
 
-function CatalogProductEditor({ product, packageCorrection, formats, t, ...editProps }) {
+function CatalogProductEditor({ product, packageCorrection, renderFullEditor, formats, t, ...editProps }) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const savedProduct = packageCorrection?.data?.products?.find(candidate => candidate.id === product.id);
   const available = Boolean(product.normalizedProduct && savedProduct && packageCorrection?.data?.storageVersion === 2 &&
@@ -208,9 +208,13 @@ function CatalogProductEditor({ product, packageCorrection, formats, t, ...editP
   if (historyOpen && !available) setHistoryOpen(false);
   return <div className="ux07-catalog-editor">
     <div hidden={historyOpen && available}>
-      <EditForm {...editProps} t={t} renderActions={({ pending }) => available &&
+      {renderFullEditor && product.normalizedProduct ? renderFullEditor(product, {
+        initiallyOpen:true,onCancel:editProps.onCancel,renderExtra:({pending})=>available&&
+          <Button type="button" variant="outline" disabled={pending||packageCorrection.busy}
+            onClick={()=>setHistoryOpen(true)}>{t('purchasePackageCorrection.editHistory')}</Button>
+      }) : <EditForm {...editProps} t={t} renderActions={({ pending }) => available &&
         <Button type="button" variant="outline" disabled={pending || packageCorrection.busy}
-          onClick={() => setHistoryOpen(true)}>{t('purchasePackageCorrection.editHistory')}</Button>}/>
+          onClick={() => setHistoryOpen(true)}>{t('purchasePackageCorrection.editHistory')}</Button>}/>}
     </div>
     {historyOpen && available && <PurchasePackageCorrection product={product} {...packageCorrection} t={t} formats={formats}
       suggestedPackage={savedProduct} onCancel={() => setHistoryOpen(false)}/>}
@@ -220,7 +224,7 @@ function CatalogProductEditor({ product, packageCorrection, formats, t, ...editP
 export function OffersView({ initialSelectedId, initialPromotionId, catalogForm, setCatalogForm, locations, addCatalog, onScan, catalogCount,
   searchBox, catalogView, untrackedProducts = [], isEditing, cancelEdit, saveCatalog, shopsOf, lastPrice, offerStock,
   addToStock, openHistory, setOpenHistory, startEdit, deleteCatalog, verdictFor, offerPrice, setOfferPrice,
-  savePrice, buyProduct, deletePrice, normalizedData, normalizedOffersReady = true, priceHistory, priceHistoryDate, flyerConfirmedData, onNormalizedPurchase, promotions, packageCorrection, productStock, productFreezerLayouts, t: translator, formats: formatters }) {
+  savePrice, buyProduct, deletePrice, renderFullEditor, normalizedData, normalizedOffersReady = true, priceHistory, priceHistoryDate, flyerConfirmedData, onNormalizedPurchase, promotions, packageCorrection, productStock, productFreezerLayouts, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const display = catalogPresentation(t, formats);
   const ready = !normalizedData || normalizedOffersReady;
@@ -326,7 +330,7 @@ export function OffersView({ initialSelectedId, initialPromotionId, catalogForm,
             </button>)}
           </div>
         </section>
-        {selected && (isEditing(selected.product.id) ? <CatalogProductEditor key={selected.product.id} product={selected.product} packageCorrection={packageCorrection} formats={formats} fields={catalogFields(locations, t, retailers, normalizedData ? selected.product.offerSnapshot?.usualRetailer : selected.product.usualRetailer).filter(([field]) => normalizedData ? field !== 'bestPrice' && (field !== 'preparedYieldLiters' || selected.product.normalizedProduct?.packUnit === 'g') : !['averageItemGrams','preparedYieldLiters'].includes(field))} t={t} initial={{ ...selected.product,
+        {selected && (isEditing(selected.product.id) ? <CatalogProductEditor key={selected.product.id} product={selected.product} renderFullEditor={renderFullEditor} packageCorrection={packageCorrection} formats={formats} fields={catalogFields(locations, t, retailers, normalizedData ? selected.product.offerSnapshot?.usualRetailer : selected.product.usualRetailer).filter(([field]) => normalizedData ? field !== 'bestPrice' && (field !== 'preparedYieldLiters' || selected.product.normalizedProduct?.packUnit === 'g') : !['averageItemGrams','preparedYieldLiters'].includes(field))} t={t} initial={{ ...selected.product,
           ...(normalizedData ? {
             preparedYieldLiters: preparedLitersForPack(selected.product.normalizedProduct) ?? '',
             usualPrice: selected.product.offerSnapshot?.usualCents > 0 ? selected.product.offerSnapshot.usualCents / 100 : '',

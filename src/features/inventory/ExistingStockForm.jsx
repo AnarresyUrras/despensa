@@ -5,7 +5,7 @@ import { additionalPantryLocations, isExistingStockPayload } from '../../domain/
 import { isReservedPantryLocationName } from '../../domain/pantryLocationRename.js';
 import { remainingFromPercentage } from './stockPackageRules.js';
 
-export function ExistingStockForm({ products, stock, locations, save, close, initialProductId = '', initialLocationId = '', locationId, onLocationChange, onEditPlacement }) {
+export function ExistingStockForm({ products, stock, locations, save, close, initialProductId = '', initialLocationId = '', locationId, onLocationChange, onEditPlacement, onEditProduct }) {
   const { t, formats } = useInventoryLocale();
   const [form, set] = useState({ productId: initialProductId, locationId: initialLocationId, closed: '1', opened: '0',
     percent: '', min: '0', expiry: '' });
@@ -50,6 +50,7 @@ export function ExistingStockForm({ products, stock, locations, save, close, ini
           {alphabetical(products, formats.locale).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
       </label>
+      {product && onEditProduct && <button type="button" className="secondary" onClick={event => onEditProduct(product,event.currentTarget)}>{t('catalog.full.open')}</button>}
       <label>{t('inventory.existing.destination')}
         <select required value={selected} disabled={!product || !selectableLocations.length} onChange={event => change('locationId', event.target.value)}>
           <option value="">{t('inventory.existing.selectLocation')}</option>

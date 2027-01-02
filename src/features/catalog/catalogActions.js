@@ -1,3 +1,4 @@
+import { fullProductEdit } from './fullProductEdit.js';
 import { contextualProductPriceEdit } from './contextualProductPrice.js';
 import { effectiveLocationId, InvalidLegacyLocationError, legacyLocationName } from '../../domain/legacyLocationSelection.js';
 import { assertFormUnchanged } from '../../services/outbox/outboxReview.js';
@@ -111,6 +112,20 @@ export function createCatalogActions({
     return dispatchNormalized(payload);
   };
 
+  const saveFullProduct = input => {
+    if(!currentNormalized() || !normalizedOffers?.ready) return {validationError:t('catalog.validation.normalizedUnavailable')};
+    const current=dataRef.current;
+    const {payload,error,name}=fullProductEdit(input,current,normalizedOffers.pricing,normalizedOffers.locations??[]);
+    if(error)return {validationError:t(error,{name})};
+    const correction=inspectCatalogPackageCorrection(current,payload,true);
+    if(correction?.error)return {validationError:t(correction.error),blockingStocks:correction.blockingStocks};
+    if(correction){
+      if(correction.expectedStocks.length && !confirm(t('catalog.action.confirmPackageCorrection')))return {cancelled:true};
+      payload.expectedStocks=correction.expectedStocks;
+    }
+    return dispatchNormalized(payload);
+  };
+
   const saveCatalog = (id, f) => {
     if (currentNormalized()) {
       if (editing?.id !== id || !editing.observed) return fail('catalog.validation.normalizedOffer');
@@ -196,6 +211,7 @@ export function createCatalogActions({
     startNormalizedCatalogEdit,
     saveCatalog,
     saveContextualProductPrice,
+    saveFullProduct,
     addToStock,
     savePrice,
     deletePrice,

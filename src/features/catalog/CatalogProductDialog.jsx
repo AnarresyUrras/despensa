@@ -6,7 +6,7 @@ import { ProductPriceHistory } from '../pricing/PriceAnalysis.jsx';
 import { CatalogProductSummary } from './CatalogProductSummary.jsx';
 
 export function CatalogProductDialog({ product, fallbackName, stock, locations, freezerLayouts, priceHistory,
-  priceHistoryDate, renderPriceEditor, busy, onClose, getReturnFocus, t, formats }) {
+  priceHistoryDate, renderPriceEditor, renderProductEditor, initiallyOpen, onEditPlacement, busy, onClose, getReturnFocus, t, formats }) {
   const heading = useId();
   return <ModalSurface labelledBy={heading} onClose={onClose} closeDisabled={busy} getReturnFocus={getReturnFocus}
     className="catalog-product-dialog">
@@ -19,7 +19,7 @@ export function CatalogProductDialog({ product, fallbackName, stock, locations, 
     {!product ? <p role="status">{t('catalog.detail.unavailable')}</p> : <>
       <CatalogProductSummary product={product} stock={stock} locations={locations} freezerLayouts={freezerLayouts}
         showPackage t={t} formats={formats}/>
-      {renderPriceEditor?.(product)}
+      {renderProductEditor ? renderProductEditor(product,{initiallyOpen,locations,onEditPlacement,onCancel:initiallyOpen?onClose:undefined}) : renderPriceEditor?.(product)}
       {product.normalizedProduct && priceHistory !== undefined && <ProductPriceHistory product={product}
         observations={priceHistory} end={priceHistoryDate} t={t} formats={formats}/>}
       {!product.normalizedProduct && <details className="catalog-product-history">
