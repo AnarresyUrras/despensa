@@ -2204,6 +2204,22 @@ export const en = {
     'shortages.recipe': 'Recipe: {name}'
   },
   catalog: {
+    'full.open': "Edit product",
+    'full.barcode': "Barcode (EAN)",
+    'full.category': "Category",
+    'full.usage': "Use",
+    'full.stockUnit': "Stock unit",
+    'full.usage.ingredient': "Ingredient",
+    'full.usage.readyMeal': "Ready meal",
+    'full.usage.other': "Other",
+    'full.nameDuplicate': 'Product already exists: {name}.',
+    'full.barcodeInvalid': "Enter digits only for barcode.",
+    'full.barcodeDuplicate': "Barcode already belongs to {name}.",
+    'full.categoryInvalid': "Category no longer available.",
+    'full.stockUnitInvalid': "Select a unit for existing stock.",
+    'full.usageInvalid': "Invalid product use.",
+    'full.editOpenStock': "Edit opened stock: {name}",
+
     'mode.label': "Price view",
     'mode.tracking': "Track prices",
     'mode.promotions': "Current offers",

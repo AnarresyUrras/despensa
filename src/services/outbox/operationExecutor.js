@@ -198,10 +198,10 @@ function expectedReceiptRecords(record, operation, receipt) {
 
   const actual = validateRecords(receipt);
   if (operation.workflow === 'mutate_normalized_catalog_offer') {
-    const { id, product } = operation.request.p_payload;
+    const { id, product, expectedRecipes = [] } = operation.request.p_payload;
     if (typeof receipt.replayed !== 'boolean' || receipt.productId !== id ||
         receipt.deleted !== (product === null)) throw new Error('Invalid normalized catalog receipt');
-    requireExactRecords(actual, new Map([[id, 'product']]));
+    requireExactRecords(actual, new Map([[id, 'product'], ...expectedRecipes.map(row => [row.id, 'meal'])]));
     return actual;
   }
   if (operation.workflow === 'correct_normalized_purchase_packages') {

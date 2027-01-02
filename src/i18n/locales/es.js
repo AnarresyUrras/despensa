@@ -1867,6 +1867,22 @@ export const es = {
     'shortages.recipe': 'Receta: {name}'
   },
   catalog: {
+    'full.open': "Editar producto",
+    'full.barcode': "Código de barras (EAN)",
+    'full.category': "Categoría",
+    'full.usage': "Uso",
+    'full.stockUnit': "Unidad de existencias",
+    'full.usage.ingredient': "Ingrediente",
+    'full.usage.readyMeal': "Plato preparado",
+    'full.usage.other': "Otro",
+    'full.nameDuplicate': 'El producto ya existe: {name}.',
+    'full.barcodeInvalid': "Introduce solo dígitos en el código de barras.",
+    'full.barcodeDuplicate': "El código de barras ya pertenece a {name}.",
+    'full.categoryInvalid': "La categoría ya no está disponible.",
+    'full.stockUnitInvalid': "Elige la unidad de las existencias actuales.",
+    'full.usageInvalid': "Uso de producto no válido.",
+    'full.editOpenStock': "Editar existencias abiertas: {name}",
+
     'mode.label': "Vista de precios",
     'mode.tracking': "Seguimiento de precios",
     'mode.promotions': "Ofertas actuales",

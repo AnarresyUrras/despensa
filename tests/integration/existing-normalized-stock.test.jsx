@@ -64,3 +64,20 @@ it('does not expose barcodes even for same-name products and keeps option identi
   expect(save).toHaveBeenCalledWith(expect.objectContaining({productId:alternative.id,packSize:750}),expect.any(Function));
   expect(product.ean).toBe('1234'); expect(alternative.ean).toBe('9876');
 });
+
+it('opens product editing without losing the destination or pending stock amounts and submits corrected metadata',()=>{
+  const save=vi.fn(),edit=vi.fn(),close=vi.fn();
+  const props={stock:[],locations:places,initialProductId:product.id,close,save,onEditProduct:edit};
+  const {rerender}=render(<ExistingStockForm {...props} products={[product]}/>);
+  const [picker,location]=screen.getAllByRole('combobox');
+  fireEvent.change(location,{target:{value:second}});
+  fireEvent.change(screen.getAllByRole('spinbutton')[0],{target:{value:'4'}});
+  fireEvent.click(screen.getByRole('button',{name:'Produkt bearbeiten'}));
+  expect(edit).toHaveBeenCalledWith(product,expect.any(HTMLButtonElement));
+  expect(save).not.toHaveBeenCalled();
+  rerender(<ExistingStockForm {...props} products={[{...product,packUnit:'ml'}]}/>);
+  expect(picker.value).toBe(product.id);
+  expect(location.value).toBe(second);
+  fireEvent.submit(screen.getByRole('form'));
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({productId:product.id,locationId:second,closed:4,packUnit:'ml'}),close);
+});

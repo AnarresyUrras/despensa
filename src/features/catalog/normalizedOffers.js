@@ -149,13 +149,13 @@ export function normalizedOfferEdit(observed, draft, id, locations, retailers = 
 
 export function catalogPackageChanged({ expectedProduct, product }) {
   return Boolean(expectedProduct && product && (expectedProduct.packSize !== product.packSize ||
-    expectedProduct.packUnit !== product.packUnit));
+    expectedProduct.packUnit !== product.packUnit || expectedProduct.stockUnit !== product.stockUnit));
 }
 
 // Package contents belong to the product master, hence all current placements
 // share this correction. A complete stock snapshot makes the confirmation
 // conditional on those placements still being unchanged at commit time.
-export function inspectCatalogPackageCorrection(data, request) {
+export function inspectCatalogPackageCorrection(data, request, includeBlockingStocks = false) {
   if (!catalogPackageChanged(request)) return null;
   const expectedStocks = (data.stock ?? []).filter(stock => stock.productId === request.id)
     .map(stock => structuredClone(stock)).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -163,7 +163,7 @@ export function inspectCatalogPackageCorrection(data, request) {
   for (const stock of expectedStocks) {
     if (stock.openedRemaining !== null && (packSize === null || packUnit !== request.expectedProduct.packUnit ||
         stock.openedRemaining > stock.opened * packSize)) {
-      return { error: 'catalog.validation.packageRemainder' };
+      return { error: 'catalog.validation.packageRemainder', ...(includeBlockingStocks ? { blockingStocks: expectedStocks.filter(row => row.openedRemaining !== null && (packSize === null || packUnit !== request.expectedProduct.packUnit || row.openedRemaining > row.opened * packSize)) } : {}) };
     }
     if (packSize !== null && (stock.closed + stock.opened) * packSize > Number.MAX_SAFE_INTEGER) {
       return { error: 'catalog.validation.packageCapacity' };
@@ -231,7 +231,7 @@ export function normalizedOfferPurchaseDraft(product, shop, observation, makeId 
 export function isNormalizedCatalogOfferMutation(value) {
   const keys = ['id','expectedProduct','expectedOffer','product','offer'];
   if (!value || !keys.every(key => Object.hasOwn(value, key)) ||
-      Object.keys(value).some(key => !keys.includes(key) && key !== 'expectedStocks') ||
+      Object.keys(value).some(key => !keys.includes(key) && key !== 'expectedStocks' && key !== 'expectedRecipes') ||
       !productPattern.test(value.id) ||
       [value.expectedProduct, value.product].some(product => product !== null &&
         (product?.id !== value.id || !validPreparedYield(product.preparedYield) || (Object.hasOwn(product, 'averageItemGrams') &&
@@ -240,6 +240,11 @@ export function isNormalizedCatalogOfferMutation(value) {
   if (Object.hasOwn(value, 'expectedStocks') && (!catalogPackageChanged(value) || !Array.isArray(value.expectedStocks) ||
       value.expectedStocks.some(stock => !stock || typeof stock.id !== 'string' || stock.productId !== value.id) ||
       new Set(value.expectedStocks.map(stock => stock.id)).size !== value.expectedStocks.length)) return false;
+  if (Object.hasOwn(value, 'expectedRecipes') && (!value.expectedProduct || !value.product ||
+      value.expectedProduct.ean === value.product.ean || !Array.isArray(value.expectedRecipes) ||
+      value.expectedRecipes.some(meal => !meal || typeof meal.id !== 'string' || !['ingredients','recipeIngredients'].some(key =>
+        Array.isArray(meal[key]) && meal[key].some(row => row?.productId === value.id && row.productEan && row.productEan !== value.product.ean))) ||
+      new Set(value.expectedRecipes.map(meal => meal.id)).size !== value.expectedRecipes.length)) return false;
   const validOffer = offer => offer && Number.isSafeInteger(offer.usualCents) && offer.usualCents > 0 &&
     Number.isSafeInteger(offer.targetCents) && offer.targetCents >= 0 &&
     Array.isArray(offer.observations) && offer.observations.length <= 150 &&
