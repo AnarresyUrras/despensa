@@ -129,9 +129,14 @@ test('recommendations react to real peer stock changes, confirm one physical sho
     await page.reload();
     await openRecommendation();
     await expect(button(recommendation, 'Fehlmengen übernehmen')).toHaveCount(0);
-    await button(page, 'Einplanen').click();
-    await button(page, 'Kochsitzung 1 – frei').click();
+    const plansBefore = await rows(a.client, hid, 'plan');
+    await button(page, 'Kochen planen').click();
+    const cookingPlan = page.getByRole('region', { name: 'Kochsitzung auswählen', exact: true });
+    await expect(cookingPlan).toBeVisible();
+    expect(await rows(a.client, hid, 'plan')).toEqual(plansBefore);
+    await button(cookingPlan, 'Kochsitzung 1 – frei').click();
     await expect.poll(() => rows(a.client, hid, 'cook')).toEqual([expect.objectContaining({ mealId, slot: 1 })]);
+    expect(await rows(a.client, hid, 'plan')).toEqual(plansBefore);
     expect(await rows(a.client, hid, 'stock')).toEqual(stockBefore);
     expect(await rows(a.client, hid, 'shopping')).toHaveLength(1);
     expect(recipeContent(await rows(a.client,hid,'meal'))).toEqual(recipeContent(recipeBefore));

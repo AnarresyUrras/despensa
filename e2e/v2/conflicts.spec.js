@@ -31,12 +31,12 @@ test('two browser stock editors cannot overwrite a confirmed peer edit with a st
     expect(locations.error).toBeNull();
     const cabinet = locations.data.find(row => row.data.type === 'cabinet' && row.data.number === 1);
     expect(cabinet).toBeDefined();
-    await button(page, 'Manuell hinzufügen').click();
+    await button(page, 'Produkt hinzufügen').click();
     const creation = page.getByRole('form', { name: 'Produkt manuell hinzufügen' });
     await creation.getByLabel('Produkt', { exact: true }).fill(name);
     await creation.getByRole('combobox', { name: 'Lagerort', exact: true }).selectOption(cabinet.id);
     await creation.getByLabel('Geschlossene Packungen', { exact: true }).fill('2');
-    await button(creation, 'Im Bestand speichern').click();
+    await creation.getByRole('button', { name: /^(Neues Produkt im Bestand speichern|Im Bestand speichern)$/u }).click();
     const opener = await editor(page, name);
 
     const peer = await peerContext.newPage();
