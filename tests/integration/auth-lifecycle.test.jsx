@@ -15,6 +15,7 @@ const client = {
     updateUser: vi.fn()
   },
   from: vi.fn(),
+  rpc: vi.fn(),
   removeChannel: vi.fn()
 };
 let App;
@@ -120,6 +121,35 @@ describe('ARCH-05: Authentication event continuity', () => {
     };
     client.from.mockReturnValueOnce(query);
   }
+
+  test('account-profile download is hidden with the default rollout disabled, even for signed-in accounts', async () => {
+    vi.stubEnv('VITE_ACCOUNT_PROFILE_EXPORT', 'false');
+    client.auth.getSession.mockResolvedValueOnce({ data: { session: sessionFor('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') } });
+    mockNoMembership();
+    await act(async () => { render(<App />); });
+    expect(await screen.findByRole('heading', { name: 'Haushalt einrichten' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Einstellungen', exact: true }));
+    expect(await screen.findByText('Mein Konto')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Kontoprofil herunterladen (JSON)' })).toBeNull();
+    expect(client.rpc).not.toHaveBeenCalled();
+  });
+
+  test('explicit preview flag shows the profile-only settings action without a household and requests no data until click', async () => {
+    vi.stubEnv('VITE_ACCOUNT_PROFILE_EXPORT', 'true');
+    try {
+      client.auth.getSession.mockResolvedValueOnce({ data: { session: sessionFor('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') } });
+      mockNoMembership();
+      client.rpc.mockResolvedValueOnce({data:null,error:{code:'PT401'}});
+      await act(async () => { render(<App />); });
+      expect(await screen.findByRole('heading', { name: 'Haushalt einrichten' })).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Einstellungen', exact: true }));
+      const download = await screen.findByRole('button', { name: 'Kontoprofil herunterladen (JSON)' });
+      expect(client.rpc).not.toHaveBeenCalled();
+      await act(async () => { fireEvent.click(download); });
+      expect(client.rpc).toHaveBeenCalledExactlyOnceWith('export_own_account_profile');
+      expect(await screen.findByText(/Eine Sitzungserneuerung genügt nicht/)).toBeTruthy();
+    } finally { vi.stubEnv('VITE_ACCOUNT_PROFILE_EXPORT', 'false'); }
+  });
 
   test('a delayed login result cannot publish an error after the active identity changes', async () => {
     let resolveLogin;
