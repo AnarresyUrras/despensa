@@ -48,3 +48,14 @@
 .receipt-line-summary span { flex: none; }
 .receipt-line-fields > summary { cursor: pointer; min-height: var(--touch-target); align-content: center; color: var(--color-primary); }
 .receipt-line-fields[open] { display: grid; gap: var(--space-2); }
+.receipt-review-overview {
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-control);
+  padding: var(--space-2);
+  margin-block: var(--space-2);
+}
+.receipt-review-overview p { margin-block: var(--space-1); }
+.receipt-review-line[data-receipt-ready="true"] { padding: var(--space-2); gap: var(--space-1); }
+.receipt-review-line[data-receipt-ready="true"] legend { font-weight: 400; }
+.receipt-recognized-summary { display: flex; flex-wrap: wrap; gap: var(--space-1); min-width: 0; }
+.receipt-line-issues { font-weight: 600; }

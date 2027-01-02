@@ -55,14 +55,26 @@ function OriginalReceipt({ photo, t }) {
   </details>;
 }
 
+function draftReading(result, override, existingId) {
+  try {
+    const draft=createNormalizedReceiptDraft(parseReceiptOcr(result,{retailerOverride:override || null}));
+    return {draft:existingId ? {...draft,id:existingId} : draft, error:null};
+  } catch (error) {
+    return {draft:null,error};
+  }
+}
+
 export function ReceiptPreparation({
   photo, initialSnapshot = {}, onSnapshot, draftWarning = false, draftSaved = false, onRetake, onClose, catalog = [], locations = [], purchases = [], purchaseData,
   onConfirm, canConfirm = true, pending = false, busy = false, message = '', onRetry, syncControls, onNormalizedPurchase,
   t: translator, formats: formatters
 }) {
   const { t, formats } = useAppLocale(translator, formatters);
+  const normalized = purchaseData?.storageVersion === 2;
   const dialogRef = useRef(null);
   const headingRef = useRef(null);
+  const latestTranslator=useRef(t);
+  useLayoutEffect(()=>{latestTranslator.current=t;},[t]);
   const prepare = useMemo(() => createReceiptOcrPreparation(photo), [photo]);
   const [attempt, setAttempt] = useState(0);
   const restoredOcr = useRef(Boolean(initialSnapshot.result || initialSnapshot.error));
@@ -79,7 +91,14 @@ export function ReceiptPreparation({
   const [comparisonMessage, setComparisonMessage] = useState('');
   const [comparison, setComparison] = useState(() => initialSnapshot.comparisonAlternatives ? { photo, alternatives: initialSnapshot.comparisonAlternatives } : null);
   const [retailerOverride, setRetailerOverride] = useState(initialSnapshot.retailerOverride ?? '');
-  const [normalizedDraft, setNormalizedDraft] = useState(initialSnapshot.normalizedDraft ?? null);
+  const [requestedFormat,setRequestedFormat] = useState(initialSnapshot.retailerOverride ?? '');
+  const recognitionFormat=useRef(initialSnapshot.retailerOverride ?? '');
+  const recognitionDraftId=useRef(initialSnapshot.normalizedDraft?.id ?? null);
+  const [initialReview] = useState(() => initialSnapshot.normalizedDraft
+    ? {draft:initialSnapshot.normalizedDraft,error:null}
+    : normalized && initialSnapshot.result ? draftReading(initialSnapshot.result,initialSnapshot.retailerOverride) : {draft:null,error:null});
+  const [normalizedDraft, setNormalizedDraft] = useState(initialReview.draft);
+  const [reviewRevision,setReviewRevision] = useState(0);
   const [formDraft, setFormDraft] = useState(initialSnapshot.formDraft ?? null);
   const [legacyReviewDraft, setLegacyReviewDraft] = useState(initialSnapshot.legacyReviewDraft ?? null);
   const [paddleCandidate, setPaddleCandidate] = useState(initialSnapshot.paddleCandidate ?? null);
@@ -99,12 +118,11 @@ export function ReceiptPreparation({
   const [operationId, setOperationId] = useState(initialSnapshot.operationId ?? null);
   const [submitting, setSubmitting] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [saveError, setSaveError] = useState('');
+  const [saveError, setSaveError] = useState(() => initialReview.error ? receiptValidationMessage(initialReview.error,t) : '');
   const submissionRef = useRef(false);
   const shareRef = useRef(false);
   const [sharing, setSharing] = useState(false);
   const [shareError, setShareError] = useState('');
-  const normalized = purchaseData?.storageVersion === 2;
   const confirmed = saved || (normalizedDraft && purchases.some(purchase => purchase.id === normalizedDraft.id)) || (operationId !== null && purchases.some(purchase =>
     purchase.id === 'receipt:' + operationId && typeof purchase.receiptFingerprint === 'string'
   ));
@@ -181,21 +199,32 @@ export function ReceiptPreparation({
   function selectPaddle() {
     if(locked || !showReaderOptions || !paddleCandidate || !paddleParsed) return;
     try {
-      const next = normalizedDraft ? { ...createNormalizedReceiptDraft(paddleParsed), id:normalizedDraft.id } : null;
+      const next = normalized ? createNormalizedReceiptDraft(paddleParsed) : null;
+      if(next && normalizedDraft)next.id=normalizedDraft.id;
       setPaddlePrevious({ result,error,diagnostics,normalizedDraft,formDraft,legacyReviewDraft,retailerOverride });
       setResult(paddleCandidate);setError(false);setDiagnostics(paddleCandidate.tesseractDiagnostics??null);
       const previousReview=paddleCandidateReview[paddleCandidate.stage ?? 'legacy'];
       setNormalizedDraft(previousReview?.normalizedDraft ?? next);setFormDraft(previousReview?.formDraft ?? null);setLegacyReviewDraft(previousReview?.legacyReviewDraft ?? null);
-      if(previousReview)setRetailerOverride(previousReview.retailerOverride);setSaveError('');
+      if(previousReview){
+        setRetailerOverride(previousReview.retailerOverride);setRequestedFormat(previousReview.retailerOverride);
+        recognitionFormat.current=previousReview.retailerOverride;
+      }
+      setSaveError('');
     } catch (failure) { setPaddleMessage(receiptValidationMessage(failure,t)); }
   }
   function restorePaddleOriginal() {
     if(locked || operationId!==null || !paddlePrevious) return;
     setPaddleCandidateReview(previous=>({...previous,[result?.stage ?? 'legacy']:{normalizedDraft,formDraft,legacyReviewDraft,retailerOverride}}));
     setResult(paddlePrevious.result);setError(paddlePrevious.error);setDiagnostics(paddlePrevious.diagnostics);
-    setNormalizedDraft(paddlePrevious.normalizedDraft);setFormDraft(paddlePrevious.formDraft);
+    // Older persisted snapshots could contain a valid original reading that
+    // had never received the previous extra Review click.
+    const restored=normalized && !paddlePrevious.normalizedDraft && paddlePrevious.result
+      ? draftReading(paddlePrevious.result,paddlePrevious.retailerOverride,normalizedDraft?.id)
+      : {draft:paddlePrevious.normalizedDraft,error:null};
+    setNormalizedDraft(restored.draft);setFormDraft(paddlePrevious.formDraft);
     setLegacyReviewDraft(paddlePrevious.legacyReviewDraft);setRetailerOverride(paddlePrevious.retailerOverride);
-    setPaddlePrevious(null);setSaveError('');setPaddleMessage('');
+    setRequestedFormat(paddlePrevious.retailerOverride);recognitionFormat.current=paddlePrevious.retailerOverride;
+    setPaddlePrevious(null);setSaveError(restored.error ? receiptValidationMessage(restored.error,t) : '');setPaddleMessage('');
   }
 
   async function submit(payload) {
@@ -264,6 +293,12 @@ export function ReceiptPreparation({
     }
   }
 
+  function closeReview() {
+    if(submitting || busy || pending || submissionRef.current || shareRef.current) return;
+    if((normalizedDraft || legacyReviewDraft) && !window.confirm(t('receipts.prepare.discardReview'))) return;
+    close();
+  }
+
   function close() {
     paddleRef.current?.abort();
     if (submitting || busy || submissionRef.current || shareRef.current) return;
@@ -285,6 +320,15 @@ export function ReceiptPreparation({
   useEffect(() => {
     if (attempt === 0 && restoredOcr.current) return undefined;
     const controller = new AbortController();
+    const finishRecognition=value=>{
+      setResult(value);
+      if(normalized){
+        const outcome=draftReading(value,recognitionFormat.current,recognitionDraftId.current);
+        setNormalizedDraft(outcome.draft);
+        setFormDraft(null);
+        setSaveError(outcome.error ? receiptValidationMessage(outcome.error,latestTranslator.current) : '');
+      }
+    };
     async function recognizePrimary(){
       try {
         if(paddleReaderCompatible()){
@@ -310,12 +354,12 @@ export function ReceiptPreparation({
                     if(candidate?.tesseractDiagnostics)setDiagnostics(candidate.tesseractDiagnostics);
                     if(recovered.preferred){
                       setPrimaryFallback('quality');setPrimaryReader('tesseract');
-                      setPaddleCandidate(value);setResult(candidate);return;
+                      setPaddleCandidate(value);finishRecognition(candidate);return;
                     }
                     if(candidate)setPaddleCandidate(candidate);
                   }catch{if(controller.signal.aborted)return;}
                 }
-                setResult(value);return;
+                finishRecognition(value);return;
               }
             }catch{if(controller.signal.aborted)return;}
           }
@@ -324,7 +368,7 @@ export function ReceiptPreparation({
         setPrimaryFallback(true);setPrimaryReader('tesseract');
         const value=await recognizeReceipt(photo,{signal:controller.signal,strategy:'adaptive',prepare,
           onDiagnostics:report=>{if(!controller.signal.aborted)setDiagnostics(report);}});
-        if(!controller.signal.aborted)setResult({...value,engine:'tesseract',stage:'tesseract'});
+        if(!controller.signal.aborted)finishRecognition({...value,engine:'tesseract',stage:'tesseract'});
       }catch(cause){
         if(!controller.signal.aborted){
           const code=['OCR_INIT','OCR_IMAGE','OCR_READ','OCR_EMPTY'].includes(cause?.code)?cause.code:'OCR_UNKNOWN';
@@ -334,7 +378,7 @@ export function ReceiptPreparation({
     }
     void recognizePrimary();
     return () => controller.abort();
-  }, [photo, attempt, prepare]);
+  }, [photo, attempt, prepare, normalized]);
 
   // Queue the complete snapshot before the browser paints the edited review.
   useLayoutEffect(() => {
@@ -423,7 +467,26 @@ export function ReceiptPreparation({
     }
   }
 
+  function reparseFormat() {
+    if(!result || !normalized || locked || confirmed || operationId!==null || pending) return;
+    if(formDraft && !window.confirm(t('receipts.review.confirmReplace'))) return;
+    const outcome=draftReading(result,requestedFormat,normalizedDraft?.id);
+    if(outcome.error){setSaveError(receiptValidationMessage(outcome.error,t));return;}
+    setRetailerOverride(requestedFormat);recognitionFormat.current=requestedFormat;
+    setNormalizedDraft(outcome.draft);setFormDraft(null);setReviewRevision(value=>value+1);setSaveError('');
+  }
+
+  function retake() {
+    if(locked || pending || operationId!==null) return;
+    if(normalizedDraft && !window.confirm(t('receipts.prepare.retakeReview'))) return;
+    onRetake();
+  }
+
   function retry() {
+    if(locked || pending || operationId!==null || confirmed) return;
+    if((normalizedDraft || legacyReviewDraft) && !window.confirm(t('receipts.review.confirmReplace'))) return;
+    recognitionDraftId.current=normalizedDraft?.id ?? recognitionDraftId.current;
+    setNormalizedDraft(null);setFormDraft(null);setLegacyReviewDraft(null);
     paddleRef.current?.abort();
     setPaddleCandidate(null);setPaddleCandidateReview({});setPaddlePrevious(null);setPaddleMessage('');
     setComparison(null);
@@ -431,7 +494,7 @@ export function ReceiptPreparation({
     setDiagnostics(null);
     setBenchmarkReports({});
     setBenchmarkMessage('');
-    setError(false);setPrimaryFallback(false);setPrimaryReader('paddle');setPaddleAvailability(null);
+    setError(false);setResult(null);setSaveError('');setPrimaryFallback(false);setPrimaryReader('paddle');setPaddleAvailability(null);
     setAttempt(value => value + 1);
   }
 
@@ -442,7 +505,7 @@ export function ReceiptPreparation({
       aria-modal="true"
       aria-label={t('receipts.prepare.heading')}
       onKeyDown={event => {
-        if (event.key === 'Escape') close();
+        if (event.key === 'Escape') closeReview();
         if (event.key === 'Tab') {
           const buttons = [...event.currentTarget.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary')]
             .filter(element => !element.closest('details:not([open])') || (element.tagName === 'SUMMARY' && element.parentElement === element.closest('details:not([open])')));
@@ -477,18 +540,21 @@ export function ReceiptPreparation({
           count: formats.formatNumber(receipt.items.length),
           amount: Number.isSafeInteger(receipt.totalCents) ? formats.formatEur(receipt.totalCents / 100) : t('receipts.review.notDetected')
         })}</p>}
-        {result && normalized && !normalizedDraft && !confirmed && <label>{t('receipts.review.format')}
-          <select value={retailerOverride} disabled={locked} onChange={event => {
-            setRetailerOverride(event.target.value);
-            setSaveError('');
-          }}>
-            <option value="">{t('receipts.review.automatic')}</option>
-            {supportedReceiptParsers.map(retailer => <option key={retailer} value={retailer}>{retailer}</option>)}
-          </select>
-        </label>}
-        {receipt && !receipt.reconciled && <p className="notice" role="status">{receipt.unresolvedDescriptionCount>0?t('receipts.prepare.unresolvedDescriptions',{count:formats.formatNumber(receipt.unresolvedDescriptionCount)}):t('receipts.prepare.checkAmounts')}</p>}
-        {missing.length > 0 && <p className="notice" role="status">{t('receipts.prepare.missingFields', { fields: missing.join(', ') })}</p>}
+        {!normalizedDraft && receipt && !receipt.reconciled && <p className="notice" role="status">{receipt.unresolvedDescriptionCount>0?t('receipts.prepare.unresolvedDescriptions',{count:formats.formatNumber(receipt.unresolvedDescriptionCount)}):t('receipts.prepare.checkAmounts')}</p>}
+        {!normalizedDraft && missing.length > 0 && <p className="notice" role="status">{t('receipts.prepare.missingFields', { fields: missing.join(', ') })}</p>}
         {result && !confirmed && <OriginalReceipt photo={photo} t={t}/>}
+        {!confirmed && (showReaderOptions || result?.engine==='paddle-tiny' || paddlePrevious || (result && normalized)) && <details className="receipt-ocr-advanced" open={!normalized || (!normalizedDraft && !error) ? true : undefined}>
+          <summary>{t('receipts.prepare.readerOptions')}</summary>
+          {normalizedDraft && receipt && !receipt.reconciled && <p className="notice">{receipt.unresolvedDescriptionCount>0?t('receipts.prepare.unresolvedDescriptions',{count:formats.formatNumber(receipt.unresolvedDescriptionCount)}):t('receipts.prepare.checkAmounts')}</p>}
+          {normalizedDraft && missing.length>0 && <p className="notice">{t('receipts.prepare.missingFields',{fields:missing.join(', ')})}</p>}
+          {result && normalized && operationId===null && !pending && <div>
+            <label>{t('receipts.review.format')}<select value={requestedFormat} disabled={locked} onChange={event=>setRequestedFormat(event.target.value)}>
+              <option value="">{t('receipts.review.automatic')}</option>
+              {supportedReceiptParsers.map(retailer=><option key={retailer} value={retailer}>{retailer}</option>)}
+            </select></label>
+            <button type="button" className="secondary" disabled={locked}
+              onClick={reparseFormat}>{t('receipts.review.reparse')}</button>
+          </div>}
         {showReaderOptions && <>
           {showPaddle && paddleReaderCompatible() && (paddleAvailability === false ? <p className="muted">{t('receipts.paddle.unavailable')}</p> : <>
             <button type="button" className="secondary receipt-review-primary" disabled={locked || paddleAvailability!==true || paddleCandidate?.engine==='paddle-tiny'}
@@ -534,6 +600,7 @@ export function ReceiptPreparation({
           {paddlePrevious && <button type="button" className="secondary" disabled={locked||operationId!==null}
             onClick={restorePaddleOriginal}>{t('receipts.paddle.restore')}</button>}
         </div>}
+        </details>}
         {confirmed ? (
           <>
             <p role="status">{t('receipts.prepare.saved')}</p>
@@ -543,18 +610,9 @@ export function ReceiptPreparation({
           </>
         ) : (
           <>
-            {result && normalized && !normalizedDraft && <button type="button" className="primary receipt-review-primary" disabled={locked || !onNormalizedPurchase} onClick={() => {
-              try {
-                setNormalizedDraft(createNormalizedReceiptDraft(receipt));
-                setFormDraft(null);
-                setSaveError('');
-              } catch (failure) {
-                setSaveError(receiptValidationMessage(failure, t));
-              }
-            }}>{t('receipts.prepare.review')}</button>}
-            {normalized && normalizedDraft && <NormalizedPurchaseForm key={`${result?.engine??'original'}:${result?.stage??'initial'}`} compactReceipt t={t} formats={formats}
+            {normalized && normalizedDraft && <NormalizedPurchaseForm key={`${result?.engine??'original'}:${result?.stage??'initial'}:${reviewRevision}`} compactReceipt t={t} formats={formats}
               data={purchaseData} initialDraft={normalizedDraft} resumeDraft={formDraft} onDraftChange={setFormDraft}
-              onCancel={() => { if (!pending) { setNormalizedDraft(null); setFormDraft(null); } }}
+              onCancel={closeReview}
               onSubmit={async request => {
                 if (!canConfirm || locked || !onNormalizedPurchase) throw new Error(t('receipts.prepare.noSync'));
                 const accepted = await onNormalizedPurchase(request);
@@ -575,7 +633,7 @@ export function ReceiptPreparation({
               setSaveError('');
             })}
             {pending && onRetry && <button type="button" className="secondary" disabled={busy || submitting} onClick={() => void onRetry()}>{t('receipts.prepare.sync')}</button>}
-            <button type="button" className="secondary" disabled={locked || operationId !== null || Boolean(normalizedDraft)} onClick={onRetake}>{t('receipts.prepare.retake')}</button>
+            <button type="button" className="secondary" disabled={locked || operationId !== null} onClick={retake}>{t('receipts.prepare.retake')}</button>
           </>
         )}
         {!confirmed && (diagnostics || result) && <details className="receipt-ocr-advanced">

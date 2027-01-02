@@ -1208,6 +1208,22 @@ export const es = {
     'wake.unsupported': 'Este dispositivo no permite mantener la pantalla encendida'
   },
   receipts: {
+    'prepare.discardReview': "Se descartarán la revisión y tus cambios. ¿Quieres cerrar?",
+    'prepare.readerOptions': "Lectores, formato y recuperación",
+    'prepare.retakeReview': "Se descartarán la revisión y tus cambios. ¿Volver a hacer la foto?",
+    'prepare.reviewOverview': "Resumen de la revisión",
+    'prepare.reviewProgress': "Líneas listas: {ready} · por resolver: {remaining}",
+    'prepare.balanceUnknown': "Aún no se puede conciliar el total",
+    'prepare.discountPending': "Descuentos por resolver: {count}",
+    'prepare.assignedProduct': "Asociado: {name}",
+    'prepare.issue.description': "Falta descripción",
+    'prepare.issue.amount': "Revisar importe",
+    'prepare.issue.destination': "Falta destino",
+    'prepare.issue.product': "Revisar asociación del producto",
+    'prepare.issue.location': "Revisar ubicación",
+    'prepare.issue.quantity': "Revisar cantidad",
+    'prepare.issue.package': "Revisar contenido del envase",
+
     "invoice.close": "Cerrar factura",
     "invoice.open": "Importar factura PDF",
     "invoice.heading": "Revisar factura de entrega",
