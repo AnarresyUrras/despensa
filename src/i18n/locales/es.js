@@ -404,6 +404,22 @@ export const es = {
     'actions.save': 'Guardar',
     'actions.saving': 'Guardando…'
   },
+  support: {
+    "heading": "Ayuda y comentarios",
+    "guide": "Puedes abrir o continuar la guía opcional «Primeros pasos» cuando quieras desde Ajustes.",
+    "tips": "Consejos si algo no funciona",
+    "receipt": "Ticket: revisa productos, cantidades, precios y total antes de guardar. El reconocimiento puede contener errores. Completa los datos que falten o registra la compra a mano, pero no uses ambas opciones para la misma compra.",
+    "sync": "Sincronización: si hay cambios pendientes, revisa el aviso de la app. No registres el mismo cambio de nuevo hasta saber si se ha guardado.",
+    "prices": "La comparación de precios y el coste de las recetas dependen de las cantidades, unidades y precios confirmados disponibles. Las estimaciones no garantizan ningún ahorro.",
+    "feedback": "Preparar comentarios",
+    "feedbackPrivacy": "Utiliza ejemplos ficticios. No compartas tickets, listas de productos, nombres del hogar, correos electrónicos, contraseñas, códigos de invitación, credenciales ni mensajes técnicos sin revisar.",
+    "feedbackChannel": "Si participas en una prueba, comparte tus comentarios de forma voluntaria por el canal privado acordado. La app no añade datos a esta plantilla ni envía nada.",
+    "feedbackLabel": "Plantilla de comentarios vacía",
+    "feedbackTemplate": "Pantalla o función:\n¿Qué intenté hacer?\n¿Qué pasó?\n¿Qué esperaba?\n¿Se repite?\nDispositivo y navegador (opcional):",
+    "copy": "Copiar plantilla",
+    "copied": "Plantilla copiada. No se ha enviado nada.",
+    "copyFailed": "No se ha podido copiar. Selecciona el texto y cópialo manualmente.",
+  },
   onboarding: {
     "demo.finish": "Terminar el ejemplo",
     "demo.start": "Probar el modo cocinar",

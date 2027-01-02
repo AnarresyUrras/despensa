@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Copy, Eye, EyeOff } from 'lucide-react';
 import { Button } from '../../components/ui/Button.jsx';
 import { RestockEmailSettings } from './RestockEmailSettings.jsx';
+import { HouseholdHelp } from './HouseholdHelp.jsx';
 
 export function HouseholdSettings({ cloudEnabled, signedIn, household, disabled = false, client, t: translator }) {
   const { t } = useAppLocale(translator);
@@ -71,6 +72,7 @@ export function HouseholdSettings({ cloudEnabled, signedIn, household, disabled 
         )}
       </section>
       <LocalePicker/>
+      <HouseholdHelp t={t}/>
       {canAccessHousehold && client && <RestockEmailSettings key={household.id} client={client} householdId={household.id} disabled={disabled} t={t}/>}
     </>
   );

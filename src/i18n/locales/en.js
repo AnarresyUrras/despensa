@@ -404,6 +404,22 @@ export const en = {
     'actions.save': 'Save',
     'actions.saving': 'Saving…'
   },
+  support: {
+    "heading": "Help and feedback",
+    "guide": "You can open or resume the optional “Getting started” guide here in Settings at any time.",
+    "tips": "Tips when something goes wrong",
+    "receipt": "Receipt: review products, quantities, prices and the total before saving. Recognition can make mistakes. Fill in missing details or record the purchase manually, but do not use both options for the same purchase.",
+    "sync": "Synchronization: if changes are pending, read the message in the app. Do not enter the same change again until you know whether it was saved.",
+    "prices": "Price comparisons and recipe costs depend on available quantities, units and confirmed prices. Estimates do not guarantee savings.",
+    "feedback": "Prepare feedback",
+    "feedbackPrivacy": "Use fictional examples. Do not share receipts, product lists, household names, email addresses, passwords, invitation codes, credentials or unreviewed technical messages.",
+    "feedbackChannel": "If you are taking part in a test, share feedback voluntarily through the agreed private contact channel. The app does not add any data to this template or send anything.",
+    "feedbackLabel": "Blank feedback template",
+    "feedbackTemplate": "Screen or feature:\nWhat was I trying to do?\nWhat happened?\nWhat did I expect?\nDoes it happen again?\nDevice and browser (optional):",
+    "copy": "Copy template",
+    "copied": "Template copied. Nothing has been sent.",
+    "copyFailed": "Could not copy. Select the text and copy it manually.",
+  },
   onboarding: {
     "demo.finish": "Finish example",
     "demo.start": "Try cooking mode",
