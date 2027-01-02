@@ -109,9 +109,8 @@ test('mixed receipt routes products and expenses, applies an item discount, and 
   await label(capture, 'Kassenbon aus Galerie auswählen').setInputFiles(await receiptPhoto(page));
   await button(capture, 'Foto übernehmen').click();
   const review = page.getByRole('dialog', { name: 'Kassenbon vorbereitet', exact: true });
-  const reviewButton = button(review, 'Einkauf prüfen');
-  await expect(reviewButton).toBeEnabled({ timeout: 90000 });
-  await reviewButton.click();
+  await expect(button(review,'Einkauf speichern')).toBeVisible({timeout:90000});
+  await expect(button(review,'Einkauf prüfen')).toHaveCount(0);
 
   const form = formWithSave(review, page);
   // Individual fieldsets have the actual select field; the outer fieldset has all three.

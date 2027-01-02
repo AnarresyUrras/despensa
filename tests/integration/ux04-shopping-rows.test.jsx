@@ -23,6 +23,8 @@ describe('UX-04 shopping rows', () => {
     const row = rowFor('Test rice');
     click(within(row).getByRole('button', { name: 'Test rice abhaken' }));
     expect(row.classList.contains('completed')).toBe(true);
+    expect(row.hidden).toBe(true);
+    click(screen.getByRole('button', { name: /^Erledigt \d+$/ }));
     const undo = within(row).getByRole('button', { name: 'Test rice abhaken aufheben' });
     expect(undo.getAttribute('aria-pressed')).toBe('true');
     click(undo);

@@ -1661,6 +1661,7 @@ export function registerHouseholdCloudShopping() {
         .every(record => record.kind === 'shopping'))
         .toBe(true);
 
+      fireEvent.click(screen.getByRole('button', { name: /^Erledigt \d+$/ }));
       expect(screen.getByRole('button', {
         name: 'Kauf erfassen'
       }).disabled).toBe(false);
@@ -1839,6 +1840,7 @@ export function registerHouseholdCloudShopping() {
       expectNoCloudWrites();
       expect(itemDelete).not.toHaveBeenCalled();
 
+      fireEvent.click(screen.getByRole('button', { name: /^Erledigt \d+$/ }));
       fireEvent.click(screen.getByRole('button', {
         name: /Erledigtes/
       }));
@@ -1933,6 +1935,7 @@ export function registerHouseholdCloudShopping() {
       };
       await openShopping([row('stock', initialStock), row('shopping', decision)]);
 
+      fireEvent.click(screen.getByRole('button', { name: /^Erledigt \d+$/ }));
       const checkbox = checked => screen.getByRole('button', {
         name: stock.name + (checked ? ' abhaken aufheben' : ' abhaken'), exact: true
       });
@@ -1975,6 +1978,7 @@ export function registerHouseholdCloudShopping() {
         row('cook', { id: 'cook:1', slot: 1, mealId: recipe.id }),
         row('shopping', completion)
       ]);
+      fireEvent.click(screen.getByRole('button', { name: /^Erledigt \d+$/ }));
       expect(screen.getByRole('button', { name: 'Onion abhaken aufheben' })).toBeTruthy();
 
       receive('meal', { ...recipe, ingredients: [{ stockId: '', name: 'Onion', qty: 3 }] });

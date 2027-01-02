@@ -42,6 +42,7 @@ test('compares real v2 historical prices, confirms selected proposals, preserves
   const shopping=await list(a,shared,'shopping');
   const stock=await list(a,shared,'stock');
   const purchases=await list(a,shared,'purchase');
+  await page.getByText('Einkauf planen',{exact:true}).click();
   await page.getByText('Einkauf vergleichen',{exact:true}).click();
   await page.getByLabel('Kosten je zusätzlichem Geschäft (€)',{exact:true}).fill('1.00');
   const multi=page.getByRole('region',{name:'Mehrere Geschäfte',exact:true});
@@ -100,6 +101,7 @@ test('forecasts the next confirmed shop from an active promotion without booking
   expect((await a.client.rpc('save_household_food_budget',{p_household_id:shared.id,p_expected_revision:0,p_settings:budget})).error).toBeNull();
   await signIn(page,a);
   await nav(page,'Einkaufsliste');
+  await page.getByText('Einkauf planen',{exact:true}).click();
   const panel=page.getByRole('region',{name:'Nächster Einkauf',exact:true});
   await expect(panel.locator('.shopping-forecast-total')).toContainText(/2,50\s*€/u);
   await expect(panel).toContainText('Keine vollständige Prognose');
@@ -110,6 +112,7 @@ test('forecasts the next confirmed shop from an active promotion without booking
   await button(panel,'Zu den Ausgaben').click();
   await expect(panel.locator('.shopping-forecast-total')).toContainText(/2,50\s*€/u);
   await button(panel,'Zur Einkaufsliste').click();
+  await page.getByText('Einkauf planen',{exact:true}).click();
   await button(page,product.name+' abhaken').click();
   await expect(panel).toContainText('Keine offenen bestätigten Einkaufsartikel.');
   await expect(panel).toContainText(/Voraussichtlich verbleibend:\s*10,00\s*€/u);

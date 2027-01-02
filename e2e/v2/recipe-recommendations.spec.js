@@ -1,3 +1,4 @@
+import { revealCompleted } from '../shopping-disclosure.mjs';
 import { randomUUID } from 'node:crypto';
 import { test, expect, signIn, nav } from './fixture.mjs';
 
@@ -79,6 +80,7 @@ test('recommendations react to real peer stock changes, confirm one physical sho
     await expect(shoppingRow.getByText('Aus Rezept hinzugefügt', { exact: true })).toBeVisible();
     await expect(button(shoppingRow, name + ' abhaken')).toBeEnabled();
     await button(shoppingRow,name+' abhaken').click();
+    await revealCompleted(peer);
     await expect(button(shoppingRow,name+' abhaken aufheben')).toBeEnabled();
     await expect.poll(()=>rows(a.client,hid,'shopping')).toEqual([expect.objectContaining({name,qty:500,done:false,cartChecked:true})]);
     await expect(shoppingRow.getByText('Im Einkaufswagen',{exact:true})).toBeVisible();
@@ -89,6 +91,7 @@ test('recommendations react to real peer stock changes, confirm one physical sho
     peer.once('dialog',dialog=>dialog.accept());
     await button(peer,'Erledigtes aufräumen (1)').click();
     await expect(button(peer,'Fixture cleanup only abhaken aufheben')).toHaveCount(0);
+    await revealCompleted(peer);
     await expect(button(shoppingRow,name+' abhaken aufheben')).toBeEnabled();
 
     await expect(button(shoppingRow, 'Kauf erfassen')).toBeEnabled({ timeout: 15_000 });
@@ -108,6 +111,7 @@ test('recommendations react to real peer stock changes, confirm one physical sho
     await peer.reload();
     await nav(peer, 'Einkaufsliste');
     await expect(shoppingRow).toHaveCount(1);
+    await revealCompleted(peer);
     await expect(button(shoppingRow,name+' abhaken aufheben')).toBeEnabled();
     await button(shoppingRow,name+' abhaken aufheben').click();
     await expect(button(shoppingRow,name+' abhaken')).toBeEnabled();
@@ -132,6 +136,7 @@ test('recommendations react to real peer stock changes, confirm one physical sho
     expect(await rows(a.client, hid, 'shopping')).toHaveLength(1);
     expect(recipeContent(await rows(a.client,hid,'meal'))).toEqual(recipeContent(recipeBefore));
     await button(shoppingRow,name+' abhaken').click();
+    await revealCompleted(peer);
     await expect(button(shoppingRow,name+' abhaken aufheben')).toBeEnabled();
     await button(shoppingRow,'Kauf erfassen').click();
     await purchaseReview.getByRole('combobox',{name:'Produkt im Vorrat',exact:true}).selectOption(stock.stockId);
@@ -203,9 +208,11 @@ test('linked shopping tracks zero-shortage target, new unmet ingredients, rename
     await expect(peer.getByText('1100 g '+name,{exact:true})).toBeVisible({timeout:15000});
     const oldId=(await rows(a.client,hid,'shopping')).find(row=>row.recipeLink).id;
     await button(peer,name+' abhaken').click();
+    await revealCompleted(peer);
     await expect(button(peer,name+' abhaken aufheben')).toBeEnabled();
     await expect.poll(async()=> (await rows(a.client,hid,'shopping')).find(row=>row.id===oldId)?.cartChecked).toBe(true);
     await peer.reload();await nav(peer,'Einkaufsliste');
+    await revealCompleted(peer);
     await expect(button(peer,name+' abhaken aufheben')).toBeEnabled();
 
     // A cost-only preference must not reset the already checked linked row.
