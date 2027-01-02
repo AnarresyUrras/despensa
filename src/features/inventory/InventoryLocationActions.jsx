@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Ellipsis, Pencil, Plus, Trash2 } from 'lucide-react';
 
 // On desktop actions are visible; narrow screens use a disclosure.
-export function InventoryLocationActions({ name, onScan, onDelete, onRename, renameDisabled }) {
+export function InventoryLocationActions({ name, onScan, onAdd, onDelete, onRename, renameDisabled }) {
   const { t } = useInventoryLocale();
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
@@ -40,12 +40,15 @@ export function InventoryLocationActions({ name, onScan, onDelete, onRename, ren
         onClick={() => setOpen(previous => !previous)}>
         <Ellipsis size={20} aria-hidden="true"/>
       </button>
+      {onAdd && <button type="button" className="secondary inventory-location-action inventory-location-add"
+        title={t('inventory.entry.addAt', { name })} aria-label={t('inventory.entry.addAt', { name })}
+        onClick={() => run(onAdd)}><Plus size={18} aria-hidden="true"/></button>}
       <div id={panelId} className="inventory-location-menu-panel" data-open={open}>
-        <button type="button" className="secondary inventory-location-action"
+        {!onAdd && <button type="button" className="secondary inventory-location-action"
           title={t('inventory.location.scanTitle')} aria-label={t('inventory.location.scanNamed', { name })}
           onClick={() => run(onScan)}>
           <Plus size={18} aria-hidden="true"/><span className="inventory-mobile-label">{t('inventory.location.scan')}</span>
-        </button>
+        </button>}
         {onRename && <button type="button" className="secondary inventory-location-action"
           disabled={renameDisabled} title={t('inventory.location.rename')} aria-label={t('inventory.location.renameNamed', { name })}
           onClick={() => run(onRename)}>

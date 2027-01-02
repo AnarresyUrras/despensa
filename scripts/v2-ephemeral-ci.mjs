@@ -10,6 +10,7 @@ import { testWorkflowCutoff } from './membership-workflow-cutoff-prototype.mjs';
 import { testManualShoppingBoundary } from './membership-manual-shopping-boundary.mjs';
 import { testStockBoundary } from './membership-stock-boundary.mjs';
 import { testStockTransferBoundary } from './membership-stock-transfer-boundary.mjs';
+import { testRecipeCatalogBoundary } from './membership-recipe-catalog-boundary.mjs';
 import { testLifecycleLockOrder } from './membership-lifecycle-lock-order.mjs';
 import { testMembershipReadMatrix } from './membership-read-matrix.mjs';
 import { ephemeralArguments } from '../e2e/v2/ephemeral-arguments.mjs';
@@ -139,16 +140,16 @@ try {
   // same reviewed body, including the session guard, in the migrated stack.
   const catalogFingerprint=sql("select encode(sha256(convert_to(prosrc,'UTF8')),'hex') from pg_proc " +
     "where oid='public.mutate_normalized_catalog_offer(uuid,uuid,jsonb)'::regprocedure");
-  if (catalogFingerprint!=='04c9b33ec6ef0e85466c711933dcfa2ffd3174ef3c10afb4af9d2e9a1ecd8897') {
-    throw new Error('Membership/catalog average-weight source fingerprint mismatch.');
+  if (catalogFingerprint!=='8d9737a96451580f6b0f7bbc1bf944fff2e101ce5bf9529376e51b00dc40452c') {
+    throw new Error('Membership/catalog full-editor strict-scope source fingerprint mismatch.');
   }
-  console.log('PASS: membership catalog average-weight source convergence.');
+  console.log('PASS: membership catalog full-editor source convergence.');
 
 
 
   // SQL regression scripts are destructive only to their own rolled-back
   // fixtures. Run before parallel browser workers while database is empty.
-  for (const name of ['normalized_due_meal_plan.sql', 'normalized_consumption_daily_job.sql', 'normalized_shopping_recommendations.sql', 'normalized_linked_recipe_shopping.sql', 'normalized_measured_cooking.sql', 'normalized_recipe_labels.sql', 'budget_classification.sql', 'active_promotions.sql', 'normalized_pantry_stock_transfer.sql', 'delivery_invoice_purchase.sql', 'catalog_package_correction.sql', 'historical_package_correction.sql', 'household_invitation_lifecycle.sql', 'household_ownership_transfer.sql', 'household_private_realtime.sql', 'household_membership_mutation_boundary.sql', 'household_membership_settings_boundary.sql', 'household_membership_notification_boundary.sql', 'household_membership_attachment_boundary.sql', 'household_membership_cutoff_prototype.sql', 'household_manual_shopping_boundary.sql', 'household_strict_stock_boundary.sql', 'household_strict_stock_transfer_boundary.sql', 'beta_admission_hook.sql', 'recipe_cost_exclusions.sql', 'catalog_average_item_weight.sql']) {
+  for (const name of ['normalized_due_meal_plan.sql', 'normalized_consumption_daily_job.sql', 'normalized_shopping_recommendations.sql', 'normalized_linked_recipe_shopping.sql', 'normalized_measured_cooking.sql', 'normalized_recipe_labels.sql', 'budget_classification.sql', 'active_promotions.sql', 'normalized_pantry_stock_transfer.sql', 'delivery_invoice_purchase.sql', 'catalog_package_correction.sql', 'historical_package_correction.sql', 'household_invitation_lifecycle.sql', 'household_ownership_transfer.sql', 'household_private_realtime.sql', 'household_membership_mutation_boundary.sql', 'household_membership_settings_boundary.sql', 'household_membership_notification_boundary.sql', 'household_membership_attachment_boundary.sql', 'household_membership_cutoff_prototype.sql', 'household_manual_shopping_boundary.sql', 'household_strict_stock_boundary.sql', 'household_strict_stock_transfer_boundary.sql', 'beta_admission_hook.sql', 'recipe_cost_exclusions.sql', 'catalog_average_item_weight.sql', 'catalog_prepared_yield.sql', 'catalog_full_product_editor.sql', 'household_strict_recipe_catalog_boundary.sql']) {
     const output = command('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', join(root, 'supabase/tests', name)], { env: pgEnv });
     if (!output.includes('PASS:')) throw new Error('SQL fixture failed: ' + name);
     console.log('PASS: ' + name);
@@ -240,6 +241,15 @@ try {
     throw new Error('Membership strict transfer boundary left fixtures behind.');
   }
   console.log('PASS: membership strict stock transfer boundary (real Auth pantry and freezer placement, fresh/old direct denial, replay, rollback, other home and cleanup).');
+  await testRecipeCatalogBoundary({target,sql,admin,runId});
+  if (sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0' ||
+      sql('select count(*) from auth.sessions') !== '0' || sql('select count(*) from squiroo_mutation.operation_memberships') !== '0' ||
+      sql('select count(*) from squiroo_mutation.membership_retirements') !== '0' || sql('select count(*) from public.inventory_operations') !== '0' ||
+      sql('select count(*) from public.household_storage_v2_transactions') !== '0' || sql('select count(*) from squiroo_mutation.stock_scopes') !== '0' ||
+      sql('select count(*) from squiroo_mutation.strict_stock_homes') !== '0') {
+    throw new Error('Membership strict recipe/catalog boundary left fixtures behind.');
+  }
+  console.log('PASS: membership strict recipe/catalog boundary (real Auth fresh/old denial, recipe edit, assignment, product metadata, replay and cleanup).');
   await testLifecycleLockOrder({target,sql,admin,runId,pgEnv});
   if (sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0' ||
       sql('select count(*) from auth.sessions') !== '0' || sql('select count(*) from public.household_members') !== '0') {

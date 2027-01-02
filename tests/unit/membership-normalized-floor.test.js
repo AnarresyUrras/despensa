@@ -67,7 +67,7 @@ describe('normalized session floor exact body inventory',()=>{
     expect(original.indexOf(anchor)).toBeLessThan(original.indexOf('FOR NO KEY UPDATE'));
     expect(hash(original.replace(anchor,anchor+guard))).toBe(after);
   });
-  it('accepts only three exact catalog bodies and proves the independent retailer and average-weight patches commute',()=>{
+  it('accepts only five exact catalog bodies and proves retailer, weight, yield and complete editor patches commute',()=>{
     const row=rows.find(([,name])=>name==='mutate_normalized_catalog_offer');
     const [,name,baseHash,floorHash,anchor]=row;
     const source=read(sources[name]).split('CREATE OR REPLACE FUNCTION public.'+name+'(')[1];
@@ -124,10 +124,36 @@ describe('normalized session floor exact body inventory',()=>{
     expect(weight).toContain("expected_after:='"+weightBefore+"';");
     expect(weight).toContain("WHEN '"+bothAfter+"' THEN");
     expect(weight).toContain("expected_after:='"+weightAfter+"';");
+    const yieldMigration=read('20270312_catalog_prepared_yield.sql');
+    const [yieldOldKeys,yieldLocation]=[...yieldMigration.matchAll(/\$anchor\$([\s\S]*?)\$anchor\$/gu)].map(row=>row[1]);
+    const [yieldValidation,yieldNewKeys]=[...yieldMigration.matchAll(/\$replacement\$([\s\S]*?)\$replacement\$/gu)].map(row=>row[1]);
+    const addYield=body=>{
+      expect(body.split(yieldOldKeys)).toHaveLength(2);
+      expect(body.split(yieldLocation)).toHaveLength(2);
+      return body.replace(yieldOldKeys,yieldNewKeys).replace(yieldLocation,()=>yieldValidation+yieldLocation);
+    };
+    const fullMigration=read('20270313_catalog_full_product_editor.sql');
+    const fullAnchors=[...fullMigration.matchAll(/\$anchor\$([\s\S]*?)\$anchor\$/gu)].map(row=>row[1]);
+    const fullReplacements=[...fullMigration.matchAll(/\$replacement\$([\s\S]*?)\$replacement\$/gu)].map(row=>row[1]);
+    expect(fullAnchors).toHaveLength(fullReplacements.length);
+    const addFull=body=>fullAnchors.reduce((source,anchor,index)=>{
+      expect(source.split(anchor)).toHaveLength(2);
+      return source.replace(anchor,()=>fullReplacements[index]);
+    },body);
+    const yieldBody=addYield(addWeight(addRetailer(base)));
+    const fullBody=addFull(yieldBody);
+    const yieldBefore=hash(yieldBody),yieldAfter=hash(addFloor(yieldBody));
+    const fullBefore=hash(fullBody),fullAfter=hash(addFloor(fullBody));
+    expect(yieldBefore).toBe('e0606ece3feba7ef83d363c69666b69de381b122d19f0f4f99a292460b6049d5');
+    expect(yieldAfter).toBe('c42406526f5077ccb2c605ffea08c782d3220d39d5bee3369f213d9a06942600');
+    expect(fullBefore).toBe('8663f3c7d2a5485ebcb522be4d96089ee1849cd8e765007d9f7d83e8ce889677');
+    expect(fullAfter).toBe('5153c3b55177a2159015f1e578ae89c0fd5eb7424b6f1dcdb4f449fa73eb9e94');
+    expect(addFull(addYield(addWeight(addRetailer(addFloor(base)))))).toBe(addFloor(fullBody));
+    expect(addFull(addFloor(yieldBody))).toBe(addFloor(fullBody));
     const compatibilityBranch=migration.split("IF target='public.mutate_normalized_catalog_offer(uuid,uuid,jsonb)'::regprocedure THEN")[1]
       .split('IF NOT is_definer')[0];
-    expect([...compatibilityBranch.matchAll(/before_hash:='([0-9a-f]{64})'/gu)].map(row=>row[1])).toEqual([retailerBefore,weightBefore]);
-    expect([...compatibilityBranch.matchAll(/after_hash:='([0-9a-f]{64})'/gu)].map(row=>row[1])).toEqual([bothAfter,weightAfter]);
+    expect([...compatibilityBranch.matchAll(/before_hash:='([0-9a-f]{64})'/gu)].map(row=>row[1])).toEqual([retailerBefore,weightBefore,yieldBefore,fullBefore]);
+    expect([...compatibilityBranch.matchAll(/after_hash:='([0-9a-f]{64})'/gu)].map(row=>row[1])).toEqual([bothAfter,weightAfter,yieldAfter,fullAfter]);
     expect(migration).toContain("has_function_privilege('authenticated',target,'EXECUTE')");
     expect(migration).toContain("has_function_privilege('anon',target,'EXECUTE')");
     expect(migration).toContain("has_function_privilege('service_role',target,'EXECUTE')");

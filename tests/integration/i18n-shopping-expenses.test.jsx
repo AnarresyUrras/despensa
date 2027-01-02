@@ -53,6 +53,7 @@ test('expenses use the selected month and display locale while retaining the sto
     last6={[]} maxMonth={0} legendShops={[]} spendByShop={[]} purchaseForm={{}}
     retailers={[{ id: 'market-1', name: 'Original store {name}' }]}/>);
   expect(screen.getByRole('heading', { name: 'January purchases (1)' })).toBeTruthy();
+  expect(document.querySelector('.ux07-month b').textContent).toBe('January 2026');
   const table = within(screen.getByRole('table', { name: 'Recorded purchases' }));
   expect(table.getByText('1/3/2026')).toBeTruthy();
   expect(table.getByText('€1,234.50')).toBeTruthy();

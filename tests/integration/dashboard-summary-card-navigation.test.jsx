@@ -6,8 +6,7 @@ import { DashboardView } from '../../src/features/dashboard/DashboardView.jsx';
 const destinations = [
   ['Erfasste Produkte', 'Vorrat', 'Vorrat'],
   ['Eingefrorene Portionen', 'Gefrierschrank', 'Gefrierbestand'],
-  ['Produkte im Katalog', 'Angebote', 'Angebote und Preise'],
-  ['Einkaufsliste', 'Einkaufsliste', 'Einkaufsliste']
+  ['Produkte im Katalog', 'Angebote', 'Angebote und Preise']
 ];
 
 function getSummaryCard(label) {
@@ -65,8 +64,7 @@ describe('UX-03: colored dashboard summary cards', () => {
   it.each([
     ['Erfasste Produkte', 'pantry'],
     ['Eingefrorene Portionen', 'freezer'],
-    ['Produkte im Katalog', 'offers'],
-    ['Einkaufsliste', 'shopping']
+    ['Produkte im Katalog', 'offers']
   ])('associates %s with its section accent and decorative icons', (label, section) => {
     renderApp({}, 'Übersicht');
     const card = getSummaryCard(label);
@@ -91,8 +89,7 @@ describe('UX-03: colored dashboard summary cards', () => {
     const expected = [
       ['Erfasste Produkte', '7'],
       ['Eingefrorene Portionen', '9'],
-      ['Produkte im Katalog', '5'],
-      ['Einkaufsliste', '1']
+      ['Produkte im Katalog', '5']
     ];
     for (const [label, value] of expected) {
       const card = getSummaryCard(label);
@@ -100,7 +97,23 @@ describe('UX-03: colored dashboard summary cards', () => {
       expect(card.disabled).toBe(true);
       fireEvent.click(card);
     }
+    const shopping = within(screen.getByRole('region', { name: 'Offene Einkaufsliste' }));
+    expect(shopping.getByText('1 offen')).toBeTruthy();
+    expect(shopping.getByRole('button', { name: 'Einkaufsliste öffnen' }).disabled).toBe(true);
     expect(getSummaryCard('Erfasste Produkte').textContent).toContain('2 unter Mindestbestand');
     expect(onNavigate).not.toHaveBeenCalled();
   });
+});
+
+it('retains the shopping count and one direct native navigation shortcut, including zero open items', () => {
+  renderApp({ shopping: [] }, 'Übersicht');
+  const page = within(document.querySelector('.dashboard-page'));
+  expect(document.querySelector('[data-dashboard-section="shopping"]')).toBeNull();
+  expect(page.getByText('0 offen')).toBeTruthy();
+  const link = page.getByRole('button', { name: 'Einkaufsliste öffnen' });
+  expect(link.tagName).toBe('BUTTON');
+  link.focus();
+  expect(document.activeElement).toBe(link);
+  fireEvent.click(link, { detail: 0 });
+  expectDestination('Einkaufsliste', 'Einkaufsliste');
 });

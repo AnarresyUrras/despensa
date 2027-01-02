@@ -68,6 +68,18 @@ describe('BUG-143 normalized runtime storage boundary', () => {
     }
   });
 
+  test('roundtrips explicit concentrate yield without altering stock and rejects invalid evidence',()=>{
+    for(const preparedYield of [null,{grams:150,liters:7.5}]){
+      const data=read(withChange(product,replace(product,{preparedYield})));
+      expect(data.products[0].preparedYield).toEqual(preparedYield);
+      expect(read(toNormalizedRows(data,householdId))).toEqual(data);
+      expect(data.stock).toEqual([stock.data,stock2.data]);
+    }
+    for(const preparedYield of [0,{},[],{grams:0,liters:7.5},{grams:150,liters:'7.5'},{grams:150,liters:7.5,extra:1}]){
+      expect(()=>read(withChange(product,replace(product,{preparedYield})))).toThrow();
+    }
+  });
+
   test('never initializes defaults, generates identities or drops an unrecognized row', () => {
     const data = read([]);
     expect(data.locations).toEqual([]);

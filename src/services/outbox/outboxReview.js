@@ -1,4 +1,10 @@
 import { isRejectedPurchaseOperation } from './operationLifecycle.js';
+import { conflictMessageKey as manualConflictMessageKey } from './manualStockConflict.js';
+import { recipeConflictMessageKey, recipeConflictSafeToDiscard } from './recipeConflict.js';
+
+export function conflictMessageKey(record){
+  return recipeConflictMessageKey(record)??manualConflictMessageKey(record);
+}
 
 export function unfinishedOperations(records) {
   return records
@@ -17,7 +23,7 @@ export function canDiscardRejectedQueue(records) {
   const [head, ...tail] = unfinishedOperations(records);
 
   return Boolean(
-    ((head?.status === 'conflict' && head.failure?.kind === 'conflict' && !head.receipt) ||
+    ((head?.status === 'conflict' && head.failure?.kind === 'conflict' && !head.receipt && recipeConflictSafeToDiscard(head)) ||
       (isRejectedPurchaseOperation(head) && ['RECEIPT_REJECTED', 'PURCHASE_REJECTED'].includes(head.failure.code) &&
         head.revision === 2 && head.attempts === 1)) &&
     tail.every(record =>

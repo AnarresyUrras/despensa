@@ -192,6 +192,8 @@ test('v2 freezer and verified relevant promotion reminders navigate to exact ent
   await expect(notices(page, 'offer').getByText(/Rewe Aktionsmarkt.*Verfügbarkeit im Markt prüfen/u)).toBeVisible();
   await button(notices(page, 'offer'), 'Öffnen').click();
   await expect(page.locator('[data-notification-promotion="' + encodeURIComponent(promotionId) + '"]')).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Aktuelle Angebote', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Preise verfolgen', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Details: ' + product.name })).toBeVisible();
   expect(await rows(a.client.from('household_items').select('id,data').eq('household_id', hid).order('id'))).toEqual(before);
 });

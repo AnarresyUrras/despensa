@@ -39,6 +39,17 @@ test('canonical product detail from kitchen shows all placements and usual price
   const cabinet = page.getByRole('button', { name: /^Fixture detail wall – Fixture cupboard:.*Plan/ });
   await cabinet.click();
   const kitchen = page.getByRole('region', { name: 'Produkte der Küche' });
+  const disclosure = button(kitchen, 'Produkt ein- oder ausklappen: ' + name);
+  await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
+  await expect(button(kitchen, 'Details: ' + name)).toHaveCount(0);
+  const search = kitchen.getByRole('searchbox', { name: 'In diesem Möbel suchen…' });
+  await search.fill('does not match');
+  await expect(disclosure).toHaveCount(0);
+  await search.fill('CONTEXTUAL RICE');
+  await expect(disclosure).toBeVisible();
+  await expect(cabinet).toHaveAttribute('aria-pressed', 'true');
+  expect(await rows('stock')).toEqual(beforeStock);
+  await disclosure.click();
   const opener = button(kitchen, 'Details: ' + name);
   await opener.click();
   const detail = page.getByRole('dialog', { name, exact: true });
@@ -48,9 +59,9 @@ test('canonical product detail from kitchen shows all placements and usual price
   await expect(detail.getByText('Üblicher Supermarkt: Rewe', { exact: true })).toBeVisible();
   await expect(detail.getByText(/Grundpreis üblich:.*4,00.*kg/)).toBeVisible();
   // Shared B1 safe editor is injected by App in the combined release branch.
-  const edit = button(detail, 'Preisdaten ergänzen: ' + name);
+  const edit = button(detail, 'Produkt bearbeiten: ' + name);
   await edit.click();
-  await expect(detail.getByLabel('Packungsgröße')).toHaveCount(0);
+  await expect(detail.getByLabel('Packungsgröße')).toBeVisible();
   await detail.getByLabel('Üblicher Preis (€)', { exact: true }).fill('2.50');
   await detail.getByRole('combobox', { name: 'Supermarkt des üblichen Preises', exact: true }).selectOption('Lidl');
   await detail.getByLabel('Durchschnittsgewicht pro Stück (g)', { exact: true }).fill('20');

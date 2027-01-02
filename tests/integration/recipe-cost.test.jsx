@@ -96,10 +96,10 @@ test('shows a live recipe estimate with the average-item-weight disclosure',()=>
 test('direct cost assignment uses the original ingredient index, defaults to recurring, and recalculates without leaving detail',async()=>{
   const unlinked={...meal,recipeIngredients:[{name:'Salz',qty:'nach Geschmack',unit:''},{name:'Rice',qty:500,unit:'g'}]};
   const stock=[{id:'rice-stock',productId:'rice',name:'Rice',closed:0,opened:0,packSize:500,packUnit:'g',location:'Pantry'}];
-  const source={...data,products:[{id:'rice',packSize:500,packUnit:'g'}],stock,freezerMeals:[unlinked],purchases:[]};
+  const source={...data,products:[{id:'rice',name:'Rice',packSize:500,packUnit:'g'}],stock,freezerMeals:[unlinked],purchases:[]};
   const ctx=createRecipeCostContext(source,{householdId:'home',confirmed:true,voided:new Set(),cutoff:date,pricing:new Map([['rice',{usualCents:300,observations:[]} ]])});
   const observed=vi.fn();
-  function Harness(){const [current,setCurrent]=useState(unlinked);return <RecipeCost meal={current} context={ctx} diagnostics assignmentStock={stock}
+  function Harness(){const [current,setCurrent]=useState(unlinked);return <RecipeCost meal={current} context={ctx} diagnostics
     onAssignRecipeStock={async request=>{observed(request);const {ingredients}=planRecipeStockAssignment({...source,freezerMeals:[current]},request);setCurrent({...current,recipeIngredients:ingredients});return true;}} {...locale('es')}/>;}
   const {container}=render(<Harness/>);
   fireEvent.click(screen.getByText('Calcular precio por ración'));
@@ -107,16 +107,16 @@ test('direct cost assignment uses the original ingredient index, defaults to rec
   const associate=screen.getByRole('button',{name:'Asociar producto de la despensa: Rice'});
   fireEvent.click(associate);
   let form=within(container.querySelector('.recipe-cost-assignment'));
-  fireEvent.change(form.getByRole('combobox'),{target:{value:'rice-stock'}});
+  fireEvent.change(form.getByRole('combobox'),{target:{value:'rice'}});
   expect(form.getByRole('checkbox').checked).toBe(true);
   expect(observed).not.toHaveBeenCalled();
   fireEvent.click(form.getByRole('button',{name:'Cancelar'}));
   expect(observed).not.toHaveBeenCalled();
   fireEvent.click(associate);
   form=within(container.querySelector('.recipe-cost-assignment'));
-  fireEvent.change(form.getByRole('combobox'),{target:{value:'rice-stock'}});
+  fireEvent.change(form.getByRole('combobox'),{target:{value:'rice'}});
   fireEvent.click(form.getByRole('button',{name:'Guardar'}));
-  await waitFor(()=>expect(observed).toHaveBeenCalledExactlyOnceWith({mealId:meal.id,index:1,expectedIngredients:unlinked.recipeIngredients,stockId:'rice-stock',reuseMapping:true}));
+  await waitFor(()=>expect(observed).toHaveBeenCalledExactlyOnceWith({mealId:meal.id,index:1,expectedIngredients:unlinked.recipeIngredients,productId:'rice',reuseMapping:true}));
   await waitFor(()=>expect(container.querySelector('.recipe-cost')).not.toBeNull());
   expect(screen.queryByText('Calcular precio por ración')).toBeNull();
   expect(stock[0].closed).toBe(0);
@@ -259,7 +259,7 @@ test('shows approximate recipe container amounts using the actual stated per-can
     diagnostics onEditRecipeQuantity={edit} {...locale('es')}/>);
   fireEvent.click(screen.getByText('Calcular precio por ración'));
   fireEvent.click(screen.getByRole('button',{name:'Corregir cantidad en la receta: Tomatoes (400 g)'}));
-  expect(edit).toHaveBeenCalledOnce();
+  expect(edit).toHaveBeenCalledWith(0);
   expect(produce.products[0].packSize).toBe(500);
 });
 
@@ -274,4 +274,131 @@ test('names the specific counted clove unit in the contextual average-weight edi
   expect(screen.getByLabelText('Durchschnittsgewicht der Zähleinheit (Zehen) in g')).toBeTruthy();
   rerender(<RecipeCost meal={byClove} context={ctx({...produce.products[0],averageItemGrams:7})} diagnostics {...locale('de')}/>);
   expect(screen.getByText(/Geschätzt 0,02\s*€ pro Portion/u)).toBeTruthy();
+});
+
+test('calculates blank-unit cinnamon stick count against a confirmed four-piece pack without editing quantity',()=>{
+  const produce={...data,products:[{id:'rice',name:'Zimtstangen',packUnit:'pieces',packSize:4}],purchases:[]};
+  const context=createRecipeCostContext(produce,{householdId:'home',confirmed:true,voided:new Set(),cutoff:date,
+    pricing:new Map([['rice',{usualCents:229,targetCents:0,observations:[]}]])});
+  const byPiece={...meal,recipeServings:10,recipeIngredients:[{name:'Zimtstangen',qty:2,unit:'',productId:'rice'}]};
+  const onSave=vi.fn();
+  render(<RecipeCost meal={byPiece} context={context} diagnostics onSaveProductPrice={onSave} {...locale('de')}/>);
+  expect(screen.getByText(/Geschätzt 0,12\s*€ pro Portion/u)).toBeTruthy();
+  expect(screen.queryByText('Preis pro Portion berechnen')).toBeNull();
+  expect(onSave).not.toHaveBeenCalled();
+  expect(byPiece.recipeIngredients[0]).toEqual({name:'Zimtstangen',qty:2,unit:'',productId:'rice'});
+});
+
+test.each([
+  ['de','Produktkatalog durchsuchen (auch ohne Bestand)','Produkt 1','Speichern','Abbrechen'],
+  ['es','Buscar en el catálogo (también sin existencias)','Producto 1','Guardar','Cancelar'],
+  ['en','Search catalogue (including out-of-stock products)','Product 1','Save','Cancel']
+])('catalog-only and zero-stock products are selectable alphabetically in %s without inventory writes',async(lang,searchLabel,selectLabel,saveLabel,cancelLabel)=>{
+  const fresh={id:'product-fresh',name:'Paprika',ean:'1234567890123',packSize:500,packUnit:'g'};
+  const spice={id:'product-spice',name:'Paprika – edelsüß',packSize:100,packUnit:'g'};
+  const zero={id:'product-zero',name:'Aubergine',packSize:500,packUnit:'g'};
+  const unlinked={...meal,recipeIngredients:[{name:'Paprika',qty:500,unit:'g'}]};
+  const stock=[{id:'spice-stock',productId:spice.id,name:spice.name,closed:5,opened:0},
+    {id:'zero-stock',productId:zero.id,name:zero.name,closed:0,opened:0}];
+  const source={...data,products:[spice,fresh,zero],stock,freezerMeals:[unlinked],purchases:[]};
+  const snapshot=structuredClone(source);
+  const ctx=createRecipeCostContext(source,{householdId:'home',confirmed:true,voided:new Set(),cutoff:date,
+    pricing:new Map([[fresh.id,{usualCents:239,observations:[]}],[spice.id,{usualCents:99,observations:[]}],[zero.id,{usualCents:179,observations:[]}]])});
+  const observed=vi.fn();
+  const t=i18n.forLocale(lang).t;
+  function Harness(){
+    const [current,setCurrent]=useState(unlinked);
+    return <RecipeCost meal={current} context={ctx} diagnostics onAssignRecipeStock={async request=>{
+      observed(request);
+      const {ingredients}=planRecipeStockAssignment({...source,freezerMeals:[current]},request);
+      setCurrent({...current,recipeIngredients:ingredients});return true;
+    }} {...locale(lang)}/>;
+  }
+  const {container}=render(<Harness/>);
+  fireEvent.click(screen.getByText(t('recipeCost.calculate')));
+  const open=()=>fireEvent.click(screen.getByRole('button',{name:t('recipeCost.associateNamed',{name:'Paprika'})}));
+  open();
+  let panel=within(container.querySelector('.recipe-cost-assignment'));
+  const opts=panel.getAllByRole('option');
+  expect(opts.slice(1).map(option=>option.value)).toEqual([zero.id,fresh.id,spice.id]);
+  expect(opts.slice(1).map(option=>option.textContent)).toEqual(['Aubergine · 500 g','Paprika · 500 g','Paprika – edelsüß · 100 g']);
+  fireEvent.change(panel.getByRole('searchbox',{name:searchLabel}),{target:{value:'paprika'}});
+  expect(panel.getAllByRole('option').slice(1).map(option=>option.value)).toEqual([fresh.id,spice.id]);
+  fireEvent.change(panel.getByRole('combobox',{name:selectLabel}),{target:{value:fresh.id}});
+  expect(observed).not.toHaveBeenCalled();
+  fireEvent.click(panel.getByRole('button',{name:cancelLabel}));
+  expect(observed).not.toHaveBeenCalled();
+  open();
+  panel=within(container.querySelector('.recipe-cost-assignment'));
+  fireEvent.change(panel.getByRole('searchbox',{name:searchLabel}),{target:{value:fresh.ean}});
+  fireEvent.click(panel.getByRole('button',{name:'Paprika · 500 g',exact:true}));
+  expect(panel.getByRole('combobox',{name:selectLabel}).value).toBe(fresh.id);
+  fireEvent.click(panel.getByRole('button',{name:saveLabel}));
+  await waitFor(()=>expect(observed).toHaveBeenCalledExactlyOnceWith({mealId:meal.id,index:0,
+    expectedIngredients:unlinked.recipeIngredients,productId:fresh.id,reuseMapping:true}));
+  await waitFor(()=>expect(container.querySelector('.recipe-cost')).not.toBeNull());
+  expect(container.querySelector('.recipe-cost').textContent).toContain(t('recipeCost.perServing',{amount:createLocaleFormatters(lang).formatEur(0.60)}));
+  expect(source).toEqual(snapshot);
+});
+
+test('enters package label litres directly in the recipe and preserves the volume ingredient',async()=>{
+  const id='product-00000000-0000-4000-8000-000000000001';
+  const product={id,name:'Gemüsebrühe',ean:'',categoryId:null,defaultLocationId:null,packSize:150,packUnit:'g',stockUnit:'packages'};
+  const price={usualCents:149,targetCents:0,observations:[]};
+  const source={...data,products:[product],stock:[],retailers:[],purchases:[]};
+  const recipe={...meal,recipeServings:1,recipeIngredients:[{name:'Gemüsebrühe',qty:500,unit:'ml',productId:id}]};
+  const save=vi.fn();
+  const {contextualProductPriceEdit}=await import('../../src/features/catalog/contextualProductPrice.js');
+  function Harness(){
+    const [current,setCurrent]=useState(source);
+    const pricing=new Map([[id,price]]);
+    const context=createRecipeCostContext(current,{householdId:'home',confirmed:true,voided:new Set(),cutoff:date,pricing});
+    return <RecipeCost meal={recipe} context={context} diagnostics onSaveProductPrice={async input=>{
+      const request=contextualProductPriceEdit(input,current,pricing,[]);
+      if(!request)return false;
+      save(request);setCurrent({...current,products:[request.product]});return true;
+    }} {...locale('es')}/>;
+  }
+  render(<Harness/>);
+  fireEvent.click(screen.getByText('Calcular precio por ración'));
+  fireEvent.click(screen.getByRole('button',{name:'Revisar envase y precio: Gemüsebrühe'}));
+  expect(screen.queryByLabelText('Precio habitual (€)')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Litros preparados por envase'),{target:{value:'7.5'}});
+  fireEvent.click(screen.getByRole('button',{name:'Guardar',exact:true}));
+  await waitFor(()=>expect(screen.getByText(/Estimación: 0,10\s*€ por porción/u)).toBeTruthy());
+  expect(save).toHaveBeenCalledWith({id,expectedProduct:product,expectedOffer:price,product:{...product,preparedYield:{grams:150,liters:7.5}},offer:price});
+  expect(recipe.recipeIngredients[0]).toMatchObject({qty:500,unit:'ml'});
+});
+
+test('resolves a compatible-price dead end directly without changing recipe or reassociating',async()=>{
+  const id='product-00000000-0000-4000-8000-000000000001';
+  const product={id,name:'Kochsahne',ean:'',categoryId:null,defaultLocationId:null,packSize:200,packUnit:'g',stockUnit:'packages'};
+  const source={...data,products:[product],stock:[],retailers:[],purchases:[]};
+  const recipe={...meal,recipeServings:1,recipeIngredients:[{name:'Sahne zum Kochen',qty:100,unit:'ml',productId:id}]};
+  const onEditRecipeQuantity=vi.fn(),save=vi.fn();
+  const {contextualProductPriceEdit}=await import('../../src/features/catalog/contextualProductPrice.js');
+  function Harness(){
+    const [current,setCurrent]=useState(source);
+    const [pricing,setPricing]=useState(new Map());
+    const context=createRecipeCostContext(current,{householdId:'home',confirmed:true,voided:new Set(),cutoff:date,pricing});
+    return <RecipeCost meal={recipe} context={context} diagnostics onEditRecipeQuantity={onEditRecipeQuantity}
+      onSaveProductPrice={async input=>{
+      const request=contextualProductPriceEdit(input,current,pricing,[]);
+      if(!request)return false;
+      save(request);setCurrent({...current,products:[request.product]});setPricing(new Map([[id,request.offer]]));return true;
+    }} {...locale('es')}/>;
+  }
+  render(<Harness/>);
+  fireEvent.click(screen.getByText('Calcular precio por ración'));
+  expect(screen.getByText('La unidad del ingrediente no coincide con la del producto')).toBeTruthy();
+  expect(screen.getByRole('button',{name:'Corregir cantidad en la receta: Sahne zum Kochen'})).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Revisar envase y precio: Kochsahne'}));
+  expect(screen.getByLabelText('Unidad',{exact:true}).value).toBe('g');
+  fireEvent.change(screen.getByLabelText('Unidad',{exact:true}),{target:{value:'ml'}});
+  fireEvent.change(screen.getByLabelText('Precio habitual (€)',{exact:true}),{target:{value:'1.40'}});
+  fireEvent.click(screen.getByRole('button',{name:'Guardar',exact:true}));
+  await waitFor(()=>expect(screen.getByText(/Estimación: 0,70\s*€ por porción/u)).toBeTruthy());
+  expect(save).toHaveBeenCalledOnce();
+  expect(save.mock.calls[0][0]).toMatchObject({product:{...product,packUnit:'ml'},offer:{usualCents:140}});
+  expect(recipe.recipeIngredients[0]).toEqual({name:'Sahne zum Kochen',qty:100,unit:'ml',productId:id});
 });

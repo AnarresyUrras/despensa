@@ -255,3 +255,49 @@ already issued signed links, legacy upload paths and other unscoped endpoints
 still require an explicit cutover.
 
 The branch-only cutoff proposal is in [HOUSEHOLD_MEMBERSHIP_CUTOVER.md](HOUSEHOLD_MEMBERSHIP_CUTOVER.md).
+
+### Strict recipe/catalog metadata extension (staged, inactive)
+
+The #415 staging reconciliation preserves the original one-time session floor
+and accepts exactly two additional known catalog bodies (#406 prepared yield
+and #411 full product editor), not a flexible signature. All three deployment
+orders (floor before #406, between #406 and #411, or after #411) converge to
+the same reviewed session-gated hash
+`5153c3b55177a2159015f1e578ae89c0fd5eb7424b6f1dcdb4f449fa73eb9e94`.
+Local disposable PostgreSQL verified the exact function identity, owner,
+configuration, privileges, all 32 direct-route stale/signed-out denials and
+zero residual homes/users for each order. Deliberate unrelated #411 source
+drift caused the entire #322 migration to roll back.
+
+`20270314_household_strict_recipe_catalog_cutoff.sql` requires the existing
+seven-route scope registries to be dormant and the exact installed #415
+catalog/session source. It then expands the existing private scope to three
+related business routes: recipe edit/create/delete, recipe ingredient
+assignment and canonical catalog/price editing. The last route can also repair
+redundant linked recipe barcode evidence, so it must share this boundary.
+No registry is populated, no new public API or grant is added, and all old
+business logic and receipt rules remain unchanged. The final strict-gated
+catalog hash is
+`8d9737a96451580f6b0f7bbc1bf944fff2e101ce5bf9529376e51b00dc40452c`.
+This separate extension must come **after #415**; do not install it against
+the earlier catalog-only body or bypass the exact checks.
+
+The isolated SQL contract tests direct refusal and typed scope admission,
+exact recipe-unit change, ingredient association and canonical g/ml/EAN
+correction with redundant barcode update, unchanged physical stock and
+historic rows, replay, stale mutation rollback and no persistent marker.
+A real Auth/PostgREST fixture additionally tests a verified fictional marked
+household, direct/old receipt denial, cross-account/cross-household denial,
+retired session after same-account rejoin, fresh session admission, scoped
+operation reuse, unmarked-home compatibility and cleanup. The local PG17
+rehearsal used partial Auth and original function bodies; the full ephemeral
+provider and browser matrix must be independently green before consideration
+of release. No removal or strict mode is enabled.
+
+Remaining gates: purchase/cooking/freezer and other normalized writes not
+already explicitly scoped; complete legacy read/write and Realtime publication
+cutover; authenticated Storage read/signing boundary and outstanding CDN/
+bearer link drain; explicit old queue recovery policy; retirement transaction
+and account closure coordination. The user's requirement for a fresh login
+after rejoin remains enforced by the session floor; it is not a claim that
+downloaded/cached data can be erased remotely.

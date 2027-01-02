@@ -4,7 +4,7 @@ import { CookingView } from '../../src/features/meal-planning/CookingView.jsx';
 
 const recipe = { id: 'm1', name: 'Test recipe', category: 'Eintopf', photoPath: 'fixture/photo.png', pdfPath: 'fixture/recipe.pdf', recipeUrl: 'https://example.invalid/recipe' };
 const cook = { slot: 1, mealId: 'm1' };
-const section = () => within(screen.getByRole('region', { name: 'Kochen diese Woche' }));
+const section = () => within(screen.getByRole('region', { name: 'Kochplan für die Woche' }));
 const slot = n => within(section().getByRole('article', { name: `Kochen ${n}` }));
 
 function renderCooking(overrides = {}, disabled = false) {

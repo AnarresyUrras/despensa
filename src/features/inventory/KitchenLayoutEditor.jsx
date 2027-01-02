@@ -1,3 +1,4 @@
+import { alphabetical, alphabeticalLabels } from '../../utils/alphabetical.js';
 import { inventoryQuantity, useInventoryLocale } from './inventoryLocale.js';
 import { useEffect, useRef, useState } from 'react';
 import { Plus, Pencil, Trash2, Check, X } from 'lucide-react';
@@ -112,7 +113,7 @@ export function KitchenLayoutEditor({ initialLayout, categories, onApply, onCanc
       <p className="muted">{t(autoLocations && persistent ? 'inventory.kitchen.autoLocationDraft' : persistent ? 'inventory.kitchen.persistentDraft' : 'inventory.kitchen.temporaryDraft')}</p>
       <fieldset className="kitchen-editor-body" disabled={saving} aria-busy={saving}>
       <div className="kitchen-wall-selector" role="group" aria-label={t('inventory.kitchen.editorChooseWall')}>
-        {draft.walls.map(item => <button key={item.id} type="button" className="secondary" disabled={!!form}
+        {alphabetical(draft.walls, formats.locale).map(item => <button key={item.id} type="button" className="secondary" disabled={!!form}
           aria-pressed={wall?.id === item.id} onClick={() => { setWallId(item.id); setSelectedId(null); setError(''); }}>{item.name}</button>)}
       </div>
       <div className="kitchen-editor-actions kitchen-wall-actions">
@@ -144,7 +145,7 @@ export function KitchenLayoutEditor({ initialLayout, categories, onApply, onCanc
             <label>{t('inventory.kitchen.name')}<input required value={form.values.name} onChange={event => change('name', event.target.value)}/></label>
             {form.kind === 'furniture' && <>
               <label>{t('inventory.kitchen.furnitureType')}<select value={form.values.type} onChange={event => change('type', event.target.value)}>
-                {KITCHEN_FURNITURE_TYPES.map(type => <option key={type} value={type}>{furnitureLabel(t, type)}</option>)}
+                {alphabeticalLabels(KITCHEN_FURNITURE_TYPES, formats.locale, type => furnitureLabel(t, type)).map(type => <option key={type} value={type}>{furnitureLabel(t, type)}</option>)}
               </select></label>
               <KitchenColorPalette color={form.values.color} onChange={value => change('color', value)}/>
               {KITCHEN_STORAGE_TYPES.includes(form.values.type) && <label>{t('inventory.kitchen.assignLocation')}
@@ -152,7 +153,7 @@ export function KitchenLayoutEditor({ initialLayout, categories, onApply, onCanc
                   <option value="">{t('inventory.kitchen.unassigned')}</option>
                   {form.values.locationId && !categories.some(category => category.id === form.values.locationId) &&
                     <option value={form.values.locationId}>{t('inventory.kitchen.locationUnavailable')}</option>}
-                  {categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
+                  {alphabetical(categories, formats.locale).map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
                 </select>
               </label>}
               <details className="kitchen-editor-precision">
@@ -176,7 +177,7 @@ export function KitchenLayoutEditor({ initialLayout, categories, onApply, onCanc
           </form>}
           {wall && (
             <ul className="kitchen-editor-furniture">
-              {wall.furniture.map(item => <li key={item.id} data-selected={item.id === selectedId} aria-current={item.id === selectedId ? 'true' : undefined}>
+              {alphabetical(wall.furniture, formats.locale).map(item => <li key={item.id} data-selected={item.id === selectedId} aria-current={item.id === selectedId ? 'true' : undefined}>
                 <span><b>{kitchenFurnitureName(wall.name, item.name)}</b><small>{furnitureLabel(t, item.type)} · {inventoryQuantity(formats, item.width)} × {inventoryQuantity(formats, item.height)}</small></span>
                 <button type="button" className="icon-btn" disabled={!!form} aria-label={t('inventory.kitchen.editNamed', { name: kitchenFurnitureName(wall.name, item.name) })} onClick={() => openForm('furniture', item)}><Pencil size={16}/></button>
                 <button type="button" className="icon-btn kitchen-editor-danger" disabled={!!form} aria-label={t('inventory.kitchen.removeNamed', { name: kitchenFurnitureName(wall.name, item.name) })}

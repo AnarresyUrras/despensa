@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { alphabeticalLabels } from '../../utils/alphabetical.js';
+import { useEffect, useRef, useState } from 'react';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { Button } from '../../components/ui/Button.jsx';
 import { StructuredRecipeEditor } from './StructuredRecipeEditor.jsx';
@@ -9,8 +10,8 @@ import { useRecipePdfImport } from './import/useRecipePdfImport.js';
 import { RecipePdfReview } from './import/RecipePdfReview.jsx';
 import { categoryLabel, recipeCategories } from './recipeLibrary.js';
 
-export function RecipeLibraryForm({ meal, meals, stock, connected, normalized, structured, importPdf, disabled, onSave, onCancel }) {
-  const { t } = useAppLocale();
+export function RecipeLibraryForm({ meal, meals, stock, connected, normalized, structured, importPdf, focusIngredientIndex, saveNotice, onReviewSync, onReopenCurrent, disabled, onSave, onCancel }) {
+  const { t, locale } = useAppLocale();
   const [form, setForm] = useState(() => ({
     ...((normalized || !connected) ? { recipeToTry: meal?.recipeToTry === true, recipeFreezable: typeof meal?.recipeFreezable === 'boolean' ? meal.recipeFreezable : null } : {}),
     name: meal?.name ?? '', category: meal?.category ?? '', recipeUrl: meal?.recipeUrl ?? '',
@@ -20,6 +21,13 @@ export function RecipeLibraryForm({ meal, meals, stock, connected, normalized, s
   }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  const errorRef=useRef(null);
+  useEffect(()=>{
+    if(error && errorRef.current){
+      errorRef.current.scrollIntoView?.({block:'center'});
+      errorRef.current.focus({preventScroll:true});
+    }
+  },[error]);
   const pdfImport = useRecipePdfImport();
   const change = patch => setForm(previous => ({ ...previous, ...patch }));
   const categories = [...new Set([...recipeCategories, ...(meal?.category ? [meal.category] : [])])];
@@ -52,7 +60,7 @@ export function RecipeLibraryForm({ meal, meals, stock, connected, normalized, s
           <label>{t('recipes.editor.name')}<input required maxLength={300} value={form.name} onChange={event => change({ name: event.target.value })}/></label>
           <label>{t('recipes.library.category')}<select value={form.category} onChange={event => change({ category: event.target.value })}>
             <option value="">{t('recipes.library.uncategorized')}</option>
-            {categories.map(category => <option key={category} value={category}>{categoryLabel(category, t)}</option>)}
+            {alphabeticalLabels(categories, locale, category => categoryLabel(category, t)).map(category => <option key={category} value={category}>{categoryLabel(category, t)}</option>)}
           </select></label>
           {(normalized || !connected) && <>
             <label className="recipe-library-check"><input type="checkbox" checked={form.recipeToTry === true}
@@ -76,18 +84,22 @@ export function RecipeLibraryForm({ meal, meals, stock, connected, normalized, s
         </div>
         {!connected && <p className="muted">{t('recipes.library.connectedFiles')}</p>}
         {structured && <RecipePdfReview state={pdfImport.state} onAccept={acceptPdf} onSkip={pdfImport.skip}/>}
-        {structured && <StructuredRecipeEditor compactInitially={Boolean(meal)} storageVersion={normalized ? 2 : 1} meals={meals} stock={stock}
+        {structured && <StructuredRecipeEditor compactInitially={Boolean(meal)} compactIngredients focusIngredientIndex={focusIngredientIndex} saveFocusedIngredient={!busy && !disabled && !pdfImport.blocked && Boolean(form.name.trim())} storageVersion={normalized ? 2 : 1} meals={meals} stock={stock}
           value={form.recipeDetails} onChange={recipeDetails => change({ recipeDetails })}/>}
         {(!normalized || form.ingredients.length > 0) && <details>
           <summary>{t('recipes.legacy.heading')}</summary>
           <IngredientsEditor normalized={normalized} stock={stock} value={form.ingredients} onChange={ingredients => change({ ingredients })}/>
         </details>}
         <label>{t('recipes.library.notes')}<textarea rows={4} value={form.recipeText} onChange={event => change({ recipeText: event.target.value })}/></label>
-        {error && <p className="notice" role="alert">{t('recipes.library.saveFailed')}</p>}
         <div className="recipe-library-actions">
           <Button type="submit" pending={busy} disabled={!form.name.trim() || (structured && pdfImport.blocked)}>{t('common.actions.save')}</Button>
         </div>
       </fieldset>
+      {(error || onReopenCurrent) && <div ref={errorRef} tabIndex={-1} className="notice" role="alert">
+        <p>{onReopenCurrent ? t('recipes.library.changed') : saveNotice || t('recipes.library.saveFailedKeepDraft')}</p>
+        {onReviewSync && <Button variant="secondary" onClick={onReviewSync}>{t('recipes.library.reviewPendingSync')}</Button>}
+        {onReopenCurrent && <Button variant="secondary" onClick={onReopenCurrent}>{t('recipes.library.reopenCurrent')}</Button>}
+      </div>}
       <Button className="recipe-library-form-cancel" variant="secondary" disabled={busy} onClick={onCancel}>{t('common.actions.cancel')}</Button>
     </form>
   </section>;

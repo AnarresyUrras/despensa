@@ -129,9 +129,14 @@ test('recommendations react to real peer stock changes, confirm one physical sho
     await page.reload();
     await openRecommendation();
     await expect(button(recommendation, 'Fehlmengen übernehmen')).toHaveCount(0);
-    await button(page, 'Einplanen').click();
-    await button(page, 'Kochsitzung 1 – frei').click();
+    const plansBefore = await rows(a.client, hid, 'plan');
+    await button(page, 'Kochen planen').click();
+    const cookingPlan = page.getByRole('region', { name: 'Kochsitzung auswählen', exact: true });
+    await expect(cookingPlan).toBeVisible();
+    expect(await rows(a.client, hid, 'plan')).toEqual(plansBefore);
+    await button(cookingPlan, 'Kochsitzung 1 – frei').click();
     await expect.poll(() => rows(a.client, hid, 'cook')).toEqual([expect.objectContaining({ mealId, slot: 1 })]);
+    expect(await rows(a.client, hid, 'plan')).toEqual(plansBefore);
     expect(await rows(a.client, hid, 'stock')).toEqual(stockBefore);
     expect(await rows(a.client, hid, 'shopping')).toHaveLength(1);
     expect(recipeContent(await rows(a.client,hid,'meal'))).toEqual(recipeContent(recipeBefore));
@@ -230,7 +235,7 @@ test('linked shopping tracks zero-shortage target, new unmet ingredients, rename
     // Editing the actual recipe persists identity and recalculates the saved
     // target. Adding a second ingredient creates a new linked requirement.
     await button(page,'Rezept bearbeiten').click();
-    await button(page,'Rezeptdetails bearbeiten').click();
+    await page.locator('.structured-recipe-compact-row').first().getByRole('button',{name:/Zuordnung für Zutat 1:/u}).click();
     await page.getByLabel('Rezeptzutat 1',{exact:true}).fill(name+' renamed');
     await button(page,'Rezeptzutat hinzufügen').click();
     await page.getByLabel('Rezeptzutat 2',{exact:true}).fill(rice);
@@ -250,7 +255,7 @@ test('linked shopping tracks zero-shortage target, new unmet ingredients, rename
     // Rename intentionally clears the stock assignment in the editor. Restore
     // the original product name so the normal name resolver can use its stock.
     await button(page,'Rezept bearbeiten').click();
-    await button(page,'Rezeptdetails bearbeiten').click();
+    await page.locator('.structured-recipe-compact-row').first().getByRole('button',{name:/Zuordnung für Zutat 1:/u}).click();
     await page.getByLabel('Rezeptzutat 1',{exact:true}).fill(name);
     await button(page,'Speichern').click();
     await expect.poll(async()=> (await rows(a.client,hid,'shopping')).find(row=>row.id===oldId)?.qty).toBe(1100);

@@ -1,3 +1,4 @@
+import { alphabetical } from '../../utils/alphabetical.js';
 import { useMemo, useState } from 'react';
 import { Button } from '../../components/ui/Button.jsx';
 import { shiftMonth, today } from '../../utils/dates.js';
@@ -30,7 +31,7 @@ function CostSummary({ result, t, formats }) {
   </div>;
 }
 
-function ProductEntry({ products, t, onAdd, waste, disabled }) {
+function ProductEntry({ products, t, onAdd, waste, disabled, locale }) {
   const [id, setId] = useState('');
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(today);
@@ -42,7 +43,7 @@ function ProductEntry({ products, t, onAdd, waste, disabled }) {
   return <div className="budget-fields">
     <label>{t('budget.product')}<select value={id} onChange={event => { setId(event.target.value); setAmount(''); }}>
       <option value="">{t('budget.chooseProduct')}</option>
-      {products.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+      {alphabetical(products, locale).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
     </select></label>
     <label>{t('budget.quantity', { unit: product ? t('budget.unit.' + product.packUnit) : '–' })}
       <input inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)}/>
@@ -87,14 +88,14 @@ function BudgetEditor({ snapshot, currentRevision, month, products, categories, 
       <p className="muted">{t('budget.settingsHint')}</p>
       <label>{t('budget.monthlyAmount')}<input inputMode="decimal" value={monthly} onChange={event => setMonthly(event.target.value)}/></label>
       <label>{t('budget.comparableAmount')}<input inputMode="decimal" value={meal} onChange={event => setMeal(event.target.value)}/></label>
-      <CategoryClassificationEditor categories={categories ?? []} classification={classification} setClassification={setClassification} t={t}/>
+      <CategoryClassificationEditor categories={categories ?? []} classification={classification} setClassification={setClassification} t={t} formats={formats}/>
       <h3>{t('budget.basket')}</h3>
       <p className="muted">{t('budget.basketHint')}</p>
       <ul className="budget-list">
         {basket.map(entry => <li key={entry.productId}><span>{entry.name} · {formats.formatNumber(entry.quantity)} {t('budget.unit.' + entry.unit)}</span>
           <Button type="button" variant="ghost" onClick={() => setBasket(previous => previous.filter(x => x.productId !== entry.productId))}>{t('budget.remove', { name: entry.name })}</Button></li>)}
       </ul>
-      <ProductEntry products={eligible.filter(x => !basket.some(entry => entry.productId === x.id))} t={t} disabled={basket.length >= 30}
+      <ProductEntry locale={formats.locale} products={eligible.filter(x => !basket.some(entry => entry.productId === x.id))} t={t} disabled={basket.length >= 30}
         onAdd={entry => setBasket(previous => [...previous, entry])}/>
       <h3>{t('budget.waste')}</h3>
       <p className="muted">{t('budget.wasteHint')}</p>
@@ -102,7 +103,7 @@ function BudgetEditor({ snapshot, currentRevision, month, products, categories, 
         {waste.map(entry => <li key={entry.id}><span>{formats.formatDate(entry.date)} · {entry.name} · {formats.formatNumber(entry.quantity)} {t('budget.unit.' + entry.unit)}</span>
           <Button type="button" variant="ghost" onClick={() => setWaste(previous => previous.filter(x => x.id !== entry.id))}>{t('budget.remove', { name: entry.name })}</Button></li>)}
       </ul>
-      <ProductEntry products={eligible} waste t={t} disabled={waste.length >= 500} onAdd={entry => setWaste(previous => [...previous, entry])}/>
+      <ProductEntry locale={formats.locale} products={eligible} waste t={t} disabled={waste.length >= 500} onAdd={entry => setWaste(previous => [...previous, entry])}/>
     </fieldset>
     {(!latest || error) && <p role="alert">{t('budget.' + (!latest ? 'conflict' : error))}</p>}
     <div className="budget-actions">
@@ -256,7 +257,7 @@ export function FoodBudget({ client, data, purchases, month, confirmed, recipeCo
       <h3>{t('budget.recipe')}</h3>
       <div className="budget-fields">
         <label>{t('budget.recipe')}<select value={recipeId} onChange={event => { setRecipeId(event.target.value); setServingInput(''); }}>
-          <option value="">{t('budget.chooseRecipe')}</option>{recipes.map(meal => <option key={meal.id} value={meal.id}>{meal.name}</option>)}
+          <option value="">{t('budget.chooseRecipe')}</option>{alphabetical(recipes, formats.locale).map(meal => <option key={meal.id} value={meal.id}>{meal.name}</option>)}
         </select></label>
         {recipe && <label>{t('budget.servings')}<input type="number" min="1" step="1" value={servingInput || recipe.recipeServings || ''}
           onChange={event => setServingInput(event.target.value)}/></label>}
@@ -265,6 +266,7 @@ export function FoodBudget({ client, data, purchases, month, confirmed, recipeCo
         <p className="muted">{t('recipeCost.estimateHint')}</p>
         <CostSummary result={cost} t={t} formats={formats}/>
         {cost.usesRecipePackageMeasure && <small>{t(cost.usesApproximateRecipePackageMeasure?'recipeCost.approximatePackageMeasure':'recipeCost.recipePackageMeasure')}</small>}
+        {cost.usesPreparedYield && <small>{t('recipeCost.preparedYield')}</small>}
         {cost.usesAverageItemWeight && <small>{t('recipeCost.averageItemWeight')}</small>}
         {cost.ignoredCount > 0 && <small>{t('recipeCost.excludedCount',{count:formats.formatNumber(cost.ignoredCount)})}</small>}
         <dl className="budget-values">

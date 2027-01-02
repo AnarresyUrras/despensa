@@ -603,3 +603,149 @@ describe('DB-02: Persistent outbox worker', () => {
     }
   });
 });
+
+describe('BUG-397: sanitized manual product conflict reasons', () => {
+  function manualDraft() {
+    return createInventoryOutboxDraft(scope, {
+      confirmed: false, workflow: 'create_normalized_manual_stock',
+      request: { p_household_id: HOUSEHOLD, p_operation_id: operationId(),
+        p_payload: { name: 'Fictional pepper', ean: '', locationId: 'loc-' + operationId(2),
+          freezerLayoutId: null, freezerBoxId: null,
+          stockUnit: 'pieces', packSize: null, packUnit: null, closed: 1, opened: 0,
+          openedRemaining: null, remainingEstimated: false, min: 0, expiry: '' } }
+    }, NOW);
+  }
+
+  test.each([
+    ['Product name or barcode already exists', 'MANUAL_STOCK_DUPLICATE'],
+    ['Selected location changed', 'MANUAL_STOCK_LOCATION_CHANGED'],
+    ['Selected box is not in this freezer', 'MANUAL_STOCK_FREEZER_BOX_CHANGED'],
+    ['Ambiguous freezer location', 'MANUAL_STOCK_FREEZER_AMBIGUOUS'],
+    ['Product name or barcode already exists: private name', 'CONFLICT'],
+    ['Unknown conflicting record', 'CONFLICT']
+  ])('persists only allowlisted reason for %s', async (message, code) => {
+    const f = await setup();
+    try {
+      const original = manualDraft();
+      await f.repository.enqueue(original);
+      f.rpc.mockResolvedValueOnce({ data: null, error: {
+        code: 'PT409', message, details: 'private fictional data', hint: 'private hint'
+      } });
+      expect((await f.worker().processNext()).outcome).toBe('conflict');
+      const saved = await f.get();
+      expect(saved.failure).toEqual({ kind: 'conflict', code });
+      expect(saved.payload).toEqual(original.payload);
+      expect(saved.operationId).toBe(original.operationId);
+      expect(saved.receipt).toBeNull();
+      expect(saved.revision).toBe(2);
+      expect(saved.attempts).toBe(1);
+      expect(JSON.stringify(saved)).not.toContain('private fictional data');
+      expect(JSON.stringify(saved)).not.toContain('private hint');
+      expect(f.rpc).toHaveBeenCalledExactlyOnceWith(original.payload.rpc, original.payload.request);
+      expect((await f.worker().processNext()).outcome).toBe('conflict');
+      expect(f.rpc).toHaveBeenCalledTimes(1);
+    } finally { f.repository.close(); }
+  });
+
+  test('does not specialize a later manual conflict after an uncertain response', async () => {
+    const f = await setup();
+    try {
+      const original = manualDraft();
+      await f.repository.enqueue(original);
+      f.rpc.mockRejectedValueOnce(new TypeError('Network response lost'));
+      expect((await f.worker().processNext()).outcome).toBe('retry_wait');
+      f.advance(1000);
+      f.rpc.mockResolvedValueOnce({ data: null, error: { code: 'PT409', message: 'Product name or barcode already exists' } });
+      expect((await f.worker().processNext()).outcome).toBe('conflict');
+      const saved = await f.get();
+      expect(saved.failure).toEqual({ kind: 'conflict', code: 'CONFLICT' });
+      expect(saved.payload).toEqual(original.payload);
+      expect(saved.attempts).toBe(2);
+      expect(f.rpc).toHaveBeenCalledTimes(2);
+    } finally { f.repository.close(); }
+  });
+
+  test.each([
+    [false, '23505'],
+    [true, 'PT409']
+  ])('does not specialize mismatched RPC or SQL code', async (otherRpc, code) => {
+    const f = await setup();
+    try {
+      const original = otherRpc ? draft() : manualDraft();
+      await f.repository.enqueue(original);
+      f.rpc.mockResolvedValueOnce({ data: null, error: { code, message: 'Product name or barcode already exists' } });
+      expect((await f.worker().processNext()).outcome).toBe('conflict');
+      expect((await f.get()).failure).toEqual({ kind: 'conflict', code: 'CONFLICT' });
+    } finally { f.repository.close(); }
+  });
+});
+
+describe('BUG-414: exact recipe conflict reasons and uncertain delivery',()=>{
+  function recipeDraft(number=1){
+    const id=operationId(41);
+    return createInventoryOutboxDraft(scope,{confirmed:false,workflow:'mutate_normalized_recipe',
+      request:{p_household_id:HOUSEHOLD,p_operation_id:operationId(number),p_payload:{
+        id,expected:{id,name:'Fixture soup',portions:0,recipeIngredients:[{name:'Onion',qty:150,unit:'g'}]},
+        changes:{recipeIngredients:[{name:'Onion',qty:1,unit:'Stk'}]}
+      }}},NOW);
+  }
+  test.each([
+    ['Recipe already exists','RECIPE_ALREADY_EXISTS'],
+    ['Recipe changed; reopen the recipe','RECIPE_CHANGED'],
+    ['Linked shopping requires recalculation; refresh the app','RECIPE_SHOPPING_RECALCULATE'],
+    ['Shopping calculation changed; refresh recipe and stock','RECIPE_SHOPPING_CHANGED'],
+    ['Linked ingredient changed','RECIPE_SHOPPING_CHANGED'],
+    ['Recipe shopping target changed','RECIPE_SHOPPING_TARGET_CHANGED'],
+    ['Recipe has stored portions or plan references','RECIPE_IN_USE'],
+    ['Recipe changed; reopen the recipe: secret name','CONFLICT']
+  ])('persists only allowlisted rejection %s and keeps all queued operations',async(message,code)=>{
+    const f=await setup();
+    try{
+      const original=recipeDraft(),tail=recipeDraft(2);
+      await f.repository.enqueue(original);
+      await f.repository.enqueue(tail);
+      f.rpc.mockResolvedValueOnce({data:null,error:{code:'PT409',message,details:'secret server details',hint:'private hint'}});
+      expect((await f.worker().processNext()).outcome).toBe('conflict');
+      const saved=await f.get();
+      expect(saved.failure).toEqual({kind:'conflict',code});
+      expect(saved.payload).toEqual(original.payload);
+      expect(saved.receipt).toBeNull();
+      expect(JSON.stringify(saved)).not.toContain('secret server details');
+      expect(JSON.stringify(saved)).not.toContain('private hint');
+      expect((await f.worker().processNext()).outcome).toBe('conflict');
+      expect(f.rpc).toHaveBeenCalledOnce();
+      const queued=await f.repository.get(scope,tail.operationId);
+      expect(queued.payload).toEqual(tail.payload);
+      expect(queued.attempts).toBe(0);
+    }finally{f.repository.close();}
+  });
+
+  test('later 409 after uncertain response never becomes a definite auto-replay or discard',async()=>{
+    const f=await setup();
+    try{
+      const original=recipeDraft();
+      await f.repository.enqueue(original);
+      f.rpc.mockRejectedValueOnce(new TypeError('Network response lost'));
+      expect((await f.worker().processNext()).outcome).toBe('retry_wait');
+      f.advance(1000);
+      f.rpc.mockResolvedValueOnce({data:null,error:{code:'PT409',message:'Recipe changed; reopen the recipe'}});
+      expect((await f.worker().processNext()).outcome).toBe('conflict');
+      const saved=await f.get();
+      expect(saved.failure).toEqual({kind:'conflict',code:'RECIPE_UNCERTAIN_CONFLICT'});
+      expect(saved.payload).toEqual(original.payload);
+      expect(saved.attempts).toBe(2);
+      expect((await f.worker().processNext()).outcome).toBe('conflict');
+      expect(f.rpc).toHaveBeenCalledTimes(2);
+    }finally{f.repository.close();}
+  });
+
+  test('gateway-only 409 does not claim definite recipe rejection',async()=>{
+    const f=await setup();
+    try{
+      await f.repository.enqueue(recipeDraft());
+      f.rpc.mockResolvedValueOnce({data:null,status:409,error:{message:'Recipe changed; reopen the recipe'}});
+      expect((await f.worker().processNext()).outcome).toBe('conflict');
+      expect((await f.get()).failure).toEqual({kind:'conflict',code:'RECIPE_UNCERTAIN_CONFLICT'});
+    }finally{f.repository.close();}
+  });
+});

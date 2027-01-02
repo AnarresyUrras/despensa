@@ -32,12 +32,12 @@ test('two browser stock editors cannot overwrite a confirmed peer edit with a st
     expect(locations.error).toBeNull();
     const cabinet = locations.data.find(row => row.data.type === 'cabinet' && row.data.number === 1);
     expect(cabinet).toBeDefined();
-    await button(page, 'Manuell hinzufügen').click();
+    await button(page, 'Produkt hinzufügen').click();
     const creation = page.getByRole('form', { name: 'Produkt manuell hinzufügen' });
     await creation.getByLabel('Produkt', { exact: true }).fill(name);
     await creation.getByRole('combobox', { name: 'Lagerort', exact: true }).selectOption(cabinet.id);
     await creation.getByLabel('Geschlossene Packungen', { exact: true }).fill('2');
-    await button(creation, 'Im Bestand speichern').click();
+    await creation.getByRole('button', { name: /^(Neues Produkt im Bestand speichern|Im Bestand speichern)$/u }).click();
     const opener = await editor(page, name);
 
     const peer = await peerContext.newPage();
@@ -73,7 +73,8 @@ test('two browser stock editors cannot overwrite a confirmed peer edit with a st
     const outbox = page.getByRole('region', { name: 'Synchronisierung', exact: true });
     await expect(outbox.getByText('Synchronisierungskonflikt', { exact: true })).toBeVisible();
     await outbox.getByText('Lokale Vorgänge prüfen', { exact: true }).click();
-    await expect(outbox.getByText(/1\. edit_normalized_stock/u)).toBeVisible();
+    await expect(outbox.getByText(/1\. Bestand bearbeiten/u)).toBeVisible();
+    await expect(outbox.getByText('Technische Vorgangsdaten', { exact: true })).toBeVisible();
     page.once('dialog', dialog => dialog.accept());
     await button(outbox, 'Konflikt und ausstehende Eingaben verwerfen').click();
     await expect(outbox).toHaveCount(0);
@@ -149,10 +150,21 @@ test('a concurrent recipe edit conflicts rather than replacing peer metadata, an
     expect(await (await rejected).json()).toMatchObject({ code: 'PT409' });
     const outbox = page.getByRole('region', { name: 'Synchronisierung', exact: true });
     await expect(outbox.getByText('Synchronisierungskonflikt', { exact: true })).toBeVisible();
-    await outbox.getByText('Lokale Vorgänge prüfen', { exact: true }).click();
+    await expect(outbox.getByText(/Das Rezept auf dem Server hat sich seit dem Öffnen geändert/u)).toBeVisible();
+    await expect(button(outbox, 'Lokale Rezeptänderungen kopieren')).toBeVisible();
+    await outbox.getByText('Lokale Rezeptänderungen ansehen', { exact: true }).click();
+    await expect(outbox.locator('pre')).toContainText('Fixture stale recipe');
+    await expect(outbox.getByRole('button', { name: 'Jetzt synchronisieren', exact: true })).toHaveCount(0);
     page.once('dialog', dialog => dialog.accept());
-    await button(outbox, 'Konflikt und ausstehende Eingaben verwerfen').click();
+    await button(outbox, 'Diese lokale Rezeptänderung verwerfen').click();
     await expect(page.getByText('Synchronisiert', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('Name des Rezepts', { exact: true })).toHaveValue('Fixture stale recipe');
+    const reopen = button(page, 'Aktuellen Rezeptstand öffnen');
+    await expect(reopen).toBeVisible();
+    page.once('dialog', dialog => dialog.accept());
+    await reopen.click();
+    await expect(page.getByLabel('Name des Rezepts', { exact: true })).toHaveValue('Fixture winning recipe');
+    expect(await readItem(households, 'meal', id)).toMatchObject({ name: 'Fixture winning recipe' });
     await page.reload();
     await nav(page, 'Rezepte');
     await page.locator('.recipe-library-row').filter({ hasText: 'Fixture winning recipe' }).click();

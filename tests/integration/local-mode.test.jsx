@@ -11,7 +11,7 @@ describe('Lokaler Modus (Sicherheitsnetz für alle Tests)', () => {
 
   test('Smoke test with fictional demo data', () => {
     render(<App />);
-    expect(screen.getByText('Was haben wir zu Hause?')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Heute', exact: true })).toBeTruthy();
     expect(screen.getAllByText('Essen planen')).toHaveLength(1);
   });
 
