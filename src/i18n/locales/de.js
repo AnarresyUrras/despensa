@@ -406,6 +406,22 @@ export const de = {
     'actions.save': 'Speichern',
     'actions.saving': 'Speichern…'
   },
+  support: {
+    "heading": "Hilfe und Feedback",
+    "guide": "Die freiwillige Anleitung „Erste Schritte“ kannst du hier in den Einstellungen jederzeit öffnen oder fortsetzen.",
+    "tips": "Tipps bei Problemen",
+    "receipt": "Kassenbon: Prüfe Produkte, Mengen, Preise und Gesamtsumme vor dem Speichern. Die Erkennung kann Fehler machen. Ergänze fehlende Angaben oder erfasse den Einkauf manuell, aber nicht beides für denselben Einkauf.",
+    "sync": "Synchronisierung: Wenn Änderungen ausstehen, prüfe die Meldung in der App. Erfasse dieselbe Änderung nicht erneut, solange nicht klar ist, ob sie gespeichert wurde.",
+    "prices": "Preisvergleich und Rezeptkosten hängen von den vorhandenen Mengen, Einheiten und bestätigten Preisen ab. Schätzungen sind keine garantierten Ersparnisse.",
+    "feedback": "Feedback vorbereiten",
+    "feedbackPrivacy": "Verwende fiktive Beispiele. Teile keine Kassenbons, Produktlisten, Haushaltsnamen, E-Mail-Adressen, Passwörter, Einladungscodes, Zugangsdaten oder unbearbeiteten technischen Meldungen.",
+    "feedbackChannel": "Wenn du an einem Test teilnimmst, teile deine Rückmeldung freiwillig über den vereinbarten privaten Kontaktweg. Die App übernimmt keine Daten in diese Vorlage und sendet nichts.",
+    "feedbackLabel": "Leere Feedback-Vorlage",
+    "feedbackTemplate": "Bereich oder Funktion:\nWas wollte ich machen?\nWas ist passiert?\nWas habe ich erwartet?\nTritt es erneut auf?\nGerät und Browser (freiwillig):",
+    "copy": "Vorlage kopieren",
+    "copied": "Vorlage kopiert. Es wurde nichts gesendet.",
+    "copyFailed": "Kopieren nicht möglich. Wähle den Text aus und kopiere ihn manuell.",
+  },
   onboarding: {
     "demo.finish": "Beispiel abschließen",
     "demo.start": "Kochmodus ausprobieren",
