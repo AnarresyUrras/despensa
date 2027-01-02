@@ -1,0 +1,16 @@
+/* Shared contextual product summary. Existing offers use the same price card
+   styles; the modal is compact without replacing the current screen. */
+.catalog-product-dialog { --modal-width: 640px; }
+.catalog-product-dialog .modal-heading { position: sticky; top: 0; z-index: 1; background: var(--color-surface); padding-block: var(--space-1); }
+.catalog-product-dialog .modal-heading button { min-height: var(--touch-target); }
+.catalog-product-package { margin: var(--space-2) 0; }
+.catalog-product-placements { margin-block: var(--space-3); padding-block: var(--space-2); border-top: 1px solid var(--color-divider); }
+.catalog-product-placements h3 { margin: 0 0 var(--space-2); font-size: var(--text-body); }
+.catalog-product-placements p { margin: var(--space-1) 0; }
+.catalog-product-placements ul, .catalog-product-history ul { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
+.catalog-product-placements li, .catalog-product-history li { display: grid; gap: var(--space-1); padding: var(--space-2); border-radius: var(--radius-control); background: var(--color-canvas); overflow-wrap: anywhere; }
+.catalog-product-placements li span { font-size: var(--text-supporting); }
+.catalog-product-history summary { cursor: pointer; min-height: var(--touch-target); align-content: center; }
+.inventory-product-name { display: block; text-align: start; border: 0; background: transparent; padding: 0; color: var(--color-primary); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; min-width: 0; min-height: var(--touch-target); }
+.inventory-product-name:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: var(--radius-control); }
+.catalog-product-dialog :is(button,input,select,summary) { scroll-margin-block-start: 60px; }

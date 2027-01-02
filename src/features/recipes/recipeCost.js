@@ -1,6 +1,9 @@
 import { recordedPriceIndex, recipeEstimate } from '../spending/budgetAnalytics.js';
 import { productPriceTimeline } from '../../domain/productPriceTimeline.js';
 import { projectNormalizedOffers } from '../catalog/normalizedOffers.js';
+import { normalizePackageMetadata } from '../../domain/stockPackageRules.js';
+import { explicitRecipePackageMeasure, isRecipeAverageCountUnit, explicitAverageCountLabel } from './recipePackageMeasure.js';
+import { parseQuantity } from './ingredientConversion.js';
 import { isFreezerIngredient } from '../../domain/freezerItemType.js';
 
 // Normalized purchase rows arrive through the confirmed server snapshot/RPC
@@ -19,7 +22,8 @@ export function createRecipeCostContext(data, { householdId, confirmed, voided, 
       packSize: row.packSize, packageCount: row.packageCount, amountCents: row.amountCents }] }));
   // Use exactly the effective usual price displayed in Offers. Manual prices
   // win over derived regular/initial confirmed purchases, regardless of age.
-  const usualPrices = new Map(projectNormalizedOffers(data.products ?? [], pricing, history)
+  const projectedProducts=projectNormalizedOffers(data.products??[],pricing,history);
+  const usualPrices = new Map(projectedProducts
     .filter(product => Number.isSafeInteger(Math.round(product.usualPrice * 100)) && product.usualPrice > 0)
     .map(product => [product.id, { amountCents: Math.round(product.usualPrice * 100),
       packSize: product.normalizedProduct.packSize, packUnit: product.normalizedProduct.packUnit }]));
@@ -27,10 +31,42 @@ export function createRecipeCostContext(data, { householdId, confirmed, voided, 
     .filter(product => product.packUnit === 'g' && Number.isFinite(product.averageItemGrams) &&
       product.averageItemGrams > 0 && product.averageItemGrams <= Number.MAX_SAFE_INTEGER)
     .map(product => [product.id, product.averageItemGrams]));
-  return { data, cutoff, usualPrices, averageItemWeights, index: recordedPriceIndex(purchases) };
+  return { data, cutoff, usualPrices, averageItemWeights, projectedProducts:new Map(projectedProducts.map(product=>[product.id,product])), index: recordedPriceIndex(purchases) };
 }
 
 export function estimateRecipeCost(meal, context, servings) {
   if (!context || !meal || isFreezerIngredient(meal)) return null;
-  return recipeEstimate(meal, context.data, context.index, context.cutoff, servings, context.usualPrices, context.averageItemWeights);
+  return recipeEstimate(meal, context.data, context.index, context.cutoff, servings, context.usualPrices, context.averageItemWeights, true);
+}
+
+// Only an existing explicit association is eligible; do not name-match a
+// product or assume recipe units/densities. For an incompatible recorded
+// package, the recipe/product itself must be corrected deliberately.
+export function recipeProductPricePlan(ingredient,context,line){
+  if(!ingredient || !context || !line || line.status==='priced' || ['product','servings'].includes(line.reason))return null;
+  const productId=ingredient.productId??context.data.stock?.find(row=>row.id===ingredient.stockId)?.productId;
+  const product=context.projectedProducts?.get(productId);
+  const raw=product?.normalizedProduct;
+  const amount=parseQuantity(ingredient.qty);
+  if(!raw || !(amount>0) || amount>Number.MAX_SAFE_INTEGER)return null;
+  const sourceUnit=String(ingredient.unit??'').trim().toLowerCase();
+  const byCount=isRecipeAverageCountUnit(sourceUnit);
+  const packageMeasure=explicitRecipePackageMeasure(ingredient);
+  const physical=packageMeasure ? {packSize:packageMeasure.quantity,packUnit:packageMeasure.unit} :
+    normalizePackageMetadata({packSize:amount,packUnit:sourceUnit==='pieces'?'Stk':sourceUnit});
+  // Blank count units only become grams after an entered average mass;
+  // an existing piece package still needs an explicit recipe unit.
+  const unknownPack=raw.packSize===null && raw.packUnit===null;
+  const weight=byCount && (raw.packUnit==='g' || unknownPack);
+  const comparable=weight || (physical.packSize!==null &&
+    (unknownPack || raw.packUnit===(physical.packUnit==='Stk'?'pieces':physical.packUnit)));
+  if(!comparable)return null;
+  const needsWeight=weight && !(Number.isFinite(raw.averageItemGrams)&&raw.averageItemGrams>0);
+  const price=!context.usualPrices?.has(productId);
+  const pack=unknownPack;
+  if(!needsWeight && !price && !pack)return null;
+  const units=pack ? (byCount ? (physical.packUnit==='Stk'?['Stk','g']:['g']) : [physical.packUnit]) : undefined;
+  return {product,fields:{pack,weight:needsWeight,price,units,restrictWeightToGrams:true},
+    ...(needsWeight && explicitAverageCountLabel(ingredient.unit) ? {countUnit:explicitAverageCountLabel(ingredient.unit)} : {}),
+    retailers:context.data.retailers??[]};
 }

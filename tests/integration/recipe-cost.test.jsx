@@ -179,3 +179,99 @@ test('multiple unresolved rows retain distinct assignment and ignore controls du
     }
   }
 });
+
+test('enters a user-provided average item weight directly from price diagnostics and recomputes without navigation',async()=>{
+  const id='product-00000000-0000-4000-8000-000000000001';
+  const product={id,name:'Zwiebeln gelb',ean:'',categoryId:null,defaultLocationId:null,packSize:750,packUnit:'g',stockUnit:'bags'};
+  const price={usualCents:179,targetCents:0,usualRetailer:'Rewe',observations:[]};
+  const source={...data,products:[product],stock:[],retailers:[],purchases:[]};
+  const recipe={...meal,recipeIngredients:[{name:'Zwiebel',qty:1,unit:'',productId:id}]};
+  const onSave=vi.fn();
+  const {contextualProductPriceEdit}=await import('../../src/features/catalog/contextualProductPrice.js');
+  function Harness(){
+    const [current,setCurrent]=useState(source);
+    const pricing=new Map([[id,price]]);
+    const context=createRecipeCostContext(current,{householdId:'home',confirmed:true,voided:new Set(),cutoff:date,pricing});
+    return <RecipeCost meal={recipe} context={context} diagnostics onSaveProductPrice={async input=>{
+      onSave(input);
+      const request=contextualProductPriceEdit(input,current,pricing,[]);
+      if(!request)return false;
+      setCurrent({...current,products:[request.product]});return true;
+    }} {...locale('es')}/>;
+  }
+  render(<Harness/>);
+  fireEvent.click(screen.getByText('Calcular precio por ración'));
+  fireEvent.click(screen.getByRole('button',{name:'Indicar peso medio: Zwiebeln gelb'}));
+  expect(screen.queryByLabelText('Precio habitual (€)')).toBeNull();
+  expect(screen.getByLabelText('Peso medio por unidad (g)').value).toBe('');
+  fireEvent.change(screen.getByLabelText('Peso medio por unidad (g)'),{target:{value:'100'}});
+  fireEvent.click(screen.getByRole('button',{name:'Guardar',exact:true}));
+  await waitFor(()=>expect(screen.getByText(/Estimación: 0,06\s*€ por porción/u)).toBeTruthy());
+  expect(onSave).toHaveBeenCalledWith({observed:{expectedProduct:product,expectedOffer:price},changes:{averageItemGrams:'100'}});
+  expect(screen.getByText('Incluye pesos medios por unidad')).toBeTruthy();
+});
+
+test('enters a compatible missing package and usual supermarket price together, and preserves association and ignored fields',async()=>{
+  const id='product-00000000-0000-4000-8000-000000000001';
+  const product={id,name:'Fixture oil',ean:'',categoryId:null,defaultLocationId:null,packSize:null,packUnit:null,stockUnit:'packages'};
+  const source={...data,products:[product],stock:[],retailers:[],purchases:[]};
+  const recipe={...meal,recipeIngredients:[{name:'Salz',qty:'nach Geschmack',unit:'',ignoreCost:true},{name:'Oil',qty:250,unit:'ml',productId:id}]};
+  const onSave=vi.fn();
+  const {contextualProductPriceEdit}=await import('../../src/features/catalog/contextualProductPrice.js');
+  function Harness(){
+    const [current,setCurrent]=useState(source);
+    const [pricing,setPricing]=useState(new Map());
+    const context=createRecipeCostContext(current,{householdId:'home',confirmed:true,voided:new Set(),cutoff:date,pricing});
+    return <RecipeCost meal={recipe} context={context} diagnostics onSaveProductPrice={async input=>{
+      const request=contextualProductPriceEdit(input,current,pricing,[]);
+      if(!request)return false;
+      onSave(request);
+      setCurrent({...current,products:[request.product]});setPricing(new Map([[id,request.offer]]));return true;
+    }} {...locale('de')}/>;
+  }
+  render(<Harness/>);
+  fireEvent.click(screen.getByText('Preis pro Portion berechnen'));
+  fireEvent.click(screen.getByRole('button',{name:'Preisdaten ergänzen: Fixture oil'}));
+  const unit=screen.getByLabelText('Einheit');
+  expect([...unit.options].map(option=>option.value)).toEqual(['','ml']);
+  fireEvent.change(unit,{target:{value:'ml'}});
+  fireEvent.change(screen.getByLabelText('Packungsgröße'),{target:{value:'500'}});
+  fireEvent.change(screen.getByLabelText('Üblicher Preis (€)'),{target:{value:'4.00'}});
+  fireEvent.change(screen.getByLabelText('Supermarkt des üblichen Preises'),{target:{value:'Lidl'}});
+  fireEvent.click(screen.getByRole('button',{name:'Speichern',exact:true}));
+  await waitFor(()=>expect(screen.getByText(/Geschätzt 0,50\s*€ pro Portion/u)).toBeTruthy());
+  expect(onSave).toHaveBeenCalledWith(expect.objectContaining({product:{...product,packSize:500,packUnit:'ml'},
+    offer:{usualCents:400,targetCents:0,observations:[],usualRetailer:'Lidl'}}));
+  expect(recipe.recipeIngredients[1].productId).toBe(id);
+  expect(screen.getByText('Ausgeschlossene Zutaten: 1')).toBeTruthy();
+});
+
+test('shows approximate recipe container amounts using the actual stated per-can quantity, not a different catalog package',()=>{
+  const produce={...data,products:[{id:'rice',packUnit:'g',packSize:500}],purchases:[]};
+  const context=createRecipeCostContext(produce,{householdId:'home',confirmed:true,voided:new Set(),cutoff:date,
+    pricing:new Map([['rice',{usualCents:250,targetCents:0,observations:[]}]])});
+  const byPack={...meal,recipeIngredients:[{name:'geschälte Tomaten (je ca. 400 g)',qty:2,unit:'Dosen',productId:'rice'}]};
+  const {rerender}=render(<RecipeCost meal={byPack} context={context} diagnostics {...locale('es')}/>);
+  expect(screen.getByText('Usa cantidades aproximadas por envase de la receta')).toBeTruthy();
+  expect(screen.getByText(/Estimación: 1,00\s*€ por porción/u)).toBeTruthy();
+  const edit=vi.fn();
+  rerender(<RecipeCost meal={{...byPack,recipeIngredients:[{...byPack.recipeIngredients[0],name:'Tomatoes (400 g)'}]}} context={context}
+    diagnostics onEditRecipeQuantity={edit} {...locale('es')}/>);
+  fireEvent.click(screen.getByText('Calcular precio por ración'));
+  fireEvent.click(screen.getByRole('button',{name:'Corregir cantidad en la receta: Tomatoes (400 g)'}));
+  expect(edit).toHaveBeenCalledOnce();
+  expect(produce.products[0].packSize).toBe(500);
+});
+
+test('names the specific counted clove unit in the contextual average-weight editor and uses confirmed grams',()=>{
+  const produce={...data,products:[{id:'rice',name:'Knoblauch',packUnit:'g',packSize:200}],purchases:[]};
+  const pricing=new Map([['rice',{usualCents:119,targetCents:0,observations:[]}]]);
+  const ctx=product=>createRecipeCostContext({...produce,products:[product]},{householdId:'home',confirmed:true,voided:new Set(),cutoff:date,pricing});
+  const byClove={...meal,recipeIngredients:[{name:'Knoblauch',qty:2,unit:'Zehen',productId:'rice'}]};
+  const {rerender}=render(<RecipeCost meal={byClove} context={ctx(produce.products[0])} diagnostics onSaveProductPrice={vi.fn()} {...locale('de')}/>);
+  fireEvent.click(screen.getByText('Preis pro Portion berechnen'));
+  fireEvent.click(screen.getByRole('button',{name:'Stückgewicht angeben (Zehen): Knoblauch'}));
+  expect(screen.getByLabelText('Durchschnittsgewicht der Zähleinheit (Zehen) in g')).toBeTruthy();
+  rerender(<RecipeCost meal={byClove} context={ctx({...produce.products[0],averageItemGrams:7})} diagnostics {...locale('de')}/>);
+  expect(screen.getByText(/Geschätzt 0,02\s*€ pro Portion/u)).toBeTruthy();
+});

@@ -33,6 +33,7 @@ import { ProductEditForm } from './ProductEditForm.jsx';
 import { ScannedStockReview } from './ScannedStockReview.jsx';
 import { buildProductConsumptionChange } from '../../domain/inventory/productConsumptionChange.js';
 import { today } from '../../utils/dates.js';
+import { CatalogProductDialog } from '../catalog/CatalogProductDialog.jsx';
 import './inventory.css';
 
 const desktopQuery = '(min-width: 768px)';
@@ -55,11 +56,14 @@ function InventoryContents({
   effectiveScanLocationId, setScanLocationId, locations, freezerLayouts = [], scanned, saveScanned, scanQty, setScanQty, setScanned,
   stockForm, setStockForm, addStock, existingPantryStock, stockCount, search = '', searchBox, addCategory,
   stockGroups, deleteCategory, renameLocation, isEditing, fields, cancelEdit, saveStock, normalizedStockEdit, normalizedFreezerLayouts = [], onMoveStockToFreezer, pantryTransfer,
-  consumeStock, startEdit, deleteStock, stockLog, kitchenLayout, onSaveKitchenLayout, autoKitchenLocations, consumptionConnection: rawConsumptionConnection, isRestockListed, onAddRestock
+  consumeStock, startEdit, deleteStock, stockLog, kitchenLayout, onSaveKitchenLayout, autoKitchenLocations, consumptionConnection: rawConsumptionConnection, isRestockListed, onAddRestock, productDetail
 }) {
   const { t, formats } = useInventoryLocale();
   const quantity = value => inventoryQuantity(formats, value);
   const [kitchenDraft, setKitchenDraft] = useState(null);
+  const [selectedProductDetail, setSelectedProductDetail] = useState(null);
+  const productDetailTrigger = useRef(null);
+  const detailProducts = new Map((productDetail?.products ?? []).map(product => [product.id, product]));
   const currentKitchen = kitchenDraft ?? kitchenLayout;
   const baseLocations = locations.map(location => ({
     ...location, name: locationDisplayName(stockGroups.find(group => group.cat.id === location.id)?.cat ?? location, t)
@@ -241,6 +245,7 @@ function InventoryContents({
                   ) : (
                     <div className="stock-grid inventory-product-layout inventory-product-layout--responsive">
                       {items.map(x => {
+                        const detailProduct = detailProducts.get(x.productId);
                         const { packSize, packUnit } = normalizePackageMetadata(x);
                         const frozen = stockFreezerBox(placements, x.freezerBoxId);
                         const packageLabel = packSize === null
@@ -264,7 +269,12 @@ function InventoryContents({
                         return (
                           <div className="stock-card inventory-product" data-notification-stock={encodeURIComponent(x.id)} key={x.id}>
                             <div className="inventory-product-details">
-                              <b className="sc-name">{x.name}</b>
+                              {detailProduct ? <button type="button" className="inventory-product-name"
+                                aria-label={t('catalog.detail.label', { name: x.name })} aria-haspopup="dialog"
+                                onClick={event => {
+                                  productDetailTrigger.current = event.currentTarget;
+                                  setSelectedProductDetail({ id: detailProduct.id, name: detailProduct.name });
+                                }}><b className="sc-name">{x.name}</b></button> : <b className="sc-name">{x.name}</b>}
                               {frozen ? <small className="muted">{t('inventory.stock.freezerPosition', { layout: frozen.layout.name, level: quantity(frozen.compartment.level + 1), compartment: frozen.compartment.name })}</small>
                                 : virtual && <small className="muted">{x.location}</small>}
                               {(x.unit || packageLabel) && <small className={`muted${x.unit === 'Packungen' && !packageLabel ? ' inventory-default-unit' : ''}`}>{[x.unit, packageLabel].filter(Boolean).join(' · ')}</small>}
@@ -557,6 +567,12 @@ function InventoryContents({
         </div>
       )}
 
+      {selectedProductDetail && stockView === 'stock' && <CatalogProductDialog key={selectedProductDetail.id}
+        product={detailProducts.get(selectedProductDetail.id)} fallbackName={selectedProductDetail.name}
+        stock={stockGroups.flatMap(group => group.items)} locations={displayLocations} freezerLayouts={placements}
+        priceHistory={productDetail?.priceHistory} priceHistoryDate={productDetail?.priceHistoryDate}
+        renderPriceEditor={productDetail?.renderPriceEditor} busy={productDetail?.busy}
+        getReturnFocus={() => productDetailTrigger.current} onClose={() => setSelectedProductDetail(null)} t={t} formats={formats}/>}
       {stockView === 'log' && (
         <ActivityView
           entries={stockLog}

@@ -1,0 +1,6 @@
+.recipe-cost-contextual { margin: .25rem 0 .625rem; min-width: 0; }
+.recipe-cost-contextual fieldset { display: grid; gap: .5rem; border: 0; min-width: 0; padding: .5rem 0; }
+.recipe-cost-contextual label { min-width: 0; }
+.recipe-cost-contextual input,.recipe-cost-contextual select,.recipe-cost-contextual button { max-width: 100%; }
+.recipe-cost-contextual button { white-space: normal; }
+.recipe-cost-contextual small { display: block; overflow-wrap: anywhere; }
