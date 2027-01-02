@@ -16,7 +16,7 @@ const labels={
   clear_normalized_meal_plan_history:'plan',complete_outbox_meal_plan:'plan',
   complete_normalized_cooking:'cook',recook_normalized_meal:'cook',complete_cooking:'cook',
   manage_normalized_pantry_location:'locations',rename_normalized_pantry_location:'locations',rename_pantry_location:'locations',
-  add_normalized_recipe_shortages:'shopping',add_normalized_manual_shopping_item:'shopping',add_promotion_to_shopping:'shopping',
+  mutate_normalized_restock_shopping_item:'shopping',add_normalized_recipe_shortages:'shopping',add_normalized_manual_shopping_item:'shopping',add_promotion_to_shopping:'shopping',
   set_normalized_manual_shopping_checked:'shopping',edit_normalized_manual_shopping_item:'shopping',
   delete_normalized_manual_shopping_item:'shopping',clear_normalized_completed_shopping_items:'shopping',
   set_normalized_shopping_suggestion_visibility:'shopping',set_normalized_shopping_recommendations:'shopping',
@@ -32,7 +32,10 @@ export function operationPresentation(record,t){
     const name=plainName(recipe?.changes?.name)||plainName(recipe?.expected?.name);
     return name?t('sync.review.actionNamed',{action:t('sync.review.action.'+action),name}):t('sync.review.action.'+action);
   }
-  const action=t('sync.review.action.'+(labels[record.payload.rpc]??'other'));
+  const legacyShopping=record.payload.rpc==='apply_household_mutation' &&
+    Array.isArray(payload?.changes) && payload.changes.length>0 &&
+    payload.changes.every(change=>change?.kind==='shopping');
+  const action=t('sync.review.action.'+(legacyShopping?'shopping':labels[record.payload.rpc]??'other'));
   const name=plainName(payload?.name)||plainName(payload?.product?.name)||plainName(payload?.expectedProduct?.name);
   return name?t('sync.review.actionNamed',{action,name}):action;
 }
