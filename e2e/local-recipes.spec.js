@@ -89,3 +89,27 @@ test('a long frozen recipe opens in its own detail without stretching adjacent c
   await expect(detail.locator('a')).toHaveAttribute('href', meal.recipeUrl);
   expect((await read(page)).freezerMeals).toEqual(before.freezerMeals);
 });
+
+test('selecting a recipe at the bottom of a long list reveals its detail on desktop and mobile',async({page},testInfo)=>{
+  await page.goto('/');
+  await expect(page.getByText('Lokaler Modus',{exact:true})).toBeVisible();
+  const meals=Array.from({length:28},(_,index)=>({...fixture.freezerMeals[0],id:'scroll-'+index,name:'Scroll fixture '+String(index).padStart(2,'0')}));
+  await page.evaluate(({key,data})=>localStorage.setItem(key,JSON.stringify(data)),{key,data:{...fixture,freezerMeals:meals}});
+  await page.reload();
+  const mobile=testInfo.project.name.includes('mobile');
+  await page.setViewportSize(mobile?{width:360,height:800}:{width:1400,height:840});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await navigate(page);
+  const before=await read(page);
+  const target=page.getByRole('button',{name:/Scroll fixture 27/u});
+  await target.scrollIntoViewIfNeeded();
+  await target.click();
+  const heading=page.getByRole('heading',{name:'Scroll fixture 27',exact:true});
+  await expect(heading).toBeInViewport();
+  await expect(heading).toBeFocused();
+  expect(await read(page)).toEqual(before);
+  if(mobile){
+    await page.getByRole('button',{name:'Alle Rezepte',exact:true}).click();
+    await expect(page.getByRole('textbox',{name:'Rezept suchen…'})).toBeVisible();
+  }
+});
