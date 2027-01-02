@@ -267,6 +267,7 @@ export const en = {
     "editQuantity": "Correct quantity in recipe",
     "editQuantityNamed": "Correct quantity in recipe: {name}",
 
+    "preparedYield": "Includes prepared yield",
     "averageItemWeight": "Includes average item weights",
     "associate": "Link pantry product",
     "catalogSearch": "Search catalogue (including out-of-stock products)",
@@ -2224,6 +2225,10 @@ export const en = {
     'contextual.changed': "The product has changed. Close and reopen the editor.",
     'contextual.changedOrInvalid': "The product or its details changed, or the values are invalid. Review before saving.",
 
+    'field.preparedYieldLiters': 'Prepared litres per pack',
+    'form.preparedYieldHint': 'Optional: prepared litres stated on the package, e.g. 7.5 for 150 g powder. Recipe costs only.',
+    'contextual.enterYield': 'Enter prepared yield',
+    'detail.preparedYield': 'Makes {liters} l prepared',
     'field.averageItemGrams': 'Average weight per item (g)',
     'form.averageItemGramsHint': 'Optional. Used only in recipe cost estimates for item counts; stock stays unchanged.',
     'validation.normalizedUnavailable': 'Offer data is not confirmed yet. Please try again.',

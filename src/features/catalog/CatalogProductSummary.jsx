@@ -1,3 +1,4 @@
+import { preparedLitersForPack } from '../../domain/preparedYield.js';
 import { stockFreezerBox } from '../../domain/stockFreezerPlacement.js';
 import { stockUnitLabel } from '../inventory/inventoryDefaults.js';
 import { legacyLocationId } from '../../domain/legacyLocationSelection.js';
@@ -59,6 +60,7 @@ export function CatalogProductSummary({ product: p, stock, locations, freezerLay
   const validPack = p.packSizeKnown !== false && Number.isFinite(p.packSize) && p.packSize > 0 && ['g', 'ml', 'Stk'].includes(p.unit);
   const validUnitPrice = Number.isFinite(p.usualPrice) && p.usualPrice > 0 && validPack;
   const reference = price => display.reference(Number.isFinite(price) && price > 0 ? price : null);
+  const yieldLiters=preparedLitersForPack(p.normalizedProduct);
   return <div className="catalog-product-summary">
     {showPackage && <p className="muted catalog-product-package">{display.pack({ ...p, packSizeKnown: validPack })}</p>}
     <div className="ux07-price-summary">
@@ -69,6 +71,7 @@ export function CatalogProductSummary({ product: p, stock, locations, freezerLay
     {(validUnitPrice || showUnavailableUnitRate) && <p className="muted">{t('catalog.detail.usualUnitPrice', { price: validUnitPrice ? display.unitPrice(p.usualPrice, p.packSize, p.unit) : '–' })}</p>}
     {p.lastPaid && <p className="muted">{paidSummary(p.lastPaid, p.lastPaidComparable, t, display)}</p>}
     {Number.isFinite(p.averageItemGrams) && p.averageItemGrams > 0 && <p className="muted catalog-product-package">{t('catalog.detail.averageItemWeight', { weight: display.number(p.averageItemGrams) })}</p>}
+    {yieldLiters !== null && <p className="muted catalog-product-package">{t('catalog.detail.preparedYield',{liters:display.number(yieldLiters)})}</p>}
     {stock !== undefined && <StockLocations product={p} stock={stock} locations={locations} freezerLayouts={freezerLayouts} t={t} formats={formats} display={display}/>}
   </div>;
 }

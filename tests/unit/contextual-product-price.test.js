@@ -67,8 +67,29 @@ describe('recipe diagnostics plan',()=>{
     const missing={...onion,packSize:null,packUnit:null};
     expect(plan(missing,new Map(),{...meal.recipeIngredients[0],qty:250,unit:'g'}).fields).toMatchObject({pack:true,weight:false,price:true,units:['g']});
     expect(plan(onion,pricing,{...meal.recipeIngredients[0],qty:1,unit:'EL'})).toBeNull();
-    expect(plan(onion,pricing,{...meal.recipeIngredients[0],qty:1,unit:'ml'})).toBeNull();
+    expect(plan(onion,pricing,{...meal.recipeIngredients[0],qty:1,unit:'ml'}).fields).toMatchObject({pack:false,weight:false,price:false,yield:true});
     expect(plan(onion,pricing,{...meal.recipeIngredients[0],qty:null,unit:'g'})).toBeNull();
     expect(plan(onion,pricing,{name:'Zwiebel',qty:1,unit:''})).toBeNull();
   });
+});
+
+describe('prepared yield',()=>{
+  it('saves explicit label evidence, preserves unrelated fields and allows clearing',()=>{
+    const result=contextualProductPriceEdit(input({preparedYieldLiters:'37,5'}),data,pricing,[location]);
+    expect(result).toEqual({id,...observed,product:{...onion,preparedYield:{grams:750,liters:37.5}},offer});
+    const updated={...data,products:[result.product]};
+    const clear=contextualProductPriceEdit({observed:{expectedProduct:result.product,expectedOffer:offer},changes:{preparedYieldLiters:''}},updated,pricing,[location]);
+    expect(clear.product.preparedYield).toBeNull();
+    for(const invalid of ['0','-1','1e2','7 litres','9007199254740992']){
+      expect(contextualProductPriceEdit(input({preparedYieldLiters:invalid}),data,pricing,[location])).toBeNull();
+    }
+    const liquid={...onion,packUnit:'ml'};
+    expect(contextualProductPriceEdit({observed:{expectedProduct:liquid,expectedOffer:offer},changes:{preparedYieldLiters:'7.5'}},{...data,products:[liquid]},pricing,[location])).toBeNull();
+  });
+});
+
+it('preserves the label ratio when only the package size is corrected',()=>{
+  const old={...onion,preparedYield:{grams:750,liters:37.5}};
+  const result=contextualProductPriceEdit({observed:{expectedProduct:old,expectedOffer:offer},changes:{packSize:'1500',unit:'g'}},{...data,products:[old]},pricing,[location]);
+  expect(result.product.preparedYield).toEqual(old.preparedYield);
 });

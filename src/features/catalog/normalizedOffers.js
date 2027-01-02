@@ -1,3 +1,4 @@
+import { validPreparedYield, preparedLitersForPack } from '../../domain/preparedYield.js';
 import { isReservedPantryLocationName } from '../../domain/pantryLocationRename.js';
 import { estimatedUsualRetailer, isUsualRetailerLabel, knownUsualRetailer } from './usualRetailer.js';
 
@@ -127,6 +128,18 @@ export function normalizedOfferEdit(observed, draft, id, locations, retailers = 
   if (weightText !== null && (weight !== null || Object.hasOwn(old ?? {}, 'averageItemGrams'))) {
     product.averageItemGrams = weight;
   }
+  if (Object.hasOwn(draft, 'preparedYieldLiters')) {
+    const input = String(draft.preparedYieldLiters ?? '').trim();
+    // In the full catalog editor an unchanged field must not reinterpret a
+    // package-size correction as a different concentration.
+    const previous = preparedLitersForPack(old);
+    if (input !== String(previous ?? '')) {
+      const liters = input === '' ? null : /^\d+(?:[.,]\d+)?$/u.test(input) ? Number(input.replace(',', '.')) : NaN;
+      const evidence = liters === null ? null : { grams: packSize, liters };
+      if (!validPreparedYield(evidence) || (evidence && packUnit !== 'g')) return null;
+      if (evidence || Object.hasOwn(old ?? {}, 'preparedYield')) product.preparedYield = evidence;
+    }
+  }
   const nextOffer = { ...offer, usualCents, targetCents };
   if (usualRetailer) nextOffer.usualRetailer = usualRetailer;
   else if (Object.hasOwn(offer, 'usualRetailer')) nextOffer.usualRetailer = null;
@@ -221,7 +234,7 @@ export function isNormalizedCatalogOfferMutation(value) {
       Object.keys(value).some(key => !keys.includes(key) && key !== 'expectedStocks') ||
       !productPattern.test(value.id) ||
       [value.expectedProduct, value.product].some(product => product !== null &&
-        (product?.id !== value.id || (Object.hasOwn(product, 'averageItemGrams') &&
+        (product?.id !== value.id || !validPreparedYield(product.preparedYield) || (Object.hasOwn(product, 'averageItemGrams') &&
           product.averageItemGrams !== null && (!Number.isFinite(product.averageItemGrams) ||
             product.averageItemGrams <= 0 || product.averageItemGrams > Number.MAX_SAFE_INTEGER))))) return false;
   if (Object.hasOwn(value, 'expectedStocks') && (!catalogPackageChanged(value) || !Array.isArray(value.expectedStocks) ||

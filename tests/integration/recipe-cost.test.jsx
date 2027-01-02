@@ -340,3 +340,32 @@ test.each([
   expect(container.querySelector('.recipe-cost').textContent).toContain(t('recipeCost.perServing',{amount:createLocaleFormatters(lang).formatEur(0.60)}));
   expect(source).toEqual(snapshot);
 });
+
+test('enters package label litres directly in the recipe and preserves the volume ingredient',async()=>{
+  const id='product-00000000-0000-4000-8000-000000000001';
+  const product={id,name:'Gemüsebrühe',ean:'',categoryId:null,defaultLocationId:null,packSize:150,packUnit:'g',stockUnit:'packages'};
+  const price={usualCents:149,targetCents:0,observations:[]};
+  const source={...data,products:[product],stock:[],retailers:[],purchases:[]};
+  const recipe={...meal,recipeServings:1,recipeIngredients:[{name:'Gemüsebrühe',qty:500,unit:'ml',productId:id}]};
+  const save=vi.fn();
+  const {contextualProductPriceEdit}=await import('../../src/features/catalog/contextualProductPrice.js');
+  function Harness(){
+    const [current,setCurrent]=useState(source);
+    const pricing=new Map([[id,price]]);
+    const context=createRecipeCostContext(current,{householdId:'home',confirmed:true,voided:new Set(),cutoff:date,pricing});
+    return <RecipeCost meal={recipe} context={context} diagnostics onSaveProductPrice={async input=>{
+      const request=contextualProductPriceEdit(input,current,pricing,[]);
+      if(!request)return false;
+      save(request);setCurrent({...current,products:[request.product]});return true;
+    }} {...locale('es')}/>;
+  }
+  render(<Harness/>);
+  fireEvent.click(screen.getByText('Calcular precio por ración'));
+  fireEvent.click(screen.getByRole('button',{name:'Indicar rendimiento: Gemüsebrühe'}));
+  expect(screen.queryByLabelText('Precio habitual (€)')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Litros preparados por envase'),{target:{value:'7.5'}});
+  fireEvent.click(screen.getByRole('button',{name:'Guardar',exact:true}));
+  await waitFor(()=>expect(screen.getByText(/Estimación: 0,10\s*€ por porción/u)).toBeTruthy());
+  expect(save).toHaveBeenCalledWith({id,expectedProduct:product,expectedOffer:price,product:{...product,preparedYield:{grams:150,liters:7.5}},offer:price});
+  expect(recipe.recipeIngredients[0]).toMatchObject({qty:500,unit:'ml'});
+});

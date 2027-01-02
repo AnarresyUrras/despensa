@@ -1586,7 +1586,7 @@ function App({ localeCatalogs } = {}) {
             productDetail={{ products: allProjectedOffers, priceHistory, priceHistoryDate: todayStr,
               busy: editingDisabled || mutationBusy || adjustmentPending,
               renderPriceEditor: data.storageVersion === 2 && outboxEnabled && cloudReady ? product => product.normalizedProduct &&
-                <ContextualProductPriceEditor key={product.id} product={product} fields={{ pack: false, weight: true, price: true }}
+                <ContextualProductPriceEditor key={product.id} product={product} fields={{ pack: false, weight: true, price: true, yield: true }}
                   retailers={data.retailers} disabled={!normalizedOfferRead.ready || editingDisabled || mutationBusy || adjustmentPending}
                   onSave={saveContextualProductPrice} t={translateShell} formats={formats}/> : undefined }}
             isEditing={id => isEditing('stock', id)}

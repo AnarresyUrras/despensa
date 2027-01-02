@@ -1,3 +1,4 @@
+import { validPreparedYield } from './preparedYield.js';
 import { isFreezerBoxId } from './stockFreezerPlacement.js';
 import { createPurchaseHeader } from './purchaseHeader.js';
 import { normalizeRetailerName } from './retailerAliases.js';
@@ -126,7 +127,8 @@ function validateProducts(products, categories, locations) {
       (product.usage === undefined || usages.has(product.usage)) &&
       (product.averageItemGrams === undefined || product.averageItemGrams === null ||
         (quantity(product.averageItemGrams) && product.averageItemGrams > 0)) &&
-      onlyFields(product, ['id', 'name', 'ean', 'categoryId', 'defaultLocationId', 'packSize', 'packUnit', 'stockUnit', 'usage', 'averageItemGrams']), 'product');
+      validPreparedYield(product.preparedYield) &&
+      onlyFields(product, ['id', 'name', 'ean', 'categoryId', 'defaultLocationId', 'packSize', 'packUnit', 'stockUnit', 'usage', 'averageItemGrams', 'preparedYield']), 'product');
     const barcode = product.ean.trim();
     requireValid(!barcode || !barcodes.has(barcode), 'duplicate product barcode');
     if (barcode) barcodes.add(barcode);

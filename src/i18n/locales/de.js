@@ -269,6 +269,7 @@ export const de = {
     "editQuantity": "Menge im Rezept korrigieren",
     "editQuantityNamed": "Menge im Rezept korrigieren: {name}",
 
+    "preparedYield": "Zubereitungsausbeute berücksichtigt",
     "averageItemWeight": "Enthält durchschnittliche Stückgewichte",
     "associate": "Vorratsprodukt zuordnen",
     "catalogSearch": "Produktkatalog durchsuchen (auch ohne Bestand)",
@@ -1889,6 +1890,10 @@ export const de = {
     'contextual.changed': "Das Produkt wurde geändert. Editor schließen und erneut öffnen.",
     'contextual.changedOrInvalid': "Produktdaten wurden geändert oder die Werte sind ungültig. Bitte vor dem Speichern prüfen.",
 
+    'field.preparedYieldLiters': 'Ergiebigkeit pro Packung (Liter)',
+    'form.preparedYieldHint': 'Optional: Laut Packung fertig zubereitete Liter, z. B. 7,5 bei 150 g Pulver. Nur für Rezeptkosten.',
+    'contextual.enterYield': 'Ergiebigkeit angeben',
+    'detail.preparedYield': 'Ergibt {liters} l zubereitet',
     'field.averageItemGrams': 'Durchschnittsgewicht pro Stück (g)',
     'form.averageItemGramsHint': 'Optional. Nur für die Rezeptkostenschätzung bei Stückangaben; Bestände bleiben unverändert.',
     'validation.normalizedUnavailable': 'Angebotsdaten sind noch nicht bestätigt. Bitte erneut versuchen.',

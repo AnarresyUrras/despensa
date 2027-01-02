@@ -267,6 +267,7 @@ export const es = {
     "editQuantity": "Corregir cantidad en la receta",
     "editQuantityNamed": "Corregir cantidad en la receta: {name}",
 
+    "preparedYield": "Incluye el rendimiento de preparación",
     "averageItemWeight": "Incluye pesos medios por unidad",
     "associate": "Asociar producto de la despensa",
     "catalogSearch": "Buscar en el catálogo (también sin existencias)",
@@ -1887,6 +1888,10 @@ export const es = {
     'contextual.changed': "El producto ha cambiado. Cierra y abre de nuevo el editor.",
     'contextual.changedOrInvalid': "El producto o sus datos han cambiado, o los valores no son válidos. Revisa antes de guardar.",
 
+    'field.preparedYieldLiters': 'Litros preparados por envase',
+    'form.preparedYieldHint': 'Opcional: litros preparados según el envase, p. ej. 7,5 para 150 g de polvo. Solo para costes de recetas.',
+    'contextual.enterYield': 'Indicar rendimiento',
+    'detail.preparedYield': 'Rinde {liters} l preparados',
     'field.averageItemGrams': 'Peso medio por unidad (g)',
     'form.averageItemGramsHint': 'Opcional. Solo se usa al estimar el coste de recetas por unidades; no modifica existencias.',
     'validation.normalizedUnavailable': 'Los precios aún no están confirmados. Vuelve a intentarlo.',
