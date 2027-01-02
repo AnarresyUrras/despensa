@@ -44,21 +44,35 @@ test('associates an unlinked cost ingredient directly in recipe detail and saves
   const stock=await rpc('create_normalized_manual_stock',{name,ean:'',locationId:location,freezerLayoutId:null,freezerBoxId:null,stockUnit:'packages',packSize:250,packUnit:'g',closed:1,opened:0,openedRemaining:null,remainingEstimated:false,min:0,expiry:''});
   const product=(await rows('product')).find(row=>row.id===stock.productId);
   await rpc('mutate_normalized_catalog_offer',{id:product.id,expectedProduct:product,expectedOffer:null,product,offer:{usualCents:200,targetCents:0,observations:[]}});
-  const id=randomUUID(),recipeIngredients=[{name:'Salz',qty:'nach Geschmack',unit:''},{name:'Fixture unlinked rice',qty:400,unit:'g'}];
+  const id=randomUUID(),recipeIngredients=[{name:'Salz',qty:'nach Geschmack',unit:''},{name:'Fixture unlinked rice',qty:400,unit:'g'},{name:'Fixture oil',qty:10,unit:'ml'}];
   await rpc('mutate_normalized_recipe',{id,expected:null,changes:{name:'Fixture direct price association',ingredients:[],recipeServings:4,recipeIngredients,recipeSteps:['Cook.']}});
   const before=await Promise.all(['stock','shopping','cook','plan','purchase'].map(rows));
   await signIn(page,a);await nav(page,'Rezepte');
   await page.locator('.recipe-library-row').filter({hasText:'Fixture direct price association'}).click();
   const detail=page.getByRole('article',{name:'Rezeptdetails'});
   await detail.getByText('Preis pro Portion berechnen',{exact:true}).click();
-  const associate=detail.getByRole('button',{name:'Vorratsprodukt zuordnen: Fixture unlinked rice'});
+  const associate=detail.getByRole('button',{name:'Vorratsprodukt zuordnen: Fixture unlinked rice',exact:true});
+  await expect(associate).toHaveCount(1);
+  await expect(detail.getByRole('button',{name:'Vorratsprodukt zuordnen: Fixture oil',exact:true})).toHaveCount(1);
   await associate.click();
-  const editor=detail.locator('.recipe-cost-assignment');
+  const editor=detail.locator('.recipe-cost-assignment').filter({has:page.getByRole('button',{name:'Vorratsprodukt zuordnen: Fixture unlinked rice',exact:true})});
+  await expect(editor).toHaveCount(1);
   await editor.getByRole('combobox',{name:'Vorratsprodukt 2'}).selectOption(stock.stockId);
   await expect(editor.getByRole('checkbox')).toBeChecked();
   await editor.getByRole('button',{name:'Speichern',exact:true}).click();
-  await expect.poll(async()=> (await rows('meal')).find(row=>row.id===id)).toMatchObject({recipeIngredients:[recipeIngredients[0],{...recipeIngredients[1],stockId:stock.stockId,productId:product.id,reuseMapping:true}],recipeServings:4,recipeSteps:['Cook.']});
+  await expect.poll(async()=> (await rows('meal')).find(row=>row.id===id)).toMatchObject({recipeIngredients:[recipeIngredients[0],{...recipeIngredients[1],stockId:stock.stockId,productId:product.id,reuseMapping:true},recipeIngredients[2]],recipeServings:4,recipeSteps:['Cook.']});
+  const ignore=detail.getByRole('button',{name:'Preisberechnung: Zutat 3 ignorieren – Fixture oil'});
+  await expect(ignore).toBeVisible();
+  await ignore.click();
+  await expect.poll(async()=> (await rows('meal')).find(row=>row.id===id)).toMatchObject({recipeIngredients:[
+    recipeIngredients[0],{...recipeIngredients[1],stockId:stock.stockId,productId:product.id,reuseMapping:true},{...recipeIngredients[2],ignoreCost:true}
+  ]});
   await expect(detail.locator('.recipe-cost')).toContainText(/Geschätzt 0,80\s*€ pro Portion/u);
   await expect(detail.locator('.recipe-cost-diagnostics')).toHaveCount(0);
+  await page.reload();await nav(page,'Rezepte');
+  await page.locator('.recipe-library-row').filter({hasText:'Fixture direct price association'}).click();
+  await expect(detail.locator('.recipe-cost')).toContainText(/Geschätzt 0,80\s*€ pro Portion/u);
+  await expect(detail.locator('.recipe-cost')).toContainText('Ausgeschlossene Zutaten: 2');
+
   expect(await Promise.all(['stock','shopping','cook','plan','purchase'].map(rows))).toEqual(before);
 });

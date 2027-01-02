@@ -264,6 +264,7 @@ export const de = {
     "category.offer": "Zielpreis erreicht"
   },
   recipeCost: {
+    "averageItemWeight": "Enthält durchschnittliche Stückgewichte",
     "associate": "Vorratsprodukt zuordnen",
     "associateNamed": "Vorratsprodukt zuordnen: {name}",
     "ignoreIngredient": "Zutat bei der Preisberechnung ignorieren",
@@ -1837,6 +1838,8 @@ export const de = {
     'shortages.recipe': 'Rezept: {name}'
   },
   catalog: {
+    'field.averageItemGrams': 'Durchschnittsgewicht pro Stück (g)',
+    'form.averageItemGramsHint': 'Optional. Nur für die Rezeptkostenschätzung bei Stückangaben; Bestände bleiben unverändert.',
     'validation.normalizedUnavailable': 'Angebotsdaten sind noch nicht bestätigt. Bitte erneut versuchen.',
     'action.confirmPackageCorrection': 'Bestätige die Korrektur der Packungsgröße oder Einheit für alle aktuellen Bestände dieses Produkts. Packungsanzahl und bisher erfasste Preise bleiben erhalten. Nur korrigieren, wenn die vorhandenen Packungen tatsächlich diese Größe haben.',
     'validation.packageRemainder': 'Die Korrektur ist nicht möglich: Eine erfasste Restmenge passt nicht zur neuen Größe oder Einheit. Prüfe zuerst die geöffneten Packungen im Vorrat.',

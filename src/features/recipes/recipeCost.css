@@ -17,3 +17,6 @@
 .recipe-cost-assignment { margin: .25rem 0 .625rem; }
 .recipe-cost-assignment fieldset { display: grid; gap: .5rem; border: 0; min-width: 0; padding: .5rem 0; }
 .recipe-cost-assignment button { max-width: 100%; white-space: normal; }
+
+.recipe-cost-ignore { margin: .25rem 0 .625rem; }
+.recipe-cost-ignore button { max-width: 100%; white-space: normal; }

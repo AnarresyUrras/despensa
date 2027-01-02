@@ -335,13 +335,13 @@ export function OffersView({ initialSelectedId, catalogForm, setCatalogForm, loc
             </button>)}
           </div>
         </section>
-        {selected && (isEditing(selected.product.id) ? <CatalogProductEditor key={selected.product.id} product={selected.product} packageCorrection={packageCorrection} formats={formats} fields={catalogFields(locations, t, retailers, normalizedData ? selected.product.offerSnapshot?.usualRetailer : selected.product.usualRetailer).filter(([field]) => !normalizedData || field !== 'bestPrice')} t={t} initial={{ ...selected.product,
+        {selected && (isEditing(selected.product.id) ? <CatalogProductEditor key={selected.product.id} product={selected.product} packageCorrection={packageCorrection} formats={formats} fields={catalogFields(locations, t, retailers, normalizedData ? selected.product.offerSnapshot?.usualRetailer : selected.product.usualRetailer).filter(([field]) => normalizedData ? field !== 'bestPrice' : field !== 'averageItemGrams')} t={t} initial={{ ...selected.product,
           ...(normalizedData ? {
             usualPrice: selected.product.offerSnapshot?.usualCents > 0 ? selected.product.offerSnapshot.usualCents / 100 : '',
             usualRetailer: selected.product.offerSnapshot?.usualRetailer ?? '',
             targetPrice: selected.product.offerSnapshot?.targetCents > 0 ? selected.product.offerSnapshot.targetCents / 100 : ''
           } : {}),
-          defaultLocationId: normalizedData ? selected.product.defaultLocationId ?? '' : legacyLocationId(locations, selected.product.defaultLocation), packSize: selected.product.packSizeKnown === false ? '' : selected.product.packSize }} extra={normalizedData && !selected.product.offerSnapshot ? <p className="muted">{t('catalog.form.metadataWithoutPrice')}</p> : null}
+          defaultLocationId: normalizedData ? selected.product.defaultLocationId ?? '' : legacyLocationId(locations, selected.product.defaultLocation), packSize: selected.product.packSizeKnown === false ? '' : selected.product.packSize }} extra={normalizedData ? <><p className="muted">{t('catalog.form.averageItemGramsHint')}</p>{!selected.product.offerSnapshot && <p className="muted">{t('catalog.form.metadataWithoutPrice')}</p>}</> : null}
           busy={!ready} onCancel={cancelEdit} onSave={f => saveCatalog(selected.product.id, f)}/> :
           <ProductDetail key={selected.product.id} product={selected.product} rows={selected.rows} offerStock={offerStock} addToStock={addToStock} openHistory={openHistory} setOpenHistory={setOpenHistory} startEdit={startEdit} deleteCatalog={deleteCatalog} verdictFor={verdictFor} offerPrice={offerPrice} setOfferPrice={setOfferPrice} savePrice={savePrice} buyProduct={startPurchase} canBookPurchase={!normalizedData || Boolean(onNormalizedPurchase)} ready={ready} deletePrice={deletePrice} t={t} formats={formats} display={display} priceHistory={priceHistory} priceHistoryDate={priceHistoryDate} packageCorrection={guardedPackageCorrection}/>)}
       </div>

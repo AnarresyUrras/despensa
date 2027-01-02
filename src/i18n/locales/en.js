@@ -262,6 +262,7 @@ export const en = {
     "category.offer": "Target price reached"
   },
   recipeCost: {
+    "averageItemWeight": "Includes average item weights",
     "associate": "Link pantry product",
     "associateNamed": "Link pantry product: {name}",
     "ignoreIngredient": "Ignore ingredient for price calculation",
@@ -2166,6 +2167,8 @@ export const en = {
     'shortages.recipe': 'Recipe: {name}'
   },
   catalog: {
+    'field.averageItemGrams': 'Average weight per item (g)',
+    'form.averageItemGramsHint': 'Optional. Used only in recipe cost estimates for item counts; stock stays unchanged.',
     'validation.normalizedUnavailable': 'Offer data is not confirmed yet. Please try again.',
     'action.confirmPackageCorrection': 'Confirm the package size or unit correction for all current stock of this product. Package counts and recorded prices are unchanged. Only correct the metadata if your existing packages actually have this size.',
     'validation.packageRemainder': 'This correction is not possible: a recorded remaining amount is incompatible with the new size or unit. First check the opened packages in inventory.',

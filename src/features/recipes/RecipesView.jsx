@@ -38,7 +38,7 @@ function safeRecipeLink(value) {
   } catch { return null; }
 }
 
-function RecipeDetail({ meal, fileUrls, onBack, onCook, onPlan, onEdit, onDelete, mutable, deletable, deletionSupported, cookingDisabled, disabled, detailRef, planningPanel, recommendationPanel, recipeCostContext, stock, equivalences, onAssignRecipeStock }) {
+function RecipeDetail({ meal, fileUrls, onBack, onCook, onPlan, onEdit, onDelete, mutable, deletable, deletionSupported, cookingDisabled, disabled, detailRef, planningPanel, recommendationPanel, recipeCostContext, stock, equivalences, onAssignRecipeStock, onIgnoreRecipeCost }) {
   const { t, formats } = useAppLocale();
   const structured = meal.recipeIngredients?.length > 0;
   const ingredients = structured ? meal.recipeIngredients : meal.ingredients ?? [];
@@ -56,7 +56,7 @@ function RecipeDetail({ meal, fileUrls, onBack, onCook, onPlan, onEdit, onDelete
       <Button variant="secondary" disabled={disabled || cookingDisabled} onClick={onPlan}><CalendarPlus size={18}/>{t('recipes.library.plan')}</Button>
       <Button variant="outline" disabled={!mutable || disabled} onClick={onEdit}><Pencil size={17}/>{t('recipes.library.edit')}</Button>
     </div>
-    <RecipeCost meal={meal} context={recipeCostContext} showBatch diagnostics assignmentStock={stock} equivalences={equivalences} assignmentDisabled={disabled} onAssignRecipeStock={mutable ? onAssignRecipeStock : undefined}/>
+    <RecipeCost meal={meal} context={recipeCostContext} showBatch diagnostics assignmentStock={stock} equivalences={equivalences} assignmentDisabled={disabled} onAssignRecipeStock={mutable ? onAssignRecipeStock : undefined} onIgnoreRecipeCost={mutable ? onIgnoreRecipeCost : undefined}/>
     {planningPanel}
     {recommendationPanel}
     <section className="recipe-library-section">
@@ -88,7 +88,7 @@ function RecipeDetail({ meal, fileUrls, onBack, onCook, onPlan, onEdit, onDelete
 }
 
 export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCreate, onSave, onDelete, onStartCooking, onSetCook,
-  disabled, cookingDisabled, connected, mutable, canDelete = mutable, structured, example, offers = [], day, onAddRecommendedShortages, recipeCostContext, onAssignRecipeStock }) {
+  disabled, cookingDisabled, connected, mutable, canDelete = mutable, structured, example, offers = [], day, onAddRecommendedShortages, recipeCostContext, onAssignRecipeStock, onIgnoreRecipeCost }) {
   const { t, locale, formats } = useAppLocale();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
@@ -206,7 +206,7 @@ export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCre
             </button>)}</div>}
         </section>
         {selected && <div className="recipe-library-side">
-          <RecipeDetail meal={selected} stock={stock} equivalences={collectRecipeEquivalences(data.freezerMeals)} onAssignRecipeStock={onAssignRecipeStock} recipeCostContext={recipeCostContext} fileUrls={fileUrls} onBack={() => { onSelect(null); setPlanning(null); }} onCook={cook}
+          <RecipeDetail meal={selected} stock={stock} equivalences={collectRecipeEquivalences(data.freezerMeals)} onAssignRecipeStock={onAssignRecipeStock} onIgnoreRecipeCost={onIgnoreRecipeCost} recipeCostContext={recipeCostContext} fileUrls={fileUrls} onBack={() => { onSelect(null); setPlanning(null); }} onCook={cook}
             onPlan={() => setPlanning({ mealId: selected.id, cook: false })} onEdit={() => setEditor({ mode: 'edit', original: structuredClone(selected) })}
             onDelete={remove} mutable={mutable} deletionSupported={canDelete} deletable={canDelete && canDeleteRecipe(data, selected)}
             disabled={disabled} cookingDisabled={cookingDisabled} detailRef={detailRef}

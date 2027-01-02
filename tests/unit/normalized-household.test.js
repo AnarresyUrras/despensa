@@ -56,6 +56,18 @@ describe('BUG-143 normalized runtime storage boundary', () => {
     expect(read(toNormalizedRows(data, householdId))).toEqual(data);
   });
 
+  test('roundtrips optional average item mass without copying it to stock and rejects invalid values', () => {
+    for(const averageItemGrams of [100.5,null]){
+      const data=read(withChange(product,replace(product,{averageItemGrams})));
+      expect(data.products[0].averageItemGrams).toBe(averageItemGrams);
+      expect(read(toNormalizedRows(data,householdId))).toEqual(data);
+      expect(data.stock).toEqual([stock.data,stock2.data]);
+    }
+    for(const averageItemGrams of [0,-1,'100',Infinity,Number.MAX_SAFE_INTEGER+1]){
+      expect(()=>read(withChange(product,replace(product,{averageItemGrams})))).toThrow();
+    }
+  });
+
   test('never initializes defaults, generates identities or drops an unrecognized row', () => {
     const data = read([]);
     expect(data.locations).toEqual([]);

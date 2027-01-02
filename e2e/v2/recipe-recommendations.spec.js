@@ -215,6 +215,18 @@ test('linked shopping tracks zero-shortage target, new unmet ingredients, rename
     await revealCompleted(peer);
     await expect(button(peer,name+' abhaken aufheben')).toBeEnabled();
 
+    // A cost-only preference must not reset the already checked linked row.
+    const shoppingBeforeCost=await rows(a.client,hid,'shopping');
+    const recipeBeforeCost=(await rows(a.client,hid,'meal')).find(row=>row.id===mealId);
+    const details=page.getByRole('article',{name:'Rezeptdetails'});
+    await details.getByText('Preis pro Portion berechnen',{exact:true}).click();
+    await details.getByRole('button',{name:'Preisberechnung: Zutat 1 ignorieren – '+name}).click();
+    await expect.poll(async()=> (await rows(a.client,hid,'meal')).find(row=>row.id===mealId)).toEqual({
+      ...recipeBeforeCost,recipeIngredients:recipeBeforeCost.recipeIngredients.map((item,index)=>index===0?{...item,ignoreCost:true}:item)
+    });
+    expect(await rows(a.client,hid,'shopping')).toEqual(shoppingBeforeCost);
+    await expect(button(peer,name+' abhaken aufheben')).toBeEnabled();
+
     // Editing the actual recipe persists identity and recalculates the saved
     // target. Adding a second ingredient creates a new linked requirement.
     await button(page,'Rezept bearbeiten').click();

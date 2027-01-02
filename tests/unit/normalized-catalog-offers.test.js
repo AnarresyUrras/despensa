@@ -221,3 +221,31 @@ test('estimated usual retailer is only the actual single known source, not last 
   const estimated = project([known]);
   expect(normalizedOfferEdit(observeNormalizedOffer(estimated), form, id, [location]).offer.usualRetailer).toBeUndefined();
 });
+
+test('average grams per item can save and clear without inventing a usual price', () => {
+  const [untracked] = projectNormalizedOffers([product], new Map(), []);
+  const draft = {...form,usualPrice:'',targetPrice:'',averageItemGrams:'100,5'};
+  const request = normalizedOfferEdit(observeNormalizedOffer(untracked),draft,id,[location]);
+  expect(request).toMatchObject({product:{...product,name:draft.name,averageItemGrams:100.5},offer:null});
+  expect(isNormalizedCatalogOfferMutation(request)).toBe(true);
+  for(const averageItemGrams of ['0','-1','1e2','100g','Infinity','9007199254740992']){
+    expect(normalizedOfferEdit(observeNormalizedOffer(untracked),{...draft,averageItemGrams},id,[location])).toBeNull();
+  }
+  expect(isNormalizedCatalogOfferMutation({...request,product:{...request.product,averageItemGrams:'100'}})).toBe(false);
+  const [saved] = projectNormalizedOffers([request.product],new Map(),[]);
+  expect(normalizedOfferEdit(observeNormalizedOffer(saved),{...draft,averageItemGrams:''},id,[location]).product.averageItemGrams).toBeNull();
+  const oldDraft={...draft}; delete oldDraft.averageItemGrams;
+  expect(normalizedOfferEdit(observeNormalizedOffer(saved),oldDraft,id,[location]).product.averageItemGrams).toBe(100.5);
+});
+
+test('clearing average grams leaves existing manual usual, target, supermarket and observations unchanged',()=>{
+  const existing={...product,averageItemGrams:90};
+  const offer={...prices,usualRetailer:'Rewe',observations:[observation]};
+  const [row]=projectNormalizedOffers([existing],new Map([[id,offer]]),[]);
+  const request=normalizedOfferEdit(observeNormalizedOffer(row),{
+    name:existing.name,packSize:String(existing.packSize),unit:'g',defaultLocationId:locationId,
+    usualPrice:'5.00',usualRetailer:'Rewe',targetPrice:'3.00',averageItemGrams:''
+  },id,[location]);
+  expect(request).toEqual({id,expectedProduct:existing,expectedOffer:offer,
+    product:{...existing,averageItemGrams:null},offer});
+});

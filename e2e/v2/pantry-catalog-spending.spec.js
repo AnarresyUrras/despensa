@@ -135,8 +135,9 @@ test('creates and edits catalog prices, then adds a package without booking an e
   await button(detail, 'Bearbeiten').click();
   await label(page, 'Name').fill(changed);
   await label(page, 'Zielpreis (€)').fill('3.25');
+  await label(page, 'Durchschnittsgewicht pro Stück (g)').fill('100.5');
   await button(page, 'Speichern').click();
-  await persisted(households, 'product', row => row.id === created.id && row.name === changed);
+  await persisted(households, 'product', row => row.id === created.id && row.name === changed && row.averageItemGrams === 100.5);
   const updated = page.getByRole('region', { name: 'Details: ' + changed });
   await button(updated, 'Preis erfassen').click();
   await label(updated, 'Neuer Preis (€)').fill('2.75');
@@ -151,6 +152,12 @@ test('creates and edits catalog prices, then adds a package without booking an e
   const spendingBefore = await items(households, 'purchase');
   await button(updated, '1 zum Vorrat').click();
   await persisted(households, 'stock', row => row.productId === created.id && row.locationId === pantry.id && row.closed === 1);
+  expect(await items(households, 'purchase')).toEqual(spendingBefore);
+  await button(updated, 'Bearbeiten').click();
+  await expect(label(page, 'Durchschnittsgewicht pro Stück (g)')).toHaveValue('100.5');
+  await label(page, 'Durchschnittsgewicht pro Stück (g)').fill('');
+  await button(page, 'Speichern').click();
+  await persisted(households, 'product', row => row.id === created.id && row.averageItemGrams === null);
   expect(await items(households, 'purchase')).toEqual(spendingBefore);
 });
 

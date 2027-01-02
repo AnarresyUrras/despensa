@@ -144,6 +144,14 @@ export function linkedShoppingForRecipeEdit(data, original, changes) {
   if (!(original.shoppingIntents || []).length) return null;
   if (changes !== null && !['recipeIngredients','recipeServings'].some(key => Object.hasOwn(changes,key) &&
     !equal(changes[key],original[key]))) return null;
+  // A cost-only preference has no culinary effect. The RPC still checks
+  // the exact linked snapshot, but must preserve omissions and cart checks.
+  const withoutCost = ingredients => ingredients?.map(({ignoreCost:_ignored,...ingredient})=>ingredient);
+  if (changes !== null && Object.hasOwn(changes,'recipeIngredients') &&
+      equal(withoutCost(original.recipeIngredients),withoutCost(changes.recipeIngredients)) &&
+      (!Object.hasOwn(changes,'recipeServings') || equal(original.recipeServings,changes.recipeServings))) {
+    return {scope:linkedShoppingScope(data), shopping:[], intents:original.shoppingIntents};
+  }
   const next = changes === null ? null : { ...original,...changes,
     shoppingIntents:original.shoppingIntents.map(({omit:_omit,...intent})=>intent) };
   const nextMeals = data.freezerMeals.flatMap(meal=>meal.id===original.id ? next ? [next] : [] : [meal]);
