@@ -92,6 +92,7 @@ test('mapped cupboard shows an alphabetical compact list beside desktop and belo
     data.stock = [
       { id: 'fixture-rice', name: 'Fictional rice', location: first.name, closed: 3, opened: 1, unit: 'Packungen' },
       { id: 'fixture-pasta', name: 'Fictional pasta', location: first.name, closed: 2, opened: 0, unit: 'Packungen' },
+      { id: 'fixture-loose', name: 'Zzz fictional loose item with a very long product name for wrapping on mobile', location: first.name, closed: 0, opened: 0, unit: 'Stück' },
       { id: 'fixture-oats', name: 'Fictional oats', location: second.name, closed: 1, opened: 0, unit: 'Packungen' }
     ];
     data.kitchenLayouts = [{ id: 'kitchen-layout:household', walls: [{
@@ -117,17 +118,21 @@ test('mapped cupboard shows an alphabetical compact list beside desktop and belo
   const products = results.locator('.kitchen-stock-item');
   await expect(results.getByRole('heading', { name: 'Fixture wall – Schrank 1', exact: true })).toHaveCount(1);
   await expect(results.getByRole('heading', { name: 'Fixture wall – Schrank 1', exact: true, level: 3 })).toBeVisible();
-  await expect(products).toHaveCount(2);
-  await expect(products.locator('.kitchen-stock-toggle')).toHaveText(['Fictional pasta', 'Fictional rice']);
+  await expect(products).toHaveCount(3);
+  await expect(products.locator('.kitchen-stock-toggle .sc-name')).toHaveText(['Fictional pasta', 'Fictional rice','Zzz fictional loose item with a very long product name for wrapping on mobile']);
+  await expect(products.locator('.kitchen-stock-count--closed > span:first-of-type')).toHaveText(['2','3','0']);
+  await expect(products.locator('.kitchen-stock-count--opened > span:first-of-type')).toHaveText(['0','1','0']);
+  await expect(products.nth(1).locator('.kitchen-stock-toggle')).toHaveAccessibleDescription(/3 geschlossen 1 geöffnet/u);
   await expect(results.locator('.inventory-product:visible')).toHaveCount(0);
   const search = results.getByRole('searchbox', { name: 'In diesem Möbel suchen…' });
   await search.fill('RIC');
-  await expect(products.locator('.kitchen-stock-toggle')).toHaveText(['Fictional rice']);
+  await expect(products.locator('.kitchen-stock-toggle .sc-name')).toHaveText(['Fictional rice']);
   await expect(results.getByText('Fictional pasta', { exact: true })).toHaveCount(0);
   await search.fill('');
-  await expect(products).toHaveCount(2);
+  await expect(products).toHaveCount(3);
   await button(results, 'Produkt ein- oder ausklappen: Fictional rice').click();
   await expect(results.locator('.inventory-product:visible')).toHaveCount(1);
+  await expect(products.nth(1).locator('.kitchen-stock-counts')).toHaveCount(0);
   await expect(button(results, 'Geschlossene Packung verbrauchen: Fictional rice')).toBeEnabled();
   await button(results, 'Produkt ein- oder ausklappen: Fictional rice').click();
   await expect(results.locator('.inventory-product:visible')).toHaveCount(0);
