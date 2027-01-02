@@ -380,3 +380,34 @@ valid requests and scoped payload validation; it lacks the full cooking
 business helper, so the two actual measured cooking writes are reserved
 for full isolated CI. Real Auth test additionally covers fresh/old session,
 foreign households, future plan no-op, history cleanup, and marker privacy.
+
+### Strict extended shopping (staged, inactive)
+
+Migration `20270318_household_strict_shopping_cutoff.sql` expands the
+twenty-six-route registry to thirty-two: recipe shortages, promotion-to-shopping,
+recommendation save, automatic suggestion visibility, restock-to-shopping,
+and restock lifecycle. Five exact definer bodies get the established guard.
+The two unchanged restock wrappers are fingerprinted together with the private
+definer they use. Unlike other old aliases, `add_restock_shopping_item` explicitly
+supports V2 and opens the V2 transaction marker itself. Both its legacy and
+normalized modes now pass the private scope check **for V2**, before this marker
+or any receipt. The legacy action is not on the typed route allowlist: strict
+V2 therefore cannot use it to bypass the boundary. Unmarked V2 and V1 retain
+their original behavior. No privilege, receipt format or business calculations
+are changed; no marker activation. Source and gateway fingerprints,
+constraint shape and dormant registries remain mandatory.
+
+Disposable SQL and real isolated Auth CI fixtures cover all six exact routes,
+legacy alias denial before write and on replay, legacy receipt non-adoption,
+cross-household and retired-member refusal, stale check rollback, exact
+recommendation/offer data and no pantry/expense changes. The partial local
+PostgreSQL fixture runs all six business mutations using exact route and
+helper bodies and a synthetic consumption-rule row (full CI uses normal
+rule registration). No physical device or production activation tested.
+
+Remaining kitchen concern: `save_normalized_kitchen_layout_with_locations`
+calls `save_normalized_kitchen_layout` using an independently generated child
+operation UUID inside the same transaction. Marking both without a precise
+nested scope would break legitimate parent operations. Do not loosen scope
+matching or allow parent scope to authorize arbitrary child writes; resolve
+that exact nested structure separately before enabling a strict household.
