@@ -1,0 +1,7 @@
+German OCR language model (deu.traineddata.gz)
+Distributed through @tesseract.js-data/deu 1.0.0, path 4.0.0_best_int/deu.traineddata.gz.
+The publisher describes this data as integerized Tessdata Best; see
+https://github.com/naptha/tessdata and https://github.com/tesseract-ocr/tessdata_best.
+Both upstream repositories distribute trained data under Apache License 2.0.
+The package metadata separately declares MIT; its package wrapper is not copied into the browser OCR asset directory, and its standalone notice was not present in the installed package.
+Squiroo copies the compressed model unchanged and uses it with the local Tesseract engine.

@@ -142,7 +142,7 @@ describe('I18N-07 catalog and offers', () => {
     await handleScan(ean);
     expect(setMessage.mock.calls).toEqual([['Looking up ' + ean + '…'], ['No result for ' + ean + '.']]);
     await handleScan(ean);
-    expect(setMessage).toHaveBeenLastCalledWith('Produkt erkannt – bitte Angaben prüfen.');
+    expect(setMessage).toHaveBeenLastCalledWith('Vorschlag von Open Food Facts – bitte Angaben prüfen.');
     expect(setCatalogForm.mock.calls.at(-1)[0]({ defaultLocationId: 'location-1' })).toMatchObject({
       ean, name: product.name, size: '500', unit: 'g', defaultLocationId: 'location-1'
     });

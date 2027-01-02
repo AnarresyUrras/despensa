@@ -1,0 +1,27 @@
+.household-help {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.household-help details > summary {
+  cursor: pointer;
+  min-height: var(--touch-target);
+  align-content: center;
+  font-weight: 600;
+  color: var(--color-primary);
+}
+.household-help details > ul {
+  padding-inline-start: var(--space-5);
+}
+.household-help li { margin-block: var(--space-2); }
+.household-help textarea {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-block: var(--space-2);
+}
+.household-help button {
+  min-height: var(--touch-target);
+  max-width: 100%;
+  white-space: normal;
+}

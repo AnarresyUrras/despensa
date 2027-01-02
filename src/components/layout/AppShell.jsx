@@ -219,6 +219,7 @@ export function AppFooter({ cloudEnabled, household, resetDemo, disabled = false
             {t('shell.footer.resetDemo')}
           </button>
         )}
+        {' '}<a className="link" href="/third-party-notices/index.html" target="_blank" rel="noopener noreferrer">{t('shell.footer.thirdPartyNotices')}</a>
 
       </div>
     </footer>

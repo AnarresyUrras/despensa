@@ -39,7 +39,7 @@ it('does not replace a manual package edit made while lookup is pending',async()
  const p=props('FICTIONAL JUICE',{...data,products:[],purchases:[]});render(<NormalizedPurchaseForm {...p}/>);
  fireEvent.click(screen.getByRole('button',{name:'Neues Produkt',exact:true}));fireEvent.click(screen.getByRole('button',{name:'Verpackungsbarcode scannen'}));fireEvent.click(screen.getByRole('button',{name:'Fixture scan'}));
  fireEvent.change(screen.getByLabelText('Inhalt je Verpackung'),{target:{value:'600'}});fireEvent.change(screen.getByLabelText('Einheit'),{target:{value:'ml'}});
- resolve({size:750,unit:'ml'});await waitFor(()=>expect(screen.getByText('Verpackungsdaten gefunden. Bitte prüfen.')).toBeTruthy());
+ resolve({size:750,unit:'ml'});await waitFor(()=>expect(screen.getByText('Verpackungsdaten von Open Food Facts. Bitte prüfen.')).toBeTruthy());
  expect(screen.getByLabelText('Inhalt je Verpackung').value).toBe('600');expect(p.onSubmit).not.toHaveBeenCalled();
 });
 it('uses a known scanned barcode locally instead of creating a duplicate product',async()=>{
