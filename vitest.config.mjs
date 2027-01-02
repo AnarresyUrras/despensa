@@ -26,6 +26,7 @@ const nodeTests = [
   'inventory-actions',
   'logic',
   'node-engine',
+  'newsletter-preview',
   'normalize',
   'normalized-household',
   'legacy-location-selection',

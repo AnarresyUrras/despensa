@@ -1,6 +1,6 @@
 # Official supermarket newsletter pilot (#334)
 
-This draft implements only **manual, local flyer review**. It does not activate a live offer feed, write the inventory or purchase ledger, persist drafts, add promotions or send alerts. No subscription addresses, private email, raw source material, credentials or tracking URLs belong in the repository.
+The deployed pilot implements **manual, local flyer review**; the development-only HTML extraction proof is separate. It does not activate a live offer feed, write the inventory or purchase ledger, persist drafts, add promotions or send alerts. No subscription addresses, private email, raw source material, credentials or tracking URLs belong in the repository.
 
 ## Use
 
@@ -9,6 +9,30 @@ From Offers, open “Review flyers (pilot)”. Confirm retailer (Lidl, REWE, NOR
 Review each candidate against the actual source: exact variant, quantity, price, dates and conditions. Ordinary prices, starting prices and known loyalty-only prices cannot qualify as an unconditional promotion. Conflicting package sizes (e.g. 125–150 g) produce no guessed quantity. A reviewer may confirm an exact variant only after examining the evidence. A loyalty or coupon condition cannot be erased by editing. Missing or uncertain data never generates a claimed saving. OCR coverage is not guaranteed.
 
 The comparison uses confirmed V2 purchases, authoritative household scope, non-voided actually paid prices from the last 90 days, and existing exact matches or explicitly confirmed retailer aliases. A printed promo price must be cheaper per compatible physical unit. A known REWE delivery invoice is explicitly delivery; other paid purchases need manual confirmation of channel. No optimistic purchase or fabricated normal price is a reference. Conditional prices remain review-only. A change to confirmed paid package amounts recomputes comparison and invalidates stale manual channel evidence. Duplicate reviewed offers are identified by their normalized content. Closing the panel discards the in-memory review; switching household remounts it.
+
+## Offline NORMA HTML extraction proof (review only)
+
+The pilot has previously observed commercial NORMA newsletters with structured text prices and quantities. A separate development-only proof now supports extracting selected fields from a **local, explicitly authorized HTML copy**. The exact commercial template selectors and extraction coverage have not been independently validated by this proof; it is not an automatic NORMA parser yet. It does not access Resend, accept an email address, retrieve a message, render HTML, resolve a URL, fetch images, save promotions, compare prices or send alerts. REWE visual/linked content is not supported by this extractor.
+
+Use the existing dev dependency `jsdom` only in the offline CLI, never as new production code. `JSDOM.fragment` provides an inert template owner document without browsing context, script execution or resource fetching. A reviewer selects distinct **class tokens** for individual offer card containers and their name, actual price, quantity, optional condition and validity fields, and optionally an edition date field. There is deliberately no built-in guess for the real retailer markup. Example **fictional** input (the names/classes/data below do not describe the retailer's actual layout or offers):
+
+```json
+{
+  "html": "<p class='date'>15.01.2035 bis 20.01.2035</p><div class='card'><span class='name'>Fixture beans</span><span class='price'>2,17 €</span><span class='size'>3 × 110 g</span></div>",
+  "mapping": {
+    "cardClass": "card", "nameClass": "name", "priceClass": "price",
+    "packageClass": "size", "editionValidityClass": "date"
+  },
+  "region": "12345",
+  "channel": "store"
+}
+```
+
+Run `node scripts/newsletter-preview.mjs < local-private-sample.json` (after normal development-dependency installation). Use a private local file, not a public fixture, version control, or an online HTML renderer; do not keep received-message identifiers, subscription addresses, personalized links, or raw source in the repo. Output is a JSON review preview on stdout. It reports selected cards, normalized fields where explicit, omissions/ambiguous fields, and field counts; only reviewed class-scoped text is considered. It discards attributes such as href/src, does not traverse scripts or hidden subtrees, and rejects nested/overlapping/duplicate selected fields. External CSS visibility cannot be established from a static fragment, so actual visual review is still required. Input size, mapping tokens, and number of cards are bounded. Missing region or channel stay unknown; they must never be inferred from sender or a link.
+
+Exact labeled package quantities (e.g. 3 × 110 g or 1 kg + 75 g gratis) normalize to compatible g/ml/pieces; ranges, alternative sizes and rates do not. An isolated explicit EUR amount may be a price candidate, but two amounts, discounts, starting rates, asterisks and absent EUR markers remain ambiguous. A validity start without a printed end remains incomplete, a conflicting row/edition range is not guessed, and missing condition text remains **unknown**, never unconditional. Output always has `state: review-required`, no verified source URL, and cannot pass `normalizeNewsletterOffer` or produce an alert. Explicit verification against the correct public source/store/channel/region/date and review of visible actual price and terms must precede any reuse of the existing comparison path.
+
+Synthetic local regressions exercise the actual CLI, fragment isolation, explicitly scoped fields, ambiguous prices/quantities/dates, suppressed and nested content, loyalty conditions, source-gate rejection and safe malformed-input reporting. Before adapting the mapping for NORMA, inspect an explicitly authorized test-inbound message without clicking links, and benchmark candidate fields against the already reviewed official-sample counts; preserve only minimized synthetic structure in tests. No production receiving integration is enabled.
 
 ## Pending source validation and inbound architecture
 
