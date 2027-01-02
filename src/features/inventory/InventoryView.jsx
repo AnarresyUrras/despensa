@@ -11,7 +11,7 @@ import { StockPantryTransfer } from './StockPantryTransfer.jsx';
 import { StockFreezerTransfer } from './StockFreezerTransfer.jsx';
 import { STOCK_FREEZER_OPTION, stockFreezerBox } from '../../domain/stockFreezerPlacement.js';
 import { effectiveLocationId } from '../../domain/legacyLocationSelection.js';
-import { ScanLine, Plus, X, Minus, Archive, ChevronDown, ChevronUp, ChevronRight, FolderPlus, SlidersHorizontal, Package, PackageOpen, House } from 'lucide-react';
+import { ScanLine, Plus, X, Minus, Archive, ChevronDown, ChevronUp, ChevronRight, FolderPlus, SlidersHorizontal, Package, PackageOpen, House, Search } from 'lucide-react';
 import { locationDisplayName, stockUnitLabel } from './inventoryDefaults.js';
 import { withKitchenLocationNames } from '../../domain/kitchenLocationPresentation.js';
 import { STOCK_UNITS } from '../../constants/units.js';
@@ -24,7 +24,7 @@ import { LocationRenameForm } from './LocationRenameForm.jsx';
 import { InventoryLocationActions } from './InventoryLocationActions.jsx';
 import { InventoryProductActions } from './InventoryProductActions.jsx';
 import { InventoryProductStatus } from './InventoryProductStatus.jsx';
-import { filterInventoryGroups } from './inventoryPresentation.js';
+import { filterInventoryGroups, filterCabinetProducts } from './inventoryPresentation.js';
 import { KitchenLayoutView } from './KitchenLayoutView.jsx';
 import { ConnectedConsumptionRule } from './ConnectedConsumptionRule.jsx';
 import { useHouseholdConsumptionRules } from './useHouseholdConsumptionRules.js';
@@ -93,6 +93,7 @@ function InventoryContents({
     setStockView?.(view === 'kitchen' ? 'stock' : view);
   }
   const [locationFilter, setLocationFilter] = useState('all');
+  const [cabinetView, setCabinetView] = useState({ locationId: null, query: '', expanded: [] });
   const [statusFilter, setStatusFilter] = useState('all');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [consumptionError, setConsumptionError] = useState('');
@@ -129,6 +130,22 @@ function InventoryContents({
     if (!showStockForm || locationId === STOCK_FREEZER_OPTION ||
       locations.filter(location => location.id === locationId).length !== 1) return;
     setStockForm(previous => ({ ...previous, locationId, freezerBoxId: '' }));
+  }
+
+  function selectKitchenLocation(id) {
+    setCabinetView(previous => previous.locationId === id ? previous : { locationId: id, query: '', expanded: [] });
+    setLocationFilter(id === null ? 'all' : `location:${id}`);
+  }
+
+  function changeCabinetSearch(id, query) {
+    setCabinetView(previous => ({ locationId: id, query, expanded: previous.locationId === id ? previous.expanded : [] }));
+  }
+
+  function toggleCabinetProduct(locationId, stockId) {
+    setCabinetView(previous => {
+      const current = previous.locationId === locationId ? previous : { locationId, query: '', expanded: [] };
+      return { ...current, expanded: current.expanded.includes(stockId) ? current.expanded.filter(id => id !== stockId) : [...current.expanded, stockId] };
+    });
   }
 
   function toggleLocation(id) {
@@ -201,6 +218,9 @@ function InventoryContents({
       <div className="inventory-locations-grid">
       {visibleGroups.map(({ cat, items, virtual }) => {
         const editing = items.some(item => isEditing(item.id));
+        const compactCabinet = kitchenActive && selectedLocation === `location:${cat.id}`;
+        const cabinetQuery = compactCabinet && cabinetView.locationId === cat.id ? cabinetView.query : '';
+        const cabinetResults = compactCabinet ? filterCabinetProducts(items, cabinetQuery, isEditing, formats.locale) : { items, matchCount: items.length };
         const expanded = filtering || editing || expandedLocations.includes(cat.id);
         const contentId = `inventory-location-${encodeURIComponent(cat.id)}`;
         const name = groupName({ cat, virtual });
@@ -240,11 +260,21 @@ function InventoryContents({
             <div id={contentId} className="inventory-location-content" hidden={!expanded}>
               {expanded && (
                 <>
+                  {compactCabinet && <div className="kitchen-cabinet-search">
+                    <label className="kitchen-cabinet-search-field">
+                      <Search size={18} aria-hidden="true"/>
+                      <input type="search" value={cabinetQuery} aria-label={t('inventory.kitchen.searchCabinet')}
+                        placeholder={t('inventory.kitchen.searchCabinet')} onChange={event => changeCabinetSearch(cat.id, event.target.value)}/>
+                    </label>
+                    {cabinetQuery.trim() && <p className="muted" role="status">{t('inventory.filter.matches', { matches: quantity(cabinetResults.matchCount), total: quantity(items.length) })}</p>}
+                  </div>}
                   {!items.length ? (
                     <p className="muted">{t('inventory.stock.empty')}</p>
+                  ) : !cabinetResults.items.length ? (
+                    <p className="muted" role="status">{t('inventory.filter.empty')}</p>
                   ) : (
-                    <div className="stock-grid inventory-product-layout inventory-product-layout--responsive">
-                      {items.map(x => {
+                    <div className={`stock-grid inventory-product-layout${compactCabinet ? ' inventory-product-layout--compact-cabinet' : ' inventory-product-layout--responsive'}`}>
+                      {cabinetResults.items.map(x => {
                         const detailProduct = detailProducts.get(x.productId);
                         const { packSize, packUnit } = normalizePackageMetadata(x);
                         const frozen = stockFreezerBox(placements, x.freezerBoxId);
@@ -266,15 +296,15 @@ function InventoryContents({
                           );
                         }
 
-                        return (
-                          <div className="stock-card inventory-product" data-notification-stock={encodeURIComponent(x.id)} key={x.id}>
+                        const card = (
+                          <div className="stock-card inventory-product" data-notification-stock={compactCabinet ? undefined : encodeURIComponent(x.id)} key={x.id}>
                             <div className="inventory-product-details">
                               {detailProduct ? <button type="button" className="inventory-product-name"
                                 aria-label={t('catalog.detail.label', { name: x.name })} aria-haspopup="dialog"
                                 onClick={event => {
                                   productDetailTrigger.current = event.currentTarget;
                                   setSelectedProductDetail({ id: detailProduct.id, name: detailProduct.name });
-                                }}><b className="sc-name">{x.name}</b></button> : <b className="sc-name">{x.name}</b>}
+                                }}>{compactCabinet ? t('inventory.kitchen.openProductDetail') : <b className="sc-name">{x.name}</b>}</button> : !compactCabinet && <b className="sc-name">{x.name}</b>}
                               {frozen ? <small className="muted">{t('inventory.stock.freezerPosition', { layout: frozen.layout.name, level: quantity(frozen.compartment.level + 1), compartment: frozen.compartment.name })}</small>
                                 : virtual && <small className="muted">{x.location}</small>}
                               {(x.unit || packageLabel) && <small className={`muted${x.unit === 'Packungen' && !packageLabel ? ' inventory-default-unit' : ''}`}>{[x.unit, packageLabel].filter(Boolean).join(' · ')}</small>}
@@ -323,6 +353,16 @@ function InventoryContents({
                               {...consumptionConnection} product={x} restockListed={isRestockListed?.(x)} onAddRestock={onAddRestock}/>}
                           </div>
                         );
+                        if (!compactCabinet) return card;
+                        const itemExpanded = cabinetView.locationId === cat.id && cabinetView.expanded.includes(x.id);
+                        const itemPanelId = `kitchen-stock-${encodeURIComponent(x.id)}`;
+                        return <div className="kitchen-stock-item" key={x.id} data-notification-stock={encodeURIComponent(x.id)}>
+                          <button type="button" className="kitchen-stock-toggle" aria-expanded={itemExpanded} aria-controls={itemPanelId}
+                            aria-label={t('inventory.kitchen.productDisclosure', { name: x.name })} onClick={() => toggleCabinetProduct(cat.id, x.id)}>
+                            <b className="sc-name">{x.name}</b>{itemExpanded ? <ChevronUp size={18} aria-hidden="true"/> : <ChevronDown size={18} aria-hidden="true"/>}
+                          </button>
+                          <div id={itemPanelId} className="kitchen-stock-content" hidden={!itemExpanded}>{card}</div>
+                        </div>;
                       })}
                     </div>
                   )}
@@ -559,7 +599,7 @@ function InventoryContents({
                 visibleLocationIds={visibleGroups.map(group => group.cat.id)}
                 preserveInventoryEditor={stockGroups.some(group => group.items.some(item => isEditing(item.id)))} selectedLocationId={selectedLocation === 'all' ? null : selectedLocation.slice('location:'.length)}
                 onChooseMappedLocation={chooseManualLocation}
-                onSelectLocation={id => setLocationFilter(id === null ? 'all' : `location:${id}`)}>
+                onSelectLocation={selectKitchenLocation}>
                 {inventoryResults}
               </KitchenLayoutView>
             </div>

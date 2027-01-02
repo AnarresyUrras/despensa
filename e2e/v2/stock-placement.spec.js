@@ -181,6 +181,7 @@ test('moves an opened product from the selected kitchen cabinet to another cabin
   await openKitchen();
   await cabinet('Source cabinet').click();
   await expect(products.getByText(name, { exact: true })).toBeVisible();
+  await button(products, 'Produkt ein- oder ausklappen: ' + name).click();
   await button(products, name + ' umlagern').click();
   const destination = products.getByRole('combobox', { name: 'Ziel-Lagerort', exact: true });
   await expect(destination.getByRole('option', { name: wallName + ' – Target cabinet', exact: true })).toHaveAttribute('value', targetId);

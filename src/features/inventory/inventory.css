@@ -1173,3 +1173,22 @@
   min-width: 0;
   width: 100%;
 }
+
+/* The selected kitchen cabinet is a compact name list. Details stay in the
+   existing stock card, with the same placement identity and actions. */
+.inventory-location .inventory-product-layout--compact-cabinet {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+}
+.kitchen-cabinet-search { display: grid; gap: var(--space-1); margin: var(--space-2) 0; min-width: 0; }
+.kitchen-cabinet-search-field { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.kitchen-cabinet-search-field input { flex: 1; min-width: 0; width: 100%; min-height: var(--touch-target); }
+.kitchen-cabinet-search-field svg { flex-shrink: 0; }
+.kitchen-cabinet-search p { margin: 0; }
+.kitchen-stock-item { min-width: 0; border: 1px solid var(--color-divider); border-radius: var(--radius-control); }
+.kitchen-stock-toggle { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); width: 100%; min-height: var(--touch-target); padding: var(--space-2); border: 0; text-align: start; color: var(--color-text); background: var(--color-surface); border-radius: var(--radius-control); }
+.kitchen-stock-toggle:hover { background: var(--color-hover); }
+.kitchen-stock-toggle b { min-width: 0; overflow-wrap: anywhere; }
+.kitchen-stock-toggle svg { flex-shrink: 0; }
+.kitchen-stock-content[hidden] { display: none; }
+.kitchen-stock-content:not([hidden]) { padding: var(--space-1); border-top: 1px solid var(--color-divider); }

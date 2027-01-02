@@ -32,6 +32,10 @@ test('product name opens a compact exact-product detail from Mi cocina, then ret
   const cabinet = page.getByRole('button', { name: /^Fixture wall – Cupboard A:.*Plan/ });
   await cabinet.click();
   const kitchen = page.getByRole('region', { name: 'Produkte der Küche' });
+  const disclosure = button(kitchen, 'Produkt ein- oder ausklappen: ' + name);
+  await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
+  await expect(button(kitchen, 'Details: ' + name)).toHaveCount(0);
+  await disclosure.click();
   const opener = button(kitchen, 'Details: ' + name);
   await opener.scrollIntoViewIfNeeded();
   const scroll = await page.evaluate(() => window.scrollY);
