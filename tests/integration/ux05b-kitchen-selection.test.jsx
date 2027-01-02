@@ -218,7 +218,11 @@ test('mapped cabinet uses one focused inventory region and preserves the filters
   expect(picker.value).toBe('f:a');
   expect(within(results).getByText('Fictional rice', { selector: 'b.sc-name' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Geschlossene Packung verbrauchen: Fictional rice' })).toBeNull();
-  fireEvent.click(within(results).getByRole('button', { name: 'Produkt ein- oder ausklappen: Fictional rice' }));
+  const riceToggle=within(results).getByRole('button', {name:'Produkt ein- oder ausklappen: Fictional rice'});
+  expect(riceToggle.querySelector('.kitchen-stock-count--closed > span').textContent).toBe('3');
+  expect(riceToggle.querySelector('.kitchen-stock-count--opened > span').textContent).toBe('1');
+  fireEvent.click(riceToggle);
+  expect(riceToggle.querySelector('.kitchen-stock-counts')).toBeNull();
   expect(screen.getAllByRole('button', { name: 'Geschlossene Packung verbrauchen: Fictional rice' })).toHaveLength(1);
   expect(within(results).queryByText('Fictional pasta', { selector: 'b.sc-name' })).toBeNull();
   fireEvent.change(screen.getByLabelText('Produktstatus'), { target: { value: 'opened' } });
@@ -249,7 +253,7 @@ test('an empty wall provides useful guidance and all storage remains accessible'
   expect(deleteStock).not.toHaveBeenCalled();
 });
 
-test('cabinet with 27 products defaults to a names-only alphabetical list; search never changes inventory or other furniture', () => {
+test('cabinet with 27 products defaults to an alphabetical compact list with read-only counts; search never changes inventory or other furniture', () => {
   const many = Array.from({ length: 25 }, (_, i) => ({ id: 'extra:' + (25 - i), name: 'Fixture product ' + (25 - i), location: 'Schrank A', closed: 1, opened: 0, unit: 'Packungen' }));
   const apple = { id: 'stock:apples', name: 'Äpfel', location: 'Schrank A', closed: 2, opened: 0, unit: 'Packungen' };
   const all = [stock[0], ...many, apple];
@@ -264,17 +268,23 @@ test('cabinet with 27 products defaults to a names-only alphabetical list; searc
   const results = within(kitchen()).getByRole('region', { name: 'Produkte der Küche' });
   const list = () => within(results).getAllByRole('button', { name: /^Produkt ein- oder ausklappen:/ });
   expect(list()).toHaveLength(27);
-  expect(list()[0].textContent).toBe('Äpfel');
-  expect(list()[1].textContent).toBe('Fictional rice');
-  expect(list()[2].textContent).toBe('Fixture product 1');
+  expect(list()[0].querySelector('.sc-name').textContent).toBe('Äpfel');
+  expect(list()[1].querySelector('.sc-name').textContent).toBe('Fictional rice');
+  expect(list()[1].querySelector('.kitchen-stock-count--closed > span').textContent).toBe('3');
+  expect(list()[1].querySelector('.kitchen-stock-count--opened > span').textContent).toBe('1');
+  expect(list()[0].querySelector('.kitchen-stock-count--opened > span').textContent).toBe('0');
+  expect(list()[1].getAttribute('aria-describedby')).toBe(list()[1].querySelector('.kitchen-stock-counts').id);
+  expect(list()[2].querySelector('.sc-name').textContent).toBe('Fixture product 1');
   expect(list().every(button => button.getAttribute('aria-expanded') === 'false')).toBe(true);
   expect(within(results).queryByRole('button', { name: 'Geschlossene Packung verbrauchen: Äpfel' })).toBeNull();
   const search = within(results).getByRole('searchbox', { name: 'In diesem Möbel suchen…' });
   fireEvent.change(search, { target: { value: 'APF' } });
   expect(list()).toHaveLength(1);
-  expect(list()[0].textContent).toBe('Äpfel');
+  expect(list()[0].querySelector('.sc-name').textContent).toBe('Äpfel');
   expect(plan('Reisschrank').getAttribute('aria-pressed')).toBe('true');
   fireEvent.click(list()[0]);
+  expect(list()[0].querySelector('.kitchen-stock-counts')).toBeNull();
+  expect(list()[0].hasAttribute('aria-describedby')).toBe(false);
   expect(within(results).getByRole('button', { name: 'Geschlossene Packung verbrauchen: Äpfel' })).toBeTruthy();
   fireEvent.click(list()[0]);
   expect(within(results).queryByRole('button', { name: 'Geschlossene Packung verbrauchen: Äpfel' })).toBeNull();
@@ -283,7 +293,7 @@ test('cabinet with 27 products defaults to a names-only alphabetical list; searc
   fireEvent.click(plan('Nudelschrank'));
   expect(within(results).getByRole('searchbox', { name: 'In diesem Möbel suchen…' }).value).toBe('');
   expect(list()).toHaveLength(1);
-  expect(list()[0].textContent).toBe('Fictional pasta');
+  expect(list()[0].querySelector('.sc-name').textContent).toBe('Fictional pasta');
   fireEvent.click(plan('Reisschrank'));
   expect(list()).toHaveLength(27);
   expect(list().every(button => button.getAttribute('aria-expanded') === 'false')).toBe(true);
@@ -291,4 +301,26 @@ test('cabinet with 27 products defaults to a names-only alphabetical list; searc
   expect(saveStock).not.toHaveBeenCalled();
   expect(deleteStock).not.toHaveBeenCalled();
   expect(cabinetGroups).toEqual(before);
+});
+
+test('folded selected cabinet shows exact existing counts for a long-name loose item, including zeros, without changing its unit or stock',()=>{
+  const loose={id:'stock:loose',name:'Very long fictional loose item name without package metadata',location:'Schrank A',closed:0,opened:0,unit:'Stück'};
+  const cabinetGroups=groups.map(group=>group.cat.id==='cat:a'?{...group,items:[stock[0],loose]}:group);
+  const before=structuredClone(cabinetGroups),consumeStock=vi.fn(),saveStock=vi.fn(),deleteStock=vi.fn();
+  render(<InventoryView stockView="stock" viewControl={null} locations={categories} stockGroups={cabinetGroups}
+    stockCount={4} searchBox={()=>null} isEditing={()=>false} kitchenLayout={layout}
+    consumeStock={consumeStock} saveStock={saveStock} deleteStock={deleteStock}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Meine Küche',exact:true}));
+  fireEvent.click(plan('Reisschrank'));
+  const toggle=screen.getByRole('button',{name:'Produkt ein- oder ausklappen: '+loose.name});
+  expect(toggle.querySelector('.kitchen-stock-count--closed > span').textContent).toBe('0');
+  expect(toggle.querySelector('.kitchen-stock-count--opened > span').textContent).toBe('0');
+  toggle.focus();fireEvent.click(toggle);
+  expect(document.activeElement).toBe(toggle);
+  expect(toggle.querySelector('.kitchen-stock-counts')).toBeNull();
+  expect(screen.getByText('Stück',{exact:true})).toBeTruthy();
+  fireEvent.click(toggle);
+  expect(toggle.querySelector('.kitchen-stock-counts')).toBeTruthy();
+  expect(cabinetGroups).toEqual(before);
+  expect(consumeStock).not.toHaveBeenCalled();expect(saveStock).not.toHaveBeenCalled();expect(deleteStock).not.toHaveBeenCalled();
 });

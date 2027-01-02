@@ -77,3 +77,6 @@
 .recipe-label[data-freezable="yes"] { background: var(--color-success-surface); color: var(--color-success); }
 .recipe-label[data-freezable="no"] { background: var(--color-danger-surface); color: var(--color-danger); }
 .recipe-label[data-freezable="unknown"] { color: var(--color-muted); }
+/* Explicit row selection reveals the start of the detail, including the
+   mobile back control. Leave clearance rather than aligning flush to the edge. */
+.recipe-library-detail { scroll-margin-block-start: var(--space-4); }

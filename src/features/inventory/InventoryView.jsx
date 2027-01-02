@@ -356,10 +356,23 @@ function InventoryContents({
                         if (!compactCabinet) return card;
                         const itemExpanded = cabinetView.locationId === cat.id && cabinetView.expanded.includes(x.id);
                         const itemPanelId = `kitchen-stock-${encodeURIComponent(x.id)}`;
+                        const countsId = itemPanelId + '-counts';
                         return <div className="kitchen-stock-item" key={x.id} data-notification-stock={encodeURIComponent(x.id)}>
                           <button type="button" className="kitchen-stock-toggle" aria-expanded={itemExpanded} aria-controls={itemPanelId}
-                            aria-label={t('inventory.kitchen.productDisclosure', { name: x.name })} onClick={() => toggleCabinetProduct(cat.id, x.id)}>
-                            <b className="sc-name">{x.name}</b>{itemExpanded ? <ChevronUp size={18} aria-hidden="true"/> : <ChevronDown size={18} aria-hidden="true"/>}
+                            aria-label={t('inventory.kitchen.productDisclosure', { name: x.name })}
+                            aria-describedby={!itemExpanded ? countsId : undefined} onClick={() => toggleCabinetProduct(cat.id, x.id)}>
+                            <b className="sc-name">{x.name}</b>
+                            {!itemExpanded && <span className="kitchen-stock-counts" id={countsId}>
+                              <span className="kitchen-stock-count kitchen-stock-count--closed" title={t('inventory.quantity.closed')}>
+                                <Package size={17} aria-hidden="true"/><span>{quantity(x.closed)}</span>
+                                <span className="kitchen-stock-count-label">{t('inventory.quantity.closedText')}</span>
+                              </span>
+                              <span className="kitchen-stock-count kitchen-stock-count--opened" title={t('inventory.quantity.opened')}>
+                                <PackageOpen size={17} aria-hidden="true"/><span>{quantity(x.opened)}</span>
+                                <span className="kitchen-stock-count-label">{t('inventory.quantity.openedText')}</span>
+                              </span>
+                            </span>}
+                            {itemExpanded ? <ChevronUp size={18} aria-hidden="true"/> : <ChevronDown size={18} aria-hidden="true"/>}
                           </button>
                           <div id={itemPanelId} className="kitchen-stock-content" hidden={!itemExpanded}>{card}</div>
                         </div>;

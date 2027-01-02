@@ -71,3 +71,14 @@ export function explicitAverageCountLabel(unit){
   const count=normalized(unit);
   return ['zehe','zehen','clove','cloves','diente','dientes'].includes(count) ? String(unit).trim() : null;
 }
+
+// A blank recipe unit can mean an individual item only when an explicitly
+// associated product has a valid count-based package. Never infer that a
+// container, clove, spoon, mass or volume unit is a generic piece.
+const plainPieceUnits=new Set(['','stück','stk','stk.','stück.','piece','pieces','pc','pcs','pc.','pcs.','unit','units','unidad','unidades','ud','uds','ud.','uds.']);
+export function recipePieceQuantity(ingredient,product){
+  if(product?.packUnit!=='pieces' || !Number.isSafeInteger(product.packSize) || product.packSize<=0 ||
+      !plainPieceUnits.has(normalized(ingredient?.unit)))return null;
+  const quantity=parseQuantity(ingredient?.qty);
+  return quantity>0 && Number.isFinite(quantity) && quantity<=Number.MAX_SAFE_INTEGER ? quantity : null;
+}

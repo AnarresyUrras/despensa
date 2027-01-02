@@ -100,9 +100,8 @@ export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCre
   const [planningBusy, setPlanningBusy] = useState(false);
   const detailRef = useRef(null);
   const planRef = useRef(null);
-  useEffect(() => {
-    if (selectedId && window.matchMedia?.('(width < 768px)').matches) detailRef.current?.focus();
-  }, [selectedId]);
+  const [selectionRequest,setSelectionRequest]=useState(null);
+  const handledSelection=useRef(null);
   useEffect(() => { if (planning) planRef.current?.focus(); }, [planning]);
   const recipes = libraryRecipes(data.freezerMeals, '', '', 'asc', locale);
   const categories = [...new Set(recipes.map(meal => meal.category).filter(Boolean))].sort((a, b) => categoryLabel(a, t).localeCompare(categoryLabel(b, t), locale));
@@ -115,6 +114,16 @@ export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCre
   const visible = recommendationsOpen ? recommendations.map(entry => entry.meal) : matching;
   const selected = visible.find(meal => meal.id === selectedId) ?? visible[0];
   const detailOpen = Boolean(selected && selected.id === selectedId);
+  useEffect(()=>{
+    // Only an explicit row selection requests a scroll. Automatic initial
+    // selection, filtering, edits and background refresh must not jump.
+    if(!selectionRequest || handledSelection.current===selectionRequest)return;
+    handledSelection.current=selectionRequest;
+    if(!detailOpen || selectedId!==selectionRequest.id || !detailRef.current)return;
+    const heading=detailRef.current;
+    heading.focus({preventScroll:true});
+    heading.closest('.recipe-library-detail')?.scrollIntoView?.({block:'start',inline:'nearest',behavior:'auto'});
+  },[selectionRequest,selectedId,detailOpen]);
   const selectedRecommendation = recommendations.find(entry => entry.meal.id === selected?.id);
   const selectedForEdit = editor?.original;
   const canWrite = mutable && !disabled;
@@ -122,6 +131,7 @@ export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCre
   const currentCooks = selected ? activeCooks.filter(entry => entry.mealId === selected.id) : [];
 
   function choose(meal) {
+    setSelectionRequest({id:meal.id});
     onSelect(meal.id);
     setPlanning(null);
   }
