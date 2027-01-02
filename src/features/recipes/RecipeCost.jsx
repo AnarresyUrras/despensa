@@ -15,6 +15,7 @@ export function RecipeCost({ meal, context, servings, showBatch = false, diagnos
   const price = available ? <span className="recipe-cost" title={t('recipeCost.estimateHint')}>
     <strong>{t('recipeCost.perServing', { amount: money(result.perServingCents) })}</strong>
     {result.ignoredCount > 0 && <small>{t('recipeCost.excludedCount',{count:formats.formatNumber(result.ignoredCount)})}</small>}
+    {result.usesAverageItemWeight && <small>{t('recipeCost.averageItemWeight')}</small>}
     {showBatch && <small>{t('recipeCost.batch', {
       count: formats.formatNumber(result.servings), amount: money(result.amountCents)
     })}</small>}

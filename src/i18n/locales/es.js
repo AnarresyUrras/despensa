@@ -262,6 +262,7 @@ export const es = {
     "category.offer": "Precio objetivo alcanzado"
   },
   recipeCost: {
+    "averageItemWeight": "Incluye pesos medios por unidad",
     "ignoreIngredient": "Ignorar ingrediente para el cálculo del precio",
     "ignoreIngredientIndexed": "Ignorar ingrediente {index} para el cálculo del precio: {name}",
     "ingredientExcluded": "Excluido del precio",
@@ -1813,6 +1814,8 @@ export const es = {
     'shortages.recipe': 'Receta: {name}'
   },
   catalog: {
+    'field.averageItemGrams': 'Peso medio por unidad (g)',
+    'form.averageItemGramsHint': 'Opcional. Solo se usa al estimar el coste de recetas por unidades; no modifica existencias.',
     'validation.normalizedUnavailable': 'Los precios aún no están confirmados. Vuelve a intentarlo.',
     'action.confirmPackageCorrection': 'Confirma la corrección del contenido o de la unidad para todas las existencias actuales de este producto. Se conservan el número de envases y los precios ya registrados. Corrígelo solo si los envases existentes tienen realmente ese contenido.',
     'validation.packageRemainder': 'No se puede hacer esta corrección: una cantidad restante registrada no es compatible con el nuevo contenido o unidad. Revisa antes los envases abiertos en existencias.',

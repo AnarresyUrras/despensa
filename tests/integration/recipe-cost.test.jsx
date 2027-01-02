@@ -78,3 +78,14 @@ test('recipe detail displays a known serving price immediately, without a calcul
   expect(container.querySelector('.recipe-cost')).not.toBeNull();
   expect(screen.queryByText('Calcular precio por ración')).toBeNull();
 });
+
+test('shows a live recipe estimate with the average-item-weight disclosure',()=>{
+  const produce={...data,products:[{id:'rice',packUnit:'g',packSize:750,averageItemGrams:100}],purchases:[]};
+  const weightedContext=createRecipeCostContext(produce,{householdId:'home',confirmed:true,voided:new Set(),cutoff:date,
+    pricing:new Map([['rice',{usualCents:179,targetCents:0,observations:[]}]])});
+  const byItem={...meal,recipeIngredients:[{name:'Zwiebel',qty:1,unit:'',productId:'rice'}]};
+  render(<RecipeCost meal={byItem} context={weightedContext} diagnostics {...locale('es')}/>);
+  expect(screen.getByText('Incluye pesos medios por unidad')).toBeTruthy();
+  expect(screen.getByText(/Estimación: 0,06\s*€ por porción/u)).toBeTruthy();
+  expect(screen.queryByText('Calcular precio por ración')).toBeNull();
+});
