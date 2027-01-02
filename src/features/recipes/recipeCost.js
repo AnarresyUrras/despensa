@@ -63,15 +63,20 @@ export function recipeProductPricePlan(ingredient,context,line){
   const weight=byCount && (raw.packUnit==='g' || unknownPack);
   const preparedVolume = !packageMeasure && physical.packUnit === 'ml' && physical.packSize > 0 && raw.packUnit === 'g';
   const needsYield = preparedVolume && preparedLitersForPack(raw) === null;
-  const comparable=preparedVolume || weight || (physical.packSize!==null &&
-    (unknownPack || raw.packUnit===(physical.packUnit==='Stk'?'pieces':physical.packUnit)));
-  if(!comparable)return null;
+  const physicalUnit=physical.packUnit==='Stk'?'pieces':physical.packUnit;
+  const measured=physical.packSize!==null && physical.packSize>0;
+  const mismatch=measured && !unknownPack && raw.packUnit!==physicalUnit && !weight &&
+    !(preparedVolume && !needsYield);
+  // A known measured recipe amount with an incompatible catalog unit is
+  // actionable. Let the user correct real pack metadata, or the recipe,
+  // rather than forcing another association or silently converting units.
+  if(!measured && !weight)return null;
   const needsWeight=weight && !(Number.isFinite(raw.averageItemGrams)&&raw.averageItemGrams>0);
   const price=!context.usualPrices?.has(productId);
-  const pack=unknownPack;
+  const pack=unknownPack || mismatch;
   if(!needsWeight && !price && !pack && !needsYield)return null;
   const units=pack ? (byCount ? (physical.packUnit==='Stk'?['Stk','g']:['g']) : [physical.packUnit]) : undefined;
-  return {product,fields:{pack,weight:needsWeight,price,units,restrictWeightToGrams:true,...(needsYield ? {yield:true} : {})},
+  return {product,fields:{pack,weight:needsWeight,price,units,restrictWeightToGrams:true,...(needsYield ? {yield:true} : {}),...(mismatch ? {resolveMismatch:true} : {})},
     ...(needsWeight && explicitAverageCountLabel(ingredient.unit) ? {countUnit:explicitAverageCountLabel(ingredient.unit)} : {}),
     retailers:context.data.retailers??[]};
 }

@@ -30,7 +30,7 @@ export function ContextualProductPriceEditor({product,fields={pack:true,weight:t
   const allowedUnits=fields.units??CATALOG_UNITS;
   const weightOnly=fields.weight&&!fields.pack&&!fields.price;
   const yieldOnly=fields.yield&&!fields.pack&&!fields.price&&!fields.weight;
-  const action=t(yieldOnly?'catalog.contextual.enterYield':weightOnly&&countUnit?'catalog.contextual.enterCountWeight':weightOnly?'catalog.contextual.enterWeight':
+  const action=t(fields.resolveMismatch?'catalog.contextual.resolveMismatch':yieldOnly?'catalog.contextual.enterYield':weightOnly&&countUnit?'catalog.contextual.enterCountWeight':weightOnly?'catalog.contextual.enterWeight':
     fields.price&&!fields.pack&&!fields.weight?'catalog.contextual.enterPrice':'catalog.contextual.edit',{unit:countUnit});
   const showWeight=fields.weight && (fields.pack ? values?.unit==='g' : product.normalizedProduct.packUnit==='g' || !fields.restrictWeightToGrams);
   const showYield=fields.yield && (fields.pack ? values?.unit==='g' : product.normalizedProduct.packUnit==='g') && Number(values?.packSize)>0;

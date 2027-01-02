@@ -298,7 +298,7 @@ export const en = {
     "reason.product": "Link a pantry product",
     "reason.quantity": "Missing quantity or compatible unit",
     "reason.package": "Missing package size or unit",
-    "reason.unit": "Ingredient unit differs from the usual-price unit",
+    "reason.unit": "Ingredient unit differs from the product unit",
     "reason.price": "Compatible price missing",
     "reason.stale": "No usual price; purchase price is outdated",
   },
@@ -2227,6 +2227,7 @@ export const en = {
 
     'field.preparedYieldLiters': 'Prepared litres per pack',
     'form.preparedYieldHint': 'Optional: prepared litres stated on the package, e.g. 7.5 for 150 g powder. Recipe costs only.',
+    'contextual.resolveMismatch': 'Review package and price',
     'contextual.enterYield': 'Enter prepared yield',
     'detail.preparedYield': 'Makes {liters} l prepared',
     'field.averageItemGrams': 'Average weight per item (g)',

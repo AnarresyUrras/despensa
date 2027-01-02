@@ -67,7 +67,7 @@ describe('recipe diagnostics plan',()=>{
     const missing={...onion,packSize:null,packUnit:null};
     expect(plan(missing,new Map(),{...meal.recipeIngredients[0],qty:250,unit:'g'}).fields).toMatchObject({pack:true,weight:false,price:true,units:['g']});
     expect(plan(onion,pricing,{...meal.recipeIngredients[0],qty:1,unit:'EL'})).toBeNull();
-    expect(plan(onion,pricing,{...meal.recipeIngredients[0],qty:1,unit:'ml'}).fields).toMatchObject({pack:false,weight:false,price:false,yield:true});
+    expect(plan(onion,pricing,{...meal.recipeIngredients[0],qty:1,unit:'ml'}).fields).toMatchObject({pack:true,weight:false,price:false,yield:true,resolveMismatch:true});
     expect(plan(onion,pricing,{...meal.recipeIngredients[0],qty:null,unit:'g'})).toBeNull();
     expect(plan(onion,pricing,{name:'Zwiebel',qty:1,unit:''})).toBeNull();
   });
@@ -92,4 +92,14 @@ it('preserves the label ratio when only the package size is corrected',()=>{
   const old={...onion,preparedYield:{grams:750,liters:37.5}};
   const result=contextualProductPriceEdit({observed:{expectedProduct:old,expectedOffer:offer},changes:{packSize:'1500',unit:'g'}},{...data,products:[old]},pricing,[location]);
   expect(result.product.preparedYield).toEqual(old.preparedYield);
+});
+
+it('offers explicit package correction and price entry for a linked incompatible product',()=>{
+  const cream={...onion,name:'Kochsahne',packSize:200,packUnit:'pieces'};
+  const ingredient={name:'Sahne zum Kochen',qty:100,unit:'ml',productId:id};
+  const context=ctx(cream,new Map());
+  const line=estimateRecipeCost({...meal,recipeIngredients:[ingredient]},context).lines[0];
+  expect(line).toMatchObject({status:'missing',reason:'unit'});
+  expect(recipeProductPricePlan(ingredient,context,line).fields).toMatchObject({pack:true,price:true,weight:false,units:['ml'],resolveMismatch:true});
+  expect(plan(cream,pricing,ingredient).fields).toMatchObject({pack:true,price:false,resolveMismatch:true});
 });

@@ -300,7 +300,7 @@ export const de = {
     "reason.product": "Vorratsprodukt zuordnen",
     "reason.quantity": "Menge oder passende Einheit fehlt",
     "reason.package": "Packungsgröße oder Einheit fehlt",
-    "reason.unit": "Zutateneinheit passt nicht zum üblichen Preis",
+    "reason.unit": "Die Einheit der Zutat passt nicht zur Produkteinheit",
     "reason.price": "Passender Preis fehlt",
     "reason.stale": "Kein üblicher Preis; Einkaufspreis ist veraltet",
   },
@@ -1892,6 +1892,7 @@ export const de = {
 
     'field.preparedYieldLiters': 'Ergiebigkeit pro Packung (Liter)',
     'form.preparedYieldHint': 'Optional: Laut Packung fertig zubereitete Liter, z. B. 7,5 bei 150 g Pulver. Nur für Rezeptkosten.',
+    'contextual.resolveMismatch': 'Packung und Preis prüfen',
     'contextual.enterYield': 'Ergiebigkeit angeben',
     'detail.preparedYield': 'Ergibt {liters} l zubereitet',
     'field.averageItemGrams': 'Durchschnittsgewicht pro Stück (g)',

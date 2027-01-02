@@ -236,8 +236,10 @@ export function recipeEstimate(meal, data, index, cutoff, servings = meal.recipe
     const convertedResult = estimatedLine(index, { productId, unit, quantity: scaled }, cutoff);
     const result = useWeight && convertedResult.status === 'missing' && directPiecePurchase?.status === 'stale'
       ? directPiecePurchase : convertedResult;
+    const knownProduct = useRecipePackageMeasures ? data.products?.find(product=>product.id===productId) : null;
+    const incompatible = knownProduct?.packUnit && units.has(knownProduct.packUnit) && knownProduct.packUnit!==unit;
     return { ...result, ...(result.status === 'priced' ? { source: 'purchase', ...(useWeight ? { averageItemGrams: weight } : {}), ...(preparedGrams !== null ? { preparedGrams } : {}), ...(packageMeasure ? { recipePackageMeasure: packageMeasure } : {}) } :
-      { reason: result.status === 'stale' ? 'stale' : 'price' }), name: ingredient.name, ingredientIndex };
+      { reason: result.status === 'stale' ? 'stale' : incompatible ? 'unit' : 'price' }), name: ingredient.name, ingredientIndex };
   });
   const result = summarizeEstimates(lines);
   return { ...result,

@@ -298,7 +298,7 @@ export const es = {
     "reason.product": "Asocia un producto de la despensa",
     "reason.quantity": "Falta una cantidad o unidad compatible",
     "reason.package": "Falta el tamaño o unidad del envase",
-    "reason.unit": "La unidad del ingrediente no coincide con la del precio habitual",
+    "reason.unit": "La unidad del ingrediente no coincide con la del producto",
     "reason.price": "Falta un precio compatible",
     "reason.stale": "Falta precio habitual; el precio de compra está desactualizado",
   },
@@ -1890,6 +1890,7 @@ export const es = {
 
     'field.preparedYieldLiters': 'Litros preparados por envase',
     'form.preparedYieldHint': 'Opcional: litros preparados según el envase, p. ej. 7,5 para 150 g de polvo. Solo para costes de recetas.',
+    'contextual.resolveMismatch': 'Revisar envase y precio',
     'contextual.enterYield': 'Indicar rendimiento',
     'detail.preparedYield': 'Rinde {liters} l preparados',
     'field.averageItemGrams': 'Peso medio por unidad (g)',
