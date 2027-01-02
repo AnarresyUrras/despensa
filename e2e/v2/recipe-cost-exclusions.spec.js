@@ -55,7 +55,8 @@ test('associates an unlinked cost ingredient directly in recipe detail and saves
   await expect(associate).toHaveCount(1);
   await expect(detail.getByRole('button',{name:'Vorratsprodukt zuordnen: Fixture oil',exact:true})).toHaveCount(1);
   await associate.click();
-  const editor=detail.locator('.recipe-cost-assignment').filter({has:associate});
+  const editor=detail.locator('.recipe-cost-assignment').filter({has:page.getByRole('button',{name:'Vorratsprodukt zuordnen: Fixture unlinked rice',exact:true})});
+  await expect(editor).toHaveCount(1);
   await editor.getByRole('combobox',{name:'Vorratsprodukt 2'}).selectOption(stock.stockId);
   await expect(editor.getByRole('checkbox')).toBeChecked();
   await editor.getByRole('button',{name:'Speichern',exact:true}).click();
