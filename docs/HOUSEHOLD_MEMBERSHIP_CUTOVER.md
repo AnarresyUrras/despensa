@@ -592,3 +592,68 @@ retroactively invalidate signed Storage URLs, existing downloads, offline
 copies, or previously established Realtime legacy subscriptions. Verify
 channel drainage, legacy publication retirement, short-lived URL expiry and
 all remaining API paths before any real member retirement or activation.
+
+### Scoped client reconciliation (dormant)
+
+The client-only reconciliation stage denies direct client invocation in a
+prospectively marked household before reading rule rows or invoking a worker.
+The typed public invoker delegates to a fixed private definer requiring the
+live membership instance/session. The common private invoker is not granted to
+API roles. An explicit contract-share lock before the household lock makes
+the legacy client path follow the established scoped ordering. The existing
+server-owned Berlin date, occurrence cursor, restock calculation, original
+business loop and legacy unmarked behavior remain intact. Migration pre-/post-
+checks fingerprint the owner-only daily scheduler and the private combined
+processor, confirming their sources, owner, configuration and ACL are
+unchanged. No schedule is edited or triggered by the migration.
+
+The rollback-only test verifies real stock deduction, occurrence replay,
+unmarked compatibility, denial of direct worker invocation by the API role,
+and a separate owner-only scheduler invocation without a user JWT against
+fictional rules. The isolated Auth/PostgREST fixture additionally verifies
+fresh/old session denial, outsider and unrelated household compatibility, and
+cleanup. Local partial PostgreSQL rehearsal exercised the original processor
+and scheduler using the synthetic table setup; full CI remains required.
+
+### Remaining consumption-rule and owner lifecycle cutover
+
+Do not finish the rule boundary by allowing any storage transaction marker
+to bypass the generation check. Current public `save_inventory_consumption_rule_checked`
+calls the public unchecked `save_inventory_consumption_rule` under the same
+member/contract/home/stock locks. A direct fresh-session caller can therefore
+write an unchecked rule in a marked home until this final family is secured.
+The legacy private `_finish_product_consumption_change` also calls the checked
+save or delete RPC from the legacy combined stock editor. V2 stock creation
+and editing in the current client use normalized workflows; rule editing is
+a separate typed Settings call, not the legacy combined payload.
+
+Before activation, prepare a separate exact-source migration: move the
+unchecked save, checked save and delete business logic behind fixed private
+invoker helpers with no API execute grants. Legacy public wrappers pass
+unscoped state and fail in marked households before stock/rule lookup,
+idempotent-delete return, V2 marker creation or worker call. Typed public
+invokers call fixed scoped private definers that validate the actual live
+membership via `lock_scope`; only the checked save may call the unchecked
+private helper using that fixed trusted scope. Do not allow direct unchecked
+save, direct checked save, cross-household calls or raw private helper use.
+Verify the legacy combined-create/edit hook still succeeds in V1/unmarked
+homes, and that no V2 scoped workflow is allowed to call the legacy hook
+without a precise parent scope. Verify the complete normalized call graph
+rather than assume that a pre-existing V2 write marker proves membership
+generation. Test due deduction and rule revision/unit CAS, failed save and
+delete rollback, idempotent delete rejection for stale member, older/fresh
+bearer matrix, no worker/cron changes, and whole fixture cleanup.
+
+Invitation rotation/disable and ownership transfer require their own
+owner-specific, exact-generation cutoffs and concurrency matrix. Preserve
+the established member-lock ordering and owner transfer invariants; do not
+introduce a broadly privileged scope or relax owner checks to make typed
+requests pass. Join/create/bootstrap discovery remain distinct from acting
+as an existing member. Before a real cutover, inventory the production schema
+read-only and compare exact installed function hashes, grants, table RLS,
+Storage policies, JWT/session constraints and legacy Realtime publications
+against the reviewed migrations. Coordinate frontend rollout, drain legacy
+clients and outboxes, plan failure recovery without replay across regenerated
+membership, and wait out any already-issued signed URLs. Direct user removal,
+channel/publication retirement, sign-out enforcement, provider reservation
+drainage and activation remain separate explicitly approved operations.
