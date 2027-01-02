@@ -21,12 +21,12 @@ describe('recipe cost',()=>{
     expect(context({}, {voided:null})).toBeNull();
     expect(estimateRecipeCost(meal, context({}, {voided:new Set(['p'])}))).toMatchObject({complete:false,perServingCents:null});
   });
-  it('does not substitute stale, future, unreconciled, duplicate, foreign currency or zero prices',()=>{
+  it('does not substitute stale non-usual, future, unreconciled, duplicate, foreign currency or zero prices',()=>{
     for(const invalid of [{...purchase,date:'2026-12-30'},{...purchase,totalCents:30},{...purchase,currency:'USD'},
       {...purchase,lines:[line,line],totalCents:800},{...purchase,lines:[{...line,amountCents:0}],totalCents:0}]){
       expect(estimateRecipeCost(meal,context({purchases:[invalid]}))).toMatchObject({complete:false,perServingCents:null});
     }
-    const stale=estimateRecipeCost(meal,context({purchases:[{...purchase,date:'2026-08-03'}]}));
+    const stale=estimateRecipeCost(meal,context({purchases:[{...purchase,date:'2026-08-03',lines:[{...line,onOffer:true}]}]}));
     expect(stale).toMatchObject({complete:false,perServingCents:null,stale:1});
   });
   it('does not invent missing amounts, product matches, conversions or servings',()=>{
@@ -69,5 +69,30 @@ describe('cost-only ingredient exclusions',()=>{
     expect(estimateRecipeCost({...meal,recipeIngredients:[ignored,{name:'Rice',qty:5,unit:'g'}]},context())).toMatchObject({
       complete:false,perServingCents:null,ignoredCount:1
     });
+  });
+});
+
+
+describe('usual price is the primary recipe cost evidence',()=>{
+  const pricing=new Map([[product.id,{usualCents:300,targetCents:50,observations:[]}]]);
+  it('uses the manually entered usual price without any purchase, even after voiding old or discounted purchases',()=>{
+    for(const purchases of [[],[{...purchase,date:'2020-01-01'}],[{...purchase,lines:[{...line,onOffer:true}]}]]){
+      const estimate=estimateRecipeCost(meal,context({purchases},{pricing,voided:new Set(['p'])}));
+      expect(estimate).toMatchObject({complete:true,amountCents:300,perServingCents:75,lines:[{source:'usual'}]});
+    }
+    expect(estimateRecipeCost(meal,context({}, {pricing}),8)).toMatchObject({amountCents:600,perServingCents:75});
+  });
+  it('uses the same derived usual price as Offers, even older than 90 days and preferred over a recent promotion',()=>{
+    const old={...purchase,id:'old',date:'2020-01-01',lines:[{...line,onOffer:false}]};
+    const discounted={...purchase,id:'sale',lines:[{...line,amountCents:100,onOffer:true}],totalCents:100};
+    expect(estimateRecipeCost(meal,context({purchases:[old,discounted]}))).toMatchObject({amountCents:200,perServingCents:50,lines:[{source:'usual'}]});
+    expect(estimateRecipeCost(meal,context({purchases:[old,discounted]},{voided:new Set(['old'])}))).toMatchObject({amountCents:50,lines:[{source:'purchase'}]});
+  });
+  it('does not use a wrong unit, unknown package or unconfirmed price sidecar',()=>{
+    expect(context({}, {pricing,pricingReady:false})).toBeNull();
+    expect(estimateRecipeCost(meal,context({products:[{...product,packSize:null}]},{pricing}))).toMatchObject({complete:false,perServingCents:null,lines:[{reason:'package'}]});
+    expect(estimateRecipeCost(meal,context({products:[{...product,packUnit:'ml'}]},{pricing}))).toMatchObject({complete:false,perServingCents:null,lines:[{reason:'unit'}]});
+    const bad={...meal,recipeIngredients:[{name:'Onion',qty:1,unit:'Stk'},{name:'Rice',productId:'rice',qty:2,unit:'EL'}]};
+    expect(estimateRecipeCost(bad,context({}, {pricing}))).toMatchObject({lines:[{reason:'product'},{reason:'quantity'}]});
   });
 });

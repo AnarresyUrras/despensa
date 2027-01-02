@@ -8,3 +8,9 @@
 }
 .recipe-cost strong { font-weight: 600; }
 .recipe-cost small { font-size: inherit; }
+
+.recipe-cost-diagnostics { margin: .5rem 0; font-size: .875rem; }
+.recipe-cost-diagnostics summary { cursor: pointer; font-weight: 600; }
+.recipe-cost-diagnostics ul { padding-inline-start: 1.25rem; }
+.recipe-cost-diagnostics li { margin: .375rem 0; overflow-wrap: anywhere; }
+.recipe-cost-diagnostics li small { display: block; font-size: .8125rem; }

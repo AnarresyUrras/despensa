@@ -132,7 +132,7 @@ function PurchaseHistory({ monthPurchases, spendMonth, deletePurchase, onVoidExp
 export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal, monthPurchases, purchases,
   last6, maxMonth, legendShops, spendByShop, purchaseForm, setPurchaseForm,
   addPurchaseFree, deletePurchase, onScanReceipt, receiptDisabled, retailers = [], onNormalizedPurchase, normalizedData, onVoidExpense, voidedExpenses,
-  budgetClient, budgetScope, expensesConfirmed, confirmedSpendingData, priceHistory, forecastData, forecastContext, forecastItems, forecastPurchases, onNavigateShopping, t: translator, formats: formatters }) {
+  budgetClient, budgetScope, expensesConfirmed, confirmedSpendingData, priceHistory, recipeCostContext, forecastData, forecastContext, forecastItems, forecastPurchases, onNavigateShopping, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const display = createSpendingPresentation(formats);
   const normalized = normalizedData?.storageVersion === 2 || Boolean(onNormalizedPurchase) || purchases.some(purchase => Number.isSafeInteger(purchase.totalCents));
@@ -172,7 +172,7 @@ export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal,
         <IconButton label={t('spending.month.next')} onClick={() => setSpendMonth(shiftMonth(spendMonth, 1))}><ChevronRight size={18}/></IconButton>
       </div>
       {normalizedData?.storageVersion === 2 && budgetClient && budgetScope && <FoodBudget key={budgetScope} client={budgetClient}
-        data={confirmedLedger?.data ?? normalizedData} purchases={purchases} month={spendMonth} confirmed={confirmedView ? Boolean(confirmedLedger) : expensesConfirmed} t={t} formats={formats}/>}
+        data={confirmedLedger?.data ?? normalizedData} purchases={purchases} month={spendMonth} confirmed={confirmedView ? Boolean(confirmedLedger) : expensesConfirmed} recipeCostContext={recipeCostContext} t={t} formats={formats}/>}
       {normalizedData?.storageVersion === 2 && forecastContext && budgetScope && <ShoppingForecast key={budgetScope + ":" + forecastContext.enabled}
         data={forecastData} items={forecastItems} context={forecastContext} purchases={forecastPurchases}
         budgetMonth={spendMonth} destination="shopping" onNavigate={onNavigateShopping} t={t} formats={formats}/>}
