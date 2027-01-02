@@ -244,7 +244,7 @@ function App({ localeCatalogs } = {}) {
   } = useShoppingUi();
 
   const {
-    spendMonth, setSpendMonth, purchaseForm, setPurchaseForm,
+    spendingMode, setSpendingMode, spendMonth, setSpendMonth, purchaseForm, setPurchaseForm,
     resetSpendingUi
   } = useSpendingUi();
 
@@ -1265,6 +1265,7 @@ function App({ localeCatalogs } = {}) {
     onboarding.clearVisit();
     setDemoCookingScope(null);
     setTab(id);
+    if (id === 'spending') setSpendingMode('purchases');
     setNotificationTarget(null);
     setSearch('');
     setMessage('');
@@ -1685,7 +1686,7 @@ function App({ localeCatalogs } = {}) {
             retailers={data.retailers ?? []}
             onNormalizedPurchase={data.storageVersion === 2 && cloudReady ? coordinator.registerNormalizedPurchase : undefined}
             onScanReceipt={openReceipt} receiptDisabled={!canOpenReceipt}
-            spendMonth={spendMonth} setSpendMonth={setSpendMonth}
+            viewMode={spendingMode} onViewModeChange={setSpendingMode} spendMonth={spendMonth} setSpendMonth={setSpendMonth}
             spendTotal={spendTotal} saveTotal={saveTotal} monthPurchases={monthPurchases} purchases={effectivePurchases}
             last6={last6} maxMonth={maxMonth} legendShops={legendShops} spendByShop={spendByShop}
             purchaseForm={purchaseForm} setPurchaseForm={setPurchaseForm}
@@ -1718,7 +1719,7 @@ function App({ localeCatalogs } = {}) {
             registerReviewedShoppingPurchase={registerReviewedShoppingPurchase}
             stock={displayStock} locations={displayLocations} purchaseData={data}
             forecastData={forecastData} forecastContext={forecastContext} forecastItems={forecastItems}
-            forecastPurchases={forecastPurchases} onNavigateSpending={() => navigateTo('spending')}
+            forecastPurchases={forecastPurchases} onNavigateSpending={() => { if (navigateTo('spending')) setSpendingMode('analysis'); }}
             optimizerContext={data.storageVersion === 2 && supabase && household?.id ? {
               client: supabase, householdId: household.id, userId: session?.user?.id, enabled: cloudReady,
               pricing: normalizedOfferRead.pricing, pricingReady: normalizedOfferRead.ready,

@@ -132,10 +132,14 @@ function PurchaseHistory({ monthPurchases, spendMonth, deletePurchase, onVoidExp
 export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal, monthPurchases, purchases,
   last6, maxMonth, legendShops, spendByShop, purchaseForm, setPurchaseForm,
   addPurchaseFree, deletePurchase, onScanReceipt, receiptDisabled, retailers = [], onNormalizedPurchase, normalizedData, onVoidExpense, voidedExpenses,
-  budgetClient, budgetScope, expensesConfirmed, confirmedSpendingData, priceHistory, recipeCostContext, forecastData, forecastContext, forecastItems, forecastPurchases, onNavigateShopping, t: translator, formats: formatters }) {
+  budgetClient, budgetScope, expensesConfirmed, confirmedSpendingData, priceHistory, recipeCostContext, forecastData, forecastContext, forecastItems, forecastPurchases, onNavigateShopping, viewMode, onViewModeChange, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const display = createSpendingPresentation(formats);
+  const [localMode, setLocalMode] = useState('purchases');
+  const mode = viewMode ?? localMode;
+  const setMode = onViewModeChange ?? setLocalMode;
   const normalized = normalizedData?.storageVersion === 2 || Boolean(onNormalizedPurchase) || purchases.some(purchase => Number.isSafeInteger(purchase.totalCents));
+  const supportsInvoice = normalizedData?.storageVersion === 2;
   const [normalizedFormOpen, setNormalizedFormOpen] = useState(false);
   const [correction, setCorrection] = useState(null);
   const [formOpen, setFormOpen] = useState(() => Boolean(purchaseForm.amount || purchaseForm.note));
@@ -148,14 +152,29 @@ export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal,
       confirmedLedger ?? { spendTotal: NaN, saveTotal: NaN, monthPurchases: [], purchases: [], last6: [], maxMonth: 1, legendShops: [], spendByShop: [] });
   }
   const { previousTotal, comparison, year, days, weeklyAverage, yearTotal } = spendingOverview({ spendMonth, spendTotal, last6, purchases, currentDate: today() });
+  const purchaseCount = monthPurchases.filter(purchase => !voidedExpenses?.has(purchase.id)).length;
+  function toggleRegister() {
+    setMode('purchases');
+    if (normalized) setNormalizedFormOpen(!normalizedFormOpen);
+    else setFormOpen(!formOpen);
+  }
   return (
     <div className="ux07-spending">
       <div className="page-title ux07-spending-title">
-        <div><p className="eyebrow">{t('spending.header.eyebrow')}</p><h1>{t('spending.header.title')}</h1><p>{t('spending.header.description')}</p></div>
+        <div><p className="eyebrow">{t('spending.header.eyebrow')}</p><h1>{t('spending.header.title')}</h1></div>
         <div className="ux07-spending-actions">
-          <Button aria-expanded={normalized ? normalizedFormOpen : formOpen} disabled={normalized && (!onNormalizedPurchase || !normalizedData)} onClick={() => normalized ? setNormalizedFormOpen(!normalizedFormOpen) : setFormOpen(!formOpen)}><Plus size={16}/> {t('spending.form.heading')}</Button>
-          <Button variant="outline" disabled={receiptDisabled} onClick={onScanReceipt}><Camera size={17}/> {t('spending.header.scan')}</Button>
+          <Button disabled={receiptDisabled} onClick={onScanReceipt} aria-describedby={supportsInvoice ? 'spending-receipt-hint' : undefined}><Camera size={17} aria-hidden="true"/> {t('spending.header.scan')}</Button>
+          <Button variant="outline" aria-expanded={normalized ? normalizedFormOpen : formOpen} disabled={normalized && (!onNormalizedPurchase || !normalizedData)} onClick={toggleRegister}><Plus size={16} aria-hidden="true"/> {t('spending.form.heading')}</Button>
+          {supportsInvoice && <small className="muted ux07-receipt-hint" id="spending-receipt-hint">{t('spending.view.receiptHint')}</small>}
         </div>
+      </div>
+      <div className="ux07-spending-modes" role="group" aria-label={t('spending.view.label')}>
+        <Button type="button" variant="outline" aria-pressed={mode === 'purchases'} onClick={() => setMode('purchases')}>
+          <ShoppingCart size={17} aria-hidden="true"/>{t('spending.view.purchases')}
+        </Button>
+        <Button type="button" variant="outline" aria-pressed={mode === 'analysis'} onClick={() => setMode('analysis')}>
+          <BarChart3 size={17} aria-hidden="true"/>{t('spending.view.analysis')}
+        </Button>
       </div>
       {normalized && normalizedFormOpen && normalizedData && onNormalizedPurchase && <NormalizedPurchaseForm
         t={t} formats={formats} data={normalizedData}
@@ -166,11 +185,28 @@ export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal,
           setNormalizedFormOpen(false);
         }}/>}
       {!normalized && formOpen && <PurchaseForm t={t} formats={formats} purchaseForm={purchaseForm} setPurchaseForm={setPurchaseForm} addPurchaseFree={addPurchaseFree}/>}
+      {correction && normalizedData?.householdId === correction.householdId && onVoidExpense && !voidedExpenses?.has(correction.purchase.id) &&
+        <PurchaseCorrectionForm key={correction.purchase.id} t={t} formats={formats}
+          purchase={correction.purchase} rows={correction.rows} onCancel={() => setCorrection(null)}
+          onSubmit={async request => {
+            const accepted = await onVoidExpense(request);
+            if (accepted) setCorrection(null);
+            return accepted;
+          }}/>}
+      <div className="ux07-month-strip">
       <div className="ux07-month">
         <IconButton label={t('spending.month.previous')} onClick={() => setSpendMonth(shiftMonth(spendMonth, -1))}><ChevronLeft size={18}/></IconButton>
-        <b aria-live="polite">{display.monthLong(spendMonth)}</b>
+        <b aria-live="polite">{display.monthWithYear(spendMonth)}</b>
         <IconButton label={t('spending.month.next')} onClick={() => setSpendMonth(shiftMonth(spendMonth, 1))}><ChevronRight size={18}/></IconButton>
       </div>
+      {mode === 'purchases' && (!confirmedView || confirmedLedger) && <div className="ux07-purchase-overview">
+        <div><small>{t('spending.overview.current')}</small>
+          <strong>{Number.isFinite(spendTotal) ? formats.formatEur(spendTotal) : '–'}</strong></div>
+        <small>{t('spending.overview.purchases', { count: display.number(purchaseCount) })}</small>
+      </div>}
+      </div>
+      <section className="ux07-view-panel" hidden={mode !== 'analysis'} aria-label={t('spending.view.analysis')}>
+      {confirmedView && !confirmedLedger && !(supportsInvoice && budgetClient && budgetScope) && <p role="status">{t('budget.loading')}</p>}
       {normalizedData?.storageVersion === 2 && budgetClient && budgetScope && <FoodBudget key={budgetScope} client={budgetClient}
         data={confirmedLedger?.data ?? normalizedData} purchases={purchases} month={spendMonth} confirmed={confirmedView ? Boolean(confirmedLedger) : expensesConfirmed} recipeCostContext={recipeCostContext} t={t} formats={formats}/>}
       {normalizedData?.storageVersion === 2 && forecastContext && budgetScope && <ShoppingForecast key={budgetScope + ":" + forecastContext.enabled}
@@ -179,11 +215,10 @@ export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal,
       {normalizedData?.storageVersion === 2 && priceHistory !== undefined && <SpendingPriceTrends
         observations={priceHistory} products={confirmedSpendingData?.products ?? []}
         end={spendMonth >= today().slice(0, 7) ? today() : budgetMonthRange(spendMonth).to} t={t} formats={formats}/>}
-      {(!confirmedView || confirmedLedger) && <details className="budget-detail spending-secondary" open={!(normalizedData?.storageVersion === 2 && budgetClient && budgetScope)}>
-        <summary>{t('budget.moreStats')}</summary>
+      {(!confirmedView || confirmedLedger) && <>
       <div className="stats ux07-spending-stats">
         <SpendingMetric formats={formats} label={t('spending.overview.current')} value={spendTotal} icon={ShoppingCart} highlighted>
-          <small>{t('spending.overview.purchases', { count: display.number(monthPurchases.filter(purchase => !voidedExpenses?.has(purchase.id)).length) })}</small>
+          <small>{t('spending.overview.purchases', { count: display.number(purchaseCount) })}</small>
           {Number.isFinite(comparison) && <small className="ux07-month-comparison" title={t('spending.overview.comparisonHint')}>{t('spending.overview.comparison', { amount: display.percent(comparison, comparison > 0) })}</small>}
         </SpendingMetric>
         <SpendingMetric formats={formats} label={t('spending.overview.previous')} value={previousTotal} icon={CalendarDays}/>
@@ -195,15 +230,9 @@ export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal,
         <SpendingTrend t={t} formats={formats} display={display} last6={last6} maxMonth={maxMonth} legendShops={legendShops} spendMonth={spendMonth}/>
         <SpendingByShop t={t} formats={formats} display={display} spendByShop={spendByShop}/>
       </div>
-      </details>}
-      {correction && normalizedData?.householdId === correction.householdId && onVoidExpense && !voidedExpenses?.has(correction.purchase.id) &&
-        <PurchaseCorrectionForm key={correction.purchase.id} t={t} formats={formats}
-          purchase={correction.purchase} rows={correction.rows} onCancel={() => setCorrection(null)}
-          onSubmit={async request => {
-            const accepted = await onVoidExpense(request);
-            if (accepted) setCorrection(null);
-            return accepted;
-          }}/>}
+      </>}
+      </section>
+      <section className="ux07-view-panel" hidden={mode !== 'purchases'} aria-label={t('spending.view.purchases')}>
       {confirmedView && !confirmedLedger ? <p role="status">{t('budget.loading')}</p> : <PurchaseHistory isV2={normalizedData?.storageVersion === 2} onVoidExpense={onVoidExpense && normalizedData ? id => {
         const purchase = normalizedData.purchases.find(record => record.id === id);
         if (purchase && Array.isArray(purchase.lines)) setCorrection({
@@ -212,6 +241,7 @@ export function SpendingView({ spendMonth, setSpendMonth, spendTotal, saveTotal,
             t(key === 'locations.cabinet' ? 'spending.correction.cabinet' : 'spending.correction.refrigerator', values))
         });
       } : undefined} voidedExpenses={voidedExpenses} t={t} formats={formats} display={display} monthPurchases={monthPurchases} spendMonth={spendMonth} deletePurchase={deletePurchase} retailers={retailers}/>}
+      </section>
     </div>
   );
 }

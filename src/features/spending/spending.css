@@ -80,3 +80,68 @@
   .ux07-purchase-table tbody td:nth-child(4) { grid-column: 3; grid-row: 2; }
   .ux07-purchase-table tbody td:last-child { grid-column: 3; grid-row: 1; width: auto; }
 }
+
+/* Purchase entry and analysis are two presentations of the same ledger.
+   Keep the shared controls before either view and retain mounted draft state. */
+.ux07-spending-title { gap: var(--space-2); }
+.ux07-spending-actions .ux07-receipt-hint { flex-basis: 100%; }
+.ux07-spending-modes {
+  display: flex;
+  gap: var(--space-2);
+  margin-block: 0 var(--space-3);
+}
+.ux07-spending-modes > .ui-button {
+  flex: 0 1 175px;
+  min-width: 0;
+  white-space: normal;
+}
+.ux07-spending-modes > .ui-button[aria-pressed='true'] {
+  background: var(--color-expenses-surface);
+  color: var(--color-expenses);
+  border-color: var(--color-expenses);
+}
+.ux07-month-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+.ux07-month-strip > .ux07-month {
+  flex: 0 1 280px;
+  min-width: 0;
+}
+.ux07-purchase-overview {
+  flex: 1 1 225px;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-control);
+  background: var(--color-expenses-surface);
+  color: var(--color-expenses);
+}
+.ux07-purchase-overview > div { display: grid; gap: 2px; min-width: 0; }
+.ux07-purchase-overview strong {
+  font-family: var(--font-heading);
+  font-size: clamp(1.25rem, 3vw, 1.65rem);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.ux07-view-panel[hidden] { display: none; }
+.ux07-view-panel { min-width: 0; }
+.ux07-view-panel > .ux07-purchases { margin-top: 0; }
+@media (max-width: 650px) {
+  .ux07-spending-actions { width: 100%; }
+  .ux07-spending-actions > .ui-button { flex: 1 1 auto; min-width: 0; white-space: normal; }
+  .ux07-spending-modes > .ui-button { flex: 1 1 0; }
+  .ux07-month-strip > .ux07-month { flex: 1 1 100%; max-width: none; }
+  .ux07-purchase-overview { flex-basis: 100%; }
+}
+@media (min-width: 651px) {
+  .ux07-purchase-table thead th:last-child { white-space: nowrap; }
+}

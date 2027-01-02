@@ -8,6 +8,8 @@ test('shares the household food budget, reconciles and exports recorded expenses
   await signIn(page, a);
   await nav(page, 'Ausgaben');
   const panel = page.getByRole('region', { name: 'Haushaltsbudget', exact: true });
+  await expect(panel).toHaveCount(0);
+  await page.getByRole('button', { name: 'Analyse', exact: true }).click();
   await expect(panel).toBeVisible();
   const button = (scope, title) => scope.getByRole('button', { name: title, exact: true });
   await button(panel, 'Budget konfigurieren').click();
@@ -52,6 +54,7 @@ test('shares the household food budget, reconciles and exports recorded expenses
   await expect.poll(async () => (await purchases()).map(row => row.data.totalCents)).toEqual([761]);
   const [booked] = await purchases();
   expect(booked.data.date.slice(0, 7)).toBe(Object.keys(settings.settings.monthly)[0]);
+  await button(page, 'Analyse').click();
   await expect(panel.locator('.budget-balance')).toHaveText(/Verbleibend\s*5,00\s*€/u, { timeout: 15000 });
   await panel.getByText('Ausgabenanalyse und Export', { exact: true }).click();
   const breakdown = panel.getByRole('region', { name: 'Aufschlüsselung' });
@@ -71,6 +74,7 @@ test('shares the household food budget, reconciles and exports recorded expenses
     const peerPage = await peer.newPage();
     await signIn(peerPage, b);
     await nav(peerPage, 'Ausgaben');
+    await button(peerPage, 'Analyse').click();
     const peerPanel = peerPage.getByRole('region', { name: 'Haushaltsbudget', exact: true });
     await expect(peerPanel.locator('.budget-balance')).toHaveText(/Budget überschritten um\s*2,61\s*€/u);
     await button(peerPanel, 'Budget konfigurieren').click();
@@ -80,13 +84,16 @@ test('shares the household food budget, reconciles and exports recorded expenses
     await expect(panel.locator('.budget-balance')).toHaveText(/Verbleibend\s*12,39\s*€/u, { timeout: 12000 });
   } finally { await peer.close(); }
 
+  await button(page, 'Einkäufe').click();
   const row = page.getByRole('table', { name: 'Erfasste Einkäufe' }).getByRole('row').filter({ hasText: /7,61\s*€/u });
   await button(row, 'Fehlerhaften Einkauf stornieren').click();
   await button(page.getByRole('form', { name: 'Fehlerhaften Einkauf stornieren' }), 'Nur Ausgabe stornieren').click();
   await expect(row.getByRole('status')).toHaveText('Storniert');
+  await button(page, 'Analyse').click();
   await expect(panel.locator('.budget-balance')).toHaveText(/Verbleibend\s*20,00\s*€/u);
   await page.reload();
   await nav(page, 'Ausgaben');
+  await button(page, 'Analyse').click();
   await expect(panel.locator('.budget-balance')).toHaveText(/Verbleibend\s*20,00\s*€/u);
   expect(await purchases()).toEqual([booked]);
 });
@@ -135,6 +142,7 @@ test('mixed product and deposit purchase with a coupon reconciles, and estimates
   await label(purchase, 'Gesamtgutschein (€)').fill('0.50');
   await button(purchase, 'Einkauf speichern').click();
   await expect.poll(async () => (await rows('purchase')).map(row => row.totalCents)).toEqual([375]);
+  await button(page, 'Analyse').click();
   await expect(panel.locator('.budget-progress span').filter({ hasText: 'Diesen Monat ausgegeben' })).toHaveText(/Diesen Monat ausgegeben\s*3,75\s*€/u);
   await panel.getByText('Ausgabenanalyse und Export', { exact: true }).click();
   const breakdown = panel.getByRole('region', { name: 'Aufschlüsselung' });

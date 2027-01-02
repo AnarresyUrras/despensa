@@ -110,6 +110,7 @@ test('forecasts the next confirmed shop from an active promotion without booking
   await expect(panel).toContainText('2 × 500 g');
   await expect.poll(()=>panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
   await button(panel,'Zu den Ausgaben').click();
+  await expect(button(page,'Analyse')).toHaveAttribute('aria-pressed','true');
   await expect(panel.locator('.shopping-forecast-total')).toContainText(/2,50\s*€/u);
   await button(panel,'Zur Einkaufsliste').click();
   await page.getByText('Einkauf planen',{exact:true}).click();
