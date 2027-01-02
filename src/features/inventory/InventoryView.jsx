@@ -262,6 +262,9 @@ function InventoryContents({
       {visibleGroups.map(({ cat, items, virtual }) => {
         const editing = items.some(item => isEditing(item.id));
         const compactCabinet = kitchenActive && selectedLocation === `location:${cat.id}`;
+        const canAddToCabinet = entryUnified && compactCabinet && !virtual &&
+          existingPantryStock.locations.some(location => location.id === cat.id) &&
+          currentKitchen?.walls.some(wall => wall.furniture.some(item => item.locationId === cat.id));
         const cabinetQuery = compactCabinet && cabinetView.locationId === cat.id ? cabinetView.query : '';
         const cabinetResults = compactCabinet ? filterCabinetProducts(items, cabinetQuery, isEditing, formats.locale) : { items, matchCount: items.length };
         const expanded = filtering || editing || expandedLocations.includes(cat.id);
@@ -292,6 +295,7 @@ function InventoryContents({
                 </button>
                 {!virtual && (
                   <InventoryLocationActions name={name}
+                    onAdd={canAddToCabinet ? () => openProductEntry(cat.id, true) : undefined}
                     onScan={() => { setScanLocationId(cat.id); onScan(cat.id); }}
                     onDelete={() => deleteCategory(cat)}
                     onRename={renameLocation && canRenamePantryLocation(cat)
@@ -309,9 +313,6 @@ function InventoryContents({
                       <input type="search" value={cabinetQuery} aria-label={t('inventory.kitchen.searchCabinet')}
                         placeholder={t('inventory.kitchen.searchCabinet')} onChange={event => changeCabinetSearch(cat.id, event.target.value)}/>
                     </label>
-                    {entryUnified && !virtual && existingPantryStock.locations.some(location => location.id === cat.id) &&
-                      <button type="button" className="secondary inventory-location-action" aria-label={t('inventory.entry.addAt', { name })}
-                        onClick={() => openProductEntry(cat.id, true)}><Plus size={18} aria-hidden="true"/></button>}
                     {cabinetQuery.trim() && <p className="muted" role="status">{t('inventory.filter.matches', { matches: quantity(cabinetResults.matchCount), total: quantity(items.length) })}</p>}
                   </div>}
                   {!items.length ? (

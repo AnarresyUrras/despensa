@@ -1213,8 +1213,20 @@
   text-align: start;
   overflow-wrap: anywhere;
 }
-.kitchen-cabinet-search:has(> button) {
-  grid-template-columns: minmax(0, 1fr) var(--touch-target);
-  align-items: center;
+
+/* The selected mapped cabinet has a single direct Add action in its header.
+   Keep the existing overflow controls (rename/delete) beside it on mobile. */
+@media (max-width: 767px) {
+  .inventory-location-header:has(.inventory-location-add) {
+    grid-template-columns: var(--touch-target) minmax(0, 1fr) var(--touch-target) var(--touch-target);
+  }
+  .inventory-location-menu .inventory-location-add {
+    grid-column: 3;
+    grid-row: 1;
+    color: var(--color-pantry);
+    background: transparent;
+  }
+  .inventory-location-header:has(.inventory-location-add) .inventory-location-menu-trigger {
+    grid-column: 4;
+  }
 }
-.kitchen-cabinet-search p { grid-column: 1 / -1; }

@@ -383,7 +383,11 @@ test('an open manual pantry draft chooses a mapped cabinet or object without wri
   const cabinetRegion = page.getByRole('region', { name: 'Produkte der Küche' });
   await expect(cabinetRegion.getByText('Fixture manual beans', { exact: true })).toBeVisible();
   const afterCreation = await items(households, 'stock');
-  await cabinetRegion.getByRole('button', { name: /Produkt hinzufügen: .*Fixture bowl/u }).click();
+  const add = cabinetRegion.getByRole('button', { name: /Produkt hinzufügen: .*Fixture bowl/u });
+  await expect(add).toHaveCount(1);
+  await expect(cabinetRegion.locator('.inventory-location-header').getByRole('button', { name: /Produkt hinzufügen: .*Fixture bowl/u })).toBeVisible();
+  await expect(cabinetRegion.getByRole('button', { name: /Produkt in .*Fixture bowl scannen/u })).toHaveCount(0);
+  await add.click();
   const entry = page.getByRole('form', { name: 'Produkt manuell hinzufügen' });
   await expect(entry.getByLabel('Lagerort', { exact: true })).toHaveValue(second);
   await entry.getByLabel('Produkt', { exact: true }).fill('Fixture manual beans');

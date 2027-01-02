@@ -25,6 +25,8 @@ test.each([false, true])('unified entry searches by name/barcode and chooses cor
   vi.stubGlobal('matchMedia', query => ({ matches: desktop && query === '(min-width: 768px)', addEventListener() {}, removeEventListener() {} }));
   const save = vi.fn(), addStock = vi.fn(), startEdit = vi.fn(), onScan = vi.fn();
   render(<Harness {...{ save, addStock, startEdit, onScan }}/>);
+  fireEvent.click(screen.getByRole('button', { name: /Lagerort Schrank A Aktionen/u }));
+  expect(screen.getByRole('button', { name: 'Produkt in Schrank A scannen', exact: true })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Produkt hinzufügen', exact: true }));
   const entry = within(screen.getByRole('form', { name: 'Produkt manuell hinzufügen' }));
   fireEvent.change(entry.getByLabelText('Produkt'), { target: { value: '  Test   Reis ' } });
@@ -44,7 +46,12 @@ test.each([false, true])('selected cabinet plus preselects mapped location, canc
   render(<Harness {...{ save, addStock, startEdit, onScan }} kitchen/>);
   fireEvent.click(screen.getByRole('button', { name: 'Meine Küche', exact: true }));
   fireEvent.click(screen.getByRole('button', { name: /^Wand – Map cabinet:.*Plan/u }));
-  fireEvent.click(screen.getByRole('button', { name: /Produkt hinzufügen: .*Map cabinet/u }));
+  const cabinetAdd = screen.getByRole('button', { name: /Produkt hinzufügen: .*Map cabinet/u });
+  expect(cabinetAdd.closest('.inventory-location-header')).toBeTruthy();
+  expect(screen.getAllByRole('button', { name: /Produkt hinzufügen: .*Map cabinet/u })).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: /Lagerort .*Map cabinet Aktionen/u }));
+  expect(screen.queryByRole('button', { name: /Produkt in .*Map cabinet scannen/u })).toBeNull();
+  fireEvent.click(cabinetAdd);
   const entry = within(screen.getByRole('form', { name: 'Produkt manuell hinzufügen' }));
   expect(entry.getByLabelText('Lagerort').value).toBe(destination.id);
   expect(document.activeElement).toBe(entry.getByLabelText('Produkt'));
