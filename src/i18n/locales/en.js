@@ -2203,6 +2203,12 @@ export const en = {
     'shortages.recipe': 'Recipe: {name}'
   },
   catalog: {
+    'mode.label': "Price view",
+    'mode.tracking': "Track prices",
+    'mode.promotions': "Current offers",
+    'mode.trackingHint': "Compare usual prices, targets and the latest recorded prices.",
+    'mode.promotionsHint': "See recorded promotions with validity dates and review flyers. No live supermarket lookup.",
+    'mode.localPromotions': "You can review local flyers. Saved promotions are only available in a connected household.",
     'contextual.enterCountWeight': "Enter average weight ({unit})",
     'contextual.averageCountWeight': "Average weight of one counted unit ({unit}), g",
     'contextual.averageCountHint': "Enter the weight of one of the counted recipe units ({unit}), not the weight of the package or a whole bulb.",
@@ -2409,6 +2415,10 @@ export const en = {
     'header.description': 'Record purchases, track spending and see where you could save.',
     'header.eyebrow': 'TRACK YOUR SPENDING',
     'header.scan': 'Scan receipt',
+    'view.label': 'Spending view',
+    'view.purchases': 'Purchases',
+    'view.analysis': 'Analysis',
+    'view.receiptHint': 'Import a photo or PDF invoice',
     'header.title': 'Spending',
     'history.actions': 'Actions',
     'history.allMarkets': 'All supermarkets',

@@ -21,6 +21,7 @@ test('authenticated V2 promotions remain scoped and date-bound, use explicit pac
   await page.setViewportSize({width:390,height:844});
   await signIn(page,a);
   await nav(page,'Angebote');
+  await page.getByRole('button',{name:'Aktuelle Angebote',exact:true}).click();
   const promotions=page.getByRole('region',{name:'Aktuelle Aktionen'});
   await expect(promotions.getByRole('button',{name:'Aktion erfassen'})).toBeEnabled();
   await promotions.getByRole('button',{name:'Aktion erfassen'}).click();
@@ -50,6 +51,7 @@ test('authenticated V2 promotions remain scoped and date-bound, use explicit pac
     p_data:{...stored[0].data,date:day(-3),validFrom:day(-3),validUntil:day(-1),shop:'Alter Markt'}});
   await page.reload();
   await nav(page,'Angebote');
+  await page.getByRole('button',{name:'Aktuelle Angebote',exact:true}).click();
   await expect(promotions.locator('.promotion-card')).toHaveCount(1);
   await promotions.getByRole('combobox',{name:'Ansicht',exact:true}).selectOption('past');
   await expect(promotions.locator('.promotion-card').getByText('Alter Markt',{exact:true})).toBeVisible();
@@ -71,6 +73,7 @@ test('authenticated V2 promotions remain scoped and date-bound, use explicit pac
   await expect(alerts).toHaveCount(1);
   await expect(alerts.getByText(/Aktionsmarkt/u)).toBeVisible();
   await nav(page,'Angebote');
+  await page.getByRole('button',{name:'Aktuelle Angebote',exact:true}).click();
   await card.getByRole('button',{name:'Aktion deaktivieren'}).click();
   await expect(promotions.locator('.promotion-card')).toHaveCount(0);
   await nav(page,'Benachrichtigungen');

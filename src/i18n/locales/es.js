@@ -1607,6 +1607,10 @@ export const es = {
     'header.description': 'Registra tus compras, analiza tus gastos y descubre dónde puedes ahorrar.',
     'header.eyebrow': 'CONTROLA TUS GASTOS',
     'header.scan': 'Escanear ticket',
+    'view.label': 'Vista de gastos',
+    'view.purchases': 'Compras',
+    'view.analysis': 'Análisis',
+    'view.receiptHint': 'Importar foto o factura PDF',
     'header.title': 'Gastos',
     'history.actions': 'Acciones',
     'history.allMarkets': 'Todos los supermercados',
@@ -1862,6 +1866,12 @@ export const es = {
     'shortages.recipe': 'Receta: {name}'
   },
   catalog: {
+    'mode.label': "Vista de precios",
+    'mode.tracking': "Seguimiento de precios",
+    'mode.promotions': "Ofertas actuales",
+    'mode.trackingHint': "Compara precios habituales, objetivo y últimos precios registrados.",
+    'mode.promotionsHint': "Consulta las promociones registradas con sus fechas de validez y revisa folletos. No se consultan los supermercados en directo.",
+    'mode.localPromotions': "Puedes revisar folletos locales. Las promociones guardadas solo están disponibles en un hogar conectado.",
     'contextual.enterCountWeight': "Indicar peso medio ({unit})",
     'contextual.averageCountWeight': "Peso medio de una unidad contada ({unit}), g",
     'contextual.averageCountHint': "Introduce el peso de una unidad de la receta ({unit}), no el del envase ni el de una cabeza entera.",
