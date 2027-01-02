@@ -64,7 +64,7 @@ describe('RECIPE-04 standalone library', () => {
   test('plans an existing zero-portion recipe and enters the same cooking mode', async () => {
     renderApp({ freezerMeals: [soup] }, 'Rezepte');
     const before = state();
-    click(button('Einplanen'));
+    click(button('Kochen planen'));
     click(button('Kochsitzung 1 – frei'));
     await waitFor(() => expect(state().cooks[0]?.mealId).toBe(soup.id));
     expect(state().stock).toEqual(before.stock);

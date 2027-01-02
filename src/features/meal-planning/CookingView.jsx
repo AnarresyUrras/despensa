@@ -52,10 +52,11 @@ export function CookingView({
   // Keep the allocation order above; only prioritize existing recipes visually.
   const displayed = [...planned].sort((a, b) => Number(Boolean(b.meal)) - Number(Boolean(a.meal)));
   return (
-    <section className="card dashboard-cooking" aria-labelledby="cooking-section-heading">
+    <section className="card dashboard-cooking" aria-labelledby="cooking-section-heading" aria-describedby="cooking-plan-help">
       <h2 id="cooking-section-heading" ref={headingRef} tabIndex={headingRef ? -1 : undefined} className="cooking-section-heading">
         <ChefHat size={20} aria-hidden="true"/> {t('recipes.weekly.heading')}
       </h2>
+      <small id="cooking-plan-help" className="muted">{t('recipes.weekly.planHelp')}</small>
       <div className="cook-grid">
         {displayed.map(({ slot, meal }) => {
           const c = cookBySlot[slot];

@@ -179,6 +179,11 @@ test('v2 meal calendar creates, changes and removes a reservation without spendi
   await signIn(page, a);
   const day = dayInBerlin(1);
   const plan = page.getByRole('region', { name: 'Essensplan', exact: true });
+  await expect(page.getByRole('region', { name: 'Kochplan für die Woche', exact: true })).toBeVisible();
+  await expect(button(page, 'Essen für heute planen')).toBeEnabled();
+  await expect(plan.getByText('Fertige Portionen werden für einen Tag reserviert', { exact: false })).toBeVisible();
+  const cooks = () => rows(a.client.from('household_items').select('id,data').eq('household_id', shared.id).eq('kind', 'cook'));
+  const cooksBefore = await cooks();
   const card = plan.locator('.plan-card[data-date="' + day + '"]');
   await button(plan.locator('.plan-card.today'), /^Essen planen –/u).click();
   await page.getByLabel('Datum', { exact: true }).fill(day);
@@ -197,6 +202,7 @@ test('v2 meal calendar creates, changes and removes a reservation without spendi
   const get = id => rows(a.client.from('household_items').select('data').eq('household_id', shared.id).eq('id', id).maybeSingle());
   await expect.poll(() => get('plan:' + day), { timeout: 15000 }).toBeNull();
   expect((await get(mealId)).data.portions).toBe(5);
+  expect(await cooks()).toEqual(cooksBefore);
 });
 
 test('v2 shopping checkoffs keep the current viewport while rows change groups', async ({ page, ownerHousehold: { a, shared } }) => {
