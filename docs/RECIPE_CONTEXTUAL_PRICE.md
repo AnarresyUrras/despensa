@@ -54,3 +54,17 @@ counted clove, two cloves cost about €0.08. The weight must describe one
 counted clove, not a garlic bulb or package. If missing, the inline prompt
 names that counted unit. Other units (bulbs, slices, spoons) are not treated
 as cloves, and no default weight is inferred.
+
+## #385 — Piece-based package costs
+
+An expressly associated product with a known positive integer piece count
+per package now supplies the count dimension for a numeric recipe
+ingredient with an omitted unit or explicit generic piece/count aliases.
+For example, 2 cinnamon sticks from a package of 4 costing €2.29 are
+estimated at €1.15 for the recipe, or €0.12 per serving of 10.
+The calculation prioritizes the existing effective usual price and may use
+only compatible eligible paid history if no usual price exists. Missing
+prices can be completed in the existing contextual editor. No average
+weight is necessary, inferred or persisted. Containers, cloves, spoons,
+mass and volume units are not generic pieces. The association and recipe,
+pantry, purchases and historical values remain unchanged.

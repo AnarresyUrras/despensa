@@ -275,3 +275,16 @@ test('names the specific counted clove unit in the contextual average-weight edi
   rerender(<RecipeCost meal={byClove} context={ctx({...produce.products[0],averageItemGrams:7})} diagnostics {...locale('de')}/>);
   expect(screen.getByText(/Geschätzt 0,02\s*€ pro Portion/u)).toBeTruthy();
 });
+
+test('calculates blank-unit cinnamon stick count against a confirmed four-piece pack without editing quantity',()=>{
+  const produce={...data,products:[{id:'rice',name:'Zimtstangen',packUnit:'pieces',packSize:4}],purchases:[]};
+  const context=createRecipeCostContext(produce,{householdId:'home',confirmed:true,voided:new Set(),cutoff:date,
+    pricing:new Map([['rice',{usualCents:229,targetCents:0,observations:[]}]])});
+  const byPiece={...meal,recipeServings:10,recipeIngredients:[{name:'Zimtstangen',qty:2,unit:'',productId:'rice'}]};
+  const onSave=vi.fn();
+  render(<RecipeCost meal={byPiece} context={context} diagnostics onSaveProductPrice={onSave} {...locale('de')}/>);
+  expect(screen.getByText(/Geschätzt 0,12\s*€ pro Portion/u)).toBeTruthy();
+  expect(screen.queryByText('Preis pro Portion berechnen')).toBeNull();
+  expect(onSave).not.toHaveBeenCalled();
+  expect(byPiece.recipeIngredients[0]).toEqual({name:'Zimtstangen',qty:2,unit:'',productId:'rice'});
+});
