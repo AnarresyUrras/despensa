@@ -65,6 +65,7 @@ import { RecipesView } from './features/recipes/RecipesView.jsx';
 import { createRecipeActions } from './features/recipes/recipeActions.js';
 import { isStructuredRecipeEditingEnabled } from './features/recipes/recipeDetails.js';
 import { planRecipeStockAssignment } from './features/recipes/recipeStockAssignment.js';
+import { planRecipeCostExclusion } from './features/recipes/recipeCostExclusions.js';
 import { usePlanScheduler } from './features/meal-planning/usePlanScheduler.js';
 
 import { ShoppingView } from './features/shopping/ShoppingView.jsx';
@@ -1051,6 +1052,23 @@ function App({ localeCatalogs } = {}) {
     }
   }
 
+  function saveRecipeCostExclusion(request) {
+    if (!recipeStockAssignmentEnabled || editingDisabled || adjustmentPending || actionDataRef.current.storageVersion !== 2) return false;
+    try {
+      const current = actionDataRef.current;
+      const {meal,ingredients} = planRecipeCostExclusion(current,request);
+      if (ingredients === meal.recipeIngredients) return true;
+      const changes = {recipeIngredients:ingredients};
+      const linkedShopping = linkedShoppingForRecipeEdit(current,meal,changes);
+      return runInventoryWorkflow('mutate_normalized_recipe',{
+        id:meal.id, expected:meal, changes, ...(linkedShopping ? {linkedShopping} : {})
+      });
+    } catch {
+      setMessage(translateShell('recipes.library.changed'));
+      return false;
+    }
+  }
+
   const searchBox = (placeholder, t) => (
     <SearchBox placeholder={placeholder} search={search} setSearch={setSearch} t={t}/>
   );
@@ -1492,6 +1510,7 @@ function App({ localeCatalogs } = {}) {
           <RecipesView key={JSON.stringify([session?.user?.id ?? 'local', household?.id ?? 'local', sessionVersion])}
             data={data} stock={displayStock} fileUrls={fileUrls} recipeCostContext={recipeCostContext}
             onAssignRecipeStock={recipeStockAssignmentEnabled ? saveRecipeStockAssignment : undefined}
+            onIgnoreRecipeCost={recipeStockAssignmentEnabled && data.storageVersion === 2 ? saveRecipeCostExclusion : undefined}
             offers={data.storageVersion === 2 ? projectNormalizedOffers(catalogView, normalizedOfferRead.pricing) : offersForDisplay} day={todayStr} onAddRecommendedShortages={addRecommendedShortages}
             selectedId={selectedRecipeId} onSelect={setSelectedRecipeId}
             example={showRecipeDemo ? <OnboardingRecipeDemo disabled={guideDisabled}

@@ -1,3 +1,5 @@
+import { useRef, useState } from 'react';
+import { Button } from '../../components/ui/Button.jsx';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { isFreezerIngredient } from '../../domain/freezerItemType.js';
 import { estimateRecipeCost } from './recipeCost.js';
@@ -5,7 +7,7 @@ import { RecipeCostStockAssignment } from './RecipeCostStockAssignment.jsx';
 import './recipeCost.css';
 
 // Display estimates only. Never book a purchase or imply an historical cost.
-export function RecipeCost({ meal, context, servings, showBatch = false, diagnostics = false, assignmentStock = [], equivalences = [], assignmentDisabled = false, onAssignRecipeStock, t: translator, formats: formatters }) {
+export function RecipeCost({ meal, context, servings, showBatch = false, diagnostics = false, assignmentStock = [], equivalences = [], assignmentDisabled = false, onAssignRecipeStock, onIgnoreRecipeCost, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   if (!meal || isFreezerIngredient(meal) || context === undefined) return null;
   const result = estimateRecipeCost(meal, context, servings);
@@ -35,9 +37,32 @@ export function RecipeCost({ meal, context, servings, showBatch = false, diagnos
             {(!canAssign || line.reason !== 'product') && <small>{t('recipeCost.reason.' + (line.reason ?? 'price'))}</small>}
             {canAssign && <RecipeCostStockAssignment key={`${meal.id}:${line.ingredientIndex}`} meal={meal} index={line.ingredientIndex}
               stock={assignmentStock} equivalences={equivalences} disabled={assignmentDisabled} onAssign={onAssignRecipeStock} t={t} formats={formats}/>}
+            {onIgnoreRecipeCost && Number.isInteger(line.ingredientIndex) && meal.recipeIngredients?.[line.ingredientIndex] &&
+              <IgnoreCostAction key={`${meal.id}:${line.ingredientIndex}`} meal={meal} index={line.ingredientIndex}
+                disabled={assignmentDisabled} onIgnore={onIgnoreRecipeCost} t={t} formats={formats}/>}
           </li>;
         })}</ul>
       </>}
     {result?.ignoredCount > 0 && <small>{t('recipeCost.excludedCount', { count: formats.formatNumber(result.ignoredCount) })}</small>}
   </details>;
+}
+
+function IgnoreCostAction({meal,index,disabled,onIgnore,t,formats}) {
+  const [saving,setSaving]=useState(false);
+  const [failed,setFailed]=useState(false);
+  const busy=useRef(false);
+  async function ignore() {
+    if (disabled || busy.current) return;
+    busy.current=true;setSaving(true);setFailed(false);
+    try {
+      if (!await onIgnore({mealId:meal.id,index,expectedIngredients:structuredClone(meal.recipeIngredients),ignoreCost:true})) setFailed(true);
+    } catch {setFailed(true);}
+    finally {busy.current=false;setSaving(false);}
+  }
+  return <div className="recipe-cost-ignore">
+    <Button variant="outline" pending={saving} disabled={disabled || saving}
+      aria-label={t('recipeCost.ignoreIngredientIndexed',{index:formats.formatNumber(index+1,{useGrouping:false}),name:meal.recipeIngredients[index].name})}
+      onClick={ignore}>{t('recipeCost.ignoreIngredient')}</Button>
+    {failed && <small role="alert">{t('recipes.library.saveFailed')}</small>}
+  </div>;
 }
