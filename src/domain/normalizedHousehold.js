@@ -124,7 +124,9 @@ function validateProducts(products, categories, locations) {
       validOptionalLink(product.categoryId, categories) && validOptionalLink(product.defaultLocationId, locations) &&
       (product.stockUnit === null || stockUnits.has(product.stockUnit)) && (knownSize || unknownSize) &&
       (product.usage === undefined || usages.has(product.usage)) &&
-      onlyFields(product, ['id', 'name', 'ean', 'categoryId', 'defaultLocationId', 'packSize', 'packUnit', 'stockUnit', 'usage']), 'product');
+      (product.averageItemGrams === undefined || product.averageItemGrams === null ||
+        (quantity(product.averageItemGrams) && product.averageItemGrams > 0)) &&
+      onlyFields(product, ['id', 'name', 'ean', 'categoryId', 'defaultLocationId', 'packSize', 'packUnit', 'stockUnit', 'usage', 'averageItemGrams']), 'product');
     const barcode = product.ean.trim();
     requireValid(!barcode || !barcodes.has(barcode), 'duplicate product barcode');
     if (barcode) barcodes.add(barcode);
