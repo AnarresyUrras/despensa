@@ -2,7 +2,7 @@
 BEGIN;
 DO $test$
 DECLARE
-  actor uuid:=gen_random_uuid(); h uuid; other uuid; mid uuid; omid uuid;
+  actor uuid:=gen_random_uuid(); other_owner uuid:=gen_random_uuid(); other_invite text; h uuid; other uuid; mid uuid; omid uuid;
   pid text:='product-'||gen_random_uuid(); promo_id uuid:=gen_random_uuid();
   today date:=(statement_timestamp() AT TIME ZONE 'Europe/Berlin')::date;
   budget jsonb:='{"monthly":{},"mealCents":null,"basket":[],"waste":[]}'::jsonb;
@@ -12,11 +12,15 @@ BEGIN
   IF EXISTS(SELECT 1 FROM public.households) OR EXISTS(SELECT 1 FROM auth.users)
     OR EXISTS(SELECT 1 FROM squiroo_mutation.strict_stock_homes) OR EXISTS(SELECT 1 FROM squiroo_mutation.stock_scopes) THEN
     RAISE EXCEPTION 'Empty disposable stack required'; END IF;
-  INSERT INTO auth.users(id,aud,role,email,email_confirmed_at) VALUES(actor,'authenticated','authenticated',actor||'@example.invalid',now());
+  INSERT INTO auth.users(id,aud,role,email,email_confirmed_at) VALUES(actor,'authenticated','authenticated',actor||'@example.invalid',now()),(other_owner,'authenticated','authenticated',other_owner||'@example.invalid',now());
   PERFORM set_config('request.jwt.claim.sub',actor::text,true);
   SET LOCAL ROLE authenticated;
   h:=public.create_normalized_household('Fictional strict settings');
+  PERFORM set_config('request.jwt.claim.sub',other_owner::text,true);
   other:=public.create_normalized_household('Fictional unmarked settings');
+  other_invite:=public.get_household_invitation(other)->>'code';
+  PERFORM set_config('request.jwt.claim.sub',actor::text,true);
+  PERFORM public.join_household(other_invite);
   PERFORM public.mutate_normalized_catalog_offer(h,gen_random_uuid(),jsonb_build_object('id',pid,'expectedProduct',NULL,'expectedOffer',NULL,
     'product',jsonb_build_object('id',pid,'name','Fictional settings pears','ean','','categoryId',NULL,'defaultLocationId',NULL,'stockUnit','packages','packSize',500,'packUnit','g'),
     'offer','{"usualCents":300,"targetCents":150,"observations":[]}'::jsonb));

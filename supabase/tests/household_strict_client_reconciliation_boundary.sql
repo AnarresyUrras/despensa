@@ -2,18 +2,22 @@
 BEGIN;
 DO $test$
 DECLARE
-  actor uuid:=gen_random_uuid(); h uuid; other uuid; mid uuid; omid uuid;
+  actor uuid:=gen_random_uuid(); other_owner uuid:=gen_random_uuid(); other_invite text; h uuid; other uuid; mid uuid; omid uuid;
   loc text; sid text; other_sid text; result jsonb;
   today date:=(statement_timestamp() AT TIME ZONE 'Europe/Berlin')::date;
 BEGIN
   IF EXISTS(SELECT 1 FROM public.households) OR EXISTS(SELECT 1 FROM auth.users)
     OR EXISTS(SELECT 1 FROM squiroo_mutation.strict_stock_homes) OR EXISTS(SELECT 1 FROM squiroo_mutation.stock_scopes)
     OR EXISTS(SELECT 1 FROM public.inventory_consumption_daily_runs) THEN RAISE EXCEPTION 'Empty disposable stack required'; END IF;
-  INSERT INTO auth.users(id,aud,role,email) VALUES(actor,'authenticated','authenticated',actor||'@example.invalid');
+  INSERT INTO auth.users(id,aud,role,email) VALUES(actor,'authenticated','authenticated',actor||'@example.invalid'),(other_owner,'authenticated','authenticated',other_owner||'@example.invalid');
   PERFORM set_config('request.jwt.claim.sub',actor::text,true);
   SET LOCAL ROLE authenticated;
   h:=public.create_normalized_household('Fictional strict reconciliation');
+  PERFORM set_config('request.jwt.claim.sub',other_owner::text,true);
   other:=public.create_normalized_household('Fictional unmarked reconciliation');
+  other_invite:=public.get_household_invitation(other)->>'code';
+  PERFORM set_config('request.jwt.claim.sub',actor::text,true);
+  PERFORM public.join_household(other_invite);
   SELECT id INTO STRICT loc FROM public.household_items WHERE household_id=h AND kind='location' AND data->>'type'='cabinet' AND data->>'number'='1';
   sid:=public.create_normalized_manual_stock(h,gen_random_uuid(),jsonb_build_object('name','Fictional scheduled beans','ean','','locationId',loc,
     'freezerLayoutId',NULL,'freezerBoxId',NULL,'stockUnit','cans','packSize',400,'packUnit','g','closed',7,'opened',0,

@@ -224,7 +224,13 @@ availability and settings have not been independently verified.
 
 `supabase/tests/household_membership_cutoff_prototype.sql` exercises the
 transaction-marker approach against the existing notification tables and
-typed preference/state RPCs. The strict switch, marker table, restrictive
+exact original typed preference/state INVOKER bodies. After 20270320, those
+original bodies reside in fixed private DEFINER writers that intentionally
+authorize membership before writing and no longer traverse table RLS. The
+prototype constructs rollback-only INVOKER copies from fingerprinted original
+bodies to preserve the original marker proof. Actual deployed-route semantics
+are tested independently in the strict-notification fixture, not inferred
+from the prototype. The strict switch, marker table, restrictive
 policies and invoker test wrapper are created *inside* the disposable SQL
 test transaction and rolled back. No migration adds any activation flag
 or grants. This permits testing the approach without making partly protected

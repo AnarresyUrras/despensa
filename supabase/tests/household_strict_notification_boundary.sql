@@ -2,19 +2,24 @@
 BEGIN;
 DO $test$
 DECLARE
-  actor uuid:=gen_random_uuid(); peer uuid:=gen_random_uuid(); h uuid; other uuid; mid uuid; omid uuid; pmid uuid; new_mid uuid;
-  invite text; affected bigint; current_pref jsonb; current_state jsonb; parent text;
+  actor uuid:=gen_random_uuid(); peer uuid:=gen_random_uuid(); other_owner uuid:=gen_random_uuid(); h uuid; other uuid; mid uuid; omid uuid; pmid uuid; new_mid uuid;
+  invite text; other_invite text; affected bigint; current_pref jsonb; current_state jsonb; parent text;
 BEGIN
   IF EXISTS(SELECT 1 FROM public.households) OR EXISTS(SELECT 1 FROM auth.users)
     OR EXISTS(SELECT 1 FROM squiroo_mutation.strict_stock_homes) OR EXISTS(SELECT 1 FROM squiroo_mutation.stock_scopes) THEN
     RAISE EXCEPTION 'Empty disposable stack required'; END IF;
   INSERT INTO auth.users(id,aud,role,email) VALUES(actor,'authenticated','authenticated',actor||'@example.invalid'),
-    (peer,'authenticated','authenticated',peer||'@example.invalid');
+    (peer,'authenticated','authenticated',peer||'@example.invalid'),
+    (other_owner,'authenticated','authenticated',other_owner||'@example.invalid');
   PERFORM set_config('request.jwt.claim.sub',actor::text,true);
   SET LOCAL ROLE authenticated;
   h:=public.create_normalized_household('Fictional strict notifications');
-  other:=public.create_normalized_household('Fictional unmarked notifications');
   invite:=public.get_household_invitation(h)->>'code';
+  PERFORM set_config('request.jwt.claim.sub',other_owner::text,true);
+  other:=public.create_normalized_household('Fictional unmarked notifications');
+  other_invite:=public.get_household_invitation(other)->>'code';
+  PERFORM set_config('request.jwt.claim.sub',actor::text,true);
+  PERFORM public.join_household(other_invite);
   PERFORM set_config('request.jwt.claim.sub',peer::text,true);
   PERFORM public.join_household(invite);
   RESET ROLE;

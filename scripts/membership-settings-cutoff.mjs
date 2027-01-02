@@ -49,9 +49,11 @@ export async function testSettingsBoundary({target,sql,admin,runId}){
   }
   try{
     const owner=await account('owner'),peer=await account('peer'),outsider=await account('outsider');
-    const h=await home(owner,'strict'),other=await home(owner,'unmarked');
+    const h=await home(owner,'strict'),other=await home(outsider,'unmarked');
     const invite=check(await owner.client.rpc('get_household_invitation',{p_household_id:h}),'Invitation').code;
     check(await peer.client.rpc('join_household',{invite_code:invite}),'Join strict fixture');
+    const otherInvite=check(await outsider.client.rpc('get_household_invitation',{p_household_id:other}),'Other invitation').code;
+    check(await owner.client.rpc('join_household',{invite_code:otherInvite}),'Join unrelated fixture');
     const m=mid(h,owner),pm=mid(h,peer),om=mid(other,owner);
     const f=await prepare(owner,h),g=await prepare(owner,other);
     check(await setEmail(peer,h,true),'Prepare peer personal preference');

@@ -78,14 +78,52 @@ CREATE POLICY cutoff_prototype_personal_state ON public.notification_personal_st
   USING (squiroo_cutoff_test.allow_personal(household_id,user_id))
   WITH CHECK (squiroo_cutoff_test.allow_personal(household_id,user_id));
 
--- Test-only invoker wrapper around the actual existing scoped business RPC.
+-- The original public writers in 20270225 were INVOKER, so this
+-- experimental RLS marker intercepted their table writes. The later
+-- 20270320 notification cutoff intentionally moves the exact writer bodies
+-- into fixed private DEFINER functions; these authorize membership directly
+-- and are not subject to this test-only policy. Preserve the prototype's
+-- original DML and all marker assertions using rollback-only INVOKER copies
+-- of those exact verified bodies. Never replace or weaken actual RPCs or
+-- policies. The separately executed strict-notification fixture tests those
+-- actual functions with the actual dormant strict-homes marker.
+DO $historical$
+DECLARE target regprocedure; expected_hash text; declaration text; source text;
+BEGIN
+  FOR target,expected_hash,declaration IN VALUES
+    ('squiroo_mutation.write_notification_preferences_scoped(uuid,uuid,integer,integer,integer,boolean,boolean,boolean,boolean,boolean)'::regprocedure,
+      '4e69be65d726058dcc6e75705d5e585a850f011d73129ecfc0f661573b9e9a8c',
+      $decl$CREATE FUNCTION squiroo_cutoff_test.original_write_preferences(p_household_id uuid,p_membership_id uuid,
+  p_expiry_days integer,p_freezer_days integer,p_offer_days integer,p_expiry boolean,p_freezer boolean,p_low boolean,p_restock boolean,p_offer boolean)
+RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog,pg_temp$decl$),
+    ('squiroo_mutation.write_notification_state_scoped(uuid,uuid,text,text,timestamptz,timestamptz)'::regprocedure,
+      '3251eabf3075a55068bd9c99da3f67340f88615cbd80f1b9c0ebf8d32cb74b05',
+      $decl$CREATE FUNCTION squiroo_cutoff_test.original_write_state(p_household_id uuid,p_membership_id uuid,
+  p_notification_key text,p_status text,p_changed_at timestamptz,p_snoozed_until timestamptz)
+RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog,pg_temp$decl$)
+  LOOP
+    SELECT prosrc INTO STRICT source FROM pg_proc WHERE oid=target AND prosecdef
+      AND proowner=(SELECT oid FROM pg_roles WHERE rolname=current_user)
+      AND proconfig=ARRAY['search_path=pg_catalog, pg_temp']::text[];
+    IF encode(sha256(convert_to(source,'UTF8')),'hex') IS DISTINCT FROM expected_hash THEN
+      RAISE EXCEPTION 'Unexpected historical notification writer body: %',target;
+    END IF;
+    EXECUTE declaration||' AS '||quote_literal(source);
+  END LOOP;
+END $historical$;
+REVOKE ALL ON FUNCTION squiroo_cutoff_test.original_write_preferences(uuid,uuid,integer,integer,integer,boolean,boolean,boolean,boolean,boolean),
+  squiroo_cutoff_test.original_write_state(uuid,uuid,text,text,timestamptz,timestamptz) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION squiroo_cutoff_test.original_write_preferences(uuid,uuid,integer,integer,integer,boolean,boolean,boolean,boolean,boolean),
+  squiroo_cutoff_test.original_write_state(uuid,uuid,text,text,timestamptz,timestamptz) TO authenticated;
+
+-- Test-only invoker wrapper around the historical scoped business body.
 -- No activation, exposed schema, new RPC or grant survives ROLLBACK.
 CREATE FUNCTION squiroo_cutoff_test.write_preferences(hid uuid,mid uuid,days integer)
 RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog,pg_temp AS $$
 DECLARE result boolean;
 BEGIN
   PERFORM squiroo_cutoff_test.begin_scope(hid,mid);
-  result:=public.membership_write_notification_preferences(hid,mid,days,180,30,true,true,true,true,true);
+  result:=squiroo_cutoff_test.original_write_preferences(hid,mid,days,180,30,true,true,true,true,true);
   PERFORM squiroo_cutoff_test.end_scope(hid,mid);
   RETURN result;
 END;
@@ -135,7 +173,7 @@ BEGIN
     RAISE EXCEPTION 'Legacy read/write regressed';
   END IF;
 
-  -- Client-set context is not a marker. Actual old scoped wrapper alone
+  -- Client-set context is not a marker. Historical scoped writer alone
   -- also cannot write once this test-only policy is enabled.
   PERFORM set_config('squiroo.membership_id',owner_mid::text,true);
   BEGIN
@@ -143,7 +181,7 @@ BEGIN
     RAISE EXCEPTION 'Unscoped insert accepted';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN
-    PERFORM public.membership_write_notification_preferences(strict_home,owner_mid,9,180,30,true,true,true,true,true);
+    PERFORM squiroo_cutoff_test.original_write_preferences(strict_home,owner_mid,9,180,30,true,true,true,true,true);
     RAISE EXCEPTION 'Missing marker accepted';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   BEGIN
@@ -171,11 +209,11 @@ BEGIN
   IF (SELECT expiry_days FROM public.membership_read_notification_preferences(strict_home,owner_mid)) IS DISTINCT FROM 7 THEN
     RAISE EXCEPTION 'Valid marker read failed';
   END IF;
-  PERFORM public.membership_write_notification_state(strict_home,owner_mid,'fictional-notice','read',now(),NULL);
+  PERFORM squiroo_cutoff_test.original_write_state(strict_home,owner_mid,'fictional-notice','read',now(),NULL);
   PERFORM set_config('request.jwt.claim.sub',peer_id::text,true);
   IF squiroo_cutoff_test.allow_personal(strict_home,peer_id) THEN RAISE EXCEPTION 'Marker reused by another actor'; END IF;
   BEGIN
-    PERFORM public.membership_write_notification_state(strict_home,peer_mid,'fictional-notice','read',now(),NULL);
+    PERFORM squiroo_cutoff_test.original_write_state(strict_home,peer_mid,'fictional-notice','read',now(),NULL);
     RAISE EXCEPTION 'Foreign actor write accepted';
   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   PERFORM set_config('request.jwt.claim.sub',owner_id::text,true);
