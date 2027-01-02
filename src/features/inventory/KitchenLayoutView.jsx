@@ -12,7 +12,7 @@ import './kitchenLayout.css';
 const isStorage = item => KITCHEN_STORAGE_TYPES.includes(item.type);
 
 export function KitchenLayoutView({ layout: savedLayout, isPreview = true, groups = [],
-  selectedLocationId = null, onSelectLocation, onApplyLayout, onCreateLocation, autoLocations = false, temporary = false, persistent = false, search = '', revealInventory = false, preserveInventoryEditor = false, visibleLocationIds = [], active = true, desktop = false, children }) {
+  selectedLocationId = null, onSelectLocation, onChooseMappedLocation, onApplyLayout, onCreateLocation, autoLocations = false, temporary = false, persistent = false, search = '', revealInventory = false, preserveInventoryEditor = false, visibleLocationIds = [], active = true, desktop = false, children }) {
   const { t, formats } = useInventoryLocale();
   const layout = savedLayout ?? createKitchenPreview(t);
   const quantity = value => inventoryQuantity(formats, value);
@@ -75,6 +75,7 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
     // An unmapped selection releases the location filter; other filters stay intact.
     // This is a presentation action, not an inventory transfer.
     onSelectLocation?.(item.location?.id ?? null);
+    if (item.location?.id) onChooseMappedLocation?.(item.location.id);
   }
 
   function clearSelection(showAll = false) {
