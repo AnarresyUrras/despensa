@@ -66,7 +66,8 @@ describe('recipe diagnostics plan',()=>{
   it('offers missing known-compatible package and price, without inferring quantities or converting volume to mass',()=>{
     const missing={...onion,packSize:null,packUnit:null};
     expect(plan(missing,new Map(),{...meal.recipeIngredients[0],qty:250,unit:'g'}).fields).toMatchObject({pack:true,weight:false,price:true,units:['g']});
-    expect(plan(onion,pricing,{...meal.recipeIngredients[0],qty:1,unit:'EL'})).toBeNull();
+    expect(plan(onion,pricing,{...meal.recipeIngredients[0],qty:1,unit:'EL'}).fields).toMatchObject({pack:false,weight:false,spoonWeight:'el',price:false});
+    expect(plan(onion,pricing,{...meal.recipeIngredients[0],qty:1,unit:'cups'})).toBeNull();
     expect(plan(onion,pricing,{...meal.recipeIngredients[0],qty:1,unit:'ml'}).fields).toMatchObject({pack:true,weight:false,price:false,yield:true,resolveMismatch:true});
     expect(plan(onion,pricing,{...meal.recipeIngredients[0],qty:null,unit:'g'})).toBeNull();
     expect(plan(onion,pricing,{name:'Zwiebel',qty:1,unit:''})).toBeNull();
@@ -102,4 +103,16 @@ it('offers explicit package correction and price entry for a linked incompatible
   expect(line).toMatchObject({status:'missing',reason:'unit'});
   expect(recipeProductPricePlan(ingredient,context,line).fields).toMatchObject({pack:true,price:true,weight:false,units:['ml'],resolveMismatch:true});
   expect(plan(cream,pricing,ingredient).fields).toMatchObject({pack:true,price:false,resolveMismatch:true});
+});
+
+it('stores a confirmed spoon conversion separately without changing product quantity or usual price',()=>{
+  const old={...onion,averageItemGrams:5,recipeSpoonGrams:{el:5,tl:2}};
+  const current={...data,products:[old]};
+  const snapshot={expectedProduct:old,expectedOffer:offer};
+  const result=contextualProductPriceEdit({observed:snapshot,changes:{recipeSpoonGrams:{...old.recipeSpoonGrams,elHeaped:'8,5'}}},current,pricing,[location]);
+  expect(result).toEqual({id,...snapshot,product:{...old,recipeSpoonGrams:{el:5,elHeaped:8.5,tl:2}},offer});
+  expect(old.recipeSpoonGrams).toEqual({el:5,tl:2});
+  expect(contextualProductPriceEdit({observed:snapshot,changes:{recipeSpoonGrams:{elHeaped:'0'}}},current,pricing,[location])).toBeNull();
+  const cleared=contextualProductPriceEdit({observed:snapshot,changes:{recipeSpoonGrams:{el:'',tl:''}}},current,pricing,[location]);
+  expect(cleared.product.recipeSpoonGrams).toBeNull();
 });

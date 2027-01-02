@@ -4,8 +4,9 @@ import { useInventoryLocale, localizeConstraint, clearConstraint } from './inven
 import { additionalPantryLocations, isExistingStockPayload } from '../../domain/normalizedExistingStock.js';
 import { isReservedPantryLocationName } from '../../domain/pantryLocationRename.js';
 import { remainingFromPercentage } from './stockPackageRules.js';
+import { groupKitchenLocationOptions } from '../../domain/kitchenLocationPresentation.js';
 
-export function ExistingStockForm({ products, stock, locations, save, close, initialProductId = '', initialLocationId = '', locationId, onLocationChange, onEditPlacement, onEditProduct }) {
+export function ExistingStockForm({ products, stock, locations, save, close, initialProductId = '', initialLocationId = '', locationId, onLocationChange, onEditPlacement, onEditProduct, kitchenLayout }) {
   const { t, formats } = useInventoryLocale();
   const [form, set] = useState({ productId: initialProductId, locationId: initialLocationId, closed: '1', opened: '0',
     percent: '', min: '0', expiry: '' });
@@ -13,6 +14,7 @@ export function ExistingStockForm({ products, stock, locations, save, close, ini
   const product = products.find(item => item.id === form.productId);
   const destinations = product ? additionalPantryLocations(locations, stock, product.id) : [];
   const selectableLocations = onEditPlacement && product ? locations.filter(location => !isReservedPantryLocationName(location.canonicalName ?? location.name)) : destinations;
+  const groups = groupKitchenLocationOptions(selectableLocations, kitchenLayout, t('inventory.location.unmapped'), formats.locale);
   const destination = locationId ?? form.locationId;
   const selected = selectableLocations.some(item => item.id === destination) ? destination : '';
   const occupied = stock.filter(item => item.productId === product?.id && item.locationId === selected);
@@ -54,7 +56,7 @@ export function ExistingStockForm({ products, stock, locations, save, close, ini
       <label>{t('inventory.existing.destination')}
         <select required value={selected} disabled={!product || !selectableLocations.length} onChange={event => change('locationId', event.target.value)}>
           <option value="">{t('inventory.existing.selectLocation')}</option>
-          {alphabetical(selectableLocations, formats.locale, item => item.displayName ?? item.name).map(item => <option key={item.id} value={item.id}>{item.displayName ?? item.name}</option>)}
+          {groups.map(group => <optgroup key={group.id} label={group.label}>{group.options.map(item => <option key={item.id} value={item.id}>{item.displayName ?? item.name}</option>)}</optgroup>)}
         </select>
       </label>
       {!occupied.length && <>{input('closed', 'inventory.form.closed', { type: 'number', min: 0 })}

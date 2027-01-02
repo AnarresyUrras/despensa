@@ -246,3 +246,14 @@ describe('BUG-143 normalized runtime storage boundary', () => {
     await expect(loadHouseholdPages(pages(source.filter(record => record.id !== productId)), householdId, { storageVersion: 2 })).rejects.toThrow();
   });
 });
+
+
+test('round-trips explicit recipe spoon weights on the product row and rejects invalid wire values',()=>{
+  const evidence={el:5,elHeaped:8,tl:2};
+  const updated=withChange(product,replace(product,{recipeSpoonGrams:evidence}));
+  const data=read(updated);
+  expect(data.products[0].recipeSpoonGrams).toEqual(evidence);
+  expect(data.stock).toEqual([stock.data,stock2.data]);
+  expect(toNormalizedRows(data,householdId).find(row=>row.id===productId).data.recipeSpoonGrams).toEqual(evidence);
+  for(const recipeSpoonGrams of [{el:'5'},{el:0},{el:Infinity},{other:5},[]])expect(()=>read(withChange(product,replace(product,{recipeSpoonGrams})))).toThrow();
+});

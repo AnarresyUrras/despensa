@@ -7,9 +7,11 @@ import { badgeStyle } from '../../components/ui/presentation.js';
 import { today } from '../../utils/dates.js';
 import { buildProductConsumptionChange } from '../../domain/inventory/productConsumptionChange.js';
 import { ConsumptionRuleFields } from './ConsumptionRuleEditor.jsx';
+import { groupKitchenLocationOptions } from '../../domain/kitchenLocationPresentation.js';
 
-export function ScannedStockReview({ scanned, effectiveScanLocationId, setScanLocationId, locations, scanQty, setScanQty, setScanned, saveScanned, connection }) {
-  const { t } = useInventoryLocale();
+export function ScannedStockReview({ scanned, effectiveScanLocationId, setScanLocationId, locations, scanQty, setScanQty, setScanned, saveScanned, connection, kitchenLayout }) {
+  const { t, formats } = useInventoryLocale();
+  const groups = groupKitchenLocationOptions(locations, kitchenLayout, t('inventory.location.unmapped'), formats.locale);
   const existing = Boolean(scanned.productId || scanned.knownId);
   const draft = scanned.consumptionDraft ?? null;
   const [error, setError] = useState('');
@@ -40,7 +42,7 @@ export function ScannedStockReview({ scanned, effectiveScanLocationId, setScanLo
       ) : (
         <label className="inventory-scan-category">
           {t('inventory.form.location')}
-          <LocationSelect t={t} locations={locations} value={effectiveScanLocationId} onChange={event => setScanLocationId(event.target.value)}/>
+          <LocationSelect t={t} locations={locations} groups={groups} value={effectiveScanLocationId} onChange={event => setScanLocationId(event.target.value)}/>
         </label>
       )}
 

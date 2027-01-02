@@ -1,3 +1,4 @@
+import { SPOON_KEYS } from '../../domain/recipeSpoonGrams.js';
 import { useId, useRef, useState } from 'react';
 import { Button } from '../../components/ui/Button.jsx';
 import { CATALOG_UNITS } from '../../constants/units.js';
@@ -13,6 +14,7 @@ const draftFor=product=>{
   return {name:raw.name,ean:raw.ean,categoryId:raw.categoryId??'',usage:raw.usage??'',stockUnit:raw.stockUnit??'',
     packSize:raw.packSize??'',unit:raw.packUnit==='pieces'?'Stk':raw.packUnit??'',defaultLocationId:raw.defaultLocationId??'',
     averageItemGrams:raw.averageItemGrams??'',preparedYieldLiters:preparedLitersForPack(raw)??'',
+    ...(raw.recipeSpoonGrams ? {recipeSpoonGrams:{...raw.recipeSpoonGrams}} : {}),
     usualPrice:offer?.usualCents>0?(offer.usualCents/100).toFixed(2):'',usualRetailer:offer?.usualRetailer??'',
     targetPrice:offer?.targetCents>0?(offer.targetCents/100).toFixed(2):''};
 };
@@ -69,6 +71,14 @@ export function FullProductEditor({product,initiallyOpen=false,categories=[],loc
           {input('preparedYieldLiters','catalog.field.preparedYieldLiters',{type:'number',min:'0.001',step:'any'})}
           <small>{t('catalog.form.preparedYieldHint')}</small>
         </>}
+        {values.unit==='g'&&<details>
+          <summary>{t('catalog.spoon.title')}</summary>
+          <small>{t('catalog.contextual.spoonHint')}</small>
+          {SPOON_KEYS.map(key=><label key={key}>{t('catalog.contextual.spoonWeight',{unit:t('catalog.spoon.'+key)})}
+            <input type="number" min="0.001" step="any" value={values.recipeSpoonGrams?.[key]??''}
+              onChange={event=>{const value=event.target.value;setValues(previous=>({...previous,recipeSpoonGrams:{...previous.recipeSpoonGrams,[key]:value}}));setFeedback(null);}}/>
+          </label>)}
+        </details>}
         <Button type="submit" pending={saving}>{t('common.actions.save')}</Button>
         {renderExtra?.({pending:saving})}
       </fieldset>

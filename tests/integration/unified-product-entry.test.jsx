@@ -54,11 +54,13 @@ test.each([false, true])('selected cabinet plus preselects mapped location, canc
   fireEvent.click(cabinetAdd);
   const entry = within(screen.getByRole('form', { name: 'Produkt manuell hinzufügen' }));
   expect(entry.getByLabelText('Lagerort').value).toBe(destination.id);
+  expect(within(entry.getByLabelText('Lagerort')).getAllByRole('group').map(g => g.getAttribute('label'))).toEqual(['Wand', 'Ohne Zuordnung']);
   expect(document.activeElement).toBe(entry.getByLabelText('Produkt'));
   fireEvent.change(entry.getByLabelText('Produkt'), { target: { value: 'reis' } });
   fireEvent.click(entry.getByRole('button', { name: 'Vorhandenes Produkt verwenden: Test Reis', exact: true }));
   let existing = within(screen.getByRole('form', { name: 'Bestand für ein vorhandenes Produkt' }));
   expect(existing.getByLabelText('Zielort').value).toBe(destination.id);
+  expect(within(existing.getByLabelText('Zielort')).getAllByRole('group').map(g => g.getAttribute('label'))).toEqual(['Wand', 'Ohne Zuordnung']);
   fireEvent.click(existing.getByRole('button', { name: 'Schließen' }));
   expect(save).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: /Produkt hinzufügen: .*Map cabinet/u }));

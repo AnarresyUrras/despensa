@@ -1,3 +1,4 @@
+import { parseRecipeSpoonGramsDraft, validRecipeSpoonGrams } from '../../domain/recipeSpoonGrams.js';
 import { validPreparedYield, preparedLitersForPack } from '../../domain/preparedYield.js';
 import { isReservedPantryLocationName } from '../../domain/pantryLocationRename.js';
 import { estimatedUsualRetailer, isUsualRetailerLabel, knownUsualRetailer } from './usualRetailer.js';
@@ -140,6 +141,11 @@ export function normalizedOfferEdit(observed, draft, id, locations, retailers = 
       if (evidence || Object.hasOwn(old ?? {}, 'preparedYield')) product.preparedYield = evidence;
     }
   }
+  if (Object.hasOwn(draft,'recipeSpoonGrams')) {
+    const evidence=parseRecipeSpoonGramsDraft(draft.recipeSpoonGrams);
+    if (evidence===undefined) return null;
+    if (evidence || Object.hasOwn(old??{},'recipeSpoonGrams')) product.recipeSpoonGrams=evidence;
+  }
   const nextOffer = { ...offer, usualCents, targetCents };
   if (usualRetailer) nextOffer.usualRetailer = usualRetailer;
   else if (Object.hasOwn(offer, 'usualRetailer')) nextOffer.usualRetailer = null;
@@ -234,7 +240,7 @@ export function isNormalizedCatalogOfferMutation(value) {
       Object.keys(value).some(key => !keys.includes(key) && key !== 'expectedStocks' && key !== 'expectedRecipes') ||
       !productPattern.test(value.id) ||
       [value.expectedProduct, value.product].some(product => product !== null &&
-        (product?.id !== value.id || !validPreparedYield(product.preparedYield) || (Object.hasOwn(product, 'averageItemGrams') &&
+        (product?.id !== value.id || !validPreparedYield(product.preparedYield) || !validRecipeSpoonGrams(product.recipeSpoonGrams) || (Object.hasOwn(product, 'averageItemGrams') &&
           product.averageItemGrams !== null && (!Number.isFinite(product.averageItemGrams) ||
             product.averageItemGrams <= 0 || product.averageItemGrams > Number.MAX_SAFE_INTEGER))))) return false;
   if (Object.hasOwn(value, 'expectedStocks') && (!catalogPackageChanged(value) || !Array.isArray(value.expectedStocks) ||

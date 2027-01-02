@@ -61,3 +61,37 @@ test('renames a mapped pantry location with a readable native selector and stabl
   await expect(selector).toHaveAccessibleDescription(wallName + ' – ' + furnitureName + ' · ' + longName);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
 });
+
+test('manual product entry groups and orders pantry destinations by assigned wall on desktop and mobile', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText('Lokaler Modus', { exact: true })).toBeVisible();
+  const ids = await page.evaluate(storageKey => {
+    const data = JSON.parse(localStorage.getItem(storageKey));
+    const first = data.categories.find(location => location.name === 'Schrank 1');
+    const second = data.categories.find(location => location.name === 'Schrank 2');
+    const third = { id: 'cat:fictional-wall-test', name: 'Fictitious cabinet' };
+    data.categories.push(third);
+    const item = (id, name, locationId, x) => ({ id, name, locationId, type: 'lower-cabinet', color: '#AABBCC', x, y: 1, width: 3, height: 3 });
+    data.kitchenLayouts = [{ id: 'kitchen-layout:household', walls: [
+      { id: 'z-wall', name: 'Z Wall', width: 16, height: 10, furniture: [item('z10','Schrank 10', second.id, 1), item('z2','Schrank 2', first.id, 5)] },
+      { id: 'a-wall', name: 'A Wall', width: 16, height: 10, furniture: [item('a1','Regal', third.id, 1)] }
+    ] }];
+    localStorage.setItem(storageKey, JSON.stringify(data));
+    return { first: first.id, second: second.id, third: third.id };
+  }, key);
+  await page.reload();
+  await openInventory(page);
+  const before = await readDemo(page);
+  await button(page, 'Manuell hinzufügen').click();
+  const manual = page.getByRole('form', { name: 'Produkt manuell hinzufügen' });
+  const selector = manual.getByRole('combobox', { name: 'Lagerort' });
+  const groups = await selector.locator('optgroup').evaluateAll(nodes => nodes.map(group => ({ label: group.label, ids: Array.from(group.querySelectorAll('option'), o => o.value) })));
+  expect(groups.slice(0, 2)).toEqual([{ label: 'A Wall', ids: [ids.third] }, { label: 'Z Wall', ids: [ids.first, ids.second] }]);
+  await selector.selectOption(ids.second);
+  await expect(selector).toHaveValue(ids.second);
+  expect((await readDemo(page)).stock).toEqual(before.stock);
+  await manual.getByLabel('Produkt', { exact: true }).fill('Fictional beans for wall grouping');
+  await manual.getByRole('button', { name: 'Im Bestand speichern' }).click();
+  await expect.poll(async () => (await readDemo(page)).stock.find(item => item.name === 'Fictional beans for wall grouping')?.location).toBe('Schrank 2');
+  expect((await readDemo(page)).kitchenLayouts).toEqual(before.kitchenLayouts);
+});

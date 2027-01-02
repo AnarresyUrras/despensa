@@ -8,11 +8,12 @@ import { sameObservedProductPrice } from './contextualProductPrice.js';
 import { usualRetailerOptions } from './usualRetailer.js';
 import './contextualProductPrice.css';
 
-const initialValues=product=>({
+const initialValues=(product,spoonKey)=>({
   packSize:product.normalizedProduct.packSize??'',
   unit:product.normalizedProduct.packUnit==='pieces'?'Stk':product.normalizedProduct.packUnit??'',
   averageItemGrams:product.normalizedProduct.averageItemGrams??'',
   preparedYieldLiters:preparedLitersForPack(product.normalizedProduct)??'',
+  spoonGrams:product.normalizedProduct.recipeSpoonGrams?.[spoonKey]??'',
   usualPrice:product.offerSnapshot?.usualCents>0?(product.offerSnapshot.usualCents/100).toFixed(2):'',
   usualRetailer:product.offerSnapshot?.usualRetailer??''
 });
@@ -28,15 +29,18 @@ export function ContextualProductPriceEditor({product,fields={pack:true,weight:t
   const stale=observed && !sameObservedProductPrice(product,observed);
   if(!product?.normalizedProduct || !onSave)return null;
   const allowedUnits=fields.units??CATALOG_UNITS;
-  const weightOnly=fields.weight&&!fields.pack&&!fields.price;
-  const yieldOnly=fields.yield&&!fields.pack&&!fields.price&&!fields.weight;
-  const action=t(fields.resolveMismatch?'catalog.contextual.resolveMismatch':yieldOnly?'catalog.contextual.enterYield':weightOnly&&countUnit?'catalog.contextual.enterCountWeight':weightOnly?'catalog.contextual.enterWeight':
-    fields.price&&!fields.pack&&!fields.weight?'catalog.contextual.enterPrice':'catalog.contextual.edit',{unit:countUnit});
+  const weightOnly=fields.weight&&!fields.pack&&!fields.price&&!fields.spoonWeight;
+  const yieldOnly=fields.yield&&!fields.pack&&!fields.price&&!fields.weight&&!fields.spoonWeight;
+  const spoonOnly=fields.spoonWeight&&!fields.pack&&!fields.price&&!fields.weight&&!fields.yield;
+  const spoonLabel=fields.spoonWeight?t('catalog.spoon.'+fields.spoonWeight):'';
+  const action=t(fields.resolveMismatch?'catalog.contextual.resolveMismatch':yieldOnly?'catalog.contextual.enterYield':spoonOnly?'catalog.contextual.enterSpoonWeight':weightOnly&&countUnit?'catalog.contextual.enterCountWeight':weightOnly?'catalog.contextual.enterWeight':
+    fields.price&&!fields.pack&&!fields.weight&&!fields.spoonWeight?'catalog.contextual.enterPrice':'catalog.contextual.edit',{unit:spoonOnly?spoonLabel:countUnit});
   const showWeight=fields.weight && (fields.pack ? values?.unit==='g' : product.normalizedProduct.packUnit==='g' || !fields.restrictWeightToGrams);
   const showYield=fields.yield && (fields.pack ? values?.unit==='g' : product.normalizedProduct.packUnit==='g') && Number(values?.packSize)>0;
+  const showSpoon=fields.spoonWeight && (fields.pack ? values?.unit==='g' : product.normalizedProduct.packUnit==='g');
   function open(){
     setObserved(observeNormalizedOffer(product));
-    const draft=initialValues(product);
+    const draft=initialValues(product,fields.spoonWeight);
     setOriginal(draft);setValues(draft);setError('');
   }
   function close(){setObserved(null);setValues(null);setOriginal(null);setError('');}
@@ -48,6 +52,7 @@ export function ContextualProductPriceEditor({product,fields={pack:true,weight:t
     if(fields.pack&&(dirty('packSize')||dirty('unit'))){changes.packSize=values.packSize;changes.unit=values.unit;}
     if(showWeight&&dirty('averageItemGrams'))changes.averageItemGrams=values.averageItemGrams;
     if(showYield&&dirty('preparedYieldLiters'))changes.preparedYieldLiters=values.preparedYieldLiters;
+    if(showSpoon&&dirty('spoonGrams'))changes.recipeSpoonGrams={...observed.expectedProduct.recipeSpoonGrams,[fields.spoonWeight]:values.spoonGrams};
     if(fields.price&&dirty('usualPrice'))changes.usualPrice=values.usualPrice;
     if(fields.price&&dirty('usualRetailer'))changes.usualRetailer=values.usualRetailer;
     if(!Object.keys(changes).length){close();return;}
@@ -78,6 +83,10 @@ export function ContextualProductPriceEditor({product,fields={pack:true,weight:t
         <label>{countUnit?t('catalog.contextual.averageCountWeight',{unit:countUnit}):t('catalog.field.averageItemGrams')}<input type="number" min="0.001" step="any" value={values.averageItemGrams} onChange={change('averageItemGrams')}/></label>
         <small>{t('catalog.form.averageItemGramsHint')}</small>
         {countUnit && <small>{t('catalog.contextual.averageCountHint',{unit:countUnit})}</small>}
+      </>}
+      {showSpoon && <>
+        <label>{t('catalog.contextual.spoonWeight',{unit:spoonLabel})}<input type="number" min="0.001" step="any" value={values.spoonGrams} onChange={change('spoonGrams')}/></label>
+        <small>{t('catalog.contextual.spoonHint')}</small>
       </>}
       {showYield && <>
         <label>{t('catalog.field.preparedYieldLiters')}<input type="number" min="0.001" step="any" value={values.preparedYieldLiters} onChange={change('preparedYieldLiters')}/></label>

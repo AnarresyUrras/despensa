@@ -16,8 +16,26 @@ test('mapped names are derived from current wall and furniture names; missing la
   renamed.walls[0].name = 'Wand B';
   renamed.walls[0].furniture[0].name = 'Neuer Unterschrank';
   expect(options(renamed)[0].options).toEqual([{ id: 'a', name: 'Wand B – Neuer Unterschrank · Schrank 1' }]);
-  expect(options(undefined)[0]).toEqual({ id: 'unmapped', label: 'Ohne Zuordnung', options: locations.slice(0, 2) });
+  expect(options(undefined)[0]).toEqual({ id: 'unmapped', label: 'Ohne Zuordnung', options: [locations[1], locations[0]] });
   expect(options(layout)[2].options).toEqual([{ id: 'f', name: 'Gefrierschrank (ohne Box)' }, { id: STOCK_FREEZER_OPTION, name: 'Tiefkühlfach (TK)' }]);
+});
+
+test('groups by saved walls, alphabetizes wall groups and cabinet choices, and never duplicates shared IDs', () => {
+  const choices = [
+    { id: 'oven10', name: 'Ten' }, { id: 'aloneZ', name: 'Zubehör' }, { id: 'front', name: 'Front' },
+    { id: 'oven2', name: 'Two' }, { id: 'shared', name: 'Shared' }, { id: 'aloneA', name: 'Apfel' }, locations[2]
+  ];
+  const wall = (name, furniture) => ({ name, furniture: furniture.map(([locationId, name]) => ({ locationId, name })) });
+  const plan = { walls: [wall('Ofen Wand', [['oven10', 'Schrank 10'], ['oven2', 'Schrank 2'], ['shared', 'Regal']]),
+    wall('Front Wand', [['front', 'Frutero'], ['shared', 'Regal']])] };
+  const before = structuredClone({ choices, plan });
+  const groups = pantryLocationOptions(choices, layouts, plan, defaultTranslator.t, 'de');
+  expect(groups.map(g => g.label)).toEqual(['Front Wand', 'Front Wand / Ofen Wand', 'Ofen Wand', 'Ohne Zuordnung', 'Tiefkühlung']);
+  expect(groups.map(g => g.options.map(x => x.id))).toEqual([
+    ['front'], ['shared'], ['oven2', 'oven10'], ['aloneA', 'aloneZ'], ['f', STOCK_FREEZER_OPTION]
+  ]);
+  expect(groups.flatMap(g => g.options).filter(x => x.id === 'shared')).toHaveLength(1);
+  expect({ choices, plan }).toEqual(before);
 });
 
 test('keeps German fallback and never treats submitted names as translation keys', () => {

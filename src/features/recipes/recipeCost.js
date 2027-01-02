@@ -1,3 +1,4 @@
+import { recipeSpoonKey, recipeSpoonMeasure } from './recipeSpoonMeasure.js';
 import { preparedLitersForPack } from '../../domain/preparedYield.js';
 import { recordedPriceIndex, recipeEstimate } from '../spending/budgetAnalytics.js';
 import { productPriceTimeline } from '../../domain/productPriceTimeline.js';
@@ -60,6 +61,9 @@ export function recipeProductPricePlan(ingredient,context,line){
   // Blank count units can use an existing measured piece package; grams
   // still require an explicit average mass. Unknown packs aren't inferred.
   const unknownPack=raw.packSize===null && raw.packUnit===null;
+  const spoonKey=recipeSpoonKey(ingredient);
+  const spoon=spoonKey && (raw.packUnit==='g' || unknownPack);
+  const needsSpoon=spoon && !recipeSpoonMeasure(ingredient,raw);
   const weight=byCount && (raw.packUnit==='g' || unknownPack);
   const preparedVolume = !packageMeasure && physical.packUnit === 'ml' && physical.packSize > 0 && raw.packUnit === 'g';
   const needsYield = preparedVolume && preparedLitersForPack(raw) === null;
@@ -70,13 +74,13 @@ export function recipeProductPricePlan(ingredient,context,line){
   // A known measured recipe amount with an incompatible catalog unit is
   // actionable. Let the user correct real pack metadata, or the recipe,
   // rather than forcing another association or silently converting units.
-  if(!measured && !weight)return null;
+  if(!measured && !weight && !spoon)return null;
   const needsWeight=weight && !(Number.isFinite(raw.averageItemGrams)&&raw.averageItemGrams>0);
   const price=!context.usualPrices?.has(productId);
   const pack=unknownPack || mismatch;
-  if(!needsWeight && !price && !pack && !needsYield)return null;
-  const units=pack ? (byCount ? (physical.packUnit==='Stk'?['Stk','g']:['g']) : [physical.packUnit]) : undefined;
-  return {product,fields:{pack,weight:needsWeight,price,units,restrictWeightToGrams:true,...(needsYield ? {yield:true} : {}),...(mismatch ? {resolveMismatch:true} : {})},
+  if(!needsWeight && !price && !pack && !needsYield && !needsSpoon)return null;
+  const units=pack ? (spoon ? ['g'] : byCount ? (physical.packUnit==='Stk'?['Stk','g']:['g']) : [physical.packUnit]) : undefined;
+  return {product,fields:{pack,weight:needsWeight,price,units,restrictWeightToGrams:true,...(needsYield ? {yield:true} : {}),...(needsSpoon ? {spoonWeight:spoonKey} : {}),...(mismatch ? {resolveMismatch:true} : {})},
     ...(needsWeight && explicitAverageCountLabel(ingredient.unit) ? {countUnit:explicitAverageCountLabel(ingredient.unit)} : {}),
     retailers:context.data.retailers??[]};
 }

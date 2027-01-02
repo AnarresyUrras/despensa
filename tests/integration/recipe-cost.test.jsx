@@ -142,6 +142,13 @@ test('ignores a missing ingredient directly in recipe detail with one click, kee
   expect(screen.getByText('Ingredientes excluidos: 2')).toBeTruthy();
   expect(screen.queryByText('Calcular precio por ración')).toBeNull();
   expect(incomplete.recipeIngredients[2]).toEqual({name:'Butter',qty:1,unit:'EL'});
+  const excluded=container.querySelector('.recipe-cost-exclusions');
+  expect(excluded.open).toBe(true);
+  fireEvent.click(within(excluded).getByRole('button',{name:'Volver a incluir ingrediente 3 en el cálculo del precio: Butter'}));
+  await waitFor(()=>expect(observed).toHaveBeenCalledTimes(2));
+  expect(observed.mock.calls[1][0]).toEqual({mealId:meal.id,index:2,expectedIngredients:[...incomplete.recipeIngredients.slice(0,2),{...incomplete.recipeIngredients[2],ignoreCost:true}],ignoreCost:false});
+  await waitFor(()=>expect(container.querySelector('.recipe-cost')).toBeNull());
+  expect(screen.getByText('Calcular precio por ración')).toBeTruthy();
 });
 test('failed direct ignore leaves the ingredient visible, permits retry, and disables actions during sync',async()=>{
   const incomplete={...meal,recipeIngredients:[...meal.recipeIngredients,{name:'Butter',qty:1,unit:'EL'}]};
@@ -401,4 +408,48 @@ test('resolves a compatible-price dead end directly without changing recipe or r
   expect(save).toHaveBeenCalledOnce();
   expect(save.mock.calls[0][0]).toMatchObject({product:{...product,packUnit:'ml'},offer:{usualCents:140}});
   expect(recipe.recipeIngredients[0]).toEqual({name:'Sahne zum Kochen',qty:100,unit:'ml',productId:id});
+});
+
+
+test('asks for an explicit gram equivalence for a heaped tablespoon, saves product evidence and keeps the original recipe quantity',async()=>{
+  const cocoa={id:'rice',name:'Kakaopulver',packUnit:'g',packSize:200,averageItemGrams:5,recipeSpoonGrams:{el:5,tl:2}};
+  const recipe={...meal,recipeServings:2,recipeIngredients:[{name:'Kakaopulver, ungesüßt, gehäuft',productId:'rice',qty:2,unit:'EL'}]};
+  const knownPricing=new Map([['rice',{usualCents:400,targetCents:0,observations:[]}]]);
+  const save=vi.fn();
+  function Harness(){
+    const [product,setProduct]=useState(cocoa);
+    const current={...data,products:[product],purchases:[]};
+    const context=createRecipeCostContext(current,{householdId:'home',confirmed:true,voided:new Set(),cutoff:date,pricing:knownPricing});
+    return <RecipeCost meal={recipe} context={context} diagnostics onSaveProductPrice={async input=>{
+      save(input);setProduct({...product,recipeSpoonGrams:{...product.recipeSpoonGrams,elHeaped:Number(input.changes.recipeSpoonGrams.elHeaped)}});return true;
+    }} {...locale('es')}/>;
+  }
+  render(<Harness/>);
+  fireEvent.click(screen.getByText('Calcular precio por ración'));
+  fireEvent.click(screen.getByRole('button',{name:/Indicar gramos por EL colmada.*Kakaopulver/u}));
+  const field=screen.getByRole('spinbutton',{name:'Peso de 1 EL colmada (g)'});
+  expect(field.value).toBe('');
+  fireEvent.change(field,{target:{value:'8'}});
+  fireEvent.click(screen.getByRole('button',{name:'Guardar'}));
+  await waitFor(()=>expect(save).toHaveBeenCalledWith(expect.objectContaining({changes:{recipeSpoonGrams:{el:5,tl:2,elHeaped:'8'}}})));
+  expect(screen.getByText(/Estimación: 0,16\s*€ por porción/u)).toBeTruthy();
+  expect(screen.getByText('Incluye pesos de cucharadas')).toBeTruthy();
+  expect(recipe.recipeIngredients[0]).toEqual({name:'Kakaopulver, ungesüßt, gehäuft',productId:'rice',qty:2,unit:'EL'});
+});
+
+
+test('can restore one of several previously excluded ingredients without a valid price or leaving recipe detail',async()=>{
+  const excluded={...meal,recipeIngredients:[{...meal.recipeIngredients[0],ignoreCost:true},{name:'Salz',qty:'nach Geschmack'}]};
+  const save=vi.fn().mockResolvedValue(false);
+  const {container}=render(<RecipeCost meal={excluded} context={context} diagnostics onIgnoreRecipeCost={save} {...locale('es')}/>);
+  expect(container.querySelector('.recipe-cost')).toBeNull();
+  const disclosure=container.querySelector('.recipe-cost-exclusions');
+  expect(disclosure.open).toBe(false);
+  fireEvent.click(within(disclosure).getByText('Ingredientes excluidos: 2'));
+  await waitFor(()=>expect(disclosure.open).toBe(true));
+  fireEvent.click(within(disclosure).getByRole('button',{name:'Volver a incluir ingrediente 1 en el cálculo del precio: Rice'}));
+  await waitFor(()=>expect(save).toHaveBeenCalledWith({mealId:meal.id,index:0,expectedIngredients:excluded.recipeIngredients,ignoreCost:false}));
+  await waitFor(()=>expect(within(disclosure).getByRole('alert')).toBeTruthy());
+  expect(disclosure.open).toBe(true);
+  expect(excluded.recipeIngredients[0].ignoreCost).toBe(true);
 });

@@ -503,13 +503,13 @@ function InventoryContents({
 
                 {scanned && <ScannedStockReview key={scanned.ean} scanned={scanned} effectiveScanLocationId={effectiveScanLocationId} setScanLocationId={setScanLocationId}
                   locations={scanned.normalized ? pantryBarcodeLocations(displayLocations) : displayLocations} scanQty={scanQty} setScanQty={setScanQty} setScanned={setScanned}
-                  saveScanned={saveScanned} connection={consumptionConnection}/>}
+                  saveScanned={saveScanned} connection={consumptionConnection} kitchenLayout={currentKitchen}/>}
               </section>
               {desktopStock && addLocation}
               {desktopStock && addPetLocation}
             </div>
 
-            {existingDraft && !showStockForm && existingPantryStock && <ExistingStockForm {...existingPantryStock} initialProductId={existingDraft.productId} locationId={existingDraft.locationId} onLocationChange={locationId => setExistingDraft(previous => ({ ...previous, locationId }))} onEditPlacement={editExistingPlacement} onEditProduct={productDetail?.renderProductEditor ? (product,trigger) => {
+            {existingDraft && !showStockForm && existingPantryStock && <ExistingStockForm {...existingPantryStock} initialProductId={existingDraft.productId} kitchenLayout={currentKitchen} locationId={existingDraft.locationId} onLocationChange={locationId => setExistingDraft(previous => ({ ...previous, locationId }))} onEditPlacement={editExistingPlacement} onEditProduct={productDetail?.renderProductEditor ? (product,trigger) => {
                 productDetailTrigger.current=trigger;
                 setSelectedProductDetail({id:product.id,name:product.name,edit:true});
               } : undefined} locations={displayLocations.filter(location => existingPantryStock.locations.some(item => item.id === location.id))}

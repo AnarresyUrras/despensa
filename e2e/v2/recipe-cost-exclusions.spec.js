@@ -72,7 +72,15 @@ test('associates an unlinked cost ingredient directly in recipe detail and saves
   await page.reload();await nav(page,'Rezepte');
   await page.locator('.recipe-library-row').filter({hasText:'Fixture direct price association'}).click();
   await expect(detail.locator('.recipe-cost')).toContainText(/Geschätzt 0,80\s*€ pro Portion/u);
-  await expect(detail.locator('.recipe-cost')).toContainText('Ausgeschlossene Zutaten: 2');
+  const excluded=detail.locator('.recipe-cost-exclusions');
+  await expect(excluded.getByText('Ausgeschlossene Zutaten: 2',{exact:true})).toBeVisible();
+  await excluded.getByText('Ausgeschlossene Zutaten: 2',{exact:true}).click();
+  await excluded.getByRole('button',{name:'Zutat 3 wieder in die Preisberechnung einbeziehen: Fixture oil',exact:true}).click();
+  await expect.poll(async()=> (await rows('meal')).find(row=>row.id===id)).toMatchObject({recipeIngredients:[
+    recipeIngredients[0],{...recipeIngredients[1],productId:product.id,reuseMapping:true},{...recipeIngredients[2],ignoreCost:false}
+  ]});
+  await expect(detail.locator('.recipe-cost')).toHaveCount(0);
+  await expect(detail.locator('.recipe-cost-diagnostics')).toBeVisible();
 
   expect(await Promise.all(['stock','shopping','cook','plan','purchase'].map(rows))).toEqual(before);
 });
@@ -299,4 +307,39 @@ test('cost correction opens only the exact ninth ingredient, focuses amount and 
   await expect.poll(async()=> (await rows('meal')).find(row=>row.id===id)?.recipeIngredients).toEqual(recipeIngredients.map((ingredient,i)=>i===8?{...ingredient,qty:1,unit:'Stk'}:ingredient));
   await expect(page.getByRole('button',{name:'Rezept bearbeiten',exact:true})).toBeVisible();
   expect(await Promise.all(['stock','shopping','cook','plan','purchase'].map(rows))).toEqual(before);
+});
+
+
+test('stores a heaped tablespoon gram weight from recipe details, preserves literal EL and recalculates a second recipe after reload',async({page,ownerHousehold:{a,shared}})=>{
+  const rpc=async(action,payload)=>{const {data,error}=await a.client.rpc(action,{p_household_id:shared.id,p_operation_id:randomUUID(),p_payload:payload});expect(error).toBeNull();return data;};
+  const rows=async kind=>{const {data,error}=await a.client.from('household_items').select('data').eq('household_id',shared.id).eq('kind',kind);expect(error).toBeNull();return data.map(row=>row.data);};
+  const location=(await rows('location')).find(row=>row.type==='cabinet').id;
+  const name='Fixture spoon cocoa';
+  const stock=await rpc('create_normalized_manual_stock',{name,ean:'',locationId:location,freezerLayoutId:null,freezerBoxId:null,stockUnit:'packages',packSize:200,packUnit:'g',closed:2,opened:0,openedRemaining:null,remainingEstimated:false,min:0,expiry:''});
+  const product=(await rows('product')).find(row=>row.id===stock.productId);
+  const offer={usualCents:400,targetCents:0,observations:[],usualRetailer:'Rewe'};
+  const initial={...product,averageItemGrams:5,recipeSpoonGrams:{el:5,tl:2}};
+  await rpc('mutate_normalized_catalog_offer',{id:product.id,expectedProduct:product,expectedOffer:null,product:initial,offer});
+  for(const [recipeName,qty] of [['Fixture spoon cocoa two',2],['Fixture spoon cocoa one',1]]){
+    await rpc('mutate_normalized_recipe',{id:randomUUID(),expected:null,changes:{name:recipeName,ingredients:[],recipeServings:1,recipeIngredients:[{name:'Kakaopulver, ungesüßt, gehäuft',qty,unit:'EL',productId:product.id}],recipeSteps:['Cook.']}});
+  }
+  const before=await Promise.all(['stock','shopping','cook','plan','purchase','meal'].map(rows));
+  await signIn(page,a);await nav(page,'Rezepte');
+  await page.locator('.recipe-library-row').filter({hasText:'Fixture spoon cocoa two'}).click();
+  const detail=page.getByRole('article',{name:'Rezeptdetails'});
+  await detail.getByText('Preis pro Portion berechnen',{exact:true}).click();
+  await detail.getByRole('button',{name:'Löffelgewicht angeben (EL, gehäuft): '+name,exact:true}).click();
+  const input=detail.getByLabel('Gewicht für 1 EL, gehäuft (g)',{exact:true});
+  await expect(input).toHaveValue('');
+  await input.fill('8');
+  await detail.locator('.recipe-cost-contextual').getByRole('button',{name:'Speichern',exact:true}).click();
+  await expect.poll(async()=> (await rows('product')).find(row=>row.id===product.id)).toEqual({...initial,recipeSpoonGrams:{el:5,elHeaped:8,tl:2}});
+  await expect(detail.locator('.recipe-cost')).toContainText(/Geschätzt 0,32\s*€ pro Portion/u);
+  await expect(detail.locator('.recipe-cost')).toContainText('Löffelgewichte berücksichtigt');
+  await page.reload();await nav(page,'Rezepte');
+  await page.locator('.recipe-library-row').filter({hasText:'Fixture spoon cocoa one'}).click();
+  await expect(detail.locator('.recipe-cost')).toContainText(/Geschätzt 0,16\s*€ pro Portion/u);
+  expect(await Promise.all(['stock','shopping','cook','plan','purchase','meal'].map(rows))).toEqual(before);
+  const storedOffer=await a.client.from('normalized_catalog_offers').select('data').eq('household_id',shared.id).eq('product_id',product.id).single();
+  expect(storedOffer.error).toBeNull();expect(storedOffer.data.data).toEqual(offer);
 });

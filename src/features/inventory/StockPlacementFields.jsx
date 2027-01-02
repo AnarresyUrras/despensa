@@ -7,9 +7,9 @@ import { FreezerLocationPicker } from '../freezer/FreezerLocationPicker.jsx';
 
 export function StockPlacementFields({ locations, layouts, kitchenLayout, selected, boxId, onSelect, onBox }) {
   const { t, formats } = useInventoryLocale();
-  const groups = pantryLocationOptions(locations, layouts, kitchenLayout, t);
+  const groups = pantryLocationOptions(locations, layouts, kitchenLayout, t, formats.locale);
   const choices = groups.flatMap(group => group.options);
-  const selectedLabel = groups.find(group => group.id === 'mapped')?.options.find(option => option.id === selected)?.name;
+  const selectedLabel = groups.filter(group => group.id.startsWith('wall:')).flatMap(group => group.options).find(option => option.id === selected)?.name;
   const descriptionId = useId();
   return <>
     <div className="inventory-placement-field">

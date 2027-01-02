@@ -37,6 +37,9 @@ test('manual stock selection distinguishes walls, groups unmapped locations, and
   const options = within(selector);
   expect(options.getByRole('option', { name: 'Puzzle wand – Unterschrank 2; Fensterwand – Unterschrank 2 · Schrank 1' }).value).toBe(locations[0].id);
   expect(options.getByRole('option', { name: 'Fensterwand – Unterschrank 2 · Schrank 2' }).value).toBe(locations[1].id);
+  expect(options.getAllByRole('group').map(group => group.getAttribute('label'))).toEqual(['Fensterwand', 'Fensterwand / Puzzle wand', 'Ohne Zuordnung', 'Tiefkühlung']);
+  expect(within(options.getByRole('group', { name: 'Fensterwand' })).getByRole('option').value).toBe(locations[1].id);
+  expect(within(options.getByRole('group', { name: 'Fensterwand / Puzzle wand' })).getByRole('option').value).toBe(locations[0].id);
   expect(within(options.getByRole('group', { name: 'Ohne Zuordnung' })).getByRole('option', { name: 'Keller' }).value).toBe(locations[2].id);
   expect(within(options.getByRole('group', { name: 'Tiefkühlung' })).getByRole('option', { name: 'Gefrierschrank' }).value).toBe(locations[3].id);
   fireEvent.change(selector, { target: { value: locations[1].id } });

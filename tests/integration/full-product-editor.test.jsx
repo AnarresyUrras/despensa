@@ -43,3 +43,17 @@ test('direct correction button for an incompatible measured stock row; no implic
   expect(editPlacement).toHaveBeenCalledWith(stock);
   expect(save).toHaveBeenCalledOnce();
 });
+
+
+test('product editor keeps spoon conversions independent and editable under a compact disclosure',async()=>{
+  const original={...raw,recipeSpoonGrams:{el:5,elHeaped:8}};
+  const [projected]=projectNormalizedOffers([original]);
+  const save=vi.fn().mockResolvedValue(true);
+  render(<FullProductEditor {...props} product={projected} initiallyOpen onSave={save}/>);
+  fireEvent.click(screen.getByText('Löffelgewichte für Rezeptkosten'));
+  expect(screen.getByLabelText('Gewicht für 1 EL, gestrichen (g)').value).toBe('5');
+  fireEvent.change(screen.getByLabelText('Gewicht für 1 EL, gehäuft (g)'),{target:{value:'9'}});
+  fireEvent.click(screen.getByRole('button',{name:'Speichern'}));
+  await waitFor(()=>expect(save).toHaveBeenCalledWith(expect.objectContaining({draft:expect.objectContaining({recipeSpoonGrams:{el:5,elHeaped:'9'}})})));
+  expect(original.recipeSpoonGrams).toEqual({el:5,elHeaped:8});
+});
