@@ -28,3 +28,29 @@ introduced. Stale product/offer snapshots are rejected without overwriting.
 The same editor can be consumed by stock/product detail with
 `fields={{pack:false,weight:true,price:true}}` and the existing confirmed
 catalog action; it does not navigate away or change the global editing state.
+
+## Explicit recipe pack and clove quantities
+
+Recipe-only estimates also accept positive container counts with a single
+unambiguous **per-container** mass or volume written in the ingredient name:
+e.g. `2 Dosen geschälte Tomaten (je ca. 400 g)`, `2 latas (cada lata
+400 g)`, `2 cans (400 g each)`, or `2 bottles (750 ml per bottle)`.
+The example means 800 g, even if the linked catalog product is recorded as
+500 g per pack. Price is prorated on compatible actual package/receipt
+evidence; no catalog metadata, historical receipt, recipe, pantry or cart
+quantity is changed. Approximate qualifiers stay visible on the estimate.
+
+Only explicit terminal per-pack expressions are recognized, with matching
+container nouns when supplied. Bare weights, ranges, conflicting additional
+weights, missing amounts, unsupported measures or mass/volume mismatches
+remain unresolved; **Correct quantity in recipe** opens the normal recipe
+editor instead of silently assigning a new value. The conversion is not used
+by inventory/cooking/shopping or historical freezer value estimates.
+
+The existing optional user-entered average mass now also works for the
+explicit count unit `Zehe/Zehen`, `clove/cloves` or `diente/dientes`.
+For a garlic product with €1.19 per 200 g and a user-confirmed 7 g per
+counted clove, two cloves cost about €0.08. The weight must describe one
+counted clove, not a garlic bulb or package. If missing, the inline prompt
+names that counted unit. Other units (bulbs, slices, spoons) are not treated
+as cloves, and no default weight is inferred.

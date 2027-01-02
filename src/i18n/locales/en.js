@@ -262,6 +262,11 @@ export const en = {
     "category.offer": "Target price reached"
   },
   recipeCost: {
+    "recipePackageMeasure": "Uses package amounts specified in the recipe",
+    "approximatePackageMeasure": "Uses approximate package amounts specified in the recipe",
+    "editQuantity": "Correct quantity in recipe",
+    "editQuantityNamed": "Correct quantity in recipe: {name}",
+
     "averageItemWeight": "Includes average item weights",
     "associate": "Link pantry product",
     "associateNamed": "Link pantry product: {name}",
@@ -2167,6 +2172,10 @@ export const en = {
     'shortages.recipe': 'Recipe: {name}'
   },
   catalog: {
+    'contextual.enterCountWeight': "Enter average weight ({unit})",
+    'contextual.averageCountWeight': "Average weight of one counted unit ({unit}), g",
+    'contextual.averageCountHint': "Enter the weight of one of the counted recipe units ({unit}), not the weight of the package or a whole bulb.",
+
     'contextual.enterWeight': "Enter average item weight",
     'contextual.enterPrice': "Enter usual price",
     'contextual.actionNamed': "{action}: {name}",
