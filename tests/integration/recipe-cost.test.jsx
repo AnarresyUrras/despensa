@@ -1,5 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { expect,test,vi } from 'vitest';
+import { useState } from 'react';
+import { planRecipeStockAssignment } from '../../src/features/recipes/recipeStockAssignment.js';
 import { RecipeCost } from '../../src/features/recipes/RecipeCost.jsx';
 import { MealPlanView } from '../../src/features/meal-planning/MealPlanView.jsx';
 import { TodayMeal } from '../../src/features/dashboard/TodayMeal.jsx';
@@ -77,4 +79,34 @@ test('recipe detail displays a known serving price immediately, without a calcul
   const {container}=render(<RecipeCost meal={meal} context={context} diagnostics {...locale('es')}/>);
   expect(container.querySelector('.recipe-cost')).not.toBeNull();
   expect(screen.queryByText('Calcular precio por ración')).toBeNull();
+});
+
+
+test('direct cost assignment uses the original ingredient index, defaults to recurring, and recalculates without leaving detail',async()=>{
+  const unlinked={...meal,recipeIngredients:[{name:'Salz',qty:'nach Geschmack',unit:''},{name:'Rice',qty:500,unit:'g'}]};
+  const stock=[{id:'rice-stock',productId:'rice',name:'Rice',closed:0,opened:0,packSize:500,packUnit:'g',location:'Pantry'}];
+  const source={...data,products:[{id:'rice',packSize:500,packUnit:'g'}],stock,freezerMeals:[unlinked],purchases:[]};
+  const ctx=createRecipeCostContext(source,{householdId:'home',confirmed:true,voided:new Set(),cutoff:date,pricing:new Map([['rice',{usualCents:300,observations:[]} ]])});
+  const observed=vi.fn();
+  function Harness(){const [current,setCurrent]=useState(unlinked);return <RecipeCost meal={current} context={ctx} diagnostics assignmentStock={stock}
+    onAssignRecipeStock={async request=>{observed(request);const {ingredients}=planRecipeStockAssignment({...source,freezerMeals:[current]},request);setCurrent({...current,recipeIngredients:ingredients});return true;}} {...locale('es')}/>;}
+  const {container}=render(<Harness/>);
+  fireEvent.click(screen.getByText('Calcular precio por ración'));
+  expect(screen.queryByText('Asocia un producto de la despensa')).toBeNull();
+  const associate=screen.getByRole('button',{name:'Asociar producto de la despensa: Rice'});
+  fireEvent.click(associate);
+  let form=within(container.querySelector('.recipe-cost-assignment'));
+  fireEvent.change(form.getByRole('combobox'),{target:{value:'rice-stock'}});
+  expect(form.getByRole('checkbox').checked).toBe(true);
+  expect(observed).not.toHaveBeenCalled();
+  fireEvent.click(form.getByRole('button',{name:'Cancelar'}));
+  expect(observed).not.toHaveBeenCalled();
+  fireEvent.click(associate);
+  form=within(container.querySelector('.recipe-cost-assignment'));
+  fireEvent.change(form.getByRole('combobox'),{target:{value:'rice-stock'}});
+  fireEvent.click(form.getByRole('button',{name:'Guardar'}));
+  await waitFor(()=>expect(observed).toHaveBeenCalledExactlyOnceWith({mealId:meal.id,index:1,expectedIngredients:unlinked.recipeIngredients,stockId:'rice-stock',reuseMapping:true}));
+  await waitFor(()=>expect(container.querySelector('.recipe-cost')).not.toBeNull());
+  expect(screen.queryByText('Calcular precio por ración')).toBeNull();
+  expect(stock[0].closed).toBe(0);
 });

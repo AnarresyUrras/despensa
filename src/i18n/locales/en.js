@@ -262,6 +262,8 @@ export const en = {
     "category.offer": "Target price reached"
   },
   recipeCost: {
+    "associate": "Link pantry product",
+    "associateNamed": "Link pantry product: {name}",
     "ignoreIngredient": "Ignore ingredient for price calculation",
     "ignoreIngredientIndexed": "Ignore ingredient {index} for price calculation: {name}",
     "ingredientExcluded": "Excluded from price",
