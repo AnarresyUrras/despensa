@@ -37,6 +37,8 @@ Migrations are reviewed in Git. Production changes may be applied manually throu
 
 ## Backup and recovery
 
+See the [native-first backup and recovery runbook (#324)](BACKUP_RECOVERY.md) for provider retention, protected local copies, offline integrity verification and the isolated fictional restore rehearsal.
+
 A schema baseline is **not** a data backup. Use the Supabase Dashboard database backup facility if the project's plan provides downloadable backups. Otherwise use a logical database export with a compatible native `pg_dump` client (no Docker required), following the official backup guide. Keep connection credentials out of commands stored in shell history and out of Git; use a secure password prompt or protected credential configuration. A partial CSV export is useful for individual tables but is not a complete restorable database backup.
 
 Database backups do not contain the actual file contents in Supabase Storage. Back up recipe photos and PDFs separately through authorized Storage access, preserving object paths. A complete recovery plan must account for Auth identities, household relationships, database data and corresponding file objects.
