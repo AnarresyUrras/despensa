@@ -259,7 +259,7 @@ test('shows approximate recipe container amounts using the actual stated per-can
     diagnostics onEditRecipeQuantity={edit} {...locale('es')}/>);
   fireEvent.click(screen.getByText('Calcular precio por ración'));
   fireEvent.click(screen.getByRole('button',{name:'Corregir cantidad en la receta: Tomatoes (400 g)'}));
-  expect(edit).toHaveBeenCalledOnce();
+  expect(edit).toHaveBeenCalledWith(0);
   expect(produce.products[0].packSize).toBe(500);
 });
 

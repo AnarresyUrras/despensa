@@ -43,7 +43,7 @@ export function RecipeCost({ meal, context, servings, showBatch = false, diagnos
               {...pricePlan} disabled={assignmentDisabled} onSave={onSaveProductPrice} t={t} formats={formats}/>}
             {(!pricePlan || pricePlan.fields.resolveMismatch) && onEditRecipeQuantity && ['quantity','unit','price'].includes(line.reason) &&
               <Button variant="outline" disabled={assignmentDisabled} aria-label={t('recipeCost.editQuantityNamed',{name:line.name})}
-                onClick={onEditRecipeQuantity}>{t('recipeCost.editQuantity')}</Button>}
+                onClick={()=>onEditRecipeQuantity(line.ingredientIndex)}>{t('recipeCost.editQuantity')}</Button>}
             {canAssign && <RecipeCostStockAssignment key={`assign:${meal.id}:${line.ingredientIndex}`} meal={meal} index={line.ingredientIndex}
               products={context?.data?.products ?? []} stock={context?.data?.stock ?? []} equivalences={equivalences} disabled={assignmentDisabled} onAssign={onAssignRecipeStock} t={t} formats={formats}/>}
             {onIgnoreRecipeCost && Number.isInteger(line.ingredientIndex) && meal.recipeIngredients?.[line.ingredientIndex] &&

@@ -69,7 +69,7 @@ export function ContextualProductPriceEditor({product,fields={pack:true,weight:t
       {product.usualPrice>0 && <small>{t('catalog.detail.usualShort',{price:formats.formatEur(product.usualPrice)})}</small>}
       {fields.pack && <>
         <label>{t('catalog.field.packSize')}<input type="number" min="0.001" step="any" value={values.packSize} onChange={change('packSize')}/></label>
-        <label>{t('catalog.field.unit')}<select value={values.unit} onChange={change('unit')}><option value="">–</option>
+        <label>{t('catalog.field.unit')}<select aria-label={t('catalog.field.unit')} value={values.unit} onChange={change('unit')}><option value="">–</option>
           {[...new Set([...(values.unit?[values.unit]:[]),...allowedUnits])].map(unit=><option key={unit} value={unit}>{unit}</option>)}
         </select></label>
         <small>{t('catalog.contextual.packageHint')}</small>

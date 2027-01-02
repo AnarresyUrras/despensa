@@ -1442,10 +1442,11 @@ function App({ localeCatalogs } = {}) {
           mutationBusy={mutationBusy} adjustmentPending={adjustmentPending}
           planBusy={planBusy} mealBusy={mealBusy}
           reloadCloud={() => loadCloud(household.id, activeUserRef.current)}
-          retryInventoryAdjustment={retryInventoryAdjustment}
+          retryInventoryAdjustment={retryInventoryAdjustment} outboxReviewAvailable={outboxEnabled && !(pendingAdjustmentRef.current?.draft && !pendingAdjustmentRef.current.accepted)}
         />
         {outboxEnabled && household && session?.user?.id && (
           <OutboxReview
+            panelId="sync-recovery-panel"
             key={session.user.id + ':' + household.id}
             read={coordinator.readReviewRecords}
             retry={retryInventoryAdjustment}
@@ -1520,11 +1521,15 @@ function App({ localeCatalogs } = {}) {
             example={showRecipeDemo ? <OnboardingRecipeDemo disabled={guideDisabled}
               onStart={() => setDemoCookingScope(onboarding.key)}/> : null}
             onCreate={async form => {
+              setMessage('');
               const id = await createRecipe(form);
               if (id) setMessage(translateShell('recipes.library.saved'));
               return id;
             }}
-            onSave={saveLibraryRecipe} onDelete={deleteLibraryRecipe}
+            saveNotice={message} onReviewSync={outboxEnabled && adjustmentPending && !(pendingAdjustmentRef.current?.draft && !pendingAdjustmentRef.current.accepted) ? () => {
+              const panel=document.getElementById('sync-recovery-panel');
+              panel?.scrollIntoView?.({block:'start'}); panel?.focus({preventScroll:true});
+            } : undefined} onSave={(original,form)=>{setMessage(''); return saveLibraryRecipe(original,form);}} onDelete={deleteLibraryRecipe}
             onStartCooking={openCookingMode}
             onSetCook={(slot, id, onSaved) => setCook(slot, id, () => {
               setMessage(translateShell('recipes.library.planned'));

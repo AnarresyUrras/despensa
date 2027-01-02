@@ -39,7 +39,7 @@ function safeRecipeLink(value) {
   } catch { return null; }
 }
 
-function RecipeDetail({ meal, fileUrls, onBack, onCook, onPlan, onEdit, onDelete, mutable, deletable, deletionSupported, cookingDisabled, disabled, detailRef, planningPanel, recommendationPanel, recipeCostContext, equivalences, onAssignRecipeStock, onIgnoreRecipeCost, onSaveProductPrice }) {
+function RecipeDetail({ meal, fileUrls, onBack, onCook, onPlan, onEdit, onEditQuantity, onDelete, mutable, deletable, deletionSupported, cookingDisabled, disabled, detailRef, planningPanel, recommendationPanel, recipeCostContext, equivalences, onAssignRecipeStock, onIgnoreRecipeCost, onSaveProductPrice }) {
   const { t, formats } = useAppLocale();
   const structured = meal.recipeIngredients?.length > 0;
   const ingredients = structured ? meal.recipeIngredients : meal.ingredients ?? [];
@@ -57,7 +57,7 @@ function RecipeDetail({ meal, fileUrls, onBack, onCook, onPlan, onEdit, onDelete
       <Button variant="secondary" disabled={disabled || cookingDisabled} onClick={onPlan}><CalendarPlus size={18}/>{t('recipes.library.plan')}</Button>
       <Button variant="outline" disabled={!mutable || disabled} onClick={onEdit}><Pencil size={17}/>{t('recipes.library.edit')}</Button>
     </div>
-    <RecipeCost meal={meal} context={recipeCostContext} showBatch diagnostics equivalences={equivalences} assignmentDisabled={disabled} onAssignRecipeStock={mutable ? onAssignRecipeStock : undefined} onIgnoreRecipeCost={mutable ? onIgnoreRecipeCost : undefined} onSaveProductPrice={mutable ? onSaveProductPrice : undefined} onEditRecipeQuantity={mutable ? onEdit : undefined}/>
+    <RecipeCost meal={meal} context={recipeCostContext} showBatch diagnostics equivalences={equivalences} assignmentDisabled={disabled} onAssignRecipeStock={mutable ? onAssignRecipeStock : undefined} onIgnoreRecipeCost={mutable ? onIgnoreRecipeCost : undefined} onSaveProductPrice={mutable ? onSaveProductPrice : undefined} onEditRecipeQuantity={mutable ? onEditQuantity : undefined}/>
     {planningPanel}
     {recommendationPanel}
     <section className="recipe-library-section">
@@ -89,7 +89,7 @@ function RecipeDetail({ meal, fileUrls, onBack, onCook, onPlan, onEdit, onDelete
 }
 
 export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCreate, onSave, onDelete, onStartCooking, onSetCook,
-  disabled, cookingDisabled, connected, mutable, canDelete = mutable, structured, example, offers = [], day, onAddRecommendedShortages, recipeCostContext, onAssignRecipeStock, onIgnoreRecipeCost, onSaveProductPrice }) {
+  disabled, cookingDisabled, connected, mutable, canDelete = mutable, structured, example, offers = [], day, onAddRecommendedShortages, recipeCostContext, onAssignRecipeStock, onIgnoreRecipeCost, onSaveProductPrice, saveNotice, onReviewSync }) {
   const { t, locale, formats } = useAppLocale();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
@@ -127,6 +127,18 @@ export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCre
   },[selectionRequest,selectedId,detailOpen]);
   const selectedRecommendation = recommendations.find(entry => entry.meal.id === selected?.id);
   const selectedForEdit = editor?.original;
+  const currentForEdit=selectedForEdit && data.freezerMeals.find(meal=>meal.id===selectedForEdit.id);
+  const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'
+    ?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
+  const staleEditor=Boolean(currentForEdit && JSON.stringify(canonical(currentForEdit))!==JSON.stringify(canonical(selectedForEdit)));
+  function reopenCurrent(){
+    if(!currentForEdit || disabled || !staleEditor || !window.confirm(t('recipes.library.confirmReopen')))return;
+    const index=editor.focusIngredientIndex;
+    // Do not jump to a different ingredient if the remote list was reordered.
+    const sameIngredient=Number.isInteger(index) && currentForEdit.recipeIngredients?.[index]?.name===selectedForEdit.recipeIngredients?.[index]?.name;
+    setEditor({mode:'edit',original:structuredClone(currentForEdit),version:(editor.version??0)+1,
+      ...(sameIngredient?{focusIngredientIndex:index}:{})});
+  }
   const canWrite = mutable && !disabled;
   const activeCooks = data.cooks ?? [];
   const currentCooks = selected ? activeCooks.filter(entry => entry.mealId === selected.id) : [];
@@ -178,9 +190,9 @@ export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCre
   }
 
   return <div className={`recipe-library${detailOpen ? ' recipe-library-open' : ''}`}>
-    {editor ? <RecipeLibraryForm key={selectedForEdit?.id ?? editor.mode} meal={selectedForEdit} meals={recipes} stock={stock}
+    {editor ? <RecipeLibraryForm key={(selectedForEdit?.id ?? editor.mode)+':'+(editor.version??0)} meal={selectedForEdit} meals={recipes} stock={stock}
       connected={connected} normalized={data.storageVersion === 2} structured={structured}
-      importPdf={editor.mode === 'import'} disabled={disabled || !mutable} onSave={save} onCancel={() => setEditor(null)}/> : <>
+      importPdf={editor.mode === 'import'} focusIngredientIndex={editor.focusIngredientIndex} saveNotice={saveNotice} onReviewSync={onReviewSync} onReopenCurrent={!disabled && staleEditor ? reopenCurrent : undefined} disabled={disabled || !mutable} onSave={save} onCancel={() => setEditor(null)}/> : <>
       <div className="page-title recipe-library-heading">
         <div><h1>{t('recipes.library.heading')}</h1><p>{t('recipes.library.subtitle')}</p></div>
         <div className="recipe-library-actions">
@@ -219,6 +231,7 @@ export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCre
         {selected && <div className="recipe-library-side">
           <RecipeDetail meal={selected} equivalences={collectRecipeEquivalences(data.freezerMeals)} onAssignRecipeStock={onAssignRecipeStock} onIgnoreRecipeCost={onIgnoreRecipeCost} onSaveProductPrice={onSaveProductPrice} recipeCostContext={recipeCostContext} fileUrls={fileUrls} onBack={() => { onSelect(null); setPlanning(null); }} onCook={cook}
             onPlan={() => setPlanning({ mealId: selected.id, cook: false })} onEdit={() => setEditor({ mode: 'edit', original: structuredClone(selected) })}
+            onEditQuantity={index => setEditor({ mode: 'edit', original: structuredClone(selected), focusIngredientIndex:index })}
             onDelete={remove} mutable={mutable} deletionSupported={canDelete} deletable={canDelete && canDeleteRecipe(data, selected)}
             disabled={disabled} cookingDisabled={cookingDisabled} detailRef={detailRef}
             recommendationPanel={selectedRecommendation && <RecommendationDetail key={selected.id} recommendation={selectedRecommendation}
