@@ -52,3 +52,7 @@ configuration, not delete accounts or alter application RLS.
 References: [Before User Created Hook](https://supabase.com/docs/guides/auth/auth-hooks/before-user-created-hook),
 [Auth Hooks and permissions](https://supabase.com/docs/guides/auth/auth-hooks),
 [Auth configuration](https://supabase.com/docs/guides/auth/general-configuration).
+
+See [BETA_PILOT.md](BETA_PILOT.md) for the proposed opt-in cohort, localized
+getting-started guidance, feedback process and go/no-go checklist. That
+preparation does not activate admission or authorize invitations.

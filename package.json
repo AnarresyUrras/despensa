@@ -7,9 +7,9 @@
     "node": "24.x"
   },
   "scripts": {
-    "predev": "node scripts/prepare-receipt-ocr-assets.mjs && node scripts/prepare-paddle-ocr-assets.mjs",
+    "predev": "node scripts/prepare-receipt-ocr-assets.mjs && node scripts/prepare-paddle-ocr-assets.mjs && node scripts/prepare-third-party-notices.mjs",
     "dev": "vite --host 0.0.0.0",
-    "prebuild": "node scripts/prepare-receipt-ocr-assets.mjs && node scripts/prepare-paddle-ocr-assets.mjs",
+    "prebuild": "node scripts/prepare-receipt-ocr-assets.mjs && node scripts/prepare-paddle-ocr-assets.mjs && node scripts/prepare-third-party-notices.mjs",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
     "test": "vitest run",
