@@ -1,3 +1,4 @@
+import { alphabeticalLabels } from '../../utils/alphabetical.js';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDownAZ, ArrowLeft, ArrowUpAZ, BookOpen, CalendarPlus, ChefHat, ChevronRight, CookingPot, ExternalLink, FileText, FileUp, Fish, ListFilter, Pencil, Plus, Search, Soup, Trash2, UsersRound, Utensils } from 'lucide-react';
 import { Button } from '../../components/ui/Button.jsx';
@@ -104,7 +105,7 @@ export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCre
   const handledSelection=useRef(null);
   useEffect(() => { if (planning) planRef.current?.focus(); }, [planning]);
   const recipes = libraryRecipes(data.freezerMeals, '', '', 'asc', locale);
-  const categories = [...new Set(recipes.map(meal => meal.category).filter(Boolean))].sort((a, b) => categoryLabel(a, t).localeCompare(categoryLabel(b, t), locale));
+  const categories = alphabeticalLabels(new Set(recipes.map(meal => meal.category).filter(Boolean)), locale, category => categoryLabel(category, t));
   const matching = libraryRecipes(recipes, query, category, sort, locale);
   const servings = recipeServingCount(recommendationSettings.servings);
   const validServings = !recommendationSettings.servings || servings !== null;

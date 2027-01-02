@@ -1,3 +1,4 @@
+import { alphabetical } from '../../utils/alphabetical.js';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { LocationSelect } from '../../components/ui/LocationSelect.jsx';
 import { STOCK_UNITS, CATALOG_UNITS } from '../../constants/units.js';
@@ -39,7 +40,7 @@ export function ReviewedReceiptLine({ item, items, data, onChange, t: translator
       <label>{t('receipts.line.shopping')}<select value={item.shopping?.id ?? ''} onChange={event => selectShopping(event.target.value)}>
         <option value="">{t('receipts.line.noShopping')}</option>
         {item.shopping && !shopping.some(entry => entry.id === item.shopping.id) && <option value={item.shopping.id}>{t('receipts.line.unavailableNamed', { name: item.shopping.name })}</option>}
-        {shopping.map(entry => <option key={entry.id} value={entry.id}>{t('receipts.line.shoppingOption', { name: entry.name, count: formats.formatNumber(entry.qty, { maximumSignificantDigits: 17, useGrouping: false }), unit: entry.unit || '' })}</option>)}
+        {alphabetical(shopping, formats.locale).map(entry => <option key={entry.id} value={entry.id}>{t('receipts.line.shoppingOption', { name: entry.name, count: formats.formatNumber(entry.qty, { maximumSignificantDigits: 17, useGrouping: false }), unit: entry.unit || '' })}</option>)}
       </select></label>
       <label>{t('receipts.line.stockProduct')}<select value={target.stockId ?? 'new'} disabled={!!item.shopping?.stockId}
         onChange={event => {
@@ -48,7 +49,7 @@ export function ReviewedReceiptLine({ item, items, data, onChange, t: translator
         }}>
         <option value="new">{t('receipts.line.newProduct')}</option>
         {target.stockId && !selectedStock && <option value={target.stockId}>{t('receipts.line.unavailable')}</option>}
-        {data.stock.map(entry => <option key={entry.id} value={entry.id}>{entry.expiry ? t('receipts.line.stockOptionExpiry', { name: entry.name, location: entry.location, date: entry.expiry }) : t('receipts.line.stockOption', { name: entry.name, location: entry.location })}</option>)}
+        {alphabetical(data.stock, formats.locale).map(entry => <option key={entry.id} value={entry.id}>{entry.expiry ? t('receipts.line.stockOptionExpiry', { name: entry.name, location: entry.location, date: entry.expiry }) : t('receipts.line.stockOption', { name: entry.name, location: entry.location })}</option>)}
       </select></label>
       {!target.stockId ? <>
         <label>{t('receipts.line.name')}<input value={target.name} onChange={event => setTarget({ name: event.target.value })}/></label>

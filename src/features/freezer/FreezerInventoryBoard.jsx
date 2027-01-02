@@ -1,3 +1,4 @@
+import { alphabetical } from '../../utils/alphabetical.js';
 import { freezerQuantity, useFreezerLocale } from './freezerLocale.js';
 import { Fragment } from 'react';
 import { ChevronDown, CookingPot, Package, Snowflake } from 'lucide-react';
@@ -36,7 +37,7 @@ function InventoryColumn({ column, name, isEditing, renderMeal, revealMatches })
       {empty ? <div className="freezer-level-placeholder"><Package size={18} aria-hidden="true"/><span>{t('freezer.item.noMeals')}</span></div> :
         <div className="freezer-level-meals">
           {entries.map(entry => <Fragment key={entry.meal.id}>{renderMeal(entry, column.id)}</Fragment>)}
-          {column.stock.map(entry => <FrozenIngredientCard key={entry.product.id} {...entry}/>)}
+          {alphabetical(column.stock, formats.locale, entry => entry.product.name, entry => entry.product.id).map(entry => <FrozenIngredientCard key={entry.product.id} {...entry}/>)}
         </div>}
     </details>
   </section>;
@@ -88,7 +89,7 @@ function LooseSection({ column, revealMatches, isEditing, renderMeal, revealKey 
       <div className="freezer-inventory-loose-grid">
         {column.entries.filter(entry => !isEditing(entry.meal.id)).map(entry =>
           <Fragment key={entry.meal.id}>{renderMeal(entry, column.id)}</Fragment>)}
-        {column.stock.map(entry => <FrozenIngredientCard key={entry.product.id} {...entry}/>)}
+        {alphabetical(column.stock, formats.locale, entry => entry.product.name, entry => entry.product.id).map(entry => <FrozenIngredientCard key={entry.product.id} {...entry}/>)}
       </div>
     </details>
   </section>;
@@ -97,7 +98,7 @@ function LooseSection({ column, revealMatches, isEditing, renderMeal, revealKey 
 // A recipe may appear in several physical columns; an edit form must not.
 // Keep the editor outside the projection and always pass the original record.
 export function FreezerInventoryBoard({ layouts, meals, stock = [], isEditing, renderMeal, location = 'all', revealMatches = false, filterKey = 'all' }) {
-  const { t } = useFreezerLocale();
+  const { t, formats } = useFreezerLocale();
   const { freezers, loose } = filterFreezerInventory(projectFreezerInventory(layouts, meals, stock), location);
   // Reopen groups when the actual filter changes, even when every meal still
   // matches. Quantity updates do not reset manually folded groups.
@@ -108,7 +109,7 @@ export function FreezerInventoryBoard({ layouts, meals, stock = [], isEditing, r
       {renderMeal({ meal }, 'editing')}
     </Fragment>)}
     {freezers.length > 0 && <div className="freezer-inventory-primary">
-      {freezers.map(freezer => <FreezerSection key={freezer.id} freezer={freezer} revealKey={revealKey}
+      {alphabetical(freezers, formats.locale).map(freezer => <FreezerSection key={freezer.id} freezer={freezer} revealKey={revealKey}
         isEditing={isEditing} renderMeal={renderMeal} revealMatches={revealMatches}/>)}
     </div>}
     {loose.length > 0 && <div className="freezer-inventory-secondary">

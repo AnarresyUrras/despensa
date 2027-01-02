@@ -1,3 +1,4 @@
+import { alphabetical } from '../../utils/alphabetical.js';
 import { inventoryQuantity, useInventoryLocale } from './inventoryLocale.js';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Pencil } from 'lucide-react';
@@ -218,7 +219,7 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
   </>;
   const wallSelector = wall && (
           <div className="kitchen-wall-selector" role="group" aria-label={t('inventory.kitchen.chooseWall')}>
-            {walls.map(candidate => (
+            {alphabetical(walls, formats.locale).map(candidate => (
               <button key={candidate.id} type="button" className="secondary" aria-pressed={candidate.id === wall.id}
                 data-search-match={searching && candidate.matchCount > 0}
                 disabled={assignmentSaving} onClick={() => {
@@ -264,7 +265,7 @@ export function KitchenLayoutView({ layout: savedLayout, isPreview = true, group
           else clearSelection();
         }}>
         <option value="">{pickerLabel}</option>
-        {storageFurniture.map(item => <option key={item.id} value={item.id}>
+        {alphabetical(storageFurniture, formats.locale).map(item => <option key={item.id} value={item.id}>
           {kitchenFurnitureName(wall.name, item.name)} · {locationLabel(item)}{matchLabel(item)}
         </option>)}
       </select>

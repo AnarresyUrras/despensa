@@ -1,3 +1,4 @@
+import { alphabetical } from '../../utils/alphabetical.js';
 import { pantryBarcodeLocations } from './normalizedBarcodeStock.js';
 import { ExistingStockForm } from './ExistingStockForm.jsx';
 import { useAppLocale } from '../../i18n/appLocale.js';
@@ -75,7 +76,7 @@ function InventoryContents({
     if (virtual && cat.id === STOCK_FREEZER_OPTION) return t('inventory.location.frozenStock');
     return displayNames.get(cat.id) ?? locationDisplayName(cat, t);
   };
-  const displayGroups = stockGroups.map(group => ({ ...group, cat: { ...group.cat,
+  const displayGroups = alphabetical(stockGroups, formats.locale, groupName, group => group.cat.id).map(group => ({ ...group, cat: { ...group.cat,
     name: groupName(group), canonicalName: locationDisplayName(group.cat, t) } }));
   const editFields = fields ?? stockFields(baseLocations, t);
   const [existingDraft, setExistingDraft] = useState(null);
@@ -94,7 +95,7 @@ function InventoryContents({
   const isExactEntry = product => exactNameKey(product.name) === exactNameKey(entryQuery) || product.ean === entryQuery;
   const barcodeMatches = entryUnified && showStockForm && entryQuery
     ? entryCatalog.filter(product => product.ean?.includes(entryQuery) || isExactEntry(product)) : [];
-  const entryCandidates = [...new Map([...entryMatches, ...barcodeMatches].map(product => [product.id, product])).values()]
+  const entryCandidates = alphabetical(new Map([...entryMatches, ...barcodeMatches].map(product => [product.id, product])).values(), formats.locale)
     .sort((a, b) => Number(isExactEntry(b)) - Number(isExactEntry(a)));
   const exactEntryMatch = entryCandidates.some(isExactEntry);
   const [renameDraft, setRenameDraft] = useState(null);
@@ -126,7 +127,7 @@ function InventoryContents({
   const activeFilterCount = Number(selectedLocation !== 'all') + Number(statusFilter !== 'all');
   const filtering = Boolean(search) || activeFilterCount > 0;
   const { visibleGroups, matchCount } = filterInventoryGroups(stockGroups, {
-    search, location: selectedLocation, status: statusFilter, isEditing
+    search, location: selectedLocation, status: statusFilter, isEditing, locale: formats.locale
   });
 
   function submitStock(event) {
@@ -224,7 +225,7 @@ function InventoryContents({
             <span className="inventory-filter-label">{t('inventory.filter.byLocation')}</span>
             <select value={selectedLocation} onChange={event => setLocationFilter(event.target.value)}>
               <option value="all">{t('inventory.filter.allLocations')}</option>
-              {stockGroups.map(group => (
+              {alphabetical(stockGroups, formats.locale, groupName, group => group.cat.id).map(group => (
                 <option key={group.cat.id} value={`location:${group.cat.id}`}>{groupName(group)}</option>
               ))}
             </select>
@@ -263,7 +264,7 @@ function InventoryContents({
       )}
 
       <div className="inventory-locations-grid">
-      {visibleGroups.map(({ cat, items, virtual }) => {
+      {alphabetical(visibleGroups, formats.locale, groupName, group => group.cat.id).map(({ cat, items, virtual }) => {
         const editing = items.some(item => isEditing(item.id));
         const compactCabinet = kitchenActive && selectedLocation === `location:${cat.id}`;
         const canAddToCabinet = entryUnified && compactCabinet && !virtual &&

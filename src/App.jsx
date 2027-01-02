@@ -917,7 +917,7 @@ function App({ localeCatalogs } = {}) {
     locations, effectiveScanLocationId, needs, cookBySlot, stockGroups
   } = useHouseholdSelectors({
     data, search, mealSort, mealCat, mealStatus,
-    todayStr, spendMonth, scanLocationId, expenseVoids: expenseVoids.ids
+    todayStr, spendMonth, scanLocationId, expenseVoids: expenseVoids.ids, locale: locale.locale
   });
 
   const recipeCostContext = useMemo(() => data.storageVersion === 2 ? (createRecipeCostContext(confirmedData, {

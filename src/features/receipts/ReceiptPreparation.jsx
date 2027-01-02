@@ -1,3 +1,4 @@
+import { alphabeticalLabels } from '../../utils/alphabetical.js';
 import { paddleReaderCompatible, paddleReaderAvailable, readPaddleReceipt } from '../../services/receipts/paddleReceiptReader.js';
 import { supportedReceiptParsers } from '../../domain/receipts/parsers/registry.js';
 import { useAppLocale } from '../../i18n/appLocale.js';
@@ -550,7 +551,7 @@ export function ReceiptPreparation({
           {result && normalized && operationId===null && !pending && <div>
             <label>{t('receipts.review.format')}<select value={requestedFormat} disabled={locked} onChange={event=>setRequestedFormat(event.target.value)}>
               <option value="">{t('receipts.review.automatic')}</option>
-              {supportedReceiptParsers.map(retailer=><option key={retailer} value={retailer}>{retailer}</option>)}
+              {alphabeticalLabels(supportedReceiptParsers, formats.locale).map(retailer=><option key={retailer} value={retailer}>{retailer}</option>)}
             </select></label>
             <button type="button" className="secondary" disabled={locked}
               onClick={reparseFormat}>{t('receipts.review.reparse')}</button>
