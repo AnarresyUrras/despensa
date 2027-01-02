@@ -35,10 +35,10 @@ export function RecipeCost({ meal, context, servings, showBatch = false, diagnos
           const canAssign = onAssignRecipeStock && Number.isInteger(line.ingredientIndex) && meal.recipeIngredients?.[line.ingredientIndex];
           return <li key={line.ingredientIndex ?? index}><span>{line.name}</span>
             {(!canAssign || line.reason !== 'product') && <small>{t('recipeCost.reason.' + (line.reason ?? 'price'))}</small>}
-            {canAssign && <RecipeCostStockAssignment key={`${meal.id}:${line.ingredientIndex}`} meal={meal} index={line.ingredientIndex}
+            {canAssign && <RecipeCostStockAssignment key={`assign:${meal.id}:${line.ingredientIndex}`} meal={meal} index={line.ingredientIndex}
               stock={assignmentStock} equivalences={equivalences} disabled={assignmentDisabled} onAssign={onAssignRecipeStock} t={t} formats={formats}/>}
             {onIgnoreRecipeCost && Number.isInteger(line.ingredientIndex) && meal.recipeIngredients?.[line.ingredientIndex] &&
-              <IgnoreCostAction key={`${meal.id}:${line.ingredientIndex}`} meal={meal} index={line.ingredientIndex}
+              <IgnoreCostAction key={`ignore:${meal.id}:${line.ingredientIndex}`} meal={meal} index={line.ingredientIndex}
                 disabled={assignmentDisabled} onIgnore={onIgnoreRecipeCost} t={t} formats={formats}/>}
           </li>;
         })}</ul>

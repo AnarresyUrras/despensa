@@ -165,3 +165,17 @@ test('direct cost exclusion rejects stale ingredient snapshots and preserves rec
   expect(planRecipeCostExclusion(data,{mealId:meal.id,index:1,expectedIngredients:before.recipeIngredients,ignoreCost:true}).ingredients)
     .toEqual([before.recipeIngredients[0],{...before.recipeIngredients[1],ignoreCost:true}]);
 });
+
+test('multiple unresolved rows retain distinct assignment and ignore controls during rerender',()=>{
+  const incomplete={...meal,recipeIngredients:[{name:'Salz',qty:'nach Geschmack',unit:''},{name:'Rice',qty:500,unit:'g'},{name:'Oil',qty:10,unit:'ml'}]};
+  const props={meal:incomplete,context,diagnostics:true,onAssignRecipeStock:vi.fn(),onIgnoreRecipeCost:vi.fn(),...locale('es')};
+  const {rerender}=render(<RecipeCost {...props}/>);
+  fireEvent.click(screen.getByText('Calcular precio por ración'));
+  for(const disabled of [true,false,true,false]){
+    rerender(<RecipeCost {...props} assignmentDisabled={disabled}/>);
+    for(const [index,name] of [[2,'Rice'],[3,'Oil']]){
+      expect(screen.getAllByRole('button',{name:'Asociar producto de la despensa: '+name,exact:true})).toHaveLength(1);
+      expect(screen.getAllByRole('button',{name:'Ignorar ingrediente '+index+' para el cálculo del precio: '+name,exact:true})).toHaveLength(1);
+    }
+  }
+});
