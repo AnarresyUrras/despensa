@@ -59,9 +59,10 @@ test('one flyer and one promotions panel survive unrelated product changes and c
  };
  const {rerender}=render(<OffersView {...properties(source)}/>);
  const singlePanel=()=>{
-   expect(screen.getAllByRole('region',{name:'Prospekte prüfen (Pilot)',exact:true})).toHaveLength(1);
+   expect(document.querySelectorAll('.flyer-review')).toHaveLength(1);
    expect(document.querySelectorAll('.active-promotions')).toHaveLength(1);
  };
+ fireEvent.click(screen.getByRole('button',{name:'Aktuelle Angebote',exact:true}));
  singlePanel();
  const row=await open();fill('Preisbedingung','unconditional',row);fireEvent.click(row.getByRole('checkbox'));fireEvent.click(row.getByRole('button',{name:'Geprüftes Angebot vergleichen'}));
  const reference=()=>row.getByRole('checkbox',{name:/Fixture shop/u});
@@ -70,22 +71,25 @@ test('one flyer and one promotions panel survive unrelated product changes and c
  // remount the open reader nor duplicate its adjacent active promotions panel.
  rerender(<OffersView {...properties({...source,products:[other,product]})}/>);
  singlePanel();expect(reference().checked).toBe(true);expect(row.getByLabelText('Produktbezeichnung',{exact:true}).value).toBe('Fixture milk');
+ const tracking=()=>fireEvent.click(screen.getByRole('button',{name:'Preise verfolgen',exact:true}));
+ const showPromotions=()=>fireEvent.click(screen.getByRole('button',{name:'Aktuelle Angebote',exact:true}));
+ tracking();
  const detail=within(screen.getByRole('region',{name:'Details: Fixture milk'}));
  const begin=()=>{
    fireEvent.click(detail.getByRole('button',{name:'Packungsgrößen früherer Einkäufe korrigieren'}));
    return within(detail.getByRole('form',{name:'Packungsgrößen früherer Einkäufe korrigieren'}));
  };
- let form=begin();fireEvent.click(form.getByRole('button',{name:'Abbrechen'}));expect(onSubmit).not.toHaveBeenCalled();expect(reference().checked).toBe(true);
+ let form=begin();fireEvent.click(form.getByRole('button',{name:'Abbrechen'}));expect(onSubmit).not.toHaveBeenCalled();showPromotions();expect(reference().checked).toBe(true);tracking();
  const submit=form=>{
    fireEvent.click(form.getByRole('checkbox'));fill('Korrigierte Packungsgröße','500',form);
    fireEvent.click(form.getByRole('button',{name:'Ausgewählte Kaufzeilen korrigieren'}));
-   singlePanel();expect(row.queryByRole('checkbox',{name:/Fixture shop/u})).toBeNull();
+   showPromotions();singlePanel();expect(row.queryByRole('checkbox',{name:/Fixture shop/u})).toBeNull();
    expect(row.getByLabelText('Produktbezeichnung',{exact:true}).value).toBe('Fixture milk');
  };
  form=begin();submit(form);await act(async()=>finish(false));
- expect(reference().checked).toBe(false);expect(form.getByRole('alert')).toBeTruthy();
+ expect(reference().checked).toBe(false);tracking();expect(form.getByRole('alert')).toBeTruthy();
  fireEvent.click(form.getByRole('button',{name:'Abbrechen'}));
- fireEvent.click(reference());form=begin();submit(form);
+ showPromotions();fireEvent.click(reference());tracking();form=begin();submit(form);
  await act(async()=>finish(true));expect(row.queryByRole('checkbox',{name:/Fixture shop/u})).toBeNull();
  rerender(<OffersView {...properties(corrected)}/>);
  singlePanel();expect(reference().checked).toBe(false);expect(reference().parentElement.textContent).toMatch(/3,96.*\/ 2 l/u);
