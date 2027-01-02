@@ -51,6 +51,7 @@ test('marks and unmarks a linked restock without allowing generic quantity or re
     mode: 'check', shopping: listItem, expectedCheck: null, checked: true
   });
   rerender(snapshot({ shopping: [listItem, mark] }));
+  fireEvent.click(screen.getByRole('button', { name: /^Erledigt \d+$/ }));
   expect(button('Beans abhaken aufheben').getAttribute('aria-pressed')).toBe('true');
   fireEvent.click(button('Beans abhaken aufheben'));
   expect(runInventoryWorkflow).toHaveBeenLastCalledWith('mutate_normalized_restock_shopping_item', {
@@ -60,6 +61,7 @@ test('marks and unmarks a linked restock without allowing generic quantity or re
 
 test('reviews a partial purchase against the exact normalized placement, without needing package size or price', () => {
   const { runInventoryWorkflow } = setup(snapshot({ shopping: [listItem, mark] }));
+  fireEvent.click(screen.getByRole('button', { name: /^Erledigt \d+$/ }));
   expect(button('Kauf erfassen').disabled).toBe(false);
   fireEvent.click(button('Kauf erfassen'));
   const form = screen.getByRole('form', { name: 'Manuellen Einkauf erfassen' });

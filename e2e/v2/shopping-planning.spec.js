@@ -1,3 +1,4 @@
+import { revealCompleted } from '../shopping-disclosure.mjs';
 import { randomUUID } from 'node:crypto';
 import { test, expect, signIn, nav } from './fixture.mjs';
 
@@ -51,6 +52,7 @@ test('v2 shopping: add, rename, change quantity, check, uncheck, delete and clea
   await button(page, 'Basmatireis Menge verringern').click();
   await expect(item(page, 'Basmatireis').locator('.shopping-row-quantity')).toHaveText('3');
   await button(page, 'Basmatireis abhaken').click();
+  await revealCompleted(page);
   await expect(button(page, 'Basmatireis abhaken aufheben')).toHaveAttribute('aria-pressed', 'true');
   await button(page, 'Basmatireis abhaken aufheben').click();
   await expect(button(page, 'Basmatireis abhaken')).toHaveAttribute('aria-pressed', 'false');
@@ -62,6 +64,7 @@ test('v2 shopping: add, rename, change quantity, check, uncheck, delete and clea
   await addItem(page, 'Bohnen');
   await addItem(page, 'Hafer');
   await button(page, 'Bohnen abhaken').click();
+  await revealCompleted(page);
   await expect(button(page, 'Bohnen abhaken aufheben')).toBeEnabled();
   page.once('dialog', dialog => dialog.accept());
   await button(page, 'Erledigtes aufräumen (1)').click();
@@ -92,12 +95,14 @@ test('v2 shopping updates immediately in another signed-in browser without manua
     expect((await rows(shopping(a.client, shared.id))).some(row => row.data.name === 'Fictional unsaved draft')).toBe(false);
     await peerDraft.clear();
     await button(peer, 'Geteilte Linsen abhaken').click();
+    await revealCompleted(page);
     await expect(button(page, 'Geteilte Linsen abhaken aufheben')).toHaveAttribute('aria-pressed', 'true', { timeout: 10_000 });
     expect(pageNavigations).toEqual([]);
     expect(peerNavigations).toEqual([]);
     expect(await rows(shopping(c.client, shared.id))).toEqual([]);
     await peer.reload();
     await nav(peer, 'Einkaufsliste');
+    await revealCompleted(peer);
     await expect(button(peer, 'Geteilte Linsen abhaken aufheben')).toHaveAttribute('aria-pressed', 'true');
   } finally {
     await peerContext.close();
@@ -140,6 +145,7 @@ test('v2 consumption alert adds linked restock; check/uncheck leaves stock uncha
 
   await nav(page, 'Einkaufsliste');
   await button(page, 'Vorratsbohnen abhaken').click();
+  await revealCompleted(page);
   await expect(button(page, 'Vorratsbohnen abhaken aufheben')).toBeEnabled();
   expect(await stockCount()).toBe(3);
   await button(page, 'Vorratsbohnen abhaken aufheben').click();
@@ -215,10 +221,21 @@ test('v2 shopping checkoffs keep the current viewport while rows change groups',
   await expect(target).toBeInViewport();
   const before = await scrollY();
   await target.click();
-  await expect(checked).toBeEnabled();
-  await expect(checked).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Erledigt 1' })).toHaveAttribute('aria-expanded', 'false');
+  await expect(checked).toHaveCount(0);
   await expect(next).toBeInViewport();
   await expect.poll(scrollY).toBeLessThan(before + 160);
+  const scanner = button(page, 'Kassenbon scannen');
+  await expect(scanner).toBeInViewport();
+  await expect(page.getByText('Foto oder PDF', { exact: true })).toBeVisible();
+  await scanner.click();
+  const capture = page.getByRole('dialog', { name: 'Kassenbon scannen', exact: true });
+  await expect(capture.getByLabel('PDF-Rechnung importieren')).toHaveCount(1);
+  await button(capture, 'Abbrechen').click();
+  await expect(capture).toHaveCount(0);
+  await revealCompleted(page);
+  await expect(checked).toBeEnabled();
+  await expect(checked).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(async () => (await rows(shopping(a.client, shared.id))).filter(row => row.data.done).length).toBe(1);
 
   await checked.scrollIntoViewIfNeeded();

@@ -29,6 +29,7 @@ describe('UX-04 shopping progress', () => {
     click(screen.getByRole('button', { name: 'Fictional oats abhaken' }));
     expectProgress(1, 2);
     expect(overview().getByText('1 noch offen')).toBeTruthy();
+    click(screen.getByRole('button', { name: /^Erledigt \d+$/ }));
     click(screen.getByRole('button', { name: 'Fictional oats abhaken aufheben' }));
     expectProgress(0, 2);
   });
@@ -38,6 +39,7 @@ describe('UX-04 shopping progress', () => {
     click(screen.getByRole('button', { name: 'Fictional oats abhaken' }));
     expectProgress(1, 1);
     expect(overview().getByText('Alle Produkte erledigt.')).toBeTruthy();
+    click(screen.getByRole('button', { name: /^Erledigt \d+$/ }));
     click(screen.getByText('Erledigtes aufräumen (1)'));
     expect(overview().getByText('Noch keine Produkte auf der Liste.')).toBeTruthy();
     expect(state().shopping).toEqual([]);
@@ -50,6 +52,7 @@ describe('UX-04 shopping progress', () => {
     click(screen.getByRole('button', { name: 'Fictional rice abhaken' }));
     expectProgress(1, 1);
     expect(state().stock[0].closed).toBe(0);
+    click(screen.getByRole('button', { name: /^Erledigt \d+$/ }));
     expect(screen.getByRole('button', { name: 'Kauf erfassen' }).disabled).toBe(false);
     expect(overview().queryByText('Abgehakt ist nicht automatisch gekauft.')).toBeNull();
     expect(screen.getByText('Kauf noch nicht bestätigt.')).toBeTruthy();

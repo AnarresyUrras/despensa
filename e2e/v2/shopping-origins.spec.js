@@ -1,3 +1,4 @@
+import { revealCompleted } from '../shopping-disclosure.mjs';
 import { randomUUID } from 'node:crypto';
 import { expect, nav, signIn, test } from './fixture.mjs';
 
@@ -153,6 +154,7 @@ test('mixed cleanup leaves a checked restock untouched and two confirmations ful
   await button(stockCard, 'Auf die Einkaufsliste').click();
   await nav(page, 'Einkaufsliste');
   await button(page, name+' abhaken').click();
+  await revealCompleted(page);
   await expect(button(page, name+' abhaken aufheben')).toBeEnabled();
   await addManual(page, 'Fixture completed manual');
   await addManual(page, 'Fixture pending manual');

@@ -47,6 +47,7 @@ test('confirms a partial then complete purchase, recalculates recipe stock and p
 test('does not buy when checked or when the review is cancelled', () => {
   renderApp(initial, 'Einkaufsliste');
   click(screen.getByRole('button', { name: 'Beans abhaken' }));
+  click(screen.getByRole('button', { name: /^Erledigt \d+$/ }));
   expect(state().stock).toEqual([]);
   openNew();
   type(form().getByLabelText(/Gekaufte Einheiten/), '5');
@@ -59,6 +60,7 @@ test('reviews linked minimum-stock purchases, preserves the real residual need a
   const view = renderApp({ ...initial, cooks: [], shopping: [],
     stock: [{ id: 'existing', name: 'Beans', closed: 1, opened: 0, min: 5, unit: 'Dosen', location: 'Cans shelf' }] }, 'Einkaufsliste');
   click(screen.getByRole('button', { name: 'Beans abhaken' }));
+  click(screen.getByRole('button', { name: /^Erledigt \d+$/ }));
   click(screen.getByRole('button', { name: 'Kauf erfassen' }));
   expect(form().queryByLabelText('Produkt im Vorrat')).toBeNull();
   expect(form().getByRole('button', { name: 'Einkauf bestätigen' }).disabled).toBe(true);

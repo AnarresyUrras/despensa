@@ -402,14 +402,13 @@
 .shopping-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "progress" "add" "list" "receipt";
+  grid-template-areas: "progress" "add" "list";
   gap: var(--space-3);
   align-items: start;
 }
 .shopping-layout > .shopping-progress { grid-area: progress; margin: 0; }
 .shopping-layout > .shopping-add-panel { grid-area: add; margin: 0; }
 .shopping-layout > .shopping-list-panel { grid-area: list; }
-.shopping-layout > .shopping-receipt-entry { grid-area: receipt; margin: 0; }
 .shopping-list-panel { container: shopping-list / inline-size; min-width: 0; }
 .shopping-list-panel > :first-child { margin-top: 0; }
 .shopping-tools > :last-child { margin-bottom: 0; }
@@ -425,8 +424,8 @@
 @container shopping-page (min-width: 1000px) {
   .shopping-layout {
     grid-template-columns: minmax(280px, 1fr) minmax(0, 2fr);
-    grid-template-areas: "progress list" "add list" "receipt list";
-    grid-template-rows: auto auto 1fr;
+    grid-template-areas: "progress list" "add list";
+    grid-template-rows: auto 1fr;
     column-gap: var(--space-6);
     row-gap: var(--space-4);
   }
@@ -531,3 +530,68 @@
 .optimizer-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .optimizer-annotation { display: grid; gap: var(--space-1); padding-block: var(--space-1); }
 .optimizer-annotation button { min-height: var(--touch-target); justify-self: start; white-space: normal; }
+
+/* The single capture entry stays reachable while shopping; use a compact
+   opaque surface so scrolling rows cannot interfere with its controls. */
+.shopping-page > .shopping-receipt-entry {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  margin: 0 0 var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-divider);
+}
+.shopping-receipt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+.shopping-receipt-actions small {
+  color: var(--color-muted);
+  font-size: var(--text-supporting);
+  white-space: normal;
+  text-align: center;
+}
+.shopping-page :is(.shopping-row, button, input, select, summary) { scroll-margin-block-start: 112px; }
+.shopping-page .shopping-list-groups > [hidden] { display: none; }
+.shopping-completed-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--touch-target);
+  padding: var(--space-2) var(--space-3);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  border: 1px solid var(--color-divider);
+  background: var(--color-surface);
+  border-radius: var(--radius-control);
+  text-align: start;
+}
+.shopping-completed-toggle > svg { flex: none; margin-inline-start: auto; }
+.shopping-completed-toggle[aria-expanded='true'] > svg { transform: rotate(180deg); }
+.shopping-completed-toggle:disabled { opacity: 1; cursor: default; }
+.shopping-plan {
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  overflow-wrap: anywhere;
+}
+.shopping-plan > summary { cursor: pointer; min-height: var(--touch-target); align-content: center; font-weight: 600; }
+.shopping-plan > :last-child { margin-bottom: var(--space-2); }
+@container shopping-page (max-width: 600px) {
+  .shopping-page > .shopping-receipt-entry { padding: var(--space-1); margin-bottom: var(--space-2); }
+  .shopping-receipt-actions { flex: 1 1 100%; gap: var(--space-2); justify-content: space-between; }
+  .shopping-receipt-entry .shopping-receipt-button { flex: 1 1 auto; }
+  .shopping-page :is(.shopping-row, button, input, select, summary) { scroll-margin-block-start: 80px; }
+}
+
+.shopping-completed-hint { margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
+
+.shopping-shortages { margin-bottom: var(--space-3); }
