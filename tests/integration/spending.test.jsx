@@ -12,6 +12,7 @@ describe('Ausgaben', () => {
     renderApp({
       purchases: [buy('Rewe', 10), buy('Kaufland', 7), buy('Norma', 5), buy('Lidl', 3), buy('Aldi', 2)]
     }, 'Ausgaben');
+    click(screen.getByRole('button', { name: 'Analyse', exact: true }));
     const colors = bg();
     expect(colors).toMatch(/211, 47, 47|#d32f2f/i); // Rewe
     expect(colors).toMatch(/123, 30, 58|#7b1e3a/i); // Kaufland
@@ -21,6 +22,7 @@ describe('Ausgaben', () => {
 
   test('Legende: Farbfeld neben jedem Supermarkt in „Nach Supermarkt“', () => {
     renderApp({ purchases: [buy('Rewe', 10), buy('Norma', 5)] }, 'Ausgaben');
+    click(screen.getByRole('button', { name: 'Analyse', exact: true }));
     const box = screen.getByText('Nach Supermarkt').parentElement;
     const swatches = [...box.querySelectorAll('.ux07-shop-dot')];
     expect(swatches).toHaveLength(2);
@@ -32,6 +34,8 @@ describe('Ausgaben', () => {
     renderApp({
       purchases: [buy('Rewe', 10, { qty: 2, saving: 1.5 }), buy('Lidl', 5, { saving: 0.5 })]
     }, 'Ausgaben');
+    expect(document.querySelector('.ux07-purchase-overview').textContent).toContain('25,00');
+    click(screen.getByRole('button', { name: 'Analyse', exact: true }));
     const stats = document.querySelector('.stats').textContent.replace(/\s/g, ' ');
     expect(stats).toContain('25,00 €');   // 10*2 + 5
     expect(stats).toContain('2,00 €');    // 1,5 + 0,5

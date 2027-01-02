@@ -71,15 +71,20 @@ test('V2 spending report excludes optimistic purchases and wrong-scope snapshots
     last6: [], maxMonth: 104, legendShops: [], spendByShop: [], purchaseForm: {}, normalizedData: projectedData,
     confirmedSpendingData: confirmedData, expensesConfirmed: true, voidedExpenses: new Set(), budgetClient: client, budgetScope: 'user:home-a' };
   const view = render(<SpendingView {...props}/>);
+  expect(screen.queryByRole('region', { name: 'Haushaltsbudget' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Analyse', exact: true }));
   const region = await screen.findByRole('region', { name: 'Haushaltsbudget' });
   expect(within(region).getByText('Diesen Monat ausgegeben').textContent).toContain('5,00');
+  fireEvent.click(screen.getByRole('button', { name: 'Einkäufe', exact: true }));
   const history = screen.getByRole('table', { name: 'Erfasste Einkäufe' });
   expect(within(history).getByText(purchase.description)).toBeTruthy();
   expect(within(history).queryByText(pending.description)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Analyse', exact: true }));
   settings = { ...settings, revision: 2, settings: { ...settings.settings, monthly: { '2026-03': 2000 } } };
   fireEvent.focus(window);
   await waitFor(() => expect(within(region).getByText('Verbleibend').textContent).toContain('15,00'));
   view.rerender(<SpendingView {...props} confirmedSpendingData={{ ...confirmedData, householdId: 'home-b' }}/>);
   expect(screen.queryByText('Diesen Monat ausgegeben')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Einkäufe', exact: true }));
   expect(screen.queryByRole('table', { name: 'Erfasste Einkäufe' })).toBeNull();
 });

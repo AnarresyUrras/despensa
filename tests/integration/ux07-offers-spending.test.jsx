@@ -85,9 +85,13 @@ describe('UX-07: compact catalog and on-demand expense forms', () => {
       { id: 'expense-a', name: 'Test purchase A', date, shop: 'Rewe', price: 15, qty: 2, saving: 1 },
       { id: 'expense-b', name: 'Test purchase B', date, shop: 'Lidl', price: 10, qty: 1, saving: 0 }
     ] }, 'Ausgaben');
+    expect(screen.queryByRole('heading', { name: 'Ausgaben im Zeitverlauf' })).toBeNull();
+    click(screen.getByRole('button', { name: 'Analyse', exact: true }));
     expect(document.querySelectorAll('.ux07-metric')).toHaveLength(4);
     expect(screen.getByText('75 %')).toBeTruthy();
     expect(screen.getByText('25 %')).toBeTruthy();
+    expect(screen.queryByRole('table', { name: 'Erfasste Einkäufe' })).toBeNull();
+    click(screen.getByRole('button', { name: 'Einkäufe', exact: true }));
     const table = within(screen.getByRole('table', { name: 'Erfasste Einkäufe' }));
     expect(table.getByRole('rowheader', { name: /^2× Test purchase A/ })).toBeTruthy();
     expect(table.getByText('Test purchase B')).toBeTruthy();
@@ -95,9 +99,12 @@ describe('UX-07: compact catalog and on-demand expense forms', () => {
     expect(table.queryByRole('rowheader', { name: /^2× Test purchase A/ })).toBeNull();
     expect(table.getByText('Test purchase B')).toBeTruthy();
     expect(state().purchases).toHaveLength(2);
+    click(screen.getByRole('button', { name: 'Analyse', exact: true }));
     const toggle = screen.getByRole('button', { name: 'Nach Märkten' });
     click(toggle);
     expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    click(screen.getByRole('button', { name: 'Einkäufe', exact: true }));
+    expect(screen.getByRole('combobox', { name: 'Markt' }).value).toBe('Lidl');
   });
 
 });
