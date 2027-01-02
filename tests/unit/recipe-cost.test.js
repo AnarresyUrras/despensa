@@ -135,3 +135,23 @@ describe('optional average item mass is recipe-cost evidence only',()=>{
     }]}))).toMatchObject({complete:true,amountCents:24,lines:[{source:'purchase',averageItemGrams:100}]});
   });
 });
+
+describe('explicit prepared concentrate yield',()=>{
+  const broth={...product,name:'Gemüsebrühe',packSize:150,packUnit:'g',preparedYield:{grams:150,liters:7.5}};
+  const pricing=new Map([[broth.id,{usualCents:149,targetCents:0,observations:[]}]]);
+  const cost=(ingredient,raw=broth,servings=1)=>estimateRecipeCost({ ...meal,recipeServings:1,recipeIngredients:[{name:'Gemüsebrühe',productId:broth.id,...ingredient}]},context({products:[raw],purchases:[]},{pricing}),servings);
+  it('converts only the measured prepared volume, scales servings and uses cost evidence',()=>{
+    expect(cost({qty:500,unit:'ml'})).toMatchObject({complete:true,amountCents:10,perServingCents:10,usesPreparedYield:true,lines:[{preparedGrams:10,source:'usual'}]});
+    expect(cost({qty:0.5,unit:'l'},broth,2)).toMatchObject({complete:true,amountCents:20,perServingCents:10});
+    expect(cost({qty:10,unit:'g'})).toMatchObject({complete:true,amountCents:10});
+    expect(cost({qty:500,unit:'ml'},{...broth,packSize:300})).toMatchObject({complete:true,amountCents:5});
+    expect(broth.preparedYield).toEqual({grams:150,liters:7.5});
+  });
+  it('never infers missing or invalid ratio, never changes ordinary volume calculations',()=>{
+    for(const preparedYield of [undefined,null,{}, {grams:150,liters:0},{grams:150,liters:'7.5'}]){
+      expect(cost({qty:500,unit:'ml'},{...broth,preparedYield})).toMatchObject({complete:false,perServingCents:null});
+    }
+    expect(cost({qty:500,unit:'ml'},{...broth,packUnit:'ml',packSize:500})).toMatchObject({complete:true,amountCents:149});
+    expect(cost({qty:2,unit:'EL'})).toMatchObject({complete:false});
+  });
+});

@@ -1,3 +1,4 @@
+import { gramsForPreparedVolume } from '../../domain/preparedYield.js';
 import { shiftMonth } from '../../utils/dates.js';
 import { normalizePackageMetadata, getAvailableQuantity } from '../../domain/stockPackageRules.js';
 import { isFreezerIngredient } from '../../domain/freezerItemType.js';
@@ -219,6 +220,9 @@ export function recipeEstimate(meal, data, index, cutoff, servings = meal.recipe
       quantity = pieces * weight;
       unit = 'g';
     }
+    const preparedGrams = useRecipePackageMeasures && !packageMeasure && unit === 'ml'
+      ? gramsForPreparedVolume(data.products?.find(product => product.id === productId), quantity) : null;
+    if (preparedGrams !== null) { quantity = preparedGrams; unit = 'g'; }
     if (!(quantity > 0) || !units.has(unit)) return missing('quantity');
     const scaled = quantity * servings / meal.recipeServings;
     if (!(scaled > 0) || !Number.isFinite(scaled) || scaled > Number.MAX_SAFE_INTEGER) return missing('quantity');
@@ -227,18 +231,21 @@ export function recipeEstimate(meal, data, index, cutoff, servings = meal.recipe
       if (usual.packUnit !== unit) return missing('unit');
       const amountCents = money(usual.amountCents / usual.packSize * scaled);
       if (amountCents === null || amountCents < 0) return missing('price');
-      return { status: 'priced', amountCents, source: 'usual', name: ingredient.name, ingredientIndex, ...(useWeight ? { averageItemGrams: weight } : {}), ...(packageMeasure ? { recipePackageMeasure: packageMeasure } : {}) };
+      return { status: 'priced', amountCents, source: 'usual', name: ingredient.name, ingredientIndex, ...(useWeight ? { averageItemGrams: weight } : {}), ...(preparedGrams !== null ? { preparedGrams } : {}), ...(packageMeasure ? { recipePackageMeasure: packageMeasure } : {}) };
     }
     const convertedResult = estimatedLine(index, { productId, unit, quantity: scaled }, cutoff);
     const result = useWeight && convertedResult.status === 'missing' && directPiecePurchase?.status === 'stale'
       ? directPiecePurchase : convertedResult;
-    return { ...result, ...(result.status === 'priced' ? { source: 'purchase', ...(useWeight ? { averageItemGrams: weight } : {}), ...(packageMeasure ? { recipePackageMeasure: packageMeasure } : {}) } :
-      { reason: result.status === 'stale' ? 'stale' : 'price' }), name: ingredient.name, ingredientIndex };
+    const knownProduct = useRecipePackageMeasures ? data.products?.find(product=>product.id===productId) : null;
+    const incompatible = knownProduct?.packUnit && units.has(knownProduct.packUnit) && knownProduct.packUnit!==unit;
+    return { ...result, ...(result.status === 'priced' ? { source: 'purchase', ...(useWeight ? { averageItemGrams: weight } : {}), ...(preparedGrams !== null ? { preparedGrams } : {}), ...(packageMeasure ? { recipePackageMeasure: packageMeasure } : {}) } :
+      { reason: result.status === 'stale' ? 'stale' : incompatible ? 'unit' : 'price' }), name: ingredient.name, ingredientIndex };
   });
   const result = summarizeEstimates(lines);
   return { ...result,
     ...(lines.some(line=>line.recipePackageMeasure) ? {usesRecipePackageMeasure:true,
       usesApproximateRecipePackageMeasure:lines.some(line=>line.recipePackageMeasure?.approximate)} : {}),
+    ...(lines.some(line => line.preparedGrams !== undefined) ? { usesPreparedYield: true } : {}),
     ...(lines.some(line => line.averageItemGrams) ? { usesAverageItemWeight: true } : {}), ignoredCount: ingredients.length - included.length, servings: validServings ? servings : null,
     perServingCents: result.complete ? money(result.amountCents / servings) : null };
 }

@@ -266,6 +266,7 @@ export function FoodBudget({ client, data, purchases, month, confirmed, recipeCo
         <p className="muted">{t('recipeCost.estimateHint')}</p>
         <CostSummary result={cost} t={t} formats={formats}/>
         {cost.usesRecipePackageMeasure && <small>{t(cost.usesApproximateRecipePackageMeasure?'recipeCost.approximatePackageMeasure':'recipeCost.recipePackageMeasure')}</small>}
+        {cost.usesPreparedYield && <small>{t('recipeCost.preparedYield')}</small>}
         {cost.usesAverageItemWeight && <small>{t('recipeCost.averageItemWeight')}</small>}
         {cost.ignoredCount > 0 && <small>{t('recipeCost.excludedCount',{count:formats.formatNumber(cost.ignoredCount)})}</small>}
         <dl className="budget-values">

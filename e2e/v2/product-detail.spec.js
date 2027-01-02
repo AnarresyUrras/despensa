@@ -59,9 +59,9 @@ test('canonical product detail from kitchen shows all placements and usual price
   await expect(detail.getByText('Üblicher Supermarkt: Rewe', { exact: true })).toBeVisible();
   await expect(detail.getByText(/Grundpreis üblich:.*4,00.*kg/)).toBeVisible();
   // Shared B1 safe editor is injected by App in the combined release branch.
-  const edit = button(detail, 'Preisdaten ergänzen: ' + name);
+  const edit = button(detail, 'Produkt bearbeiten: ' + name);
   await edit.click();
-  await expect(detail.getByLabel('Packungsgröße')).toHaveCount(0);
+  await expect(detail.getByLabel('Packungsgröße')).toBeVisible();
   await detail.getByLabel('Üblicher Preis (€)', { exact: true }).fill('2.50');
   await detail.getByRole('combobox', { name: 'Supermarkt des üblichen Preises', exact: true }).selectOption('Lidl');
   await detail.getByLabel('Durchschnittsgewicht pro Stück (g)', { exact: true }).fill('20');

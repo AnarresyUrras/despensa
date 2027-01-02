@@ -2,6 +2,7 @@ import {
   cloneOperationPayload
 } from './operationContract.js';
 import { manualStockFailureCode } from './manualStockConflict.js';
+import { recipeConflictCode, recipeMutation } from './recipeConflict.js';
 
 export const RETRY_POLICY = Object.freeze({
   maxAttempts: 8,
@@ -341,7 +342,7 @@ export function transitionOperation(record, event) {
 
       let failure = classifyOutboxError(event.error);
       if (failure.kind === 'conflict') {
-        const code = manualStockFailureCode(record, event.error);
+        const code = manualStockFailureCode(record, event.error) ?? recipeConflictCode(record,event.error);
         if (code) failure = { kind: 'conflict', code };
       }
       // Revision 1 is the first dispatch, not a reset retry counter.
@@ -357,6 +358,13 @@ export function transitionOperation(record, event) {
               event.error?.code === '22008')) {
           failure = { kind: 'permanent', code: record.payload.rpc === 'confirm_reviewed_shopping_purchase' ? 'PURCHASE_REJECTED' : 'RECEIPT_REJECTED' };
         }
+      }
+      // A recipe request rejected after an uncertain earlier submission is
+      // not proof that its earlier submission failed. Same for gateway-only
+      // HTTP 409. Preserve the immutable operation for manual review; do not retry or discard.
+      if (recipeMutation(record) && failure.kind === 'conflict' &&
+          (record.revision !== 1 || record.attempts !== 1 || !['PT409','23505'].includes(event.error?.code))) {
+        failure = {kind:'conflict',code:'RECIPE_UNCERTAIN_CONFLICT'};
       }
       changes = submissionFailure(record, event, now, failure);
 

@@ -1,3 +1,4 @@
+import { preparedLitersForPack } from '../../domain/preparedYield.js';
 import { alphabeticalLabels } from '../../utils/alphabetical.js';
 import { useId, useRef, useState } from 'react';
 import { Button } from '../../components/ui/Button.jsx';
@@ -11,6 +12,7 @@ const initialValues=product=>({
   packSize:product.normalizedProduct.packSize??'',
   unit:product.normalizedProduct.packUnit==='pieces'?'Stk':product.normalizedProduct.packUnit??'',
   averageItemGrams:product.normalizedProduct.averageItemGrams??'',
+  preparedYieldLiters:preparedLitersForPack(product.normalizedProduct)??'',
   usualPrice:product.offerSnapshot?.usualCents>0?(product.offerSnapshot.usualCents/100).toFixed(2):'',
   usualRetailer:product.offerSnapshot?.usualRetailer??''
 });
@@ -27,9 +29,11 @@ export function ContextualProductPriceEditor({product,fields={pack:true,weight:t
   if(!product?.normalizedProduct || !onSave)return null;
   const allowedUnits=fields.units??CATALOG_UNITS;
   const weightOnly=fields.weight&&!fields.pack&&!fields.price;
-  const action=t(weightOnly&&countUnit?'catalog.contextual.enterCountWeight':weightOnly?'catalog.contextual.enterWeight':
+  const yieldOnly=fields.yield&&!fields.pack&&!fields.price&&!fields.weight;
+  const action=t(fields.resolveMismatch?'catalog.contextual.resolveMismatch':yieldOnly?'catalog.contextual.enterYield':weightOnly&&countUnit?'catalog.contextual.enterCountWeight':weightOnly?'catalog.contextual.enterWeight':
     fields.price&&!fields.pack&&!fields.weight?'catalog.contextual.enterPrice':'catalog.contextual.edit',{unit:countUnit});
   const showWeight=fields.weight && (fields.pack ? values?.unit==='g' : product.normalizedProduct.packUnit==='g' || !fields.restrictWeightToGrams);
+  const showYield=fields.yield && (fields.pack ? values?.unit==='g' : product.normalizedProduct.packUnit==='g') && Number(values?.packSize)>0;
   function open(){
     setObserved(observeNormalizedOffer(product));
     const draft=initialValues(product);
@@ -43,6 +47,7 @@ export function ContextualProductPriceEditor({product,fields={pack:true,weight:t
     const changes={};
     if(fields.pack&&(dirty('packSize')||dirty('unit'))){changes.packSize=values.packSize;changes.unit=values.unit;}
     if(showWeight&&dirty('averageItemGrams'))changes.averageItemGrams=values.averageItemGrams;
+    if(showYield&&dirty('preparedYieldLiters'))changes.preparedYieldLiters=values.preparedYieldLiters;
     if(fields.price&&dirty('usualPrice'))changes.usualPrice=values.usualPrice;
     if(fields.price&&dirty('usualRetailer'))changes.usualRetailer=values.usualRetailer;
     if(!Object.keys(changes).length){close();return;}
@@ -64,7 +69,7 @@ export function ContextualProductPriceEditor({product,fields={pack:true,weight:t
       {product.usualPrice>0 && <small>{t('catalog.detail.usualShort',{price:formats.formatEur(product.usualPrice)})}</small>}
       {fields.pack && <>
         <label>{t('catalog.field.packSize')}<input type="number" min="0.001" step="any" value={values.packSize} onChange={change('packSize')}/></label>
-        <label>{t('catalog.field.unit')}<select value={values.unit} onChange={change('unit')}><option value="">–</option>
+        <label>{t('catalog.field.unit')}<select aria-label={t('catalog.field.unit')} value={values.unit} onChange={change('unit')}><option value="">–</option>
           {[...new Set([...(values.unit?[values.unit]:[]),...allowedUnits])].map(unit=><option key={unit} value={unit}>{unit}</option>)}
         </select></label>
         <small>{t('catalog.contextual.packageHint')}</small>
@@ -73,6 +78,10 @@ export function ContextualProductPriceEditor({product,fields={pack:true,weight:t
         <label>{countUnit?t('catalog.contextual.averageCountWeight',{unit:countUnit}):t('catalog.field.averageItemGrams')}<input type="number" min="0.001" step="any" value={values.averageItemGrams} onChange={change('averageItemGrams')}/></label>
         <small>{t('catalog.form.averageItemGramsHint')}</small>
         {countUnit && <small>{t('catalog.contextual.averageCountHint',{unit:countUnit})}</small>}
+      </>}
+      {showYield && <>
+        <label>{t('catalog.field.preparedYieldLiters')}<input type="number" min="0.001" step="any" value={values.preparedYieldLiters} onChange={change('preparedYieldLiters')}/></label>
+        <small>{t('catalog.form.preparedYieldHint')}</small>
       </>}
       {fields.price && <>
         <label>{t('catalog.field.usualPrice')}<input type="number" min="0.01" step="0.01" value={values.usualPrice} onChange={change('usualPrice')}/></label>

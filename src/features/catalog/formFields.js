@@ -6,6 +6,7 @@ export const catalogFields = (locations, t = defaultTranslator.t, retailers = []
   ['name', t('catalog.field.name'), 'text'],
   ['packSize', t('catalog.field.packSize'), 'number'],
   ['unit', t('catalog.field.unit'), 'select', CATALOG_UNITS],
+  ['preparedYieldLiters', t('catalog.field.preparedYieldLiters'), 'number'],
   ['averageItemGrams', t('catalog.field.averageItemGrams'), 'number'],
   ['usualPrice', t('catalog.field.usualPrice'), 'number'],
   ['usualRetailer', t('catalog.field.usualRetailer'), 'select', ['', ...usualRetailerOptions(retailers, currentRetailer)]],

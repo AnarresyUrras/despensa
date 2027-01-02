@@ -160,3 +160,52 @@ describe('RECIPE-04 normalized recipe library', () => {
     assert.deepEqual(requests[0], { action: 'mutate_normalized_recipe', payload: { id: recipe.id, expected: recipe, changes: null } });
   });
 });
+
+describe('BUG-414: stale normalized recipe save after rejected queue discard',()=>{
+  const recipe={...legacy,ingredients:[],recipeIngredients:[{name:'Vollkornbaguette',qty:150,unit:'g'}],recipeServings:2,recipeSteps:['Serve']};
+  const form={...recipe,recipeDetails:{recipeServings:'2',recipeSteps:['Serve'],recipeIngredients:[{name:'Vollkornbaguette',qty:'1',unit:'Stk'}]}};
+  function staleSetup(){
+    const result=setup(recipe,{...recipe,recipeText:'Changed elsewhere'});
+    result.data.storageVersion=2;
+    result.data.products=[];
+    result.dependencies.runInventoryWorkflow=async(action,payload,onSaved)=>{
+      result.requests.push({action,payload});
+      onSaved?.();
+      return true;
+    };
+    return result;
+  }
+
+  test('retains the editor draft and prevents resubmitting its stale expected snapshot after discard/refresh',async()=>{
+    const {dependencies,requests,messages,data,writes}=staleSetup();
+    const actions=createRecipeActions(dependencies);
+    const original=structuredClone(recipe),draftCopy=structuredClone(form);
+    assert.equal(await actions.saveLibraryRecipe(original,form),false);
+    assert.equal(await actions.saveLibraryRecipe(original,form),false);
+    assert.deepEqual(requests,[]);
+    assert.deepEqual(writes,[]);
+    assert.match(messages.at(-1),/Öffne das Rezept erneut/i);
+    assert.deepEqual(form,draftCopy);
+    assert.deepEqual(original,recipe);
+    assert.equal(data.freezerMeals[0].recipeText,'Changed elsewhere');
+    // Explicitly reopen the current row and reapply the user's intended unit.
+    const fresh=structuredClone(data.freezerMeals[0]);
+    assert.equal(await actions.saveLibraryRecipe(fresh,{...form,recipeText:fresh.recipeText}),true);
+    assert.equal(requests.length,1);
+    assert.deepEqual(requests[0].payload.expected,fresh);
+    assert.deepEqual(requests[0].payload.changes.recipeIngredients,[{name:'Vollkornbaguette',qty:1,unit:'Stk'}]);
+    assert.equal(requests[0].payload.changes.recipeText,'Changed elsewhere');
+  });
+
+  test('a remote change during attachment preparation also prevents a queued stale mutation',async()=>{
+    const {dependencies,requests,data,messages}=staleSetup();
+    data.freezerMeals=[structuredClone(recipe)];
+    dependencies.prepareFiles=async()=>{
+      data.freezerMeals[0].recipeText='Changed while preparing file';
+      return {photoPath:'fixture/new-photo',pdfPath:'fixture/pdf'};
+    };
+    assert.equal(await createRecipeActions(dependencies).saveLibraryRecipe(recipe,{...form,photo:{}}),false);
+    assert.deepEqual(requests,[]);
+    assert.match(messages.at(-1),/Öffne das Rezept erneut/i);
+  });
+});

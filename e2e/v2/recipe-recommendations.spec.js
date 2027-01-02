@@ -235,7 +235,7 @@ test('linked shopping tracks zero-shortage target, new unmet ingredients, rename
     // Editing the actual recipe persists identity and recalculates the saved
     // target. Adding a second ingredient creates a new linked requirement.
     await button(page,'Rezept bearbeiten').click();
-    await button(page,'Rezeptdetails bearbeiten').click();
+    await page.locator('.structured-recipe-compact-row').first().getByRole('button',{name:/Zuordnung für Zutat 1:/u}).click();
     await page.getByLabel('Rezeptzutat 1',{exact:true}).fill(name+' renamed');
     await button(page,'Rezeptzutat hinzufügen').click();
     await page.getByLabel('Rezeptzutat 2',{exact:true}).fill(rice);
@@ -255,7 +255,7 @@ test('linked shopping tracks zero-shortage target, new unmet ingredients, rename
     // Rename intentionally clears the stock assignment in the editor. Restore
     // the original product name so the normal name resolver can use its stock.
     await button(page,'Rezept bearbeiten').click();
-    await button(page,'Rezeptdetails bearbeiten').click();
+    await page.locator('.structured-recipe-compact-row').first().getByRole('button',{name:/Zuordnung für Zutat 1:/u}).click();
     await page.getByLabel('Rezeptzutat 1',{exact:true}).fill(name);
     await button(page,'Speichern').click();
     await expect.poll(async()=> (await rows(a.client,hid,'shopping')).find(row=>row.id===oldId)?.qty).toBe(1100);

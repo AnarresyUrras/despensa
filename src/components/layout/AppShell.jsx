@@ -164,7 +164,7 @@ export function AppNavigation({ tab, disabled, onNavigate, t: translator }) {
   );
 }
 
-export function AppNotices({ message, pickerDay, cookPicker, cacheWarning, cloudEnabled, household, cloudReady, cloudLoading, busy, mutationBusy, adjustmentPending, planBusy, mealBusy, reloadCloud, retryInventoryAdjustment, offlineReady = false, realtimeConfirmed = true, t: translator }) {
+export function AppNotices({ message, pickerDay, cookPicker, cacheWarning, cloudEnabled, household, cloudReady, cloudLoading, busy, mutationBusy, adjustmentPending, planBusy, mealBusy, reloadCloud, retryInventoryAdjustment, offlineReady = false, realtimeConfirmed = true, outboxReviewAvailable = false, t: translator }) {
   const { t } = useAppLocale(translator);
   return (
     <>
@@ -191,7 +191,7 @@ export function AppNotices({ message, pickerDay, cookPicker, cacheWarning, cloud
         </div>
       )}
       {mutationBusy && <p className="muted" role="status">{t('shell.notice.saving')}</p>}
-      {adjustmentPending && !mutationBusy && (
+      {adjustmentPending && !mutationBusy && !outboxReviewAvailable && (
         <div className="notice" role="alert">
           <p>{t('shell.notice.adjustmentPending')}</p>
           <Button variant="secondary" disabled={(!cloudReady && !offlineReady) || busy || planBusy || mealBusy} onClick={retryInventoryAdjustment}>{t('shell.notice.retryAdjustment')}</Button>

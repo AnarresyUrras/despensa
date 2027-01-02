@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { FormField } from '../../components/ui/FormField.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { IngredientStockSelection } from './IngredientStockSelection.jsx';
 import { hasIngredientReference, matchesProductReference } from './recipeEquivalences.js';
@@ -6,9 +7,16 @@ import { matchRecipeIngredient } from './ingredientMatching.js';
 import { excludesRecipeCost } from './recipeCostExclusions.js';
 import { IngredientCostExclusion } from './IngredientCostExclusion.jsx';
 
-export function CompactIngredientAssignments({ ingredients, stock, equivalences, onAssign, onReuse, onIgnoreCost, t, formats }) {
+export function CompactIngredientAssignments({ ingredients, stock, equivalences, onAssign, onReuse, onIgnoreCost, onQuantity, onRename, onRemove, openIndex, setOpenIndex, focusRequest, focusIngredientIndex, saveFocusedIngredient, t, formats }) {
   const [pendingOnly, setPendingOnly] = useState(false);
-  const [openIndex, setOpenIndex] = useState(null);
+  const focusedRow=useRef(null);
+  useEffect(()=>{
+    const input=focusedRow.current?.querySelector(focusRequest?.field==='name'?'[data-recipe-name]':'[data-recipe-quantity]');
+    if(input){
+      input.scrollIntoView?.({block:'center'});
+      input.focus({preventScroll:true});
+    }
+  },[focusRequest]);
   const count = index => formats.formatNumber(index + 1, { useGrouping: false });
   const rows = ingredients.map((ingredient, index) => {
     const linked = stock.find(item => item.id === ingredient.stockId && matchesProductReference(ingredient, item)) ??
@@ -27,7 +35,7 @@ export function CompactIngredientAssignments({ ingredients, stock, equivalences,
       const open = openIndex === index;
       const name = ingredient.name || t('recipes.cook.ingredient');
       const amount = [ingredient.qty, ingredient.unit].filter(Boolean).join(' ');
-      return <div key={index} className="structured-recipe-compact-row" data-linked={Boolean(linked)}>
+      return <div key={index} ref={index===focusRequest?.index ? focusedRow : undefined} className="structured-recipe-compact-row" data-linked={Boolean(linked)}>
         <div className="structured-recipe-compact-summary">
           <div className="structured-recipe-compact-name">
             <strong>{name}</strong>{amount && <small>{amount}</small>}
@@ -53,10 +61,19 @@ export function CompactIngredientAssignments({ ingredients, stock, equivalences,
           <span>{t('recipes.match.suggested', { name: suggestion.name })}</span>
         </label>}
         {open && <div className="structured-recipe-compact-picker">
+          {onRename && <FormField data-recipe-name label={t('recipes.editor.ingredient',{index:count(index)})} required value={ingredient.name} onChange={event=>onRename(index,event.target.value)}/>}
+          {onQuantity && <div className="structured-recipe-quantity">
+            <FormField data-recipe-quantity label={t('recipes.editor.qty',{index:count(index)})} value={ingredient.qty}
+              placeholder={t('recipes.editor.qtyPlaceholder')} onChange={event=>onQuantity(index,{qty:event.target.value})}/>
+            <FormField label={t('recipes.editor.unit',{index:count(index)})} value={ingredient.unit}
+              placeholder={t('recipes.editor.unitPlaceholder')} onChange={event=>onQuantity(index,{unit:event.target.value})}/>
+          </div>}
           <IngredientStockSelection ingredient={ingredient} index={index} stock={stock} equivalences={equivalences} searchable
             t={t} formats={formats} onChange={stockId => onAssign(index, stockId)} onReuse={reuseMapping => onReuse(index, reuseMapping)}/>
           <IngredientCostExclusion ingredient={ingredient} index={index} t={t} formats={formats}
             onChange={ignoreCost => onIgnoreCost(index,ignoreCost)}/>
+          {onRemove && <Button variant="secondary" onClick={()=>onRemove(index)}>{t('recipes.editor.removeIngredient',{index:count(index)})}</Button>}
+          {index===focusIngredientIndex && saveFocusedIngredient && <Button type="submit">{t('recipes.match.saveFocusedRecipe')}</Button>}
         </div>}
       </div>;
     })}

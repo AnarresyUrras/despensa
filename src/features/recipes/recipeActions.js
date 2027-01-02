@@ -325,6 +325,19 @@ export function createRecipeActions({
   // or location of frozen portions. Never use the create-cooked-meal workflow.
   const saveLibraryRecipe = async (original, form) => {
     const current = dataRef.current.freezerMeals.find(meal => meal.id === original.id);
+    const normalized = Boolean(supabase && dataRef.current.storageVersion === 2);
+    // Discarding a rejected outbox operation does not replace the editor's
+    // immutable original. Never enqueue the same stale exact snapshot again,
+    // or silently rebase a user's full recipe draft over concurrent changes.
+    const originalStillCurrent = () => {
+      const latest = dataRef.current.freezerMeals.find(meal => meal.id === original.id);
+      if (!latest || isFreezerIngredient(latest) || !sameJson(latest, original)) {
+        setMessage(t('recipes.library.changed'));
+        return false;
+      }
+      return true;
+    };
+    if (normalized && !originalStillCurrent()) return false;
     if (!current || isFreezerIngredient(current) || !form.name.trim()) return false;
     const action = beginFileAction();
     if (!action) return false;
@@ -349,7 +362,9 @@ export function createRecipeActions({
         setMessage(t('recipes.library.saved'));
       };
       if (supabase) {
-        const normalized = dataRef.current.storageVersion === 2;
+        // Attachments can take time to prepare. Check the same exact snapshot
+        // immediately before computing linked shopping and admitting the write.
+        if (normalized && !originalStillCurrent()) return false;
         const linkedShopping = normalized ? linkedShoppingForRecipeEdit(dataRef.current, original, changes) : null;
         const payload = normalized ? { id: original.id, expected: original, changes, ...(linkedShopping ? { linkedShopping } : {}) } : inventoryEditPayload('meal', original, changes);
         if (!Object.keys(payload.changes).length) { saved(); return true; }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import { StructuredRecipeEditor } from '../../src/features/recipes/StructuredRecipeEditor.jsx';
 import { RecipeLibraryForm } from '../../src/features/recipes/RecipeLibraryForm.jsx';
@@ -55,17 +55,20 @@ test('existing recipes show compact summaries, pending filter, one-touch suggest
   expect(read().recipeIngredients[2]).not.toHaveProperty('reuseMapping');
   fireEvent.click(button('Zuordnung für Zutat 3: Other'));
   expect(scope.querySelectorAll('.structured-recipe-compact-row')).toHaveLength(1);
-  fireEvent.click(button('Rezeptdetails bearbeiten'));
-  expect(screen.getByLabelText('Rezeptzutat 1').value).toBe('Zimt');
+  fireEvent.click(button('Zubereitung bearbeiten'));
+  expect(screen.queryByLabelText('Rezeptzutat 1')).toBeNull();
+  fireEvent.click(within(scope).getByRole('checkbox',{name:'Nur offene Zuordnungen'}));
+  fireEvent.click(button('Zuordnung für Zutat 3: Other'));
   expect(screen.getByLabelText('Menge der Rezeptzutat 3').value).toBe('200');
   expect(screen.getByLabelText('Schritt 1').value).toBe('First step');
   fireEvent.change(screen.getByLabelText('Rezeptzutat 3'),{target:{value:'Mehl'}});
   expect(read().recipeIngredients[2]).toMatchObject({name:'Mehl',stockId:'flour',productId:'pf',reuseMapping:true});
-  fireEvent.click(button('Kompakte Zuordnungen'));
+  fireEvent.click(button('Zubereitung einklappen'));
+  fireEvent.click(button('Zuordnung für Zutat 3: Mehl'));
   expect(screen.queryByLabelText('Rezeptzutat 1')).toBeNull();
   expect(screen.getByText('Zugeordnet: Mehl')).toBeTruthy();
 });
-test('existing library form defaults to compact, but a newly created recipe starts in full editing',()=>{
+test('all library recipes use compact ingredients; new ingredients open individually',()=>{
   const save=vi.fn().mockResolvedValue(true);
   const {unmount}=render(<RecipeLibraryForm meal={meal} meals={[meal]} stock={stock} connected normalized structured onSave={save} onCancel={()=>{}}/>);
   expect(screen.getByRole('region',{name:'Zutaten zuordnen'})).toBeTruthy();
@@ -77,7 +80,7 @@ test('existing library form defaults to compact, but a newly created recipe star
   expect(save.mock.calls[0][0].recipeDetails.recipeIngredients[0]).toMatchObject({stockId:'z',reuseMapping:true});
   unmount();
   render(<RecipeLibraryForm meals={[]} stock={stock} connected normalized structured onSave={save} onCancel={()=>{}}/>);
-  expect(screen.queryByRole('region',{name:'Zutaten zuordnen'})).toBeNull();
+  expect(screen.getByRole('region',{name:'Zutaten zuordnen'})).toBeTruthy();
   fireEvent.click(button('Rezeptzutat hinzufügen'));
   expect(screen.getByLabelText('Rezeptzutat 1')).toBeTruthy();
 });
@@ -94,7 +97,50 @@ test('cost exclusions can be changed from compact and detailed editors without a
   expect(pepper.checked).toBe(false);
   fireEvent.click(pepper);
   expect(read().recipeIngredients[3]).toMatchObject({name:'Pfeffer',qty:1,unit:'TL',ignoreCost:true});
-  fireEvent.click(button('Rezeptdetails bearbeiten'));
-  expect(screen.getByRole('checkbox',{name:'Preisberechnung: Zutat 2 ignorieren – Salz'}).checked).toBe(false);
+  fireEvent.click(button('Zubereitung bearbeiten'));
   expect(screen.getByRole('checkbox',{name:'Preisberechnung: Zutat 4 ignorieren – Pfeffer'}).checked).toBe(true);
+  fireEvent.click(button('Zuordnung für Zutat 2: Salz'));
+  expect(screen.getByRole('checkbox',{name:'Preisberechnung: Zutat 2 ignorieren – Salz'}).checked).toBe(false);
+  expect(screen.queryByRole('checkbox',{name:'Preisberechnung: Zutat 4 ignorieren – Pfeffer'})).toBeNull();
+});
+
+test('opens the exact focused ingredient, allows correcting quantity and unit, and saves without scrolling to form bottom', async()=>{
+  const save=vi.fn().mockResolvedValue(true);
+  render(<RecipeLibraryForm meal={meal} meals={[meal]} stock={stock} connected normalized structured focusIngredientIndex={2} onSave={save} onCancel={()=>{}}/>);
+  const qty=screen.getByLabelText('Menge der Rezeptzutat 3');
+  expect(document.activeElement).toBe(qty);
+  expect(screen.queryByLabelText('Menge der Rezeptzutat 1')).toBeNull();
+  fireEvent.change(qty,{target:{value:'1'}});
+  const unit=screen.getByLabelText('Einheit der Rezeptzutat 3');
+  fireEvent.change(unit,{target:{value:'Stk'}});
+  fireEvent.click(screen.getByRole('button',{name:'Rezept hier speichern'}));
+  expect(save).toHaveBeenCalledOnce();
+  const draft=save.mock.calls[0][0].recipeDetails;
+  expect(draft.recipeIngredients[2]).toMatchObject({name:'Other',qty:'1',unit:'Stk'});
+  expect(draft.recipeIngredients[1]).toMatchObject({name:'Salz',stockId:'salt',productId:'ps'});
+  expect(draft.recipeSteps).toEqual(meal.recipeSteps);
+});
+
+test('editing a normal compact row also permits quantities and units',()=>{
+  render(<Harness/>);
+  fireEvent.click(button('Zuordnung für Zutat 3: Other'));
+  fireEvent.change(screen.getByLabelText('Menge der Rezeptzutat 3'),{target:{value:'1'}});
+  fireEvent.change(screen.getByLabelText('Einheit der Rezeptzutat 3'),{target:{value:'Stk'}});
+  expect(read().recipeIngredients[2]).toMatchObject({name:'Other',qty:1,unit:'Stk'});
+});
+
+test('failed save displays actual reason, focuses the alert and keeps the visible recovery action enabled',async()=>{
+  const save=vi.fn().mockResolvedValue(false),review=vi.fn();
+  const {rerender}=render(<RecipeLibraryForm meal={meal} meals={[meal]} stock={stock} connected normalized structured focusIngredientIndex={2}
+    onSave={save} onCancel={()=>{}} saveNotice="Rezept wurde auf einem anderen Gerät geändert." onReviewSync={review}/>);
+  fireEvent.change(screen.getByLabelText('Menge der Rezeptzutat 3'),{target:{value:'1'}});
+  fireEvent.click(screen.getByRole('button',{name:'Rezept hier speichern'}));
+  const alert=await screen.findByRole('alert');
+  expect(alert.textContent).toContain('Rezept wurde auf einem anderen Gerät geändert.');
+  await waitFor(()=>expect(document.activeElement).toBe(alert));
+  rerender(<RecipeLibraryForm meal={meal} meals={[meal]} stock={stock} connected normalized structured focusIngredientIndex={2} disabled
+    onSave={save} onCancel={()=>{}} saveNotice="Rezept wurde auf einem anderen Gerät geändert." onReviewSync={review}/>);
+  expect(screen.getByLabelText('Menge der Rezeptzutat 3').value).toBe('1');
+  const action=screen.getByRole('button',{name:'Offenen Synchronisierungsvorgang prüfen'});
+  expect(action.disabled).toBe(false);fireEvent.click(action);expect(review).toHaveBeenCalledOnce();
 });

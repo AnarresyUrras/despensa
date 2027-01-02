@@ -76,7 +76,7 @@ import { useActivePromotions } from './features/catalog/useActivePromotions.js';
 import { promotionRows } from './features/catalog/activePromotions.js';
 import { consumptionCalendarDate } from './domain/inventory/consumptionRules.js';
 import { OffersView } from './features/catalog/OffersView.jsx';
-import { ContextualProductPriceEditor } from './features/catalog/ContextualProductPriceEditor.jsx';
+import { FullProductEditor } from './features/catalog/FullProductEditor.jsx';
 import { InventoryView } from './features/inventory/InventoryView.jsx';
 import { applyLocalKitchenAutoLocations, kitchenAutoLocationRequest } from './features/inventory/kitchenAutoLocations.js';
 import { replaceKitchenLayout } from './features/inventory/kitchenLayoutPersistence.js';
@@ -794,6 +794,7 @@ function App({ localeCatalogs } = {}) {
     addCatalog,
     saveCatalog,
     saveContextualProductPrice,
+    saveFullProduct,
     addToStock,
     savePrice,
     deletePrice,
@@ -1444,10 +1445,11 @@ function App({ localeCatalogs } = {}) {
           mutationBusy={mutationBusy} adjustmentPending={adjustmentPending}
           planBusy={planBusy} mealBusy={mealBusy}
           reloadCloud={() => loadCloud(household.id, activeUserRef.current)}
-          retryInventoryAdjustment={retryInventoryAdjustment}
+          retryInventoryAdjustment={retryInventoryAdjustment} outboxReviewAvailable={outboxEnabled && !(pendingAdjustmentRef.current?.draft && !pendingAdjustmentRef.current.accepted)}
         />
         {outboxEnabled && household && session?.user?.id && (
           <OutboxReview
+            panelId="sync-recovery-panel"
             key={session.user.id + ':' + household.id}
             read={coordinator.readReviewRecords}
             retry={retryInventoryAdjustment}
@@ -1529,11 +1531,15 @@ function App({ localeCatalogs } = {}) {
             example={showRecipeDemo ? <OnboardingRecipeDemo disabled={guideDisabled}
               onStart={() => setDemoCookingScope(onboarding.key)}/> : null}
             onCreate={async form => {
+              setMessage('');
               const id = await createRecipe(form);
               if (id) setMessage(translateShell('recipes.library.saved'));
               return id;
             }}
-            onSave={saveLibraryRecipe} onDelete={deleteLibraryRecipe}
+            saveNotice={message} onReviewSync={outboxEnabled && adjustmentPending && !(pendingAdjustmentRef.current?.draft && !pendingAdjustmentRef.current.accepted) ? () => {
+              const panel=document.getElementById('sync-recovery-panel');
+              panel?.scrollIntoView?.({block:'start'}); panel?.focus({preventScroll:true});
+            } : undefined} onSave={(original,form)=>{setMessage(''); return saveLibraryRecipe(original,form);}} onDelete={deleteLibraryRecipe}
             onStartCooking={openCookingMode}
             onSetCook={(slot, id, onSaved) => setCook(slot, id, () => {
               setMessage(translateShell('recipes.library.planned'));
@@ -1594,10 +1600,10 @@ function App({ localeCatalogs } = {}) {
             stockGroups={stockGroups} deleteCategory={deleteCategory} renameLocation={renameLocation}
             productDetail={{ products: allProjectedOffers, priceHistory, priceHistoryDate: todayStr,
               busy: editingDisabled || mutationBusy || adjustmentPending,
-              renderPriceEditor: data.storageVersion === 2 && outboxEnabled && cloudReady ? product => product.normalizedProduct &&
-                <ContextualProductPriceEditor key={product.id} product={product} fields={{ pack: false, weight: true, price: true }}
+              renderProductEditor: data.storageVersion === 2 && outboxEnabled && cloudReady ? (product,options) => product.normalizedProduct &&
+                <FullProductEditor key={product.id} product={product} {...options} categories={data.categories}
                   retailers={data.retailers} disabled={!normalizedOfferRead.ready || editingDisabled || mutationBusy || adjustmentPending}
-                  onSave={saveContextualProductPrice} t={translateShell} formats={formats}/> : undefined }}
+                  onSave={saveFullProduct} t={translateShell} formats={formats}/> : undefined }}
             isEditing={id => isEditing('stock', id)}
             normalizedStockEdit={editing?.observed ? { ...editing.observed, packUnit: editing.observed.packUnit === 'pieces' ? 'Stk' : editing.observed.packUnit } : undefined}
             cancelEdit={cancelEdit} saveStock={saveStock} consumeStock={consumeStock}
@@ -1662,6 +1668,11 @@ function App({ localeCatalogs } = {}) {
             catalogCount={trackedOffers.length} searchBox={searchBox} catalogView={offersForDisplay} untrackedProducts={untrackedOffers}
             isEditing={id => isEditing('catalog', id)}
             cancelEdit={cancelEdit} saveCatalog={saveCatalog}
+            renderFullEditor={data.storageVersion===2 && outboxEnabled && cloudReady ? (product,options)=>
+              <FullProductEditor key={product.id} product={product} {...options}
+                locations={displayLocations} categories={data.categories} retailers={data.retailers}
+                disabled={!normalizedOfferRead.ready||editingDisabled||mutationBusy||adjustmentPending}
+                onSave={saveFullProduct} t={translateShell} formats={formats}/> : undefined}
             shopsOf={shopsOf} lastPrice={lastPrice} offerStock={getOfferStock} addToStock={addToStock}
             openHistory={openHistory} setOpenHistory={setOpenHistory}
             startEdit={id => data.storageVersion === 2
