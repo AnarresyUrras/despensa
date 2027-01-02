@@ -54,7 +54,7 @@ function StockLocations({ product, stock, locations, freezerLayouts, t, formats,
 // Shared read model for the product panel in Offers and the contextual modal in
 // Stock. Never calculates a unit price from a fallback package size or unknown
 // unit. History updates remain separate, explicit workflows.
-export function CatalogProductSummary({ product: p, stock, locations, freezerLayouts, t, formats, showPackage = false }) {
+export function CatalogProductSummary({ product: p, stock, locations, freezerLayouts, t, formats, showPackage = false, showUnavailableUnitRate = false }) {
   const display = catalogPresentation(t, formats);
   const validPack = p.packSizeKnown !== false && Number.isFinite(p.packSize) && p.packSize > 0 && ['g', 'ml', 'Stk'].includes(p.unit);
   const validUnitPrice = Number.isFinite(p.usualPrice) && p.usualPrice > 0 && validPack;
@@ -66,7 +66,7 @@ export function CatalogProductSummary({ product: p, stock, locations, freezerLay
       <div><small>{t('catalog.detail.targetPrice')}</small><strong>{reference(p.targetPrice)}</strong></div>
       <div><small>{t('catalog.detail.bestPrice')}</small><strong>{reference(p.bestPrice)}</strong>{p.bestPrice > 0 && !p.priceHistory?.length && !p.lastPaid && <small className="ux07-reference-price">{t('catalog.detail.referencePrice')}</small>}</div>
     </div>
-    {validUnitPrice && <p className="muted">{t('catalog.detail.usualUnitPrice', { price: display.unitPrice(p.usualPrice, p.packSize, p.unit) })}</p>}
+    {(validUnitPrice || showUnavailableUnitRate) && <p className="muted">{t('catalog.detail.usualUnitPrice', { price: validUnitPrice ? display.unitPrice(p.usualPrice, p.packSize, p.unit) : '–' })}</p>}
     {p.lastPaid && <p className="muted">{paidSummary(p.lastPaid, p.lastPaidComparable, t, display)}</p>}
     {Number.isFinite(p.averageItemGrams) && p.averageItemGrams > 0 && <p className="muted catalog-product-package">{t('catalog.detail.averageItemWeight', { weight: display.number(p.averageItemGrams) })}</p>}
     {stock !== undefined && <StockLocations product={p} stock={stock} locations={locations} freezerLayouts={freezerLayouts} t={t} formats={formats} display={display}/>}

@@ -134,7 +134,7 @@ function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, 
         <IconButton label={t('catalog.detail.edit')} disabled={!ready} onClick={() => startEdit(p.id)}><Pencil size={16}/></IconButton>
         <IconButton label={t('catalog.detail.delete')} disabled={!ready} onClick={() => deleteCatalog(p)}><Trash2 size={16}/></IconButton>
       </div>
-      <CatalogProductSummary product={p} stock={productStock} locations={locations} freezerLayouts={productFreezerLayouts} t={t} formats={formats}/>
+      <CatalogProductSummary product={p} stock={productStock} locations={locations} freezerLayouts={productFreezerLayouts} showUnavailableUnitRate t={t} formats={formats}/>
       <h3 className="ux07-comparison-title"><Tag size={20} aria-hidden="true"/> {t('catalog.comparison.heading')} <span>{t('catalog.comparison.lastRecorded')}</span><Info size={18} aria-hidden="true"/></h3>
       <p className="muted ux07-price-note">{t('catalog.comparison.note')}</p>
       <div className="ux07-retailers">

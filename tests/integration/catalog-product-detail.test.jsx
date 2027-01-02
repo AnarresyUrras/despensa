@@ -76,6 +76,21 @@ test.each(['de','es','en'])('omits unsupported unit rates and keeps exact produc
   expect(document.querySelector('.catalog-product-summary').textContent).toContain('/ l');
 });
 
+test.each(['de','es','en'])('offers summary retains explicit unavailable comparable price in %s without inventing a rate', lang => {
+  const { t } = i18n.forLocale(lang);
+  const formats = createLocaleFormatters(lang);
+  const unknown = t('catalog.detail.usualUnitPrice', { price: '–' });
+  const { rerender } = render(<CatalogProductSummary product={{ ...products[0], usualPrice: null, packSize: 500, unit: 'ml' }}
+    showUnavailableUnitRate t={t} formats={formats}/>);
+  expect(screen.getByText(unknown)).toBeTruthy();
+  expect(document.querySelector('.catalog-product-summary').textContent).not.toContain('/ l');
+  rerender(<CatalogProductSummary product={{ ...products[0], packSizeKnown: false }} showUnavailableUnitRate t={t} formats={formats}/>);
+  expect(screen.getByText(unknown)).toBeTruthy();
+  rerender(<CatalogProductSummary product={{ ...products[0], unit: 'ml' }} showUnavailableUnitRate t={t} formats={formats}/>);
+  expect(screen.queryByText(unknown)).toBeNull();
+  expect(document.querySelector('.catalog-product-summary').textContent).toContain('/ l');
+});
+
 test('stock product entry and Offers share the same summary without leaving the inventory route', () => {
   const catalog = [{ ...products[0], id: 'c1', defaultLocation: 'Schrank 1' }];
   const items = [{ ...stock[0], productId: 'c1', location: 'Schrank 1', locationId: undefined }];
