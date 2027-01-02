@@ -81,7 +81,7 @@ function FreezerContents({
   const selectedLocation = resolveFreezerInventoryLocation(layouts, locationFilter);
   const activeSearch = searchQuery.trim();
   const assignedStock = stockForFreezerPlan.filter(item => item.freezerBoxId);
-  const visibleStock = selectFreezerInventoryStock(assignedStock, { search: activeSearch, status: mealStatus, category: mealCat, sort: mealSort });
+  const visibleStock = selectFreezerInventoryStock(assignedStock, { search: activeSearch, status: mealStatus, category: mealCat, sort: mealSort, locale: formats.locale });
   const filterKey = JSON.stringify([selectedLocation, mealStatus, mealCat, activeSearch]);
   return (
     <div className="freezer-page">

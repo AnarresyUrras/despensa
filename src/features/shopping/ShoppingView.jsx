@@ -1,3 +1,4 @@
+import { alphabetical } from '../../utils/alphabetical.js';
 import { useShoppingRecommendations } from './useShoppingRecommendations.js';
 import { ShoppingOptimizer, ShoppingRecommendationNote } from './ShoppingOptimizer.jsx';
 import { ShoppingForecast } from './ShoppingForecast.jsx';
@@ -50,8 +51,8 @@ export function ShoppingView({
   const visibleItems = searchTerm ? items.filter(item =>
     isEditing(item.id) || item.name.toLocaleLowerCase('de-DE').includes(searchTerm)
   ) : items;
-  const openItems = visibleItems.filter(item => !isShoppingCompleted(item));
-  const completedItems = visibleItems.filter(isShoppingCompleted);
+  const openItems = alphabetical(visibleItems.filter(item => !isShoppingCompleted(item)), formats.locale);
+  const completedItems = alphabetical(visibleItems.filter(isShoppingCompleted), formats.locale);
   // Search results and active editors must never disappear into a collapsed group.
   const forceCompletedOpen = Boolean(searchTerm) || completedItems.some(item => isEditing(item.id));
   const completedVisible = completedExpanded || forceCompletedOpen;
@@ -323,7 +324,7 @@ export function ShoppingView({
                 <p>{t('shopping.dismissed.duration')}</p>
                 <p>{t('shopping.dismissed.restoreHint')}</p>
                 <ul className="shopping-dismissed-list">
-                  {dismissedItems.map(item => (
+                  {alphabetical(dismissedItems, formats.locale).map(item => (
                     <li key={item.id}>
                       <b>{item.name}</b>
                       <button

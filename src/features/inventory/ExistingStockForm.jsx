@@ -1,3 +1,4 @@
+import { alphabetical } from '../../utils/alphabetical.js';
 import { useState } from 'react';
 import { useInventoryLocale, localizeConstraint, clearConstraint } from './inventoryLocale.js';
 import { additionalPantryLocations, isExistingStockPayload } from '../../domain/normalizedExistingStock.js';
@@ -5,7 +6,7 @@ import { isReservedPantryLocationName } from '../../domain/pantryLocationRename.
 import { remainingFromPercentage } from './stockPackageRules.js';
 
 export function ExistingStockForm({ products, stock, locations, save, close, initialProductId = '', initialLocationId = '', locationId, onLocationChange, onEditPlacement }) {
-  const { t } = useInventoryLocale();
+  const { t, formats } = useInventoryLocale();
   const [form, set] = useState({ productId: initialProductId, locationId: initialLocationId, closed: '1', opened: '0',
     percent: '', min: '0', expiry: '' });
   const [error, setError] = useState(false);
@@ -46,13 +47,13 @@ export function ExistingStockForm({ products, stock, locations, save, close, ini
       <label>{t('inventory.form.product')}
         <select required value={form.productId} onChange={event => change('productId', event.target.value)}>
           <option value="">{t('inventory.existing.selectProduct')}</option>
-          {products.map(item => <option key={item.id} value={item.id}>{item.ean ? item.name + ' (' + item.ean + ')' : item.name}</option>)}
+          {alphabetical(products, formats.locale).map(item => <option key={item.id} value={item.id}>{item.ean ? item.name + ' (' + item.ean + ')' : item.name}</option>)}
         </select>
       </label>
       <label>{t('inventory.existing.destination')}
         <select required value={selected} disabled={!product || !selectableLocations.length} onChange={event => change('locationId', event.target.value)}>
           <option value="">{t('inventory.existing.selectLocation')}</option>
-          {selectableLocations.map(item => <option key={item.id} value={item.id}>{item.displayName ?? item.name}</option>)}
+          {alphabetical(selectableLocations, formats.locale, item => item.displayName ?? item.name).map(item => <option key={item.id} value={item.id}>{item.displayName ?? item.name}</option>)}
         </select>
       </label>
       {!occupied.length && <>{input('closed', 'inventory.form.closed', { type: 'number', min: 0 })}

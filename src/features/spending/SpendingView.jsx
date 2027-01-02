@@ -1,3 +1,4 @@
+import { alphabeticalLabels } from '../../utils/alphabetical.js';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { useState } from 'react';
 import { NormalizedPurchaseForm } from './NormalizedPurchaseForm.jsx';
@@ -24,7 +25,7 @@ function PurchaseForm({ purchaseForm, setPurchaseForm, addPurchaseFree, t, forma
       <h2><Plus size={18}/> {t('spending.form.heading')}</h2>
       <div className="form-grid">
         <label>{t('spending.field.date')}<input type="date" value={purchaseForm.date} onChange={change('date')}/></label>
-        <label>{t('spending.field.supermarket')}<select value={purchaseForm.shop} onChange={change('shop')}>{PURCHASE_SHOPS.map(sh => <option key={sh}>{sh}</option>)}</select></label>
+        <label>{t('spending.field.supermarket')}<select value={purchaseForm.shop} onChange={change('shop')}>{alphabeticalLabels(PURCHASE_SHOPS, formats.locale).map(sh => <option key={sh}>{sh}</option>)}</select></label>
         <label>{t('spending.field.amount')}<input inputMode="decimal" placeholder={t('spending.field.amountExample', { amount: formats.formatNumber(54.3, { minimumFractionDigits: 2 }) })} value={purchaseForm.amount} onChange={change('amount')}/></label>
         <label>{t('spending.field.note')}<input placeholder={t('spending.field.noteExample')} value={purchaseForm.note} onChange={change('note')}/></label>
       </div>
@@ -109,7 +110,7 @@ function PurchaseHistory({ monthPurchases, spendMonth, deletePurchase, onVoidExp
   const visible = selectedRetailer ? monthPurchases.filter(p => p.shop === selectedRetailer) : monthPurchases;
   return <section className="card ux07-purchases">
     <div className="ux07-history-header"><h2>{t('spending.history.heading', { month: display.monthLong(spendMonth), count: display.number(monthPurchases.length) })}</h2>
-      <label className="ux07-history-filter">{t('spending.history.market')}<select value={selectedRetailer} onChange={e => setRetailer(e.target.value)}><option value="">{t('spending.history.allMarkets')}</option>{retailers.map(shop => <option key={shop} value={shop}>{monthPurchases.find(purchase => purchase.shop === shop)?.displayShop ?? shop}</option>)}</select></label>
+      <label className="ux07-history-filter">{t('spending.history.market')}<select value={selectedRetailer} onChange={e => setRetailer(e.target.value)}><option value="">{t('spending.history.allMarkets')}</option>{alphabeticalLabels(retailers, formats.locale, shop => monthPurchases.find(purchase => purchase.shop === shop)?.displayShop ?? shop).map(shop => <option key={shop} value={shop}>{monthPurchases.find(purchase => purchase.shop === shop)?.displayShop ?? shop}</option>)}</select></label>
     </div>
     {!monthPurchases.length ? <p role="status" className="muted">{t('spending.history.empty')}</p> : <table className="ux07-purchase-table" aria-label={t('spending.history.label')} role="table">
       <thead><tr><th scope="col">{t('spending.history.dateSort')}</th><th scope="col">{t('spending.field.description')}</th><th scope="col">{t('spending.history.market')}</th><th scope="col">{t('spending.history.amount')}</th><th scope="col">{t('spending.history.actions')}</th></tr></thead>

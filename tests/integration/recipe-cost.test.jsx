@@ -96,10 +96,10 @@ test('shows a live recipe estimate with the average-item-weight disclosure',()=>
 test('direct cost assignment uses the original ingredient index, defaults to recurring, and recalculates without leaving detail',async()=>{
   const unlinked={...meal,recipeIngredients:[{name:'Salz',qty:'nach Geschmack',unit:''},{name:'Rice',qty:500,unit:'g'}]};
   const stock=[{id:'rice-stock',productId:'rice',name:'Rice',closed:0,opened:0,packSize:500,packUnit:'g',location:'Pantry'}];
-  const source={...data,products:[{id:'rice',packSize:500,packUnit:'g'}],stock,freezerMeals:[unlinked],purchases:[]};
+  const source={...data,products:[{id:'rice',name:'Rice',packSize:500,packUnit:'g'}],stock,freezerMeals:[unlinked],purchases:[]};
   const ctx=createRecipeCostContext(source,{householdId:'home',confirmed:true,voided:new Set(),cutoff:date,pricing:new Map([['rice',{usualCents:300,observations:[]} ]])});
   const observed=vi.fn();
-  function Harness(){const [current,setCurrent]=useState(unlinked);return <RecipeCost meal={current} context={ctx} diagnostics assignmentStock={stock}
+  function Harness(){const [current,setCurrent]=useState(unlinked);return <RecipeCost meal={current} context={ctx} diagnostics
     onAssignRecipeStock={async request=>{observed(request);const {ingredients}=planRecipeStockAssignment({...source,freezerMeals:[current]},request);setCurrent({...current,recipeIngredients:ingredients});return true;}} {...locale('es')}/>;}
   const {container}=render(<Harness/>);
   fireEvent.click(screen.getByText('Calcular precio por ración'));
@@ -107,16 +107,16 @@ test('direct cost assignment uses the original ingredient index, defaults to rec
   const associate=screen.getByRole('button',{name:'Asociar producto de la despensa: Rice'});
   fireEvent.click(associate);
   let form=within(container.querySelector('.recipe-cost-assignment'));
-  fireEvent.change(form.getByRole('combobox'),{target:{value:'rice-stock'}});
+  fireEvent.change(form.getByRole('combobox'),{target:{value:'rice'}});
   expect(form.getByRole('checkbox').checked).toBe(true);
   expect(observed).not.toHaveBeenCalled();
   fireEvent.click(form.getByRole('button',{name:'Cancelar'}));
   expect(observed).not.toHaveBeenCalled();
   fireEvent.click(associate);
   form=within(container.querySelector('.recipe-cost-assignment'));
-  fireEvent.change(form.getByRole('combobox'),{target:{value:'rice-stock'}});
+  fireEvent.change(form.getByRole('combobox'),{target:{value:'rice'}});
   fireEvent.click(form.getByRole('button',{name:'Guardar'}));
-  await waitFor(()=>expect(observed).toHaveBeenCalledExactlyOnceWith({mealId:meal.id,index:1,expectedIngredients:unlinked.recipeIngredients,stockId:'rice-stock',reuseMapping:true}));
+  await waitFor(()=>expect(observed).toHaveBeenCalledExactlyOnceWith({mealId:meal.id,index:1,expectedIngredients:unlinked.recipeIngredients,productId:'rice',reuseMapping:true}));
   await waitFor(()=>expect(container.querySelector('.recipe-cost')).not.toBeNull());
   expect(screen.queryByText('Calcular precio por ración')).toBeNull();
   expect(stock[0].closed).toBe(0);
@@ -287,4 +287,56 @@ test('calculates blank-unit cinnamon stick count against a confirmed four-piece 
   expect(screen.queryByText('Preis pro Portion berechnen')).toBeNull();
   expect(onSave).not.toHaveBeenCalled();
   expect(byPiece.recipeIngredients[0]).toEqual({name:'Zimtstangen',qty:2,unit:'',productId:'rice'});
+});
+
+test.each([
+  ['de','Produktkatalog durchsuchen (auch ohne Bestand)','Produkt 1','Speichern','Abbrechen'],
+  ['es','Buscar en el catálogo (también sin existencias)','Producto 1','Guardar','Cancelar'],
+  ['en','Search catalogue (including out-of-stock products)','Product 1','Save','Cancel']
+])('catalog-only and zero-stock products are selectable alphabetically in %s without inventory writes',async(lang,searchLabel,selectLabel,saveLabel,cancelLabel)=>{
+  const fresh={id:'product-fresh',name:'Paprika',ean:'1234567890123',packSize:500,packUnit:'g'};
+  const spice={id:'product-spice',name:'Paprika – edelsüß',packSize:100,packUnit:'g'};
+  const zero={id:'product-zero',name:'Aubergine',packSize:500,packUnit:'g'};
+  const unlinked={...meal,recipeIngredients:[{name:'Paprika',qty:500,unit:'g'}]};
+  const stock=[{id:'spice-stock',productId:spice.id,name:spice.name,closed:5,opened:0},
+    {id:'zero-stock',productId:zero.id,name:zero.name,closed:0,opened:0}];
+  const source={...data,products:[spice,fresh,zero],stock,freezerMeals:[unlinked],purchases:[]};
+  const snapshot=structuredClone(source);
+  const ctx=createRecipeCostContext(source,{householdId:'home',confirmed:true,voided:new Set(),cutoff:date,
+    pricing:new Map([[fresh.id,{usualCents:239,observations:[]}],[spice.id,{usualCents:99,observations:[]}],[zero.id,{usualCents:179,observations:[]}]])});
+  const observed=vi.fn();
+  const t=i18n.forLocale(lang).t;
+  function Harness(){
+    const [current,setCurrent]=useState(unlinked);
+    return <RecipeCost meal={current} context={ctx} diagnostics onAssignRecipeStock={async request=>{
+      observed(request);
+      const {ingredients}=planRecipeStockAssignment({...source,freezerMeals:[current]},request);
+      setCurrent({...current,recipeIngredients:ingredients});return true;
+    }} {...locale(lang)}/>;
+  }
+  const {container}=render(<Harness/>);
+  fireEvent.click(screen.getByText(t('recipeCost.calculate')));
+  const open=()=>fireEvent.click(screen.getByRole('button',{name:t('recipeCost.associateNamed',{name:'Paprika'})}));
+  open();
+  let panel=within(container.querySelector('.recipe-cost-assignment'));
+  const opts=panel.getAllByRole('option');
+  expect(opts.slice(1).map(option=>option.value)).toEqual([zero.id,fresh.id,spice.id]);
+  expect(opts.slice(1).map(option=>option.textContent)).toEqual(['Aubergine · 500 g','Paprika · 500 g','Paprika – edelsüß · 100 g']);
+  fireEvent.change(panel.getByRole('searchbox',{name:searchLabel}),{target:{value:'paprika'}});
+  expect(panel.getAllByRole('option').slice(1).map(option=>option.value)).toEqual([fresh.id,spice.id]);
+  fireEvent.change(panel.getByRole('combobox',{name:selectLabel}),{target:{value:fresh.id}});
+  expect(observed).not.toHaveBeenCalled();
+  fireEvent.click(panel.getByRole('button',{name:cancelLabel}));
+  expect(observed).not.toHaveBeenCalled();
+  open();
+  panel=within(container.querySelector('.recipe-cost-assignment'));
+  fireEvent.change(panel.getByRole('searchbox',{name:searchLabel}),{target:{value:fresh.ean}});
+  fireEvent.click(panel.getByRole('button',{name:'Paprika · 500 g',exact:true}));
+  expect(panel.getByRole('combobox',{name:selectLabel}).value).toBe(fresh.id);
+  fireEvent.click(panel.getByRole('button',{name:saveLabel}));
+  await waitFor(()=>expect(observed).toHaveBeenCalledExactlyOnceWith({mealId:meal.id,index:0,
+    expectedIngredients:unlinked.recipeIngredients,productId:fresh.id,reuseMapping:true}));
+  await waitFor(()=>expect(container.querySelector('.recipe-cost')).not.toBeNull());
+  expect(container.querySelector('.recipe-cost').textContent).toContain(t('recipeCost.perServing',{amount:createLocaleFormatters(lang).formatEur(0.60)}));
+  expect(source).toEqual(snapshot);
 });

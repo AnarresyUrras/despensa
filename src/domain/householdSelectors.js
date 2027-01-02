@@ -1,3 +1,4 @@
+import { alphabeticalOrder } from '../utils/alphabetical.js';
 import { LOC_FREEZER } from '../constants/locations.js';
 import { STOCK_FREEZER_OPTION } from './stockFreezerPlacement.js';
 import { legacyLocationId } from './legacyLocationSelection.js';
@@ -7,7 +8,7 @@ import { addDays, daysUntil } from '../utils/dates.js';
 export const selectByName = (items, q) =>
   items.filter(x => x.name.toLowerCase().includes(q));
 
-export function selectMeals(meals, q, mealSort, mealCat, mealStatus) {
+export function selectMeals(meals, q, mealSort, mealCat, mealStatus, locale = 'de') {
   const list = meals.filter(
     x => x.name.toLowerCase().includes(q) &&
       (!mealCat || x.category === mealCat) &&
@@ -18,7 +19,7 @@ export function selectMeals(meals, q, mealSort, mealCat, mealStatus) {
   if (mealSort === 'age') {
     list.sort((a, b) => a.date.localeCompare(b.date));
   } else if (mealSort === 'name') {
-    list.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    list.sort(alphabeticalOrder(locale));
   } else if (mealSort === 'cat') {
     list.sort((a, b) =>
       (a.category || 'zzz').localeCompare(b.category || 'zzz', 'de') ||
@@ -32,9 +33,9 @@ export function selectMeals(meals, q, mealSort, mealCat, mealStatus) {
   return list;
 }
 
-export const selectCatalog = (catalog, q) =>
+export const selectCatalog = (catalog, q, locale = 'de') =>
   selectByName(catalog, q)
-    .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    .sort(alphabeticalOrder(locale));
 
 export const selectExpiring = stock =>
   stock

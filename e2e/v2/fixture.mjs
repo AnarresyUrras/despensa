@@ -200,7 +200,7 @@ export async function authenticate(page, account, { keyboard = false } = {}) {
 }
 
 async function expectHouseholdReady(page) {
-  await expect(page.getByRole('heading', { name: 'Was haben wir zu Hause?' })).toBeVisible({ timeout: 25000 });
+  await expect(page.getByRole('heading', { level: 1, name: 'Heute', exact: true })).toBeVisible({ timeout: 25000 });
   await expect(page.getByText('Synchronisiert', { exact: true })).toBeVisible({ timeout: 25000 });
 }
 

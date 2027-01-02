@@ -1,3 +1,4 @@
+import { alphabetical, alphabeticalLabels } from '../../utils/alphabetical.js';
 import { useFreezerLocale } from './freezerLocale.js';
 import { useState } from 'react';
 import { MEAL_LOCATIONS } from '../../constants/locations.js';
@@ -25,7 +26,7 @@ export function FreezerLocationPicker({ layouts, location, box, onChange, visual
     </div> : <>
       <label>{t('freezer.form.location')}
         <select value={location ?? ''} onChange={event => onChange({ location: event.target.value, box: box ?? '' })}>
-          {[...new Set([location ?? '', ...MEAL_LOCATIONS])].map(value => <option key={value} value={value}>{value || '–'}</option>)}
+          {alphabeticalLabels(new Set([location ?? '', ...MEAL_LOCATIONS]), local.formats.locale).map(value => <option key={value} value={value}>{value || '–'}</option>)}
         </select>
       </label>
       <label>{t('freezer.form.box')}
@@ -38,7 +39,7 @@ export function FreezerLocationPicker({ layouts, location, box, onChange, visual
       <div role="group" aria-label={t('freezer.location.freezerInPlan')} style={{ margin: '8px 0' }}>
         <span>{t('freezer.location.freezer')}</span>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-          {layouts.map(item => <button key={item.id} type="button"
+          {alphabetical(layouts, local.formats.locale).map(item => <button key={item.id} type="button"
             className={item.id === layout.id ? 'primary' : 'secondary'} aria-pressed={item.id === layout.id}
             onClick={() => {
               if (item.id === layout.id) return;

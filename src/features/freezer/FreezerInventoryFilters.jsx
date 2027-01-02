@@ -1,3 +1,4 @@
+import { alphabetical, alphabeticalLabels } from '../../utils/alphabetical.js';
 import { freezerQuantity, useFreezerLocale } from './freezerLocale.js';
 import { SlidersHorizontal } from 'lucide-react';
 import { MEAL_CATS } from '../../constants/mealPlanning.js';
@@ -30,7 +31,7 @@ export function FreezerInventoryFilters({ meals, stock = [], layouts, searchCont
         <label>{t('freezer.filter.location')}
           <select value={location} onChange={event => setLocation(event.target.value)}>
             <option value="all">{t('freezer.filter.allLocations')}</option>
-            {layouts.map(layout => <option key={layout.id} value={`freezer:${layout.id}`}>{layout.name}</option>)}
+            {alphabetical(layouts, formats.locale).map(layout => <option key={layout.id} value={`freezer:${layout.id}`}>{layout.name}</option>)}
             <option value="unassigned">{t('freezer.location.unassigned')}</option>
             <option value="empty">{t('freezer.filter.emptyMeals')}</option>
           </select>
@@ -38,7 +39,7 @@ export function FreezerInventoryFilters({ meals, stock = [], layouts, searchCont
         <label>{t('freezer.filter.category')}
           <select value={mealCat} onChange={event => setMealCat(event.target.value)}>
             <option value="">{t('freezer.filter.allCategories')}</option>
-            {categories.map(category => <option key={category} value={category}>{category}</option>)}
+            {alphabeticalLabels(categories, formats.locale).map(category => <option key={category} value={category}>{category}</option>)}
           </select>
         </label>
         <label>{t('freezer.filter.sort')}

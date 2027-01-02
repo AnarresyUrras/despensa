@@ -1,4 +1,5 @@
 import { isRejectedPurchaseOperation } from './operationLifecycle.js';
+export { conflictMessageKey } from './manualStockConflict.js';
 
 export function unfinishedOperations(records) {
   return records

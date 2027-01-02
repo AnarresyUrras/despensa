@@ -45,7 +45,8 @@ describe('I18N-04 dashboard presentation', () => {
       days={[date]} planByDate={{}} meals={[]} fileUrls={{}} cookBySlot={{}}
       needs={{ byStock: new Map() }} fillPlan={vi.fn()} setPickerDay={vi.fn()} setCookPicker={vi.fn()} />);
     expect(screen.getByRole('heading', { name: '¿Qué tenemos en casa?' })).toBeTruthy();
-    expect(screen.getByRole('group', { name: 'Plan de comidas y cocina' }).disabled).toBe(true);
+    expect(screen.getByRole('group', { name: 'Kochplan für die Woche' }).disabled).toBe(true);
+    expect(screen.getByRole('group', { name: 'Essensplan' }).disabled).toBe(true);
     expect(screen.getByRole('heading', { name: 'Kochplan für die Woche' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Essensplan' })).toBeTruthy();
     expect(screen.getByText('Spartipp')).toBeTruthy();

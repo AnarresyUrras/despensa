@@ -58,3 +58,17 @@ it('requires renewed confirmation after a retailer-specific match changes',async
  fireEvent.click(screen.getByRole('button',{name:'Zuordnung bestätigen'}));
  expect(screen.queryByRole('button',{name:'Zuordnung bestätigen'})).toBeNull();
 });
+
+it('orders the imported receipt product picker alphabetically before and after selection', () => {
+ const products=Object.freeze([{...product,name:'Zucker'}, {...product,id:'product-00000000-0000-4000-8000-000000000002',name:'Äpfel 10'}, {...product,id:'product-00000000-0000-4000-8000-000000000003',name:'Apfel 2'}]);
+ const p=props('RICE 500',{...data,products});
+ render(<NormalizedPurchaseForm {...p}/>);
+ const picker=screen.getByLabelText('Produkt');
+ expect(Array.from(picker.options).slice(1).map(option=>option.text)).toEqual(['Apfel 2','Äpfel 10','Zucker']);
+ expect(picker.value).toBe(product.id);
+ fireEvent.change(picker,{target:{value:products[1].id}});
+ expect(picker.value).toBe(products[1].id);
+ expect(Array.from(picker.options).slice(1).map(option=>option.text)).toEqual(['Apfel 2','Äpfel 10','Zucker']);
+ expect(products.map(row=>row.name)).toEqual(['Zucker','Äpfel 10','Apfel 2']);
+ expect(p.onSubmit).not.toHaveBeenCalled();
+});

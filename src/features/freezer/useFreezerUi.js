@@ -9,7 +9,7 @@ export function useFreezerUi() {
     name: '', date: today(), portions: '1', portionsS: '0', location: LOC_FREEZER_BIG,
     box: '', category: '', recipeUrl: '', recipeText: '', freezerItemType: FREEZER_MEAL
   });
-  const [mealSort, setMealSort] = useState('age');
+  const [mealSort, setMealSort] = useState('name');
   const [mealCat, setMealCat] = useState('');
   const [mealStatus, setMealStatus] = useState('all'); // 'all' | 'in' | 'empty'
   const [showMealForm, setShowMealForm] = useState(false);
@@ -39,7 +39,7 @@ export function useFreezerUi() {
   function resetFreezerUi() {
     setFreezerView('stock');
     setMealForm({ name: '', date: today(), portions: '1', portionsS: '0', location: LOC_FREEZER_BIG, box: '', category: '', recipeUrl: '', recipeText: '', freezerItemType: FREEZER_MEAL });
-    setMealSort('age');
+    setMealSort('name');
     setMealCat('');
     setMealStatus('all');
     setShowMealForm(false);

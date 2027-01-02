@@ -2,9 +2,10 @@ import { RecipeCost } from '../recipes/RecipeCost.jsx';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { CalendarDays, Pencil, Plus, Utensils } from 'lucide-react';
 import { Button } from '../../components/ui/Button.jsx';
+import { QuickMealDays } from './QuickMealDays.jsx';
 import { dashboardAmount } from './dashboardFormatting.js';
 
-export function TodayMeal({ date, entry, meals, recipeCostContext, fileUrls, disabled, onPlan, t: translator, formats: formatters }) {
+export function TodayMeal({ date, entry, planByDate, meals, recipeCostContext, fileUrls, disabled, reservationsOnly, onPlan, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   if (!date) return null;
 
@@ -44,6 +45,8 @@ export function TodayMeal({ date, entry, meals, recipeCostContext, fileUrls, dis
           <img src={photo} alt=""/>
         </div>
       )}
+      {planByDate && <QuickMealDays todayDate={date} planByDate={planByDate} meals={meals}
+        disabled={disabled} reservationsOnly={reservationsOnly} onPlan={onPlan} t={t} formats={formats}/>}
     </section>
   );
 }

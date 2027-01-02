@@ -1,3 +1,4 @@
+import { alphabetical, alphabeticalLabels } from '../../utils/alphabetical.js';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { useState } from 'react';
 import { ProductPriceHistory } from '../pricing/PriceAnalysis.jsx';
@@ -27,7 +28,7 @@ const legacyFilters = [
   { id: 'target', label: 'catalog.filter.target' }
 ];
 
-function CatalogForm({ catalogForm, setCatalogForm, locations, addCatalog, ready, normalized, retailers, t }) {
+function CatalogForm({ catalogForm, setCatalogForm, locations, addCatalog, ready, normalized, retailers, t, formats }) {
   const change = key => e => setCatalogForm({ ...catalogForm, [key]: e.target.value });
   return (
     <form className="form-card card" onSubmit={e => { if (!ready) e.preventDefault(); else addCatalog(e); }}>
@@ -41,7 +42,7 @@ function CatalogForm({ catalogForm, setCatalogForm, locations, addCatalog, ready
         <label>{t('catalog.field.usualPrice')}<input type="number" step="0.01" min="0.01" value={catalogForm.usual} onChange={change('usual')}/></label>
         <label>{t('catalog.field.usualRetailer')}<select value={catalogForm.usualRetailer ?? ''} onChange={change('usualRetailer')}>
           <option value="">{t('catalog.form.unspecifiedRetailer')}</option>
-          {usualRetailerOptions(retailers).map(shop => <option key={shop} value={shop}>{shop}</option>)}
+          {alphabeticalLabels(usualRetailerOptions(retailers), formats.locale).map(shop => <option key={shop} value={shop}>{shop}</option>)}
         </select></label>
         <label>{t('catalog.field.targetPrice')}<input type="number" step="0.01" value={catalogForm.target} onChange={change('target')} placeholder={t(normalized ? 'catalog.form.optional' : 'catalog.form.targetPlaceholder')}/></label>
         <label>{t('catalog.field.location')}<LocationSelect locations={locations} t={t} value={effectiveLocationId(catalogForm.defaultLocationId, locations)} onChange={change('defaultLocationId')}/></label>
@@ -140,7 +141,7 @@ function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, 
       <div className="ux07-retailers">
         <table className="ux07-comparison-table" aria-label={t('catalog.comparison.label')} role="table">
           <thead><tr><th scope="col">{t('catalog.comparison.market')}</th><th scope="col">{t('catalog.comparison.packPrice')}</th><th scope="col">{t('catalog.comparison.unitPrice')}</th><th scope="col">{t('catalog.comparison.date')}</th><th scope="col">{t('catalog.comparison.rating')}</th><th scope="col">{t('catalog.comparison.actions')}</th></tr></thead>
-          <tbody>{rows.map(({ shop, last, size, verdict }) => (
+          <tbody>{alphabetical(rows, formats.locale, row => row.shop, row => row.shop).map(({ shop, last, size, verdict }) => (
             <tr key={shop} data-best={Boolean(last && last.price / size === cheapest)}>
               <th scope="row">{shop}{usualRetailerMatches(p, shop) && <small className="ux07-usual-retailer">{t(p.usualEstimated ? 'catalog.detail.estimatedUsualShort' : 'catalog.detail.usualShort', { price: display.reference(p.usualPrice) })}</small>}</th>
               <td data-label={t('catalog.comparison.priceShort')}>{last ? <><strong>{display.eur(last.price)}</strong>{last.source === 'purchase' && <small>{t('catalog.detail.confirmedPurchase')}</small>}</> : <span className="muted">{t('catalog.comparison.noPrice')}</span>}</td>
@@ -164,13 +165,13 @@ function ProductDetail({ product: p, rows, offerStock, addToStock, openHistory, 
       </div>
       {purchaseShop !== null && <div className="ux07-price-entry">
         <label>{t('catalog.purchase.shop')}<select value={purchaseShop} onChange={e => setPurchaseShop(e.target.value)}>
-          <option value="">{t('catalog.purchase.selectShop')}</option>{availablePurchases.map(row => <option key={row.shop} value={row.shop}>{t('catalog.purchase.shopAndPrice', { shop: row.shop, price: display.eur(row.last.price) })}</option>)}
+          <option value="">{t('catalog.purchase.selectShop')}</option>{alphabetical(availablePurchases, formats.locale, row => row.shop, row => row.shop).map(row => <option key={row.shop} value={row.shop}>{t('catalog.purchase.shopAndPrice', { shop: row.shop, price: display.eur(row.last.price) })}</option>)}
         </select></label>
         <Button disabled={!selectedPurchase || !canBuy} onClick={() => { if (selectedPurchase) buyProduct(p, selectedPurchase.shop, selectedPurchase.last); }}>{t('catalog.purchase.book')}</Button>
       </div>}
       {selectedShop && (
         <div className="ux07-price-entry">
-          <label>{t('catalog.price.shop')}<select value={selectedShop} onChange={e => setPriceShop(e.target.value)}>{rows.map(r => <option key={r.shop} value={r.shop}>{r.shop}</option>)}</select></label>
+          <label>{t('catalog.price.shop')}<select value={selectedShop} onChange={e => setPriceShop(e.target.value)}>{alphabetical(rows, formats.locale, row => row.shop, row => row.shop).map(r => <option key={r.shop} value={r.shop}>{r.shop}</option>)}</select></label>
           <label>{t('catalog.price.newPrice')}<input inputMode="decimal" placeholder={formats.formatNumber(0.89)} value={offerPrice[priceKey] || ''}
             onChange={e => setOfferPrice(o => ({ ...o, [priceKey]: e.target.value }))}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (ready && Number.isFinite(typed) && typed > 0) savePrice(p, selectedShop); } }}/></label>
@@ -255,10 +256,10 @@ export function OffersView({ initialSelectedId, catalogForm, setCatalogForm, loc
     const rows = getRows(product, shopsOf, lastPrice, verdictFor);
     return { product, rows, offer: rows.some(r => r.verdict && r.verdict.kind !== 'bad'), target: rows.some(r => r.verdict?.kind === 'good') };
   });
-  const visible = entries.filter(e => filter === 'all' || e[filter]);
+  const visible = alphabetical(entries.filter(e => filter === 'all' || e[filter]), formats.locale, entry => entry.product.name, entry => entry.product.id);
   const editingUntracked = untrackedProducts.find(product => product.id === selectedId && isEditing(product.id));
   const selected = editingUntracked ? { product: editingUntracked, rows: [] }
-    : visible.find(e => e.product.id === selectedId) ?? visible[0];
+    : visible.find(e => e.product.id === selectedId) ?? entries.find(e => filter === 'all' || e[filter]);
   const formVisible = formOpen;
   const openForm = () => {
     setCatalogForm(previous => ({ ...previous, defaultLocationId: effectiveLocationId(previous.defaultLocationId, locations) }));
@@ -289,11 +290,11 @@ export function OffersView({ initialSelectedId, catalogForm, setCatalogForm, loc
           startEdit(event.target.value);
           setFormOpen(false);
         }}><option value="">{t('catalog.form.chooseExisting')}</option>
-          {[...untrackedProducts].sort((a, b) => a.name.localeCompare(b.name)).map(p =>
+          {alphabetical(untrackedProducts, formats.locale).map(p =>
             <option key={p.id} value={p.id}>{p.name} · {display.pack(p)}</option>)}
         </select></label>
       </div>}
-      {formVisible && <CatalogForm catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={locations} addCatalog={addCatalog} ready={ready} normalized={Boolean(normalizedData)} retailers={retailers} t={t}/>}
+      {formVisible && <CatalogForm catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={locations} addCatalog={addCatalog} ready={ready} normalized={Boolean(normalizedData)} retailers={retailers} t={t} formats={formats}/>}
       <FlyerImportReview key={'flyer:' + (normalizedData?.householdId ?? 'local')} confirmed={flyerReferencesBlocked?null:flyerConfirmedData} timeline={flyerReferencesBlocked?null:priceHistory} referenceRevision={flyerReferenceRevision} today={priceHistoryDate} t={t} formats={formats}/>
       {promotions && <ActivePromotions key={'promotions:' + normalizedData.householdId} promotions={promotions.connection} rows={promotions.rows}
         products={promotions.products} categories={normalizedData.categories} today={promotions.today} busy={promotions.busy}
