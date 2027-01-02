@@ -16,6 +16,7 @@ import { testFreezerBoundary } from './membership-freezer-boundary.mjs';
 import { testCookingBoundary } from './membership-cooking-boundary.mjs';
 import { testShoppingBoundary } from './membership-shopping-boundary.mjs';
 import { testKitchenBoundary } from './membership-kitchen-boundary.mjs';
+import { testSettingsBoundary } from './membership-settings-cutoff.mjs';
 import { testNotificationBoundary } from './membership-notification-cutoff.mjs';
 import { testLifecycleLockOrder } from './membership-lifecycle-lock-order.mjs';
 import { testMembershipReadMatrix } from './membership-read-matrix.mjs';
@@ -155,7 +156,7 @@ try {
 
   // SQL regression scripts are destructive only to their own rolled-back
   // fixtures. Run before parallel browser workers while database is empty.
-  for (const name of ['normalized_due_meal_plan.sql', 'normalized_consumption_daily_job.sql', 'normalized_shopping_recommendations.sql', 'normalized_linked_recipe_shopping.sql', 'normalized_measured_cooking.sql', 'normalized_recipe_labels.sql', 'budget_classification.sql', 'active_promotions.sql', 'normalized_pantry_stock_transfer.sql', 'delivery_invoice_purchase.sql', 'catalog_package_correction.sql', 'historical_package_correction.sql', 'household_invitation_lifecycle.sql', 'household_ownership_transfer.sql', 'household_private_realtime.sql', 'household_membership_mutation_boundary.sql', 'household_membership_settings_boundary.sql', 'household_membership_notification_boundary.sql', 'household_membership_attachment_boundary.sql', 'household_membership_cutoff_prototype.sql', 'household_manual_shopping_boundary.sql', 'household_strict_stock_boundary.sql', 'household_strict_stock_transfer_boundary.sql', 'beta_admission_hook.sql', 'recipe_cost_exclusions.sql', 'catalog_average_item_weight.sql', 'catalog_prepared_yield.sql', 'catalog_full_product_editor.sql', 'household_strict_recipe_catalog_boundary.sql', 'household_strict_purchase_boundary.sql', 'household_strict_freezer_boundary.sql', 'household_strict_cooking_boundary.sql', 'household_strict_shopping_boundary.sql', 'household_strict_kitchen_boundary.sql', 'household_strict_notification_boundary.sql']) {
+  for (const name of ['normalized_due_meal_plan.sql', 'normalized_consumption_daily_job.sql', 'normalized_shopping_recommendations.sql', 'normalized_linked_recipe_shopping.sql', 'normalized_measured_cooking.sql', 'normalized_recipe_labels.sql', 'budget_classification.sql', 'active_promotions.sql', 'normalized_pantry_stock_transfer.sql', 'delivery_invoice_purchase.sql', 'catalog_package_correction.sql', 'historical_package_correction.sql', 'household_invitation_lifecycle.sql', 'household_ownership_transfer.sql', 'household_private_realtime.sql', 'household_membership_mutation_boundary.sql', 'household_membership_settings_boundary.sql', 'household_membership_notification_boundary.sql', 'household_membership_attachment_boundary.sql', 'household_membership_cutoff_prototype.sql', 'household_manual_shopping_boundary.sql', 'household_strict_stock_boundary.sql', 'household_strict_stock_transfer_boundary.sql', 'beta_admission_hook.sql', 'recipe_cost_exclusions.sql', 'catalog_average_item_weight.sql', 'catalog_prepared_yield.sql', 'catalog_full_product_editor.sql', 'household_strict_recipe_catalog_boundary.sql', 'household_strict_purchase_boundary.sql', 'household_strict_freezer_boundary.sql', 'household_strict_cooking_boundary.sql', 'household_strict_shopping_boundary.sql', 'household_strict_kitchen_boundary.sql', 'household_strict_notification_boundary.sql', 'household_strict_settings_boundary.sql']) {
     const output = command('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', join(root, 'supabase/tests', name)], { env: pgEnv });
     if (!output.includes('PASS:')) throw new Error('SQL fixture failed: ' + name);
     console.log('PASS: ' + name);
@@ -310,6 +311,11 @@ try {
     throw new Error('Membership strict notification boundary left fixtures behind.');
   }
   console.log('PASS: membership strict notification boundary (real Auth fresh/old denial, direct table writes, typed preferences/state, cascade and privacy, replay and cleanup).');
+  await testSettingsBoundary({target,sql,admin,runId});
+  for (const table of ['public.household_food_budget','public.active_promotions','public.inventory_restock_email_preferences','auth.users','auth.sessions','public.households','public.household_members','squiroo_mutation.membership_retirements','squiroo_mutation.stock_scopes','squiroo_mutation.strict_stock_homes']) {
+    if (sql('select count(*) from '+table)!=='0') throw new Error('Membership strict settings boundary left fixtures behind: '+table);
+  }
+  console.log('PASS: membership strict settings boundary (real Auth fresh/old denial, budget, promotion, personal email preferences, revision replay and cleanup).');
   await testLifecycleLockOrder({target,sql,admin,runId,pgEnv});
   if (sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0' ||
       sql('select count(*) from auth.sessions') !== '0' || sql('select count(*) from public.household_members') !== '0') {

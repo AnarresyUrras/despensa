@@ -556,3 +556,39 @@ unchanged; no other function gains an alternative source hash. The existing
 membership, strict stock and average-item-weight SQL contracts all run in the
 disposable CI stack. This does not activate a cutoff or require #373 to be
 reinstalled where it is already present.
+
+### Scoped ordinary settings writes (dormant)
+
+The strict settings stage protects food-budget settings, active promotions
+and personal restock-email preferences from direct, unscoped writes in a
+prospectively marked normalized household. Their shared business bodies
+retain existing revision validation/replay, positive-price checks, personal
+actor derivation, verified-email requirement and original table permissions.
+Public legacy and scoped signatures are unchanged; scoped public facades
+remain invokers and delegate to three fixed private definers, which require
+the current membership instance/session before executing the exact original
+logic. The shared private invoker bodies are not executable by any API role.
+No general privilege or marker minting is introduced. Installation requires
+empty marker registries; neither registry is populated.
+
+The isolated SQL fixture exercises each actual write, stale revision,
+direct identical replay rejection, invalid membership, private helper ACL,
+and unmarked compatibility. The real isolated PostgREST/Auth fixture also
+covers fresh vs retired sessions, peer/outsider rights, preference cascade
+and cleanup. The local PG17 partial-schema rehearsal used exact business
+bodies, fictional rows, and rollback; the hosted CI matrix is still required.
+
+Remaining separate settings boundaries include the checked consumption
+rule (nested call to the original unchecked rule-save route), rule deletion,
+client-triggered reconciliation, and owner-specific invitation/ownership
+mutations. Worker-only daily consumption and restock reservation must not
+be routed through a client-generation check; their authenticated API grants,
+membership locking, in-flight provider reservation and delivery need review.
+No worker, invitation, transfer, reconciliation or read function is changed
+here. Strict activation must drain existing calls, take the contract/home
+locks in the same order as mutations, and coordinate personal DML table
+locks introduced by the previous stage. Current session floors do not
+retroactively invalidate signed Storage URLs, existing downloads, offline
+copies, or previously established Realtime legacy subscriptions. Verify
+channel drainage, legacy publication retirement, short-lived URL expiry and
+all remaining API paths before any real member retirement or activation.
