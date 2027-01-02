@@ -255,3 +255,49 @@ test('v2 shopping checkoffs keep the current viewport while rows change groups',
   await expect.poll(async () => (await rows(shopping(a.client, shared.id))).filter(row => row.data.done).length).toBe(0);
   expect(await rows(a.client.from('household_items').select('id').eq('household_id', shared.id).in('kind', ['purchase', 'stock']))).toEqual([]);
 });
+
+test('v2 Today shortcut plans tomorrow and a later weekday directly without touching today or stock', async ({ page, ownerHousehold: { a, shared } }) => {
+  const today = dayInBerlin(0), tomorrow = dayInBerlin(1), later = dayInBerlin(4), cancelled = dayInBerlin(6);
+  const mealId = randomUUID();
+  await rpc(a.client, 'create_normalized_freezer_batch', {
+    p_household_id: shared.id, p_operation_id: mealId, p_payload: {
+      meal: { id: mealId, name: 'Fictional direct day meal', date: today, portions: 8, small: 0,
+        location: 'Großer Gefrierschrank', box: '', category: '',
+        photoPath: '', pdfPath: '', recipeUrl: '', recipeText: '', ingredients: [] }
+    }
+  });
+  await rpc(a.client, 'set_normalized_dated_meal_plan', {
+    p_household_id: shared.id, p_operation_id: randomUUID(), p_payload: { date: today, mealId, portions: 2, expected: null }
+  });
+  const plans = async () => (await rows(a.client.from('household_items').select('data').eq('household_id', shared.id).eq('kind','plan'))).map(row => row.data).sort((a,b) => a.date.localeCompare(b.date));
+  const stock = async () => rows(a.client.from('household_items').select('id,data').eq('household_id', shared.id).eq('kind','stock').order('id'));
+  const meals = async () => rows(a.client.from('household_items').select('id,data').eq('household_id', shared.id).eq('kind','meal').order('id'));
+  const before = await plans(), beforeStock = await stock(), beforeMeals = await meals();
+  await signIn(page, a);
+  const quick = page.getByRole('group', { name: 'Weitere Tage planen', exact: true });
+  const day = date => quick.locator('button[data-date="' + date + '"]');
+  const picker = page.getByRole('dialog');
+  for (const date of [tomorrow, later]) {
+    await day(date).click();
+    await expect(picker.getByLabel('Datum', { exact: true })).toHaveValue(date);
+    const current = await plans();
+    await button(picker, /^Fictional direct day meal/u).click();
+    await picker.getByLabel('Portionen', { exact: true }).fill('2');
+    expect(await plans()).toEqual(current);
+    await button(picker, 'Speichern').click();
+    await expect.poll(plans).toEqual([...current, expect.objectContaining({ date, mealId, portions: 2, done: false })]);
+    await expect(day(date)).toHaveAttribute('data-planned', 'true');
+  }
+  const after = await plans();
+  expect(after[0]).toEqual(before[0]);
+  await day(cancelled).click();
+  await expect(picker.getByLabel('Datum', { exact: true })).toHaveValue(cancelled);
+  await button(picker, 'Essensplanung schließen').click();
+  expect(await plans()).toEqual(after);
+  await day(tomorrow).click();
+  await expect(picker.getByLabel('Datum', { exact: true })).toHaveCount(0);
+  await button(picker, 'Essensplanung schließen').click();
+  expect(await plans()).toEqual(after);
+  expect(await stock()).toEqual(beforeStock);
+  expect(await meals()).toEqual(beforeMeals);
+});

@@ -26,14 +26,14 @@ describe('Dashboard navigation (ARCH-04)', () => {
     }));
     shopping.push({ id: 'test-completed', name: 'Test Completed', qty: 1, done: true });
     renderApp({ shopping }, 'Übersicht');
-    expect(stat('Einkaufsliste').querySelector('b').textContent).toBe('6');
+    expect(preview().getByText('6 offen')).toBeTruthy();
     expect(preview().getAllByText(/^Test Product \d$/)).toHaveLength(5);
     expect(preview().queryByText('Test Product 6')).toBeNull();
     expect(preview().queryByText('Test Completed')).toBeNull();
     goTab('Einkaufsliste');
     click(screen.getByText('Test Product 1').closest('.item-row').querySelector('.check'));
     goTab('Übersicht');
-    expect(stat('Einkaufsliste').querySelector('b').textContent).toBe('5');
+    expect(preview().getByText('5 offen')).toBeTruthy();
     expect(preview().queryByText('Test Product 1')).toBeNull();
     expect(preview().getByText('Test Product 6')).toBeTruthy();
   });

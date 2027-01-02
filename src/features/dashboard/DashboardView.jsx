@@ -1,5 +1,5 @@
 import { useAppLocale } from '../../i18n/appLocale.js';
-import { Archive, ArrowUpRight, AlertTriangle, ShoppingCart, Snowflake, Tags, Bell } from 'lucide-react';
+import { Archive, ArrowUpRight, AlertTriangle, Snowflake, Tags, Bell } from 'lucide-react';
 import { MealPlanView } from '../meal-planning/MealPlanView.jsx';
 import { CookingView } from '../meal-planning/CookingView.jsx';
 import { TodayMeal } from './TodayMeal.jsx';
@@ -48,27 +48,26 @@ export function DashboardView({
 
   return (
     <div className="dashboard-page">
-      <div className="page-title">
+      <div className="page-title dashboard-heading">
         <div>
           <p className="eyebrow">{t('dashboard.header.eyebrow')}</p>
           <h1>{t('dashboard.header.title')}</h1>
-          <p>{t('dashboard.header.description')}</p>
-          <Button variant="outline" className="dashboard-notification-shortcut" disabled={navigationDisabled} onClick={() => onNavigate('notifications')}>
-            <Bell size={16} aria-hidden="true"/> {t('notificationCenter.title')}
-          </Button>
         </div>
+        <Button variant="outline" className="dashboard-notification-shortcut" disabled={navigationDisabled}
+          aria-label={t('notificationCenter.title')} onClick={() => onNavigate('notifications')}>
+          <Bell size={19} aria-hidden="true"/> <span>{t('notificationCenter.title')}</span>
+        </Button>
       </div>
 
       {onboarding}
 
-      <TodayMeal
-        date={todayDate} entry={planByDate[todayDate]} meals={meals} recipeCostContext={recipeCostContext}
-        fileUrls={fileUrls} disabled={actionsDisabled}
-        onPlan={setPickerDay} t={t} formats={formats}
-      />
-
       <div className="dashboard-layout">
-        <fieldset className="dashboard-content" disabled={actionsDisabled} aria-label={t('dashboard.planning.label')}>
+        <TodayMeal
+          date={todayDate} entry={planByDate[todayDate]} planByDate={planByDate} meals={meals} recipeCostContext={recipeCostContext}
+          fileUrls={fileUrls} disabled={actionsDisabled} reservationsOnly={reservationsOnly}
+          onPlan={setPickerDay} t={t} formats={formats}
+        />
+        <fieldset className="dashboard-content dashboard-cooking-zone" disabled={actionsDisabled} aria-label={t('recipes.weekly.heading')}>
           <CookingView
             cookBySlot={cookBySlot} stock={stock} meals={meals} fileUrls={fileUrls}
             resolveIngredientStock={resolveIngredientStock} needs={needs} editRecipeIngredients={editRecipeIngredients}
@@ -76,6 +75,14 @@ export function DashboardView({
             addMissingRecipeIngredients={addMissingRecipeIngredients} trackRecipeShopping={trackRecipeShopping} onAssignRecipeStock={onAssignRecipeStock} freezerLocations={freezerLocations}
             onStartCooking={onStartCooking} cookingModeDisabled={cookingModeDisabled}
           />
+        </fieldset>
+
+        <DashboardAlerts expiring={expiring} lowCount={lowCount}
+          navigationDisabled={navigationDisabled} onNavigate={onNavigate} t={t} formats={formats}/>
+        <ShoppingPreview shopping={shopping} navigationDisabled={navigationDisabled}
+          onNavigate={onNavigate} t={t} formats={formats}/>
+
+        <fieldset className="dashboard-content dashboard-meal-zone" disabled={actionsDisabled} aria-label={t('mealPlan.heading')}>
           <MealPlanView
             days={days} todayDate={todayDate} planByDate={planByDate} meals={meals}
             fileUrls={fileUrls} fillPlan={fillPlan} setPickerDay={setPickerDay}
@@ -105,29 +112,15 @@ export function DashboardView({
           >
             {t('dashboard.summary.catalog')}
           </SummaryCard>
-          <SummaryCard
-            section="shopping" icon={ShoppingCart} label={t('dashboard.summary.shoppingTitle')}
-            value={dashboardAmount(formats, shopping.filter(x => !x.done).length)}
-            disabled={navigationDisabled} onClick={() => onNavigate('shopping')}
-          >
-            {t('dashboard.summary.shopping')}
-          </SummaryCard>
         </div>
 
-        <aside className="dashboard-sidebar">
-          <DashboardAlerts expiring={expiring} lowCount={lowCount}
-            navigationDisabled={navigationDisabled} onNavigate={onNavigate} t={t} formats={formats}/>
-          <ShoppingPreview shopping={shopping} navigationDisabled={navigationDisabled}
-            onNavigate={onNavigate} t={t} formats={formats}/>
-
-          <div className="card tip dashboard-saving-tip">
-            <AlertTriangle size={18} aria-hidden="true"/>
-            <div>
-              <b>{t('dashboard.tip.title')}</b>
-              <p>{t('dashboard.tip.description')}</p>
-            </div>
+        <div className="card tip dashboard-saving-tip">
+          <AlertTriangle size={18} aria-hidden="true"/>
+          <div>
+            <b>{t('dashboard.tip.title')}</b>
+            <p>{t('dashboard.tip.description')}</p>
           </div>
-        </aside>
+        </div>
       </div>
     </div>
   );

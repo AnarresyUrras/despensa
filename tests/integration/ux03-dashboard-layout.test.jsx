@@ -9,7 +9,7 @@ describe('UX-03 dashboard composition', () => {
     const page = document.querySelector('.dashboard-page');
     const headings = within(page).getAllByRole('heading', { level: 2 });
     expect(headings.map(heading => heading.textContent.trim())).toEqual([
-      'Heute auf dem Tisch', 'Kochplan für die Woche', 'Essensplan', 'Läuft bald ab', 'Offene Einkaufsliste'
+      'Heute auf dem Tisch', 'Kochplan für die Woche', 'Läuft bald ab', 'Offene Einkaufsliste', 'Essensplan'
     ]);
     expect(within(page).getAllByRole('region', { name: 'Läuft bald ab' })).toHaveLength(1);
     expect(within(page).getAllByRole('region', { name: 'Offene Einkaufsliste' })).toHaveLength(1);
@@ -26,9 +26,11 @@ describe('UX-03 dashboard composition', () => {
       days={['2026-12-13']} planByDate={{}} meals={[]} fileUrls={{}}
       cookBySlot={{}} needs={{ byStock: new Map() }} fillPlan={vi.fn()} setPickerDay={onPlan}
       setCookPicker={vi.fn()}/>);
-    const planning = screen.getByRole('group', { name: 'Essens- und Kochplanung' });
-    expect(planning.disabled).toBe(true);
-    expect(within(planning).getAllByRole('button').every(button => button.matches(':disabled'))).toBe(true);
+    for (const name of ['Kochplan für die Woche', 'Essensplan']) {
+      const planning = screen.getByRole('group', { name, exact: true });
+      expect(planning.disabled).toBe(true);
+      expect(within(planning).getAllByRole('button').every(button => button.matches(':disabled'))).toBe(true);
+    }
     expect(screen.getByRole('button', { name: 'Essen für heute planen' }).disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Essen für heute planen' }));
     expect(onPlan).not.toHaveBeenCalled();
