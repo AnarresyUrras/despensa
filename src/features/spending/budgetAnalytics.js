@@ -1,7 +1,7 @@
 import { shiftMonth } from '../../utils/dates.js';
 import { normalizePackageMetadata, getAvailableQuantity } from '../../domain/stockPackageRules.js';
 import { isFreezerIngredient } from '../../domain/freezerItemType.js';
-import { explicitRecipePackageMeasure, isRecipeAverageCountUnit } from '../recipes/recipePackageMeasure.js';
+import { explicitRecipePackageMeasure, isRecipeAverageCountUnit, recipePieceQuantity } from '../recipes/recipePackageMeasure.js';
 import { parseQuantity } from '../recipes/ingredientConversion.js';
 import { excludesRecipeCost } from '../recipes/recipeCostExclusions.js';
 
@@ -202,10 +202,15 @@ export function recipeEstimate(meal, data, index, cutoff, servings = meal.recipe
     // explicit piece units cannot be treated as grams without that evidence;
     // never infer volume-to-mass or apply this to stock/historical estimates.
     const usual = usualPrices?.get(productId);
+    // Only the confirmed current recipe estimate can resolve an omitted
+    // piece unit from an already-linked, measured count-based product.
+    const count=useRecipePackageMeasures && !packageMeasure ?
+      recipePieceQuantity(ingredient,data.products?.find(product=>product.id===productId)) : null;
+    if(count!==null){quantity=count;unit='pieces';}
     const weight = averageItemWeights?.get(productId);
     const pieceUnit = isRecipeAverageCountUnit(ingredient.unit);
     const pieces = parseQuantity(ingredient.qty);
-    const canUseWeight = !packageMeasure && pieceUnit && pieces > 0 && Number.isFinite(weight) &&
+    const canUseWeight = count===null && !packageMeasure && pieceUnit && pieces > 0 && Number.isFinite(weight) &&
       weight > 0 && weight <= Number.MAX_SAFE_INTEGER && (!usual || usual.packUnit === 'g');
     const directPiecePurchase = canUseWeight && !usual && unit === 'pieces' && quantity > 0 &&
       estimatedLine(index, { productId, unit, quantity: quantity * servings / meal.recipeServings }, cutoff);

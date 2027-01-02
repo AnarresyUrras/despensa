@@ -136,3 +136,23 @@ test('uses explicit actual recipe can sizes and confirmed clove mass even when a
   await expect(detail.locator('.recipe-cost-diagnostics')).toHaveCount(0);
   expect(await Promise.all(['product','stock','shopping','cook','plan','purchase','meal'].map(rows))).toEqual(before);
 });
+
+test('prices an explicitly linked count package with a numeric blank recipe unit without writing any records',async({page,ownerHousehold:{a,shared}})=>{
+  const rpc=async(action,payload)=>{const {data,error}=await a.client.rpc(action,{p_household_id:shared.id,p_operation_id:randomUUID(),p_payload:payload});expect(error).toBeNull();return data;};
+  const rows=async kind=>{const {data,error}=await a.client.from('household_items').select('data').eq('household_id',shared.id).eq('kind',kind);expect(error).toBeNull();return data.map(row=>row.data);};
+  const location=(await rows('location')).find(row=>row.type==='cabinet').id;
+  const stock=await rpc('create_normalized_manual_stock',{name:'Fixture cinnamon sticks',ean:'',locationId:location,freezerLayoutId:null,freezerBoxId:null,stockUnit:'packages',packSize:4,packUnit:'pieces',closed:1,opened:0,openedRemaining:null,remainingEstimated:false,min:0,expiry:''});
+  const product=(await rows('product')).find(row=>row.id===stock.productId);
+  const offer={usualCents:229,targetCents:0,observations:[]};
+  await rpc('mutate_normalized_catalog_offer',{id:product.id,expectedProduct:product,expectedOffer:null,product,offer});
+  await rpc('mutate_normalized_recipe',{id:randomUUID(),expected:null,changes:{name:'Fixture count package estimate',ingredients:[],recipeServings:10,recipeIngredients:[{name:'Cinnamon sticks',qty:2,unit:'',stockId:stock.stockId,productId:product.id}],recipeSteps:['Cook.']}});
+  const before=await Promise.all(['product','stock','shopping','cook','plan','purchase','meal'].map(rows));
+  await signIn(page,a);await nav(page,'Rezepte');
+  await page.locator('.recipe-library-row').filter({hasText:'Fixture count package estimate'}).click();
+  const detail=page.getByRole('article',{name:'Rezeptdetails'});
+  await expect(detail.locator('.recipe-cost')).toContainText(/Geschätzt 0,12\s*€ pro Portion/u);
+  await expect(detail.locator('.recipe-cost-diagnostics')).toHaveCount(0);
+  expect(await Promise.all(['product','stock','shopping','cook','plan','purchase','meal'].map(rows))).toEqual(before);
+  const storedOffer=await a.client.from('normalized_catalog_offers').select('data').eq('household_id',shared.id).eq('product_id',product.id).single();
+  expect(storedOffer.error).toBeNull();expect(storedOffer.data.data).toEqual(offer);
+});
