@@ -262,6 +262,11 @@ export const en = {
     "category.offer": "Target price reached"
   },
   recipeCost: {
+    "recipePackageMeasure": "Uses package amounts specified in the recipe",
+    "approximatePackageMeasure": "Uses approximate package amounts specified in the recipe",
+    "editQuantity": "Correct quantity in recipe",
+    "editQuantityNamed": "Correct quantity in recipe: {name}",
+
     "averageItemWeight": "Includes average item weights",
     "associate": "Link pantry product",
     "associateNamed": "Link pantry product: {name}",
@@ -2167,6 +2172,21 @@ export const en = {
     'shortages.recipe': 'Recipe: {name}'
   },
   catalog: {
+    'contextual.enterCountWeight': "Enter average weight ({unit})",
+    'contextual.averageCountWeight': "Average weight of one counted unit ({unit}), g",
+    'contextual.averageCountHint': "Enter the weight of one of the counted recipe units ({unit}), not the weight of the package or a whole bulb.",
+
+    'contextual.enterWeight': "Enter average item weight",
+    'contextual.enterPrice': "Enter usual price",
+    'contextual.actionNamed': "{action}: {name}",
+
+    'contextual.edit': "Complete price details",
+    'contextual.currentPack': "Recorded package: {size} {unit}",
+    'contextual.packageHint': "Enter only the actual package contents. Earlier purchases remain unchanged.",
+    'contextual.saveFailed': "The change was not confirmed. Check the details and try again.",
+    'contextual.changed': "The product has changed. Close and reopen the editor.",
+    'contextual.changedOrInvalid': "The product or its details changed, or the values are invalid. Review before saving.",
+
     'field.averageItemGrams': 'Average weight per item (g)',
     'form.averageItemGramsHint': 'Optional. Used only in recipe cost estimates for item counts; stock stays unchanged.',
     'validation.normalizedUnavailable': 'Offer data is not confirmed yet. Please try again.',
@@ -2194,6 +2214,14 @@ export const en = {
     'detail.delete': 'Delete',
     'detail.edit': 'Edit',
     'detail.label': 'Details: {name}',
+    'detail.locations': 'Storage locations',
+    'detail.defaultLocation': 'Default location: {name}',
+    'detail.noPlacements': 'No linked stock placements.',
+    'detail.placementCounts': '{closed} closed · {opened} opened · {unit}',
+    'detail.restockMinimum': 'Minimum stock: {count}',
+    'detail.unknownLocation': 'Unknown location',
+    'detail.averageItemWeight': 'Average weight: {weight} g/item',
+    'detail.unavailable': 'This product is no longer available.',
     'detail.packAndStock': '{pack} · In stock: {count}',
     'detail.packSize': '{size} {unit}',
     'detail.referencePrice': 'Reference price',
