@@ -22,10 +22,10 @@ import { normalizeRetailerName } from '../../domain/retailerAliases.js';
 import { CatalogProductSummary, UsualRetailer, paidSummary } from './CatalogProductSummary.jsx';
 import './offers.css';
 
-const legacyFilters = [
+const filters = [
   { id: 'all', label: 'catalog.filter.all' },
-  { id: 'offer', label: 'catalog.filter.offer' },
-  { id: 'target', label: 'catalog.filter.target' }
+  { id: 'offer', label: 'promotions.historicalOffer' },
+  { id: 'target', label: 'promotions.historicalTarget' }
 ];
 
 function CatalogForm({ catalogForm, setCatalogForm, locations, addCatalog, ready, normalized, retailers, t, formats }) {
@@ -216,15 +216,17 @@ function CatalogProductEditor({ product, packageCorrection, formats, t, ...editP
   </div>;
 }
 
-export function OffersView({ initialSelectedId, catalogForm, setCatalogForm, locations, addCatalog, onScan, catalogCount,
+export function OffersView({ initialSelectedId, initialPromotionId, catalogForm, setCatalogForm, locations, addCatalog, onScan, catalogCount,
   searchBox, catalogView, untrackedProducts = [], isEditing, cancelEdit, saveCatalog, shopsOf, lastPrice, offerStock,
   addToStock, openHistory, setOpenHistory, startEdit, deleteCatalog, verdictFor, offerPrice, setOfferPrice,
   savePrice, buyProduct, deletePrice, normalizedData, normalizedOffersReady = true, priceHistory, priceHistoryDate, flyerConfirmedData, onNormalizedPurchase, promotions, packageCorrection, productStock, productFreezerLayouts, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const display = catalogPresentation(t, formats);
-  const filters = promotions ? [legacyFilters[0], { id: 'offer', label: 'promotions.historicalOffer' }, { id: 'target', label: 'promotions.historicalTarget' }] : legacyFilters;
   const ready = !normalizedData || normalizedOffersReady;
   const retailers = normalizedData?.retailers ?? [];
+  // Both panels remain mounted so changing presentation mode never discards edits,
+  // ongoing flyer reads, reviewed evidence, or purchase drafts.
+  const [mode, setMode] = useState(initialPromotionId ? 'promotions' : 'tracking');
   const [formOpen, setFormOpen] = useState(() => Boolean(catalogForm.ean || catalogForm.name || catalogForm.usual || catalogForm.size || catalogForm.target));
   const [selectedId, setSelectedId] = useState(initialSelectedId ?? null);
   const [filter, setFilter] = useState('all');
@@ -269,11 +271,23 @@ export function OffersView({ initialSelectedId, catalogForm, setCatalogForm, loc
     <div className="ux07-offers">
       <div className="page-title ux07-title">
         <div><p className="eyebrow">{t('catalog.heading.eyebrow')}</p><h1>{t('catalog.heading.title')}</h1><p>{t('catalog.heading.description')}</p></div>
-        <div className="ux07-actions">
+      </div>
+      <div className="ux07-mode-toolbar">
+      <div className="ux07-modes" role="group" aria-label={t('catalog.mode.label')}>
+        <Button type="button" variant={mode === 'tracking' ? 'secondary' : 'outline'} aria-pressed={mode === 'tracking'} onClick={() => setMode('tracking')}>
+          {t('catalog.mode.tracking')}
+        </Button>
+        <Button type="button" variant={mode === 'promotions' ? 'secondary' : 'outline'} aria-pressed={mode === 'promotions'} onClick={() => setMode('promotions')}>
+          {t('catalog.mode.promotions')}
+        </Button>
+      </div>
+        <div className="ux07-actions" hidden={mode !== 'tracking'}>
           <Button aria-expanded={formVisible} onClick={() => formOpen ? setFormOpen(false) : openForm()}><Plus size={16}/> {t('catalog.heading.product')}</Button>
           <Button variant="outline" onClick={() => { openForm(); onScan(); }}><ScanLine size={16}/> {t('catalog.heading.scan')}</Button>
         </div>
       </div>
+      <section className="ux07-mode-panel" aria-label={t('catalog.mode.tracking')} hidden={mode !== 'tracking'}>
+      <p className="ux07-mode-explanation">{t('catalog.mode.trackingHint')} {t('promotions.historicalHint')}</p>
       {!ready && <p className="muted" role="status">{t('catalog.validation.normalizedUnavailable')}</p>}
       {ready && normalizedData && priceHistory === null && <p className="muted" role="status">{t('priceAnalysis.unavailable')}</p>}
       {activePurchase && onNormalizedPurchase && <NormalizedPurchaseForm key={activePurchase.id}
@@ -295,11 +309,6 @@ export function OffersView({ initialSelectedId, catalogForm, setCatalogForm, loc
         </select></label>
       </div>}
       {formVisible && <CatalogForm catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={locations} addCatalog={addCatalog} ready={ready} normalized={Boolean(normalizedData)} retailers={retailers} t={t} formats={formats}/>}
-      <FlyerImportReview key={'flyer:' + (normalizedData?.householdId ?? 'local')} confirmed={flyerReferencesBlocked?null:flyerConfirmedData} timeline={flyerReferencesBlocked?null:priceHistory} referenceRevision={flyerReferenceRevision} today={priceHistoryDate} t={t} formats={formats}/>
-      {promotions && <ActivePromotions key={'promotions:' + normalizedData.householdId} promotions={promotions.connection} rows={promotions.rows}
-        products={promotions.products} categories={normalizedData.categories} today={promotions.today} busy={promotions.busy}
-        onAdd={promotions.onAdd} initialProductId={selected?.product.id} t={t} formats={formats}/>}
-      {promotions && <p className="muted">{t('promotions.historicalHint')}</p>}
       <div className="ux07-offers-grid">
         <section className="card ux07-catalog" aria-label={t('catalog.list.label')}>
           <h2>{t('catalog.list.heading', { count: display.number(catalogCount) })}</h2>
@@ -326,6 +335,15 @@ export function OffersView({ initialSelectedId, catalogForm, setCatalogForm, loc
           busy={!ready} onCancel={cancelEdit} onSave={f => saveCatalog(selected.product.id, f)}/> :
           <ProductDetail key={selected.product.id} product={selected.product} rows={selected.rows} offerStock={offerStock} addToStock={addToStock} openHistory={openHistory} setOpenHistory={setOpenHistory} startEdit={startEdit} deleteCatalog={deleteCatalog} verdictFor={verdictFor} offerPrice={offerPrice} setOfferPrice={setOfferPrice} savePrice={savePrice} buyProduct={startPurchase} canBookPurchase={!normalizedData || Boolean(onNormalizedPurchase)} ready={ready} deletePrice={deletePrice} t={t} formats={formats} display={display} priceHistory={priceHistory} priceHistoryDate={priceHistoryDate} packageCorrection={guardedPackageCorrection} productStock={productStock} locations={locations} productFreezerLayouts={productFreezerLayouts}/>)}
       </div>
+      </section>
+      <section className="ux07-mode-panel" aria-label={t('catalog.mode.promotions')} hidden={mode !== 'promotions'}>
+        <p className="ux07-mode-explanation">{t('catalog.mode.promotionsHint')}</p>
+        {!promotions && <p className="muted">{t('catalog.mode.localPromotions')}</p>}
+      <FlyerImportReview key={'flyer:' + (normalizedData?.householdId ?? 'local')} confirmed={flyerReferencesBlocked?null:flyerConfirmedData} timeline={flyerReferencesBlocked?null:priceHistory} referenceRevision={flyerReferenceRevision} today={priceHistoryDate} t={t} formats={formats}/>
+      {promotions && <ActivePromotions key={'promotions:' + normalizedData.householdId} promotions={promotions.connection} rows={promotions.rows}
+        products={promotions.products} categories={normalizedData.categories} today={promotions.today} busy={promotions.busy}
+        onAdd={promotions.onAdd} initialProductId={selected?.product.id} t={t} formats={formats}/>}
+      </section>
     </div>
   );
 }

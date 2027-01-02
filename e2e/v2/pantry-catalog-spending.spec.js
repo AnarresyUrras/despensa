@@ -295,6 +295,7 @@ test('confirmed paid prices enter product timelines, regular trends use comparab
   expect(purchases).toHaveLength(4);
   const regular = purchases.find(row => row.totalCents === 350);
   expect(regular.lines[0]).toMatchObject({ amountCents: 400, packSize: 500, packageCount: 2, onOffer: false });
+  await button(page, 'Analyse').click();
   await page.getByText('Produktpreisentwicklung', { exact: true }).click();
   const trends = page.locator('.price-analysis').filter({ has: page.getByText('Produktpreisentwicklung', { exact: true }) });
   await expect(trends.getByText('+100%', { exact: true })).toBeVisible();

@@ -28,6 +28,10 @@ test('recounts only the exact placement and passes the original receipt and stoc
   const editor = within(screen.getByRole('form'));
   expect(editor.getAllByRole('spinbutton')).toHaveLength(1);
   fireEvent.change(editor.getByRole('spinbutton', { name: /Beans.*Pantry.*5/u }), { target: { value: '3' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Analyse', exact: true }));
+  expect(editor.getByRole('spinbutton').value).toBe('3');
+  expect(submit).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Einkäufe', exact: true }));
   fireEvent.click(editor.getByRole('button', { name: 'Ausgabe stornieren und Bestand korrigieren' }));
   await waitFor(() => expect(submit).toHaveBeenCalledWith({ id: purchase.id, expected: purchase,
     stockAdjustments: [{ expected: stock, closed: 3 }] }));
