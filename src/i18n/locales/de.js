@@ -1838,6 +1838,17 @@ export const de = {
     'shortages.recipe': 'Rezept: {name}'
   },
   catalog: {
+    'contextual.enterWeight': "Stückgewicht angeben",
+    'contextual.enterPrice': "Üblichen Preis angeben",
+    'contextual.actionNamed': "{action}: {name}",
+
+    'contextual.edit': "Preisdaten ergänzen",
+    'contextual.currentPack': "Erfasste Verpackung: {size} {unit}",
+    'contextual.packageHint': "Nur den tatsächlichen Verpackungsinhalt eingeben. Frühere Einkäufe bleiben unverändert.",
+    'contextual.saveFailed': "Die Änderung wurde nicht bestätigt. Bitte prüfen und erneut versuchen.",
+    'contextual.changed': "Das Produkt wurde geändert. Editor schließen und erneut öffnen.",
+    'contextual.changedOrInvalid': "Produktdaten wurden geändert oder die Werte sind ungültig. Bitte vor dem Speichern prüfen.",
+
     'field.averageItemGrams': 'Durchschnittsgewicht pro Stück (g)',
     'form.averageItemGramsHint': 'Optional. Nur für die Rezeptkostenschätzung bei Stückangaben; Bestände bleiben unverändert.',
     'validation.normalizedUnavailable': 'Angebotsdaten sind noch nicht bestätigt. Bitte erneut versuchen.',

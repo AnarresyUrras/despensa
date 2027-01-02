@@ -76,3 +76,35 @@ test('associates an unlinked cost ingredient directly in recipe detail and saves
 
   expect(await Promise.all(['stock','shopping','cook','plan','purchase'].map(rows))).toEqual(before);
 });
+
+test('enters actual average onion weight at the known usual price directly from recipe details, preserving stock cart and history',async({page,ownerHousehold:{a,shared}})=>{
+  const rpc=async(action,payload)=>{const {data,error}=await a.client.rpc(action,{p_household_id:shared.id,p_operation_id:randomUUID(),p_payload:payload});expect(error).toBeNull();return data;};
+  const rows=async kind=>{const {data,error}=await a.client.from('household_items').select('data').eq('household_id',shared.id).eq('kind',kind);expect(error).toBeNull();return data.map(row=>row.data);};
+  const location=(await rows('location')).find(row=>row.type==='cabinet').id;
+  const name='Fixture yellow onions';
+  const stock=await rpc('create_normalized_manual_stock',{name,ean:'',locationId:location,freezerLayoutId:null,freezerBoxId:null,stockUnit:'packages',packSize:750,packUnit:'g',closed:2,opened:0,openedRemaining:null,remainingEstimated:false,min:0,expiry:''});
+  const product=(await rows('product')).find(row=>row.id===stock.productId);
+  const offer={usualCents:179,targetCents:150,observations:[],usualRetailer:'Rewe'};
+  await rpc('mutate_normalized_catalog_offer',{id:product.id,expectedProduct:product,expectedOffer:null,product,offer});
+  const id=randomUUID(),recipeIngredients=[{name:'Salz',qty:'nach Geschmack',unit:''},{name:'Zwiebel',qty:1,unit:'',productId:product.id,stockId:stock.stockId,reuseMapping:true}];
+  await rpc('mutate_normalized_recipe',{id,expected:null,changes:{name:'Fixture contextual onion estimate',ingredients:[],recipeServings:4,recipeIngredients,recipeSteps:['Cook.']}});
+  const before=await Promise.all(['stock','shopping','cook','plan','purchase','meal'].map(rows));
+  await signIn(page,a);await nav(page,'Rezepte');
+  await page.locator('.recipe-library-row').filter({hasText:'Fixture contextual onion estimate'}).click();
+  const detail=page.getByRole('article',{name:'Rezeptdetails'});
+  await detail.getByText('Preis pro Portion berechnen',{exact:true}).click();
+  await detail.getByRole('button',{name:'Stückgewicht angeben: '+name,exact:true}).click();
+  await expect(detail.getByLabel('Durchschnittsgewicht pro Stück (g)',{exact:true})).toHaveValue('');
+  await expect(detail.getByLabel('Üblicher Preis (€)',{exact:true})).toHaveCount(0);
+  expect(await Promise.all(['stock','shopping','cook','plan','purchase','meal'].map(rows))).toEqual(before);
+  await detail.getByLabel('Durchschnittsgewicht pro Stück (g)',{exact:true}).fill('100');
+  await detail.locator('.recipe-cost-contextual').getByRole('button',{name:'Speichern',exact:true}).click();
+  await expect.poll(async()=> (await rows('product')).find(row=>row.id===product.id)).toEqual({...product,averageItemGrams:100});
+  await expect(detail.locator('.recipe-cost')).toContainText(/Geschätzt 0,06\s*€ pro Portion/u);
+  await expect(detail.locator('.recipe-cost')).toContainText('Enthält durchschnittliche Stückgewichte');
+  const storedOffer=await a.client.from('normalized_catalog_offers').select('data').eq('household_id',shared.id).eq('product_id',product.id).single();
+  expect(storedOffer.error).toBeNull();expect(storedOffer.data.data).toEqual(offer);
+  expect(await Promise.all(['stock','shopping','cook','plan','purchase','meal'].map(rows))).toEqual(before);
+  await page.reload();await nav(page,'Rezepte');await page.locator('.recipe-library-row').filter({hasText:'Fixture contextual onion estimate'}).click();
+  await expect(detail.locator('.recipe-cost')).toContainText(/Geschätzt 0,06\s*€ pro Portion/u);
+});

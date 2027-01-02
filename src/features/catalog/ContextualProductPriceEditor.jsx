@@ -1,0 +1,87 @@
+import { useId, useRef, useState } from 'react';
+import { Button } from '../../components/ui/Button.jsx';
+import { CATALOG_UNITS } from '../../constants/units.js';
+import { observeNormalizedOffer } from './normalizedOffers.js';
+import { sameObservedProductPrice } from './contextualProductPrice.js';
+import { usualRetailerOptions } from './usualRetailer.js';
+import './contextualProductPrice.css';
+
+const initialValues=product=>({
+  packSize:product.normalizedProduct.packSize??'',
+  unit:product.normalizedProduct.packUnit==='pieces'?'Stk':product.normalizedProduct.packUnit??'',
+  averageItemGrams:product.normalizedProduct.averageItemGrams??'',
+  usualPrice:product.offerSnapshot?.usualCents>0?(product.offerSnapshot.usualCents/100).toFixed(2):'',
+  usualRetailer:product.offerSnapshot?.usualRetailer??''
+});
+
+export function ContextualProductPriceEditor({product,fields={pack:true,weight:true,price:true},retailers=[],disabled=false,onSave,t,formats}){
+  const panelId=useId();
+  const [observed,setObserved]=useState(null);
+  const [values,setValues]=useState(null);
+  const [original,setOriginal]=useState(null);
+  const [saving,setSaving]=useState(false);
+  const [error,setError]=useState('');
+  const busy=useRef(false);
+  const stale=observed && !sameObservedProductPrice(product,observed);
+  if(!product?.normalizedProduct || !onSave)return null;
+  const allowedUnits=fields.units??CATALOG_UNITS;
+  const action=t(fields.weight&&!fields.pack&&!fields.price?'catalog.contextual.enterWeight':
+    fields.price&&!fields.pack&&!fields.weight?'catalog.contextual.enterPrice':'catalog.contextual.edit');
+  const showWeight=fields.weight && (fields.pack ? values?.unit==='g' : product.normalizedProduct.packUnit==='g' || !fields.restrictWeightToGrams);
+  function open(){
+    setObserved(observeNormalizedOffer(product));
+    const draft=initialValues(product);
+    setOriginal(draft);setValues(draft);setError('');
+  }
+  function close(){setObserved(null);setValues(null);setOriginal(null);setError('');}
+  const change=key=>event=>{setValues(previous=>({...previous,[key]:event.target.value}));setError('');};
+  const dirty=key=>String(values?.[key]??'')!==String(original?.[key]??'');
+  async function save(){
+    if(!observed||stale||disabled||busy.current)return;
+    const changes={};
+    if(fields.pack&&(dirty('packSize')||dirty('unit'))){changes.packSize=values.packSize;changes.unit=values.unit;}
+    if(showWeight&&dirty('averageItemGrams'))changes.averageItemGrams=values.averageItemGrams;
+    if(fields.price&&dirty('usualPrice'))changes.usualPrice=values.usualPrice;
+    if(fields.price&&dirty('usualRetailer'))changes.usualRetailer=values.usualRetailer;
+    if(!Object.keys(changes).length){close();return;}
+    busy.current=true;setSaving(true);setError('');
+    try{
+      const result=await onSave({observed,changes});
+      if(result===true)close();
+      else if(!result?.cancelled)setError(result?.validationError??t('catalog.contextual.saveFailed'));
+    }catch{setError(t('catalog.contextual.saveFailed'));}
+    finally{busy.current=false;setSaving(false);}
+  }
+  return <div className="recipe-cost-contextual">
+    <Button variant="outline" aria-expanded={Boolean(observed)} aria-controls={panelId}
+      aria-label={t('catalog.contextual.actionNamed',{action,name:product.name})} disabled={disabled||saving}
+      onClick={observed?close:open}>{action}</Button>
+    {observed && <fieldset id={panelId} disabled={disabled||saving||Boolean(stale)}>
+      <legend>{product.name}</legend>
+      {product.packSizeKnown && <small>{t('catalog.contextual.currentPack',{size:formats.formatNumber(product.normalizedProduct.packSize),unit:product.unit})}</small>}
+      {product.usualPrice>0 && <small>{t('catalog.detail.usualShort',{price:formats.formatEur(product.usualPrice)})}</small>}
+      {fields.pack && <>
+        <label>{t('catalog.field.packSize')}<input type="number" min="0.001" step="any" value={values.packSize} onChange={change('packSize')}/></label>
+        <label>{t('catalog.field.unit')}<select value={values.unit} onChange={change('unit')}><option value="">–</option>
+          {[...new Set([...(values.unit?[values.unit]:[]),...allowedUnits])].map(unit=><option key={unit} value={unit}>{unit}</option>)}
+        </select></label>
+        <small>{t('catalog.contextual.packageHint')}</small>
+      </>}
+      {showWeight && <>
+        <label>{t('catalog.field.averageItemGrams')}<input type="number" min="0.001" step="any" value={values.averageItemGrams} onChange={change('averageItemGrams')}/></label>
+        <small>{t('catalog.form.averageItemGramsHint')}</small>
+      </>}
+      {fields.price && <>
+        <label>{t('catalog.field.usualPrice')}<input type="number" min="0.01" step="0.01" value={values.usualPrice} onChange={change('usualPrice')}/></label>
+        <label>{t('catalog.field.usualRetailer')}<select value={values.usualRetailer} onChange={change('usualRetailer')}>
+          <option value="">{t('catalog.form.unspecifiedRetailer')}</option>
+          {usualRetailerOptions(retailers,product.offerSnapshot?.usualRetailer).map(shop=><option key={shop} value={shop}>{shop}</option>)}
+        </select></label>
+      </>}
+      <Button pending={saving} onClick={save}>{t('common.actions.save')}</Button>
+    </fieldset>}
+    {observed && <Button variant="ghost" disabled={saving} onClick={close}>{t('common.actions.cancel')}</Button>}
+    {stale && <small role="alert">{t('catalog.contextual.changed')}</small>}
+    {error && <small role="alert">{error}</small>}
+  </div>;
+}

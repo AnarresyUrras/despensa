@@ -790,6 +790,7 @@ function App({ localeCatalogs } = {}) {
   const {
     addCatalog,
     saveCatalog,
+    saveContextualProductPrice,
     addToStock,
     savePrice,
     deletePrice,
@@ -1511,6 +1512,7 @@ function App({ localeCatalogs } = {}) {
             data={data} stock={displayStock} fileUrls={fileUrls} recipeCostContext={recipeCostContext}
             onAssignRecipeStock={recipeStockAssignmentEnabled ? saveRecipeStockAssignment : undefined}
             onIgnoreRecipeCost={recipeStockAssignmentEnabled && data.storageVersion === 2 ? saveRecipeCostExclusion : undefined}
+            onSaveProductPrice={data.storageVersion===2 && outboxEnabled && recipeCostContext && cloudReady ? saveContextualProductPrice : undefined}
             offers={data.storageVersion === 2 ? projectNormalizedOffers(catalogView, normalizedOfferRead.pricing) : offersForDisplay} day={todayStr} onAddRecommendedShortages={addRecommendedShortages}
             selectedId={selectedRecipeId} onSelect={setSelectedRecipeId}
             example={showRecipeDemo ? <OnboardingRecipeDemo disabled={guideDisabled}

@@ -2,12 +2,13 @@ import { useRef, useState } from 'react';
 import { Button } from '../../components/ui/Button.jsx';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { isFreezerIngredient } from '../../domain/freezerItemType.js';
-import { estimateRecipeCost } from './recipeCost.js';
+import { estimateRecipeCost, recipeProductPricePlan } from './recipeCost.js';
+import { ContextualProductPriceEditor } from '../catalog/ContextualProductPriceEditor.jsx';
 import { RecipeCostStockAssignment } from './RecipeCostStockAssignment.jsx';
 import './recipeCost.css';
 
 // Display estimates only. Never book a purchase or imply an historical cost.
-export function RecipeCost({ meal, context, servings, showBatch = false, diagnostics = false, assignmentStock = [], equivalences = [], assignmentDisabled = false, onAssignRecipeStock, onIgnoreRecipeCost, t: translator, formats: formatters }) {
+export function RecipeCost({ meal, context, servings, showBatch = false, diagnostics = false, assignmentStock = [], equivalences = [], assignmentDisabled = false, onAssignRecipeStock, onIgnoreRecipeCost, onSaveProductPrice, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   if (!meal || isFreezerIngredient(meal) || context === undefined) return null;
   const result = estimateRecipeCost(meal, context, servings);
@@ -32,9 +33,12 @@ export function RecipeCost({ meal, context, servings, showBatch = false, diagnos
       !lines.length ? <p>{t(result.ignoredCount ? 'recipeCost.allExcluded' : 'recipeCost.missingIngredients')}</p> : <>
         <p>{t('recipeCost.coverage', { priced: result.priced, total: result.count })}</p>
         <ul>{visible.map((line, index) => {
+          const pricePlan=onSaveProductPrice && recipeProductPricePlan(meal.recipeIngredients?.[line.ingredientIndex],context,line);
           const canAssign = onAssignRecipeStock && Number.isInteger(line.ingredientIndex) && meal.recipeIngredients?.[line.ingredientIndex];
           return <li key={line.ingredientIndex ?? index}><span>{line.name}</span>
             {(!canAssign || line.reason !== 'product') && <small>{t('recipeCost.reason.' + (line.reason ?? 'price'))}</small>}
+            {pricePlan && <ContextualProductPriceEditor key={'price:'+meal.id+':'+line.ingredientIndex+':'+pricePlan.product.id}
+              {...pricePlan} disabled={assignmentDisabled} onSave={onSaveProductPrice} t={t} formats={formats}/>}
             {canAssign && <RecipeCostStockAssignment key={`assign:${meal.id}:${line.ingredientIndex}`} meal={meal} index={line.ingredientIndex}
               stock={assignmentStock} equivalences={equivalences} disabled={assignmentDisabled} onAssign={onAssignRecipeStock} t={t} formats={formats}/>}
             {onIgnoreRecipeCost && Number.isInteger(line.ingredientIndex) && meal.recipeIngredients?.[line.ingredientIndex] &&

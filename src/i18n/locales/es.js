@@ -1836,6 +1836,17 @@ export const es = {
     'shortages.recipe': 'Receta: {name}'
   },
   catalog: {
+    'contextual.enterWeight': "Indicar peso medio",
+    'contextual.enterPrice': "Indicar precio habitual",
+    'contextual.actionNamed': "{action}: {name}",
+
+    'contextual.edit': "Completar datos del precio",
+    'contextual.currentPack': "Envase registrado: {size} {unit}",
+    'contextual.packageHint': "Introduce únicamente el contenido real del envase. No se modificarán las compras anteriores.",
+    'contextual.saveFailed': "No se confirmó el cambio. Revisa los datos e inténtalo de nuevo.",
+    'contextual.changed': "El producto ha cambiado. Cierra y abre de nuevo el editor.",
+    'contextual.changedOrInvalid': "El producto o sus datos han cambiado, o los valores no son válidos. Revisa antes de guardar.",
+
     'field.averageItemGrams': 'Peso medio por unidad (g)',
     'form.averageItemGramsHint': 'Opcional. Solo se usa al estimar el coste de recetas por unidades; no modifica existencias.',
     'validation.normalizedUnavailable': 'Los precios aún no están confirmados. Vuelve a intentarlo.',

@@ -2167,6 +2167,17 @@ export const en = {
     'shortages.recipe': 'Recipe: {name}'
   },
   catalog: {
+    'contextual.enterWeight': "Enter average item weight",
+    'contextual.enterPrice': "Enter usual price",
+    'contextual.actionNamed': "{action}: {name}",
+
+    'contextual.edit': "Complete price details",
+    'contextual.currentPack': "Recorded package: {size} {unit}",
+    'contextual.packageHint': "Enter only the actual package contents. Earlier purchases remain unchanged.",
+    'contextual.saveFailed': "The change was not confirmed. Check the details and try again.",
+    'contextual.changed': "The product has changed. Close and reopen the editor.",
+    'contextual.changedOrInvalid': "The product or its details changed, or the values are invalid. Review before saving.",
+
     'field.averageItemGrams': 'Average weight per item (g)',
     'form.averageItemGramsHint': 'Optional. Used only in recipe cost estimates for item counts; stock stays unchanged.',
     'validation.normalizedUnavailable': 'Offer data is not confirmed yet. Please try again.',
