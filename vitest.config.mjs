@@ -33,6 +33,7 @@ const nodeTests = [
   'storage-location-model',
   'product-normalization',
   'purchase-planning',
+  'public-health',
   'reviewed-shopping-purchase',
   'reviewed-shopping-receipt',
   'storage-migration-preflight',
