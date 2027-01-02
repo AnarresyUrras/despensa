@@ -70,6 +70,12 @@ export function BarcodeScanner({ onDetect, onClose }) {
           {t('inventory.scan.instructions')}
         </p>
 
+        <small className="muted">
+          {t('inventory.scan.externalDataNotice')}{' '}
+          <a href="https://world.openfoodfacts.org/" target="_blank" rel="noopener noreferrer">Open Food Facts</a>
+          {' · '}<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">ODbL</a>
+        </small>
+
         <form
           style={{ display: 'flex', gap: 8 }}
           onSubmit={e => {

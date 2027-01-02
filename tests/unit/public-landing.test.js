@@ -3,7 +3,7 @@ import { runInNewContext } from 'node:vm';
 import { test, expect } from 'vitest';
 import { JSDOM } from 'jsdom';
 import { PUBLIC_LANDING_LOCALES, publicLandingPath } from '../../src/constants/publicLanding.js';
-import { landingCopy, publicOrigin, renderPublicLanding, renderPublicSitemap } from '../../scripts/public-landing.mjs';
+import { landingCopy, publicOrigin, renderPublicLanding, renderPublicSitemap, publicPageGroups } from '../../scripts/public-landing.mjs';
 
 const read = path => readFileSync(path, 'utf8');
 const readPage = locale => read('public' + publicLandingPath(locale));
@@ -53,17 +53,19 @@ test.each(PUBLIC_LANDING_LOCALES)('the %s public HTML is current, indexable, loc
   }
 });
 
-test('sitemap and crawl directives expose only the three actual public pages', () => {
+test('sitemap and crawl directives expose only the actual localized public pages', () => {
   const sitemap = read('public/sitemap.xml');
   expect(sitemap).toBe(renderPublicSitemap());
   const xml = new JSDOM(sitemap, { contentType: 'text/xml' }).window.document;
   const urls = [...xml.getElementsByTagNameNS('*', 'url')];
-  expect(urls).toHaveLength(3);
-  expect(urls.map(url => url.getElementsByTagNameNS('*', 'loc')[0].textContent)).toEqual(PUBLIC_LANDING_LOCALES.map(canonical));
-  for (const entry of urls) {
+  const expected=publicPageGroups.flatMap(path=>PUBLIC_LANDING_LOCALES.map(locale=>publicOrigin+path(locale)));
+  expect(urls).toHaveLength(6);
+  expect(urls.map(url => url.getElementsByTagNameNS('*', 'loc')[0].textContent)).toEqual(expected);
+  for (const [index,entry] of urls.entries()) {
+    const path=publicPageGroups[Math.floor(index/PUBLIC_LANDING_LOCALES.length)];
     const alternates = [...entry.getElementsByTagNameNS('http://www.w3.org/1999/xhtml', 'link')];
     expect(alternates.map(link => [link.getAttribute('hreflang'), link.getAttribute('href')])).toEqual([
-      ...PUBLIC_LANDING_LOCALES.map(language => [language, canonical(language)]), ['x-default', canonical('de')]
+      ...PUBLIC_LANDING_LOCALES.map(language => [language, publicOrigin+path(language)]), ['x-default', publicOrigin+path('de')]
     ]);
   }
   const robots = read('public/robots.txt');
@@ -99,5 +101,6 @@ test('the existing service worker never falls back to private app HTML on public
   expect(response('/welcome/de.html')).toBeUndefined();
   expect(response('/welcome/es.html?example=1')).toBeUndefined();
   expect(response('/welcome/landing.css')).toBeUndefined();
+  expect(response('/welcome/freezer-de.html')).toBeUndefined();
   expect(await response('/')).toBe(offline);
 });
