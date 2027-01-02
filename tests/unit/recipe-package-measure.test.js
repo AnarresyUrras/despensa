@@ -118,3 +118,41 @@ describe('explicit clove counts and manually entered average mass',()=>{
     }
   });
 });
+
+describe('current recipe price from known piece-based package',()=>{
+  const sticks={...product,name:'Fixture cinnamon sticks',packSize:4,packUnit:'pieces'};
+  const usual=new Map([[id,{usualCents:229,targetCents:0,observations:[]}]]);
+  const byCount=(unit,qty=2)=>({...recipe,recipeServings:10,recipeIngredients:[{name:'Cinnamon sticks',qty,unit,productId:id}]});
+  it.each(['','Stück','Stk','Stk.','pieces','piece','pcs','unidades','unidad','ud.','units'])('prices a measured pack and explicitly counted or blank-unit quantity %j',unit=>{
+    expect(estimateRecipeCost(byCount(unit),context({products:[sticks]},usual))).toMatchObject({
+      complete:true,amountCents:115,perServingCents:12,lines:[{source:'usual'}]});
+    expect(estimateRecipeCost(byCount(unit),context({products:[sticks]},usual)).usesAverageItemWeight).toBeUndefined();
+  });
+  it('handles an explicit fractional item and scales servings without altering the package',()=>{
+    expect(estimateRecipeCost(byCount('piece','1/2'),context({products:[sticks]},usual))).toMatchObject({amountCents:29});
+    expect(estimateRecipeCost(byCount(''),context({products:[sticks]},usual),20)).toMatchObject({amountCents:229});
+    expect(sticks.packSize).toBe(4);
+  });
+  it.each(['Dosen','Packungen','packages','cans','EL','TL','tbsp','g','ml','Zehen','slice'])('does not equate %j to an individual piece',unit=>{
+    expect(estimateRecipeCost(byCount(unit),context({products:[sticks]},usual))).toMatchObject({complete:false,perServingCents:null});
+  });
+  it('requires a valid count pack, quantity and explicit association',()=>{
+    for(const invalid of [{...sticks,packSize:null,packUnit:null},{...sticks,packSize:0},{...sticks,packSize:1.5},{...sticks,packUnit:'g'}]){
+      expect(estimateRecipeCost(byCount(''),context({products:[invalid]},usual))).toMatchObject({complete:false});
+    }
+    for(const qty of [null,0,-1,'some',Infinity]) expect(estimateRecipeCost(byCount('',qty),context({products:[sticks]},usual))).toMatchObject({complete:false});
+    expect(estimateRecipeCost({...byCount(''),recipeIngredients:[{name:'Cinnamon sticks',qty:2,unit:''}]},context({products:[sticks]},usual))).toMatchObject({complete:false});
+  });
+  it('falls back to eligible paid piece history only, preserves usual precedence and offers missing-price editor',()=>{
+    const line={id:'line',productId:id,packSize:4,packUnit:'pieces',packageCount:1,amountCents:200,onOffer:true};
+    const purchase={id:'receipt',date:cutoff,currency:'EUR',totalCents:200,lines:[line]};
+    const source={...data,products:[sticks],purchases:[purchase]};
+    expect(estimateRecipeCost(byCount(''),context({products:[sticks],purchases:[purchase]},new Map()))).toMatchObject({amountCents:100,lines:[{source:'purchase'}]});
+    expect(estimateRecipeCost(byCount(''),context({products:[sticks],purchases:[purchase]},usual))).toMatchObject({amountCents:115,lines:[{source:'usual'}]});
+    expect(estimateRecipeCost(byCount(''),context({products:[sticks],purchases:[{...purchase,lines:[{...line,packUnit:'g'}]}]},new Map()))).toMatchObject({complete:false});
+    expect(recipeEstimate(byCount(''),source,recordedPriceIndex(source.purchases),cutoff)).toMatchObject({complete:false});
+    const missing=context({products:[sticks]},new Map());
+    expect(recipeProductPricePlan(byCount('').recipeIngredients[0],missing,estimateRecipeCost(byCount(''),missing).lines[0]).fields)
+      .toMatchObject({price:true,pack:false,weight:false});
+  });
+});
