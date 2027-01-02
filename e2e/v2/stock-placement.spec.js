@@ -227,7 +227,7 @@ test('corrects the existing product g→ml in place without losing the pending s
   await button(form,'Produkt bearbeiten').click();
   const dialog=page.getByRole('dialog',{name,exact:true});
   await expect(field(dialog,'Packungsgröße')).toHaveValue('400');
-  await field(dialog,'Einheit').selectOption('ml');
+  await dialog.getByRole('combobox',{name:'Einheit',exact:true}).selectOption('ml');
   page.once('dialog',modal=>modal.accept());
   await button(dialog,'Speichern').click();
   await expect(dialog).toHaveCount(0,{timeout:15000});

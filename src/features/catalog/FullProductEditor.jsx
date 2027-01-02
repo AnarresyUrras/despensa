@@ -29,7 +29,7 @@ export function FullProductEditor({product,initiallyOpen=false,categories=[],loc
   function close(){setValues(null);setObserved(null);setFeedback(null);onCancel?.();}
   const change=key=>event=>{setValues(previous=>({...previous,[key]:event.target.value}));setFeedback(null);};
   const input=(key,label,props={})=><label>{t(label)}<input {...props} value={values[key]} onChange={change(key)}/></label>;
-  const select=(key,label,options)=><label>{t(label)}<select value={values[key]} onChange={change(key)}>
+  const select=(key,label,options)=><label>{t(label)}<select aria-label={t(label)} value={values[key]} onChange={change(key)}>
     <option value="">–</option>{options.map(([id,label])=><option key={id} value={id}>{label}</option>)}
   </select></label>;
   async function save(event){

@@ -154,7 +154,7 @@ export function OutboxReview({
       </p>
       <p className="outbox-primary-action"><strong>{operationPresentation(head,t)}</strong></p>
       <p role={['conflict', 'failed', 'auth_required'].includes(head.status) ? 'alert' : 'status'}>
-        {t(stateKey(head.status))}
+        <span>{t(stateKey(head.status))}</span>
         {knownConflict && <><br/><span>{t(conflictKey)}</span></>}
       </p>
       {records.length>1&&<p>{t('sync.review.blockedBehind',{count:records.length-1})}</p>}

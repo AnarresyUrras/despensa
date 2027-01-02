@@ -16,7 +16,7 @@ test('shows editable identity, classification, quantity, unit, prices, retailer 
   const editor=screen.getByRole('form',{name:'Produkt bearbeiten'});
   expect(within(editor).getByLabelText('Barcode (EAN)').value).toBe('1234');
   fireEvent.change(within(editor).getByLabelText('Name',{exact:true}),{target:{value:'Cream'}});
-  fireEvent.change(within(editor).getByLabelText('Einheit',{exact:true}),{target:{value:'ml'}});
+  fireEvent.change(within(editor).getByRole('combobox',{name:'Einheit',exact:true}),{target:{value:'ml'}});
   fireEvent.change(within(editor).getByLabelText('Kategorie',{exact:true}),{target:{value:'cat-fixture'}});
   fireEvent.change(within(editor).getByLabelText('Bestandseinheit'),{target:{value:'cartons'}});
   fireEvent.change(within(editor).getByLabelText('Üblicher Lagerort'),{target:{value:location.id}});
