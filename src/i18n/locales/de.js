@@ -271,6 +271,12 @@ export const de = {
 
     "averageItemWeight": "Enthält durchschnittliche Stückgewichte",
     "associate": "Vorratsprodukt zuordnen",
+    "catalogSearch": "Produktkatalog durchsuchen (auch ohne Bestand)",
+    "catalogSearchPlaceholder": "Produktname oder Barcode",
+    "catalogProduct": "Produkt {index}",
+    "catalogSizedOption": "{name} · {size} {unit}",
+    "catalogPieces": "Stk",
+    "catalogRemoved": "Das Produkt ist nicht mehr im Katalog. Wähle ein anderes.",
     "associateNamed": "Vorratsprodukt zuordnen: {name}",
     "ignoreIngredient": "Zutat bei der Preisberechnung ignorieren",
     "ignoreIngredientIndexed": "Preisberechnung: Zutat {index} ignorieren – {name}",

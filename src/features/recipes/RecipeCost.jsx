@@ -8,7 +8,7 @@ import { RecipeCostStockAssignment } from './RecipeCostStockAssignment.jsx';
 import './recipeCost.css';
 
 // Display estimates only. Never book a purchase or imply an historical cost.
-export function RecipeCost({ meal, context, servings, showBatch = false, diagnostics = false, assignmentStock = [], equivalences = [], assignmentDisabled = false, onAssignRecipeStock, onIgnoreRecipeCost, onSaveProductPrice, onEditRecipeQuantity, t: translator, formats: formatters }) {
+export function RecipeCost({ meal, context, servings, showBatch = false, diagnostics = false, equivalences = [], assignmentDisabled = false, onAssignRecipeStock, onIgnoreRecipeCost, onSaveProductPrice, onEditRecipeQuantity, t: translator, formats: formatters }) {
   const { t, formats } = useAppLocale(translator, formatters);
   if (!meal || isFreezerIngredient(meal) || context === undefined) return null;
   const result = estimateRecipeCost(meal, context, servings);
@@ -44,7 +44,7 @@ export function RecipeCost({ meal, context, servings, showBatch = false, diagnos
               <Button variant="outline" disabled={assignmentDisabled} aria-label={t('recipeCost.editQuantityNamed',{name:line.name})}
                 onClick={onEditRecipeQuantity}>{t('recipeCost.editQuantity')}</Button>}
             {canAssign && <RecipeCostStockAssignment key={`assign:${meal.id}:${line.ingredientIndex}`} meal={meal} index={line.ingredientIndex}
-              stock={assignmentStock} equivalences={equivalences} disabled={assignmentDisabled} onAssign={onAssignRecipeStock} t={t} formats={formats}/>}
+              products={context?.data?.products ?? []} stock={context?.data?.stock ?? []} equivalences={equivalences} disabled={assignmentDisabled} onAssign={onAssignRecipeStock} t={t} formats={formats}/>}
             {onIgnoreRecipeCost && Number.isInteger(line.ingredientIndex) && meal.recipeIngredients?.[line.ingredientIndex] &&
               <IgnoreCostAction key={`ignore:${meal.id}:${line.ingredientIndex}`} meal={meal} index={line.ingredientIndex}
                 disabled={assignmentDisabled} onIgnore={onIgnoreRecipeCost} t={t} formats={formats}/>}

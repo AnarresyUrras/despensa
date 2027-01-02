@@ -1033,7 +1033,7 @@ function App({ localeCatalogs } = {}) {
       if (ingredients === meal.recipeIngredients) return true;
       if (supabase) {
         if (actionDataRef.current.storageVersion === 2) {
-          if (request.allocations || typeof request.reuseMapping === 'boolean' || meal.shoppingIntents?.length) {
+          if (request.productId !== undefined || request.allocations || typeof request.reuseMapping === 'boolean' || meal.shoppingIntents?.length) {
             const changes = { recipeIngredients: ingredients };
             const linkedShopping = linkedShoppingForRecipeEdit(actionDataRef.current,meal,changes);
             return runInventoryWorkflow('mutate_normalized_recipe', {

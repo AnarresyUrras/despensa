@@ -269,6 +269,12 @@ export const en = {
 
     "averageItemWeight": "Includes average item weights",
     "associate": "Link pantry product",
+    "catalogSearch": "Search catalogue (including out-of-stock products)",
+    "catalogSearchPlaceholder": "Product name or barcode",
+    "catalogProduct": "Product {index}",
+    "catalogSizedOption": "{name} · {size} {unit}",
+    "catalogPieces": "pcs",
+    "catalogRemoved": "The product is no longer in the catalogue. Choose another.",
     "associateNamed": "Link pantry product: {name}",
     "ignoreIngredient": "Ignore ingredient for price calculation",
     "ignoreIngredientIndexed": "Ignore ingredient {index} for price calculation: {name}",

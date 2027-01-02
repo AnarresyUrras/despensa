@@ -269,6 +269,12 @@ export const es = {
 
     "averageItemWeight": "Incluye pesos medios por unidad",
     "associate": "Asociar producto de la despensa",
+    "catalogSearch": "Buscar en el catálogo (también sin existencias)",
+    "catalogSearchPlaceholder": "Nombre o código de barras",
+    "catalogProduct": "Producto {index}",
+    "catalogSizedOption": "{name} · {size} {unit}",
+    "catalogPieces": "ud.",
+    "catalogRemoved": "El producto ya no está en el catálogo. Elige otro.",
     "associateNamed": "Asociar producto de la despensa: {name}",
     "ignoreIngredient": "Ignorar ingrediente para el cálculo del precio",
     "ignoreIngredientIndexed": "Ignorar ingrediente {index} para el cálculo del precio: {name}",
