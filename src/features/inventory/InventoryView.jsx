@@ -119,6 +119,14 @@ function InventoryContents({
     addStock(event, change);
   }
 
+  function chooseManualLocation(locationId) {
+    // Only explicit furniture selection changes an open manual draft.
+    // Filter resets, layout edits and other inventory entry flows stay independent.
+    if (!showStockForm || locationId === STOCK_FREEZER_OPTION ||
+      locations.filter(location => location.id === locationId).length !== 1) return;
+    setStockForm(previous => ({ ...previous, locationId, freezerBoxId: '' }));
+  }
+
   function toggleLocation(id) {
     setExpandedLocations(previous => previous.includes(id)
       ? previous.filter(locationId => locationId !== id)
@@ -540,6 +548,7 @@ function InventoryContents({
                 groups={displayGroups} search={search} revealInventory={statusFilter !== 'all'}
                 visibleLocationIds={visibleGroups.map(group => group.cat.id)}
                 preserveInventoryEditor={stockGroups.some(group => group.items.some(item => isEditing(item.id)))} selectedLocationId={selectedLocation === 'all' ? null : selectedLocation.slice('location:'.length)}
+                onChooseMappedLocation={chooseManualLocation}
                 onSelectLocation={id => setLocationFilter(id === null ? 'all' : `location:${id}`)}>
                 {inventoryResults}
               </KitchenLayoutView>
