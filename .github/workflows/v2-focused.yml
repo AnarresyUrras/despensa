@@ -1,5 +1,7 @@
 name: V2 focused development check
 on:
+  push:
+    branches: ['validation/375-recipe-cost']
   workflow_dispatch:
     inputs:
       scenario:
@@ -28,5 +30,5 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Focused real v2 flow (not a release gate)
         env:
-          SCENARIO: ${{ inputs.scenario }}
+          SCENARIO: ${{ inputs.scenario || 'e2e/v2/recipe-cost-exclusions.spec.js' }}
         run: node scripts/v2-ephemeral-ci.mjs --spec "$SCENARIO"
