@@ -58,3 +58,23 @@ test('communicates the exclusion only with a valid estimate and omits all-exclud
   rerender(<RecipeCost meal={{...meal,recipeIngredients:[ignored]}} context={context} {...locale('es')}/>);
   expect(container.querySelector('.recipe-cost')).toBeNull();
 });
+
+
+test('recipe detail offers a collapsed calculation action, revealing only missing ingredients and reasons',()=>{
+  const incomplete={...meal,recipeIngredients:[...meal.recipeIngredients,{name:'Butter',qty:1,unit:'EL',productId:'rice'},{name:'Onion',qty:1,unit:'Stk'},{name:'Salz',qty:'nach Geschmack'}]};
+  const {container}=render(<RecipeCost meal={incomplete} context={context} diagnostics {...locale('es')}/>);
+  const details=container.querySelector('details');
+  expect(details.open).toBe(false);
+  expect(screen.getByText('Calcular precio por ración')).toBeTruthy();
+  expect(container.querySelector('.recipe-cost')).toBeNull();
+  expect(details.textContent).toContain('Butter');expect(details.textContent).toContain('Falta una cantidad o unidad compatible');
+  expect(details.textContent).toContain('Onion');expect(details.textContent).toContain('Asocia un producto de la despensa');
+  expect(details.textContent).not.toContain('Rice');expect(details.textContent).not.toContain('Salz');
+});
+
+
+test('recipe detail displays a known serving price immediately, without a calculation button',()=>{
+  const {container}=render(<RecipeCost meal={meal} context={context} diagnostics {...locale('es')}/>);
+  expect(container.querySelector('.recipe-cost')).not.toBeNull();
+  expect(screen.queryByText('Calcular precio por ración')).toBeNull();
+});

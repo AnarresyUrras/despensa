@@ -55,7 +55,7 @@ function RecipeDetail({ meal, fileUrls, onBack, onCook, onPlan, onEdit, onDelete
       <Button variant="secondary" disabled={disabled || cookingDisabled} onClick={onPlan}><CalendarPlus size={18}/>{t('recipes.library.plan')}</Button>
       <Button variant="outline" disabled={!mutable || disabled} onClick={onEdit}><Pencil size={17}/>{t('recipes.library.edit')}</Button>
     </div>
-    <RecipeCost meal={meal} context={recipeCostContext} showBatch/>
+    <RecipeCost meal={meal} context={recipeCostContext} showBatch diagnostics/>
     {planningPanel}
     {recommendationPanel}
     <section className="recipe-library-section">

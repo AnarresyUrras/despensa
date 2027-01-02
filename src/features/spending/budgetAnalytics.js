@@ -184,16 +184,30 @@ function physicalQuantity(qty, unit) {
   return { quantity: packSize, unit: packUnit === 'Stk' ? 'pieces' : packUnit };
 }
 
-export function recipeEstimate(meal, data, index, cutoff, servings = meal.recipeServings) {
+export function recipeEstimate(meal, data, index, cutoff, servings = meal.recipeServings, usualPrices) {
   const validServings = safe(servings) && servings > 0 && safe(meal.recipeServings) && meal.recipeServings > 0;
   const ingredients = Array.isArray(meal.recipeIngredients) ? meal.recipeIngredients : [];
   const included = ingredients.filter(ingredient => !excludesRecipeCost(ingredient));
   const lines = included.map(ingredient => {
     const { quantity, unit } = physicalQuantity(ingredient.qty, ingredient.unit);
     const productId = ingredient.productId ?? data.stock?.find(row => row.id === ingredient.stockId)?.productId;
-    const result = validServings ? estimatedLine(index, { productId, unit,
-      quantity: quantity === null ? null : quantity * servings / meal.recipeServings }, cutoff) : { status: 'missing', amountCents: null };
-    return { ...result, name: ingredient.name };
+    const missing = reason => ({ status: 'missing', amountCents: null, reason, name: ingredient.name });
+    if (!validServings) return missing('servings');
+    if (!productId) return missing('product');
+    if (!(quantity > 0) || !units.has(unit)) return missing('quantity');
+    const scaled = quantity * servings / meal.recipeServings;
+    if (!(scaled > 0) || !Number.isFinite(scaled) || scaled > Number.MAX_SAFE_INTEGER) return missing('quantity');
+    const usual = usualPrices?.get(productId);
+    if (usual) {
+      if (!(usual.packSize > 0) || !Number.isFinite(usual.packSize) || !units.has(usual.packUnit)) return missing('package');
+      if (usual.packUnit !== unit) return missing('unit');
+      const amountCents = money(usual.amountCents / usual.packSize * scaled);
+      if (amountCents === null || amountCents < 0) return missing('price');
+      return { status: 'priced', amountCents, source: 'usual', name: ingredient.name };
+    }
+    const result = estimatedLine(index, { productId, unit, quantity: scaled }, cutoff);
+    return { ...result, ...(result.status === 'priced' ? { source: 'purchase' } :
+      { reason: result.status === 'stale' ? 'stale' : 'price' }), name: ingredient.name };
   });
   const result = summarizeEstimates(lines);
   return { ...result, ignoredCount: ingredients.length - included.length, servings: validServings ? servings : null,

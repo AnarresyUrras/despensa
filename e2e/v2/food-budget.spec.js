@@ -249,4 +249,32 @@ test('shows confirmed per-serving and planned portion costs in recipe library an
   await nav(page,'Übersicht');
   await expect(day).toContainText(name);
   await expect(day.locator('.recipe-cost')).toHaveCount(0);
+  // The missing estimate does not clutter list/plan, but the recipe detail
+  // offers a deliberate, collapsed diagnostic. Then register a usual price
+  // through Offers with no new purchase, and verify recipe + planned portions.
+  await nav(page,'Rezepte');
+  if (!(await detail.isVisible())) await recipe.click();
+  const calculation=detail.locator('.recipe-cost-diagnostics');
+  await expect(calculation).not.toHaveAttribute('open','');
+  await calculation.getByText('Preis pro Portion berechnen',{exact:true}).click();
+  await expect(calculation.getByText('Passender Preis fehlt',{exact:true})).toBeVisible();
+  await nav(page,'Angebote');
+  await button(page,'Produkt').click();
+  await page.getByLabel('Vorhandenem Produkt einen Referenzpreis geben').selectOption(product.productId);
+  await page.getByLabel('Üblicher Preis (€)',{exact:true}).fill('6.00');
+  await button(page,'Speichern').click();
+  await expect.poll(async()=>{
+    const {data,error}=await a.client.from('normalized_catalog_offers').select('data').eq('household_id',shared.id).eq('product_id',product.productId).maybeSingle();
+    if(error) throw error;return data?.data?.usualCents;
+  }).toBe(600);
+  await nav(page,'Rezepte');
+  if (!(await detail.isVisible())) await recipe.click();
+  await expect(detail.locator('.recipe-cost')).toContainText(/Geschätzt 1,50\s*€ pro Portion/u);
+  await expect(detail.locator('.recipe-cost')).toContainText(/Geschätzt 6,00\s*€ für 4/u);
+  await expect(detail.locator('.recipe-cost-diagnostics')).toHaveCount(0);
+  await nav(page,'Übersicht');
+  await expect(day.locator('.recipe-cost')).toContainText(/Geschätzt 1,50\s*€ pro Portion/u);
+  await expect(day.locator('.recipe-cost')).toContainText(/Geschätzt 3,00\s*€ für 2/u);
+  expect(await rows('stock')).toEqual(stock);
+  expect(await rows('purchase')).toEqual(purchases);
 });
