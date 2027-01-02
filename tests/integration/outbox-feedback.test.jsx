@@ -63,3 +63,54 @@ test('requires a localized confirmation before discarding a conflicted operation
     confirm.mockRestore();
   }
 });
+
+const manualConflict = (code, extra = {}) => ({
+  ...record('conflict'), revision: 2, attempts: 1,
+  payload: { rpc: 'create_normalized_manual_stock', request: { name: 'Fictional pepper' } },
+  receipt: null, failure: { kind: 'conflict', code }, ...extra
+});
+
+test.each([
+  ['de', 'MANUAL_STOCK_DUPLICATE', /demselben Namen oder Barcode/],
+  ['es', 'MANUAL_STOCK_DUPLICATE', /mismo nombre o código de barras/],
+  ['en', 'MANUAL_STOCK_DUPLICATE', /same name or barcode/],
+  ['de', 'MANUAL_STOCK_LOCATION_CHANGED', /gewählte Lagerort/],
+  ['es', 'MANUAL_STOCK_LOCATION_CHANGED', /ubicación seleccionada/],
+  ['en', 'MANUAL_STOCK_LOCATION_CHANGED', /selected location/],
+  ['de', 'MANUAL_STOCK_FREEZER_BOX_CHANGED', /gewählte Fach/],
+  ['es', 'MANUAL_STOCK_FREEZER_BOX_CHANGED', /compartimento seleccionado/],
+  ['en', 'MANUAL_STOCK_FREEZER_BOX_CHANGED', /selected compartment/],
+  ['de', 'MANUAL_STOCK_FREEZER_AMBIGUOUS', /nicht eindeutig/],
+  ['es', 'MANUAL_STOCK_FREEZER_AMBIGUOUS', /ubicación inequívoca/],
+  ['en', 'MANUAL_STOCK_FREEZER_AMBIGUOUS', /freezer location is ambiguous/]
+])('shows a useful, localized %s reason and keeps explicit resolution for %s', async (locale, code, message) => {
+  const t = i18n.forLocale(locale).t;
+  const retry = vi.fn(), discard = vi.fn();
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  try {
+    render(<OutboxReview t={t} read={async () => [manualConflict(code)]}
+      retry={retry} discard={discard} version={1}/>);
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(screen.queryByText(t('sync.review.conflict'))).toBeNull();
+    expect(screen.queryByRole('button', { name: t('sync.review.retry') })).toBeNull();
+    expect(screen.queryByText(code)).toBeNull();
+    expect(discard).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: t('sync.review.discardConflict') }));
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(discard).not.toHaveBeenCalled();
+    expect(retry).not.toHaveBeenCalled();
+  } finally { confirm.mockRestore(); }
+});
+
+test.each([
+  manualConflict('CONFLICT'), // old queue record
+  manualConflict('MANUAL_STOCK_DUPLICATE', { revision: 4, attempts: 2 }),
+  manualConflict('MANUAL_STOCK_DUPLICATE', { payload: { rpc: 'fictional_rpc', request: {} } }),
+  manualConflict('private conflicting record')
+])('keeps generic messaging for old, uncertain or unrelated records', async conflicted => {
+  const t = i18n.forLocale('en').t;
+  render(<OutboxReview t={t} read={async () => [conflicted]} retry={vi.fn()} discard={vi.fn()} version={1}/>);
+  expect(await screen.findByText(t('sync.review.conflict'))).toBeTruthy();
+  expect(screen.queryByText(/same name or barcode/)).toBeNull();
+  expect(screen.queryByText('private conflicting record')).toBeNull();
+});

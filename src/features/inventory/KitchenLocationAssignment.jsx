@@ -1,3 +1,4 @@
+import { alphabetical } from '../../utils/alphabetical.js';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { inventoryQuantity, useInventoryLocale } from './inventoryLocale.js';
 import { kitchenFurnitureName } from './kitchenPresentation.js';
@@ -49,8 +50,8 @@ export function KitchenLocationAssignment({ session, layout, groups, onConfirm, 
         <label>{t('inventory.kitchen.assignLocation')}
           <select ref={inputRef} required value={locationId} onChange={event => setLocationId(event.target.value)}>
             <option value="">{t('inventory.kitchen.chooseLocation')}</option>
-            {!!unmapped.length && <optgroup label={t('inventory.location.unmapped')}>{unmapped.map(option)}</optgroup>}
-            {!!mapped.length && <optgroup label={t('inventory.location.mapped')}>{mapped.map(option)}</optgroup>}
+            {!!unmapped.length && <optgroup label={t('inventory.location.unmapped')}>{alphabetical(unmapped, formats.locale, group => group.cat.name, group => group.cat.id).map(option)}</optgroup>}
+            {!!mapped.length && <optgroup label={t('inventory.location.mapped')}>{alphabetical(mapped, formats.locale, group => group.cat.name, group => group.cat.id).map(option)}</optgroup>}
           </select>
         </label>
         {session.isObject && onCreateLocation && <div>

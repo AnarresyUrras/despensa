@@ -1,3 +1,4 @@
+import { alphabetical } from '../../utils/alphabetical.js';
 import { freezerLocaleDefaults, freezerQuantity } from './freezerLocale.js';
 import { getAvailableQuantity } from '../../domain/stockPackageRules.js';
 
@@ -15,12 +16,12 @@ export function freezerStockAmount(product, { t, formats } = freezerLocaleDefaul
   return t('freezer.item.packageCount', { count: packages, formattedCount: freezerQuantity(formats, packages) });
 }
 
-export function selectFreezerInventoryStock(stock, { search, status, category, sort }) {
+export function selectFreezerInventoryStock(stock, { search, status, category, sort, locale }) {
   const query = search.toLocaleLowerCase('de-DE');
   // Meal categories do not apply to measured inventory records.
   if (category) return [];
   const matches = stock.filter(product => Boolean(product.freezerBoxId) &&
     product.name.toLocaleLowerCase('de-DE').includes(query) &&
     (status === 'all' || (status === 'in' ? freezerStockPackageCount(product) > 0 : freezerStockPackageCount(product) <= 0)));
-  return sort === 'name' ? matches.sort((a, b) => a.name.localeCompare(b.name, 'de')) : matches;
+  return sort === 'name' ? alphabetical(matches, locale) : matches;
 }

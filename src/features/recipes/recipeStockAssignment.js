@@ -1,11 +1,11 @@
 import { selectResolvedStock } from '../../domain/normalizedHousehold.js';
 import { physicalRequirement } from './recipeAvailability.js';
 import { convertIngredientQuantity } from './ingredientConversion.js';
-import { selectionReference } from './recipeEquivalences.js';
+import { ingredientReference, selectionReference } from './recipeEquivalences.js';
 
 // Narrow recipe-only edit. Keep the original ingredient, other ingredients,
 // serving size, preparation steps and inventory exactly as they were.
-export function planRecipeStockAssignment(data, { mealId, index, expectedIngredients, stockId, allocations, reuseMapping }) {
+export function planRecipeStockAssignment(data, { mealId, index, expectedIngredients, stockId, productId, allocations, reuseMapping }) {
   const meal = data.freezerMeals.find(item => item.id === mealId);
   const ingredients = meal?.recipeIngredients;
   if (!Number.isInteger(index) || index < 0 || !ingredients?.[index] ||
@@ -13,6 +13,26 @@ export function planRecipeStockAssignment(data, { mealId, index, expectedIngredi
     throw new Error('Das Rezept wurde geändert. Bitte öffne die Zuordnung erneut.');
   }
   if (reuseMapping !== undefined && typeof reuseMapping !== 'boolean') throw new TypeError('Invalid reuse preference');
+  // A recipe price needs the actual catalog product, not a physical stock
+  // placement. Preserve an existing placement only when reselecting its
+  // original product; never fabricate one for a product without stock.
+  if (productId !== undefined) {
+    if (data.storageVersion !== 2 || stockId !== undefined || allocations !== undefined ||
+        typeof productId !== 'string' || !productId.trim()) throw new TypeError('Invalid catalog product assignment');
+    const product = data.products?.find(item => item.id === productId);
+    if (!product) throw new Error('Dieses Produkt ist nicht mehr im Produktkatalog. Bitte wähle ein anderes.');
+    const ingredient = ingredients[index];
+    const currentProductId = ingredient.productId ?? data.stock.find(item => item.id === ingredient.stockId)?.productId;
+    const link = ingredientReference({ productId, productEan: product.ean,
+      ...(currentProductId === productId && ingredient.stockId ? {stockId:ingredient.stockId} : {}) });
+    if (!link.productId) throw new TypeError('Invalid catalog product ID');
+    const next = { ...ingredient };
+    for (const key of ['stockId', 'productId', 'productEan', 'catalogProductId', 'reuseMapping']) delete next[key];
+    Object.assign(next, link);
+    if (reuseMapping !== undefined) next.reuseMapping = reuseMapping;
+    if (JSON.stringify(next) === JSON.stringify(ingredient)) return { meal, ingredients };
+    return { meal, ingredients: ingredients.map((item, i) => i === index ? next : item) };
+  }
   if (allocations) {
     if (reuseMapping !== undefined) throw new TypeError('Reuse requires a single product');
     const resolved = data.storageVersion === 2 ? selectResolvedStock(data) : data.stock;

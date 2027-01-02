@@ -917,7 +917,7 @@ function App({ localeCatalogs } = {}) {
     locations, effectiveScanLocationId, needs, cookBySlot, stockGroups
   } = useHouseholdSelectors({
     data, search, mealSort, mealCat, mealStatus,
-    todayStr, spendMonth, scanLocationId, expenseVoids: expenseVoids.ids
+    todayStr, spendMonth, scanLocationId, expenseVoids: expenseVoids.ids, locale: locale.locale
   });
 
   const recipeCostContext = useMemo(() => data.storageVersion === 2 ? (createRecipeCostContext(confirmedData, {
@@ -1033,7 +1033,7 @@ function App({ localeCatalogs } = {}) {
       if (ingredients === meal.recipeIngredients) return true;
       if (supabase) {
         if (actionDataRef.current.storageVersion === 2) {
-          if (request.allocations || typeof request.reuseMapping === 'boolean' || meal.shoppingIntents?.length) {
+          if (request.productId !== undefined || request.allocations || typeof request.reuseMapping === 'boolean' || meal.shoppingIntents?.length) {
             const changes = { recipeIngredients: ingredients };
             const linkedShopping = linkedShoppingForRecipeEdit(actionDataRef.current,meal,changes);
             return runInventoryWorkflow('mutate_normalized_recipe', {

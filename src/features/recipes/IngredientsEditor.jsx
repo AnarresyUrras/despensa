@@ -1,3 +1,4 @@
+import { ingredientStockOrder } from './ingredientStockOrder.js';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { useState } from 'react';
 import { Plus, X } from 'lucide-react';
@@ -5,7 +6,8 @@ import { normName } from '../../utils/names.js';
 import { parseIngredients } from './ingredientParsing.js';
 
 export function IngredientsEditor({ stock, value, onChange, normalized = false, t: translator }) {
-  const { t } = useAppLocale(translator);
+  const { t, formats } = useAppLocale(translator);
+  const options = [...stock].sort(ingredientStockOrder(formats.locale));
   const [paste, setPaste] = useState('');
   const set = (i, patch) =>
     onChange(value.map((x, k) => (k === i ? { ...x, ...patch } : x)));
@@ -37,7 +39,7 @@ export function IngredientsEditor({ stock, value, onChange, normalized = false, 
             {ing.stockId && !stock.some(s => s.id === ing.stockId) && (
               <option value={ing.stockId}>{t('recipes.legacy.deleted', { name: ing.name })}</option>
             )}
-            {stock.map(st => (
+            {options.map(st => (
               <option key={st.id} value={st.id}>{t('recipes.legacy.stockOption', { name: st.name, location: st.location || '', unit: st.unit || '' })}</option>
             ))}
           </select>

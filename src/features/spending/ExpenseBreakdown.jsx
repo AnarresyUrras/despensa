@@ -1,3 +1,4 @@
+import { alphabetical } from '../../utils/alphabetical.js';
 import { useState } from 'react';
 import { Button } from '../../components/ui/Button.jsx';
 import { EXPENSE_GROUPS } from './budgetAnalytics.js';
@@ -8,12 +9,12 @@ function groupOptions(t) {
   return ['unclassified', ...EXPENSE_GROUPS].map(group => <option key={group} value={group}>{t('budget.group.' + group)}</option>);
 }
 
-export function CategoryClassificationEditor({ categories, classification, setClassification, t }) {
+export function CategoryClassificationEditor({ categories, classification, setClassification, t, formats }) {
   return <details>
     <summary>{t('budget.classifyCategories')}</summary>
     <p className="muted">{t('budget.classifyHint')}</p>
     <div className="budget-fields">
-      {[...categories].sort((a, b) => a.name.localeCompare(b.name)).map(category => <label key={category.id}>{category.name}
+      {alphabetical(categories, formats?.locale).map(category => <label key={category.id}>{category.name}
         <select value={classification.categories[category.id] ?? 'unclassified'} onChange={event => {
           const value = event.target.value;
           setClassification(previous => {

@@ -1,3 +1,4 @@
+import { alphabetical } from '../../utils/alphabetical.js';
 import { useState } from 'react';
 import { priceTimelineWindow, comparablePriceTrends } from '../../domain/productPriceTimeline.js';
 import './priceAnalysis.css';
@@ -36,7 +37,7 @@ export function ProductPriceHistory({ observations, product, end, t, formats }) 
         <PeriodSelect days={days} setDays={setDays} t={t} formats={formats}/>
         <label>{t('priceAnalysis.retailer')}<select value={selectedRetailer} onChange={e => setRetailer(e.target.value)}>
           <option value="">{t('priceAnalysis.allRetailers')}</option>
-          {[...shops].filter(([key]) => key).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          {alphabetical([...shops].filter(([key]) => key), formats.locale, ([,label]) => label, ([key]) => key).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select></label>
         <label>{t('priceAnalysis.unit')}<select value={validUnit ?? ''} disabled={!validUnit} onChange={e => setUnit(e.target.value)}>
           {[...new Set(rows.map(row => row.unit))].map(value => <option key={value} value={value}>{t('priceAnalysis.' + value)}</option>)}
@@ -82,7 +83,7 @@ export function SpendingPriceTrends({ observations, products, end, t, formats })
         <PeriodSelect days={days} setDays={setDays} t={t} formats={formats}/>
         <label>{t('priceAnalysis.retailer')}<select value={selectedRetailer} onChange={e => setRetailer(e.target.value)}>
           <option value="">{t('priceAnalysis.allRetailers')}</option>
-          {[...shops].map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          {alphabetical(shops, formats.locale, ([,label]) => label, ([key]) => key).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select></label>
         <label>{t('priceAnalysis.direction')}<select value={direction} onChange={e => setDirection(e.target.value)}>
           <option value="increase">{t('priceAnalysis.increase')}</option>

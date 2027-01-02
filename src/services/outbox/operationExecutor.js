@@ -1,3 +1,4 @@
+import { sanitizeManualStockConflict } from './manualStockConflict.js';
 import { pantryTransferReceiptRecords } from '../../domain/pantryStockTransfer.js';
 import { normalizedRestockPurchaseRemaining } from '../../domain/normalizedRestockShopping.js';
 import { rpcWithConsumptionReconciliation } from '../consumptionReconciliation.js';
@@ -668,7 +669,11 @@ export async function submitOutboxOperation(context, record) {
           operation.request.p_payload.mode === 'purchase'
           ? await rpcWithConsumptionReconciliation(client, operation.workflow, operation.request, () => context.isCurrent())
           : await client.rpc(operation.workflow, operation.request);
-        if (error) throw { code: error.code, status: error.status ?? status };
+        if (error) throw {
+          code: error.code,
+          status: error.status ?? status,
+          ...sanitizeManualStockConflict(record, error)
+        };
         receipt = data;
       } else {
         await confirmInventoryWorkflow(client, operation, () => context.isCurrent());

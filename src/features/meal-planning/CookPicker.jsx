@@ -1,3 +1,4 @@
+import { alphabeticalOrder } from '../../utils/alphabetical.js';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { useId, useRef, useState } from 'react';
 import { Check, Plus, Snowflake, X } from 'lucide-react';
@@ -51,7 +52,7 @@ export function CookPicker({ slot, current, meals, stock, fileUrls, onPick, onCr
 
   const list = [...meals]
     .filter(m => m.name.toLowerCase().includes(q.toLowerCase()))
-    .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    .sort(alphabeticalOrder(formats.locale));
 
   const submit = async e => {
     e.preventDefault();

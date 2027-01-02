@@ -1,3 +1,4 @@
+import { alphabetical, alphabeticalLabels } from '../../utils/alphabetical.js';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { receiptValidationMessage } from './receiptValidationMessage.js';
 import { useLayoutEffect, useState } from 'react';
@@ -122,7 +123,7 @@ export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternati
         <div className="form-grid">
           <label>{t('receipts.review.format')}<select value={retailerOverride} disabled={!canReparse} onChange={event => setRetailerOverride(event.target.value)}>
             <option value="">{t('receipts.review.automatic')}</option>
-            {supportedReceiptParsers.map(retailer => <option key={retailer} value={retailer}>{retailer}</option>)}
+            {alphabeticalLabels(supportedReceiptParsers, formats.locale).map(retailer => <option key={retailer} value={retailer}>{retailer}</option>)}
           </select></label>
           <button type="button" className="secondary" disabled={locked || !canReparse} onClick={reparse}>{t('receipts.review.reparse')}</button>
         </div>
@@ -200,7 +201,7 @@ export function ReceiptReview({ receipt: initialReceipt, ocrResult, ocrAlternati
                   <option value="">{t('receipts.line.select')}</option>
                   <option value="new">{t('receipts.line.newProduct')}</option>
                   <option value="expense">{t('receipts.line.expenseOnly')}</option>
-                  {catalog.map(product => <option key={product.id} value={product.id}>{product.name}</option>)}
+                  {alphabetical(catalog, formats.locale).map(product => <option key={product.id} value={product.id}>{product.name}</option>)}
                 </select></label>
                 {item.destination !== 'expense' && (
                   <>

@@ -1,3 +1,4 @@
+import { alphabeticalOrder } from '../../utils/alphabetical.js';
 import { isFreezerIngredient } from '../../domain/freezerItemType.js';
 
 export { MEAL_CATS as recipeCategories } from '../../constants/mealPlanning.js';
@@ -9,10 +10,11 @@ export function categoryLabel(category, t) {
 
 export function libraryRecipes(meals, query, category, sort, locale) {
   const term = query.trim().toLocaleLowerCase(locale);
-  const collator = new Intl.Collator(locale, { sensitivity: 'base', numeric: true });
+  const compare = alphabeticalOrder(locale, meal => meal.name, () => '');
+  const tie = alphabeticalOrder(locale, () => '');
   return meals.filter(meal => !isFreezerIngredient(meal) && (!category || category === meal.category) &&
     (!term || meal.name.toLocaleLowerCase(locale).includes(term)))
-    .sort((a, b) => (sort === 'desc' ? -1 : 1) * collator.compare(a.name, b.name));
+    .sort((a, b) => (sort === 'desc' ? -1 : 1) * compare(a, b) || tie(a, b));
 }
 
 export function canDeleteRecipe(data, recipe) {

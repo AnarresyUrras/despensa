@@ -6,6 +6,7 @@ import {
 
 import {
   canDiscardRejectedQueue,
+  conflictMessageKey,
   reviewSignature,
   manualRetryEvent
 } from '../../services/outbox/outboxReview.js';
@@ -67,6 +68,8 @@ export function OutboxReview({
   if (!records.length) return null;
 
   const head = records[0];
+  const conflictKey = conflictMessageKey(head);
+  const knownConflict = head.status === 'conflict' && conflictKey !== 'sync.review.conflict';
   const stateKey = status => `sync.review.state.${stateKeys[status] ?? 'failed'}`;
 
   const canRetry = Boolean(
@@ -94,6 +97,7 @@ export function OutboxReview({
 
       <p role={['conflict', 'failed', 'auth_required'].includes(head.status) ? 'alert' : 'status'}>
         {t(stateKey(head.status))}
+        {knownConflict && <><br/><span>{t(conflictKey)}</span></>}
       </p>
 
       <details>
@@ -132,8 +136,8 @@ export function OutboxReview({
         </button>
       )}
 
-      {head.status === 'conflict' && (
-        <p>{t('sync.review.conflict')}</p>
+      {head.status === 'conflict' && !knownConflict && (
+        <p>{t(conflictKey)}</p>
       )}
 
       {head.status === 'failed' && canDiscardRejectedQueue(records) && (
