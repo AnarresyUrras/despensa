@@ -5,14 +5,16 @@ import { selectionReference } from './recipeEquivalences.js';
 
 // Narrow recipe-only edit. Keep the original ingredient, other ingredients,
 // serving size, preparation steps and inventory exactly as they were.
-export function planRecipeStockAssignment(data, { mealId, index, expectedIngredients, stockId, allocations }) {
+export function planRecipeStockAssignment(data, { mealId, index, expectedIngredients, stockId, allocations, reuseMapping }) {
   const meal = data.freezerMeals.find(item => item.id === mealId);
   const ingredients = meal?.recipeIngredients;
   if (!Number.isInteger(index) || index < 0 || !ingredients?.[index] ||
       JSON.stringify(ingredients) !== JSON.stringify(expectedIngredients)) {
     throw new Error('Das Rezept wurde geändert. Bitte öffne die Zuordnung erneut.');
   }
+  if (reuseMapping !== undefined && typeof reuseMapping !== 'boolean') throw new TypeError('Invalid reuse preference');
   if (allocations) {
+    if (reuseMapping !== undefined) throw new TypeError('Reuse requires a single product');
     const resolved = data.storageVersion === 2 ? selectResolvedStock(data) : data.stock;
     const rows = allocateIngredient(ingredients[index], allocations, resolved, data.storageVersion);
     return { meal, ingredients: [...ingredients.slice(0, index), ...rows, ...ingredients.slice(index + 1)] };
@@ -26,12 +28,13 @@ export function planRecipeStockAssignment(data, { mealId, index, expectedIngredi
     throw new Error('Dieses Produkt ist nicht mehr im Vorrat. Bitte wähle ein anderes.');
   }
   const ingredient = ingredients[index];
-  if (ingredient.stockId === link.stockId && (!normalized || ingredient.productId === link.productId)) {
+  if (ingredient.stockId === link.stockId && (!normalized || ingredient.productId === link.productId) &&
+      (reuseMapping === undefined || Boolean(ingredient.reuseMapping) === reuseMapping)) {
     return { meal, ingredients };
   }
   const next = { ...ingredient };
   for (const key of ['stockId', 'productId', 'productEan', 'catalogProductId', 'reuseMapping']) delete next[key];
-  return { meal, ingredients: ingredients.map((item, i) => i === index ? { ...next, ...link } : item) };
+  return { meal, ingredients: ingredients.map((item, i) => i === index ? { ...next, ...link, ...(reuseMapping === undefined ? {} : {reuseMapping}) } : item) };
 }
 
 // Represent each chosen package source as an ordinary structured ingredient.

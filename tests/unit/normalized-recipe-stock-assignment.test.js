@@ -52,3 +52,18 @@ test('the v2 assignment outbox only accepts a slot in the recipe snapshot and a 
   expect(() => create({ ...request, index: 3 })).toThrow();
   expect(() => create({ ...request, productId: 'unexpected' })).toThrow();
 });
+
+
+test('price-detail assignment uses recurring reference without a quantity or available-stock requirement, and preserves unrelated fields',()=>{
+  const unmeasured={...ingredients[0],qty:'to taste',unit:'',ignoreCost:false};
+  const snapshot={...data,stock:stock.map(row=>({...row,closed:0,opened:0})),freezerMeals:[{...recipe,recipeIngredients:[unmeasured,ingredients[1]]}]};
+  const before=structuredClone(snapshot),expected=snapshot.freezerMeals[0].recipeIngredients;
+  const chosen=planRecipeStockAssignment(snapshot,{...request,expectedIngredients:expected,reuseMapping:true});
+  expect(chosen.ingredients[0]).toMatchObject({...unmeasured,stockId:'frozen',productId:'product-a',reuseMapping:true});
+  expect(chosen.ingredients[1]).toBe(expected[1]);
+  expect(snapshot).toEqual(before);
+  const next={...snapshot,freezerMeals:[{...recipe,recipeIngredients:chosen.ingredients}]};
+  const changed=planRecipeStockAssignment(next,{...request,expectedIngredients:chosen.ingredients,reuseMapping:false});
+  expect(changed.ingredients[0].reuseMapping).toBe(false);
+  expect(()=>planRecipeStockAssignment(next,{...request,expectedIngredients:expected,reuseMapping:true})).toThrow(/geändert/u);
+});
