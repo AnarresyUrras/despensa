@@ -264,6 +264,8 @@ export const de = {
     "category.offer": "Zielpreis erreicht"
   },
   recipeCost: {
+    "associate": "Vorratsprodukt zuordnen",
+    "associateNamed": "Vorratsprodukt zuordnen: {name}",
     "ignoreIngredient": "Zutat bei der Preisberechnung ignorieren",
     "ignoreIngredientIndexed": "Preisberechnung: Zutat {index} ignorieren – {name}",
     "ingredientExcluded": "Vom Preis ausgeschlossen",

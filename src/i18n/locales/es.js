@@ -262,6 +262,8 @@ export const es = {
     "category.offer": "Precio objetivo alcanzado"
   },
   recipeCost: {
+    "associate": "Asociar producto de la despensa",
+    "associateNamed": "Asociar producto de la despensa: {name}",
     "ignoreIngredient": "Ignorar ingrediente para el cálculo del precio",
     "ignoreIngredientIndexed": "Ignorar ingrediente {index} para el cálculo del precio: {name}",
     "ingredientExcluded": "Excluido del precio",

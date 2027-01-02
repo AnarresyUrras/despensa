@@ -1047,7 +1047,7 @@ function App({ localeCatalogs } = {}) {
       if (ingredients === meal.recipeIngredients) return true;
       if (supabase) {
         if (actionDataRef.current.storageVersion === 2) {
-          if (request.allocations || meal.shoppingIntents?.length) {
+          if (request.allocations || typeof request.reuseMapping === 'boolean' || meal.shoppingIntents?.length) {
             const changes = { recipeIngredients: ingredients };
             const linkedShopping = linkedShoppingForRecipeEdit(actionDataRef.current,meal,changes);
             return runInventoryWorkflow('mutate_normalized_recipe', {
@@ -1509,6 +1509,7 @@ function App({ localeCatalogs } = {}) {
         {tab === 'recipes' && (
           <RecipesView key={JSON.stringify([session?.user?.id ?? 'local', household?.id ?? 'local', sessionVersion])}
             data={data} stock={displayStock} fileUrls={fileUrls} recipeCostContext={recipeCostContext}
+            onAssignRecipeStock={recipeStockAssignmentEnabled ? saveRecipeStockAssignment : undefined}
             offers={data.storageVersion === 2 ? projectNormalizedOffers(catalogView, normalizedOfferRead.pricing) : offersForDisplay} day={todayStr} onAddRecommendedShortages={addRecommendedShortages}
             selectedId={selectedRecipeId} onSelect={setSelectedRecipeId}
             example={showRecipeDemo ? <OnboardingRecipeDemo disabled={guideDisabled}
