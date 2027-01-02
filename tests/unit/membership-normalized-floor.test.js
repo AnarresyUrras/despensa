@@ -67,7 +67,7 @@ describe('normalized session floor exact body inventory',()=>{
     expect(original.indexOf(anchor)).toBeLessThan(original.indexOf('FOR NO KEY UPDATE'));
     expect(hash(original.replace(anchor,anchor+guard))).toBe(after);
   });
-  it('accepts only the two exact catalog bodies and proves the independent retailer patch commutes',()=>{
+  it('accepts only three exact catalog bodies and proves the independent retailer and average-weight patches commute',()=>{
     const row=rows.find(([,name])=>name==='mutate_normalized_catalog_offer');
     const [,name,baseHash,floorHash,anchor]=row;
     const source=read(sources[name]).split('CREATE OR REPLACE FUNCTION public.'+name+'(')[1];
@@ -105,6 +105,29 @@ describe('normalized session floor exact body inventory',()=>{
     expect(migration).toContain("IF target='public.mutate_normalized_catalog_offer(uuid,uuid,jsonb)'::regprocedure THEN");
     expect(migration).toContain("before_hash:='"+retailerBefore+"';");
     expect(migration).toContain("after_hash:='"+bothAfter+"';");
+    const weight=read('20270311_catalog_average_item_weight.sql');
+    const [oldKeys,locationAnchor]=[...weight.matchAll(/\$anchor\$([\s\S]*?)\$anchor\$/gu)].map(row=>row[1]);
+    const [weightValidation,newKeys]=[...weight.matchAll(/\$replacement\$([\s\S]*?)\$replacement\$/gu)].map(row=>row[1]);
+    const addWeight=body=>{
+      expect(body.split(oldKeys)).toHaveLength(2);
+      expect(body.split(locationAnchor)).toHaveLength(2);
+      return body.replace(oldKeys,newKeys).replace(locationAnchor,()=>weightValidation+locationAnchor);
+    };
+    const weightBefore=hash(addWeight(addRetailer(base)));
+    const weightAfter=hash(addFloor(addWeight(addRetailer(base))));
+    expect(addFloor(addWeight(addRetailer(base)))).toBe(addWeight(addRetailer(addFloor(base))));
+    expect(weightBefore).toBe('411f698b98ab24682b16336ab574f52e65078506cfc1631c62788826f0c0cc1a');
+    expect(weightAfter).toBe('04c9b33ec6ef0e85466c711933dcfa2ffd3174ef3c10afb4af9d2e9a1ecd8897');
+    expect(migration).toContain("before_hash:='"+weightBefore+"';");
+    expect(migration).toContain("after_hash:='"+weightAfter+"';");
+    expect(weight).toContain("WHEN '"+retailerBefore+"' THEN");
+    expect(weight).toContain("expected_after:='"+weightBefore+"';");
+    expect(weight).toContain("WHEN '"+bothAfter+"' THEN");
+    expect(weight).toContain("expected_after:='"+weightAfter+"';");
+    const compatibilityBranch=migration.split("IF target='public.mutate_normalized_catalog_offer(uuid,uuid,jsonb)'::regprocedure THEN")[1]
+      .split('IF NOT is_definer')[0];
+    expect([...compatibilityBranch.matchAll(/before_hash:='([0-9a-f]{64})'/gu)].map(row=>row[1])).toEqual([retailerBefore,weightBefore]);
+    expect([...compatibilityBranch.matchAll(/after_hash:='([0-9a-f]{64})'/gu)].map(row=>row[1])).toEqual([bothAfter,weightAfter]);
     expect(migration).toContain("has_function_privilege('authenticated',target,'EXECUTE')");
     expect(migration).toContain("has_function_privilege('anon',target,'EXECUTE')");
     expect(migration).toContain("has_function_privilege('service_role',target,'EXECUTE')");

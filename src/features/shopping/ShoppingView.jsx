@@ -9,7 +9,7 @@ import { isManualShoppingCheckable } from '../../domain/normalizedManualShopping
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { canConfirmNormalizedRecipePurchase } from '../../domain/normalizedRecipePurchase.js';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Plus, Trash2, Check, Minus, Search, X, Sparkles, EyeOff, Undo2 } from 'lucide-react';
+import { Plus, Trash2, Check, Minus, Search, X, Sparkles, EyeOff, Undo2, ChevronDown } from 'lucide-react';
 import { EditForm } from '../../components/ui/EditForm.jsx';
 import { isShoppingCompleted } from './shoppingRequirements.js';
 import { ShoppingProgress } from './ShoppingProgress.jsx';
@@ -32,6 +32,8 @@ export function ShoppingView({
 }) {
   const { t, formats } = useAppLocale(translator, formatters);
   const [query, setQuery] = useState('');
+  const [completedExpanded, setCompletedExpanded] = useState(false);
+  const completedDisclosure = useRef(null);
   const normalized = purchaseData?.storageVersion === 2;
   const recommendationRead = useShoppingRecommendations(optimizerContext);
 
@@ -50,6 +52,9 @@ export function ShoppingView({
   ) : items;
   const openItems = visibleItems.filter(item => !isShoppingCompleted(item));
   const completedItems = visibleItems.filter(isShoppingCompleted);
+  // Search results and active editors must never disappear into a collapsed group.
+  const forceCompletedOpen = Boolean(searchTerm) || completedItems.some(item => isEditing(item.id));
+  const completedVisible = completedExpanded || forceCompletedOpen;
   const clearableCount = v2Checkable === null ? doneCount : clearableShoppingBatch(purchaseData.shopping ?? []).length;
   const hasProtectedCompletions = v2Checkable !== null && completedItems.length >
     (purchaseData.shopping ?? []).filter(isClearableShoppingItem).length;
@@ -67,7 +72,12 @@ export function ShoppingView({
     }
     if (isShoppingCompleted(item) !== pending.completed) {
       if (mutationBusy && pending.element.matches(':disabled')) return;
-      if (active === document.body && pending.element.isConnected && !pending.element.matches(':disabled')) {
+      if (isShoppingCompleted(item) && !completedVisible) {
+        // A collapsed group removes the completed control from the tab order.
+        // Continue at the next visible pending item (or the disclosure) without scrolling.
+        const next = pending.neighbours.find(element => element.isConnected && !element.disabled && !element.closest('[hidden]'));
+        (next ?? completedDisclosure.current)?.focus({ preventScroll: true });
+      } else if (active === document.body && pending.element.isConnected && !pending.element.matches(':disabled')) {
         // Restoring keyboard focus must not scroll to the distant completion group.
         pending.element.focus({ preventScroll: true });
       }
@@ -75,7 +85,7 @@ export function ShoppingView({
     } else if (!mutationBusy) {
       focusedToggle.current = null;
     }
-  }, [items, mutationBusy]);
+  }, [items, mutationBusy, completedVisible]);
 
   // One flat keyed sibling list preserves row identity across completion changes.
   function renderRow(x) {
@@ -109,6 +119,7 @@ export function ShoppingView({
       <div
         className={'item-row card shopping-row' + (completed ? ' completed' : '') + (canAdjustQuantity ? ' shopping-row--manual-open' : '')}
         key={'item:' + x.id}
+        hidden={completed && !completedVisible}
       >
         <button
           type="button"
@@ -118,8 +129,11 @@ export function ShoppingView({
           title={checkRestricted ? t('shopping.row.checkManualOnly') : undefined}
           disabled={mutationBusy || checkRestricted || (restock && reviewDisabled) || (x.done && !!x.stockId)}
           onClick={event => {
-            focusedToggle.current = document.activeElement === event.currentTarget
-              ? { id: x.id, completed, element: event.currentTarget }
+            const element = event.currentTarget;
+            const openButtons = [...element.closest('.shopping-list-groups').querySelectorAll('.shopping-row:not(.completed) .check')];
+            const index = openButtons.indexOf(element);
+            focusedToggle.current = document.activeElement === element
+              ? { id: x.id, completed, element, neighbours: index < 0 ? [] : [...openButtons.slice(index + 1), ...openButtons.slice(0, index).reverse()] }
               : null;
             toggleShopping(x.id);
           }}
@@ -193,26 +207,27 @@ export function ShoppingView({
       </div>
 
       <div className="shopping-page">
+        <ShoppingReceiptEntry t={t} pdfAvailable={normalized} disabled={mutationBusy || receiptDisabled || !!reviewItem} onScanReceipt={onScanReceipt}/>
+        {reviewItem && <ReviewedPurchaseForm key={reviewItem.id} item={reviewItem} stock={stock} locations={locations}
+          purchaseData={purchaseData} t={t} formats={formats} disabled={reviewDisabled || mutationBusy} onCancel={() => setReviewItem(null)}
+          onConfirm={(payload, operationId) => registerReviewedShoppingPurchase(payload, operationId, () => setReviewItem(null))}/>}
+        {physicalShortages.length > 0 && (
+          <section className="card shopping-shortages" aria-label={t('shopping.shortages.heading')}>
+            <h2 className="shopping-group-heading">{t('shopping.shortages.heading')}</h2>
+            <p className="muted">{t('shopping.shortages.description')}</p>
+            <ul>
+              {physicalShortages.map(item => (
+                <li key={JSON.stringify([item.name, item.unit])}>
+                  <b>{item.name}</b> <span>{t('shopping.shortages.amount', { count: shoppingNumber(formats, item.qty), unit: item.unit || '' })}</span>
+                  <small className="shopping-reason">{t('shopping.shortages.recipe', { name: item.recipes.join(', ') })}</small>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         <div className="shopping-layout">
           <ShoppingProgress totalCount={items.length} doneCount={doneCount} t={t} formats={formats}/>
-          {reviewItem && <ReviewedPurchaseForm key={reviewItem.id} item={reviewItem} stock={stock} locations={locations}
-            purchaseData={purchaseData} t={t} formats={formats} disabled={reviewDisabled || mutationBusy} onCancel={() => setReviewItem(null)}
-            onConfirm={(payload, operationId) => registerReviewedShoppingPurchase(payload, operationId, () => setReviewItem(null))}/>}
-          {physicalShortages.length > 0 && (
-            <section className="card" aria-label={t('shopping.shortages.heading')}>
-              <h2 className="shopping-group-heading">{t('shopping.shortages.heading')}</h2>
-              <p className="muted">{t('shopping.shortages.description')}</p>
-              <ul>
-                {physicalShortages.map(item => (
-                  <li key={JSON.stringify([item.name, item.unit])}>
-                    <b>{item.name}</b> <span>{t('shopping.shortages.amount', { count: shoppingNumber(formats, item.qty), unit: item.unit || '' })}</span>
-                    <small className="shopping-reason">{t('shopping.shortages.recipe', { name: item.recipes.join(', ') })}</small>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
           <form className="shopping-add shopping-add-panel" onSubmit={addShopping}>
             <label className="shopping-input-label">
               <span className="shopping-field-caption">{t('shopping.add.label')}</span>
@@ -234,11 +249,14 @@ export function ShoppingView({
             </button>
           </form>
           <div className="shopping-list-panel">
-            {normalized && forecastContext && <ShoppingForecast key={forecastContext.userId + ":" + forecastContext.householdId + ":" + forecastContext.enabled} data={forecastData} items={forecastItems}
-              context={forecastContext} purchases={forecastPurchases} onNavigate={onNavigateSpending} t={t} formats={formats}/>}
-            {normalized && optimizerContext && <ShoppingOptimizer data={purchaseData} items={items}
-              context={optimizerContext} recommendationRead={recommendationRead}
-              disabled={mutationBusy || reviewDisabled || !!reviewItem} t={t} formats={formats}/>}
+            {normalized && (forecastContext || optimizerContext) && <details className="shopping-plan">
+              <summary>{t('shopping.plan.heading')}</summary>
+              {forecastContext && <ShoppingForecast key={forecastContext.userId + ":" + forecastContext.householdId + ":" + forecastContext.enabled} data={forecastData} items={forecastItems}
+                context={forecastContext} purchases={forecastPurchases} onNavigate={onNavigateSpending} t={t} formats={formats}/>}
+              {optimizerContext && <ShoppingOptimizer data={purchaseData} items={items}
+                context={optimizerContext} recommendationRead={recommendationRead}
+                disabled={mutationBusy || reviewDisabled || !!reviewItem} t={t} formats={formats}/>}
+            </details>}
             <div className="shopping-search-panel">
               <label className="shopping-input-label">
                 <span className="shopping-field-caption">{t('shopping.search.label')}</span>
@@ -275,15 +293,23 @@ export function ShoppingView({
                 ]),
                 ...(completedItems.length ? [
                   <h2 key="heading:completed" className="shopping-group-heading shopping-group-heading--completed">
-                    {t('shopping.group.completed')} <span>{shoppingNumber(formats, completedItems.length)}</span>
+                    <button ref={completedDisclosure} type="button" className="shopping-completed-toggle"
+                      aria-expanded={completedVisible} disabled={forceCompletedOpen}
+                      onClick={() => setCompletedExpanded(previous => !previous)}>
+                      {t('shopping.group.completed')} <span>{shoppingNumber(formats, completedItems.length)}</span>
+                      <ChevronDown size={18} aria-hidden="true"/>
+                    </button>
                   </h2>,
+                  ...(!completedVisible && completedItems.some(item => !item.done || !item.stockId) ? [
+                    <p key="hint:checked" className="shopping-completed-hint muted">{t('shopping.group.checkedNotBought')}</p>
+                  ] : []),
                   ...completedItems.map(renderRow),
-                  ...(!searchTerm && clearableCount > 0 ? [<button key="action:clear" type="button" className="secondary shopping-clear-done"
+                  ...(!searchTerm && clearableCount > 0 ? [<button key="action:clear" type="button" className="secondary shopping-clear-done" hidden={!completedVisible}
                     disabled={mutationBusy} onClick={clearDone}>
                     <Trash2 size={15}/> {t('shopping.group.clear', { count: shoppingNumber(formats, clearableCount) })}
                   </button>] : []),
                   ...(!searchTerm && hasProtectedCompletions ? [
-                    <p key="hint:protected" className="shopping-group-empty muted">{t('shopping.cleanup.protected')}</p>
+                    <p key="hint:protected" className="shopping-completed-hint muted">{t('shopping.cleanup.protected')}</p>
                   ] : [])
                 ] : [])
               ]}
@@ -315,7 +341,6 @@ export function ShoppingView({
               </details>
             )}
           </div>
-          <ShoppingReceiptEntry t={t} disabled={mutationBusy || receiptDisabled || !!reviewItem} onScanReceipt={onScanReceipt}/>
         </div>
       </div>
     </>

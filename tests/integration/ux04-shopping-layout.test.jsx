@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { createLocaleFormatters, i18n } from '../../src/i18n/index.js';
 import { ShoppingView } from '../../src/features/shopping/ShoppingView.jsx';
 
 const item = { id: 'm1', name: 'Fictional oats', qty: 2, done: false };
@@ -16,7 +17,7 @@ function renderShopping(overrides = {}) {
 }
 
 describe('UX-04 responsive shopping layout and guards', () => {
-  it('keeps progress and add before the list, with one receipt entry after it in document order', () => {
+  it('keeps progress and add before the list, with one receipt entry above the list in document order', () => {
     const { container } = renderShopping();
     const progress = screen.getByRole('region', { name: 'Einkaufsübersicht' });
     const add = screen.getByRole('textbox', { name: 'Produkt hinzufügen' }).closest('form');
@@ -28,7 +29,7 @@ describe('UX-04 responsive shopping layout and guards', () => {
     expect(within(list).getAllByRole('button', { name: / abhaken$/ })).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: 'Kassenbon scannen' })).toHaveLength(1);
     expect(within(receipt).getByRole('button', { name: 'Kassenbon scannen' })).toBeTruthy();
-    for (const [first, second] of [[progress, add], [add, list], [list, receipt]]) {
+    for (const [first, second] of [[receipt, progress], [progress, add], [add, list]]) {
       expect(Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     }
   });
@@ -69,5 +70,33 @@ describe('UX-04 responsive shopping layout and guards', () => {
     fireEvent.click(confirm);
     expect(props.onScanReceipt).not.toHaveBeenCalled();
     expect(props.registerReviewedShoppingPurchase).not.toHaveBeenCalled();
+  });
+});
+
+
+describe.each([
+  ['de','Einkauf planen','Foto oder PDF','Erledigt 1'],
+  ['es','Planificar compra','Foto o PDF','Completados 1'],
+  ['en','Plan shopping','Photo or PDF','Completed 1']
+])('shopping planning and receipt controls (%s)', (lang, planLabel, formatLabel, doneLabel) => {
+  it('groups optional planning independently of receipt and visible shortage warnings', () => {
+    const completed = { ...item, done: true };
+    const { container } = renderShopping({
+      t: i18n.forLocale(lang).t, formats: createLocaleFormatters(lang),
+      items: [completed, linked], doneCount: 1,
+      purchaseData: { storageVersion: 2, householdId: 'home', stock: [], shopping: [completed, linked] },
+      optimizerContext: { householdId: 'home', enabled: false },
+      forecastContext: { householdId: 'home', enabled: false },
+      physicalShortages: [{ name: 'Fictional beans', qty: 100, unit: 'g', recipes: ['Fictional stew'] }]
+    });
+    const plan = screen.getByText(planLabel, { selector: 'summary' }).parentElement;
+    expect(plan.open).toBe(false);
+    expect(plan.querySelector('.shopping-forecast')).toBeTruthy();
+    expect(plan.querySelector('.shopping-optimizer')).toBeTruthy();
+    expect(screen.getByText(formatLabel)).toBeTruthy();
+    expect(container.querySelector('.shopping-shortages').closest('details')).toBeNull();
+    expect(screen.getByRole('button', { name: doneLabel }).getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: doneLabel }));
+    expect(screen.getByRole('button', { name: doneLabel }).getAttribute('aria-expanded')).toBe('true');
   });
 });

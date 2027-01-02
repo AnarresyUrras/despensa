@@ -323,6 +323,7 @@ describe('Vorrat: Mindestbestand und Ablaufdatum', () => {
     expect(state().stock[0].opened).toBe(1);
 
     // Explicit purchase confirmation increases closed stock.
+    click(screen.getByRole('button', { name: 'Erledigt 1' }));
     click(screen.getByRole('button', { name: 'Kauf erfassen' }));
     type(screen.getByLabelText(/Gekaufte Einheiten/), '2');
     click(screen.getByRole('button', { name: 'Einkauf bestätigen' }));

@@ -96,3 +96,42 @@ describe('usual price is the primary recipe cost evidence',()=>{
     expect(estimateRecipeCost(bad,context({}, {pricing}))).toMatchObject({lines:[{reason:'product'},{reason:'quantity'}]});
   });
 });
+
+describe('optional average item mass is recipe-cost evidence only',()=>{
+  const onions={...product,name:'Zwiebeln gelb',packSize:750,averageItemGrams:100};
+  const pricing=new Map([[onions.id,{usualCents:179,targetCents:50,observations:[]}]]);
+  const recipe=unit=>({...meal,recipeIngredients:[{name:'Zwiebel',productId:onions.id,qty:1,unit}]});
+  const scenario=(p=onions,options={})=>context({products:[p],purchases:[]},{pricing,...options});
+  it.each(['','Stk','Stück','pieces'])('converts an explicit item count or blank unit %j with entered grams',unit=>{
+    expect(estimateRecipeCost(recipe(unit),scenario())).toMatchObject({
+      complete:true,amountCents:24,perServingCents:6,usesAverageItemWeight:true,
+      lines:[{source:'usual',averageItemGrams:100}]
+    });
+    expect(estimateRecipeCost(recipe(unit),scenario(),8)).toMatchObject({amountCents:48,perServingCents:6});
+  });
+  it('uses the same usual price after scaling and can estimate half an item',()=>{
+    const half={...recipe('Stk'),recipeIngredients:[{...recipe('Stk').recipeIngredients[0],qty:'1/2'}]};
+    expect(estimateRecipeCost(half,scenario())).toMatchObject({amountCents:12,usesAverageItemWeight:true});
+    const exact={...recipe('g'),recipeIngredients:[{...recipe('g').recipeIngredients[0],qty:100}]};
+    expect(estimateRecipeCost(exact,scenario())).toMatchObject({amountCents:24});
+    expect(estimateRecipeCost(exact,scenario()).usesAverageItemWeight).toBeUndefined();
+  });
+  it('rejects missing, invalid, cleared weight, unmatched items, volume and other units',()=>{
+    for(const averageItemGrams of [undefined,null,0,-1,'100',Infinity,Number.MAX_SAFE_INTEGER+1]){
+      expect(estimateRecipeCost(recipe(''),scenario({...onions,averageItemGrams}))).toMatchObject({complete:false,perServingCents:null});
+    }
+    for(const unit of ['ml','EL','TL','cups']){
+      expect(estimateRecipeCost(recipe(unit),scenario())).toMatchObject({complete:false,perServingCents:null});
+    }
+    expect(estimateRecipeCost(recipe('Stk'),scenario({...onions,packUnit:'ml'}))).toMatchObject({complete:false,perServingCents:null});
+    expect(estimateRecipeCost(recipe('Stk'),scenario(onions,{pricing:new Map()}))).toMatchObject({complete:false,perServingCents:null});
+  });
+  it('does not reprice historical pantry/freezer inventory estimates',async()=>{
+    const {recipeEstimate,recordedPriceIndex}=await import('../../src/features/spending/budgetAnalytics.js');
+    const history=recordedPriceIndex([{date:cutoff,lines:[{...line,packSize:750,amountCents:179,packageCount:1}]}]);
+    expect(recipeEstimate(recipe(''),{...data,products:[onions]},history,cutoff)).toMatchObject({complete:false,perServingCents:null});
+    expect(estimateRecipeCost(recipe(''),context({products:[onions],purchases:[{
+      ...purchase,totalCents:179,lines:[{...line,packSize:750,amountCents:179,packageCount:1,onOffer:true}]
+    }]}))).toMatchObject({complete:true,amountCents:24,lines:[{source:'purchase',averageItemGrams:100}]});
+  });
+});

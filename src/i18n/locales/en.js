@@ -262,6 +262,7 @@ export const en = {
     "category.offer": "Target price reached"
   },
   recipeCost: {
+    "averageItemWeight": "Includes average item weights",
     "associate": "Link pantry product",
     "associateNamed": "Link pantry product: {name}",
     "ignoreIngredient": "Ignore ingredient for price calculation",
@@ -1693,6 +1694,22 @@ export const en = {
     'wake.unsupported': 'Keeping the screen on isn\'t supported'
   },
   receipts: {
+    'prepare.discardReview': "The current review and edits will be discarded. Close the review?",
+    'prepare.readerOptions': "Readers, format and recovery",
+    'prepare.retakeReview': "The current review and edits will be discarded. Retake the photo?",
+    'prepare.reviewOverview': "Review overview",
+    'prepare.reviewProgress': "Lines ready: {ready} · to resolve: {remaining}",
+    'prepare.balanceUnknown': "Total cannot be reconciled yet",
+    'prepare.discountPending': "Discounts to resolve: {count}",
+    'prepare.assignedProduct': "Assigned: {name}",
+    'prepare.issue.description': "Description missing",
+    'prepare.issue.amount': "Check amount",
+    'prepare.issue.destination': "Destination missing",
+    'prepare.issue.product': "Check product assignment",
+    'prepare.issue.location': "Check location",
+    'prepare.issue.quantity': "Check quantity",
+    'prepare.issue.package': "Check package contents",
+
     "invoice.close": "Close invoice",
     "invoice.open": "Import PDF invoice",
     "invoice.heading": "Review delivery invoice",
@@ -2087,6 +2104,10 @@ export const en = {
     'cleanup.saved': 'Items removed from the list: {count}.',
     'cleanup.protected': 'Recorded purchases and linked or automatic items are kept.',
     'group.clear': 'Clear completed ({count})',
+    'plan.heading': 'Plan shopping',
+    'receipt.photo': 'Photo or gallery',
+    'receipt.formats': 'Photo or PDF',
+    'group.checkedNotBought': 'Checking an item does not confirm purchase.',
     'group.completed': 'Completed',
     'group.noMatchingOpen': 'No outstanding products match your search.',
     'group.noOpen': 'Nothing left to buy.',
@@ -2178,6 +2199,8 @@ export const en = {
     'shortages.recipe': 'Recipe: {name}'
   },
   catalog: {
+    'field.averageItemGrams': 'Average weight per item (g)',
+    'form.averageItemGramsHint': 'Optional. Used only in recipe cost estimates for item counts; stock stays unchanged.',
     'validation.normalizedUnavailable': 'Offer data is not confirmed yet. Please try again.',
     'action.confirmPackageCorrection': 'Confirm the package size or unit correction for all current stock of this product. Package counts and recorded prices are unchanged. Only correct the metadata if your existing packages actually have this size.',
     'validation.packageRemainder': 'This correction is not possible: a recorded remaining amount is incompatible with the new size or unit. First check the opened packages in inventory.',

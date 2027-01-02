@@ -18,6 +18,7 @@ it('enables standalone and valid pending recipe cart checkboxes, not protected o
     shoppingName: '', isEditing: () => false, toggleShopping, doneCount: 1 };
   const display = render(<ShoppingView {...props}/>);
   const btn = name => screen.getByRole('button', { name, exact: true });
+  fireEvent.click(screen.getByRole('button', { name: /^Erledigt \d+$/ }));
   for (const name of ['Mehl abhaken', 'Zucker abhaken aufheben', 'Ungültig abhaken', 'Nudeln abhaken']) {
     expect(btn(name).disabled).toBe(true);
     fireEvent.click(btn(name));

@@ -264,6 +264,7 @@ export const de = {
     "category.offer": "Zielpreis erreicht"
   },
   recipeCost: {
+    "averageItemWeight": "Enthält durchschnittliche Stückgewichte",
     "associate": "Vorratsprodukt zuordnen",
     "associateNamed": "Vorratsprodukt zuordnen: {name}",
     "ignoreIngredient": "Zutat bei der Preisberechnung ignorieren",
@@ -1210,6 +1211,22 @@ export const de = {
     'wake.unsupported': 'Bildschirm aktiv halten nicht unterstützt'
   },
   receipts: {
+    'prepare.discardReview': "Die aktuelle Prüfung und deine Änderungen werden verworfen. Möchtest du schließen?",
+    'prepare.readerOptions': "Leser, Format und Wiederherstellung",
+    'prepare.retakeReview': "Die aktuelle Prüfung und deine Änderungen werden verworfen. Foto neu aufnehmen?",
+    'prepare.reviewOverview': "Prüfübersicht",
+    'prepare.reviewProgress': "Positionen bereit: {ready} · zu klären: {remaining}",
+    'prepare.balanceUnknown': "Gesamtsumme noch nicht prüfbar",
+    'prepare.discountPending': "Rabatte zu klären: {count}",
+    'prepare.assignedProduct': "Zugeordnet: {name}",
+    'prepare.issue.description': "Bezeichnung fehlt",
+    'prepare.issue.amount': "Betrag prüfen",
+    'prepare.issue.destination': "Zuordnung fehlt",
+    'prepare.issue.product': "Produktzuordnung prüfen",
+    'prepare.issue.location': "Lagerort prüfen",
+    'prepare.issue.quantity': "Anzahl prüfen",
+    'prepare.issue.package': "Verpackungsinhalt prüfen",
+
     "invoice.close": "Rechnung schließen",
     "invoice.open": "PDF-Rechnung importieren",
     "invoice.heading": "Lieferrechnung prüfen",
@@ -1726,6 +1743,10 @@ export const de = {
     'cleanup.saved': 'Von der Einkaufsliste entfernt: {count}.',
     'cleanup.protected': 'Erfasste Einkäufe sowie verknüpfte oder automatische Einträge bleiben erhalten.',
     'group.clear': 'Erledigtes aufräumen ({count})',
+    'plan.heading': 'Einkauf planen',
+    'receipt.photo': 'Foto oder Galerie',
+    'receipt.formats': 'Foto oder PDF',
+    'group.checkedNotBought': 'Abgehakt bedeutet nicht automatisch gekauft.',
     'group.completed': 'Erledigt',
     'group.noMatchingOpen': 'Keine passenden offenen Produkte.',
     'group.noOpen': 'Keine offenen Produkte.',
@@ -1817,6 +1838,8 @@ export const de = {
     'shortages.recipe': 'Rezept: {name}'
   },
   catalog: {
+    'field.averageItemGrams': 'Durchschnittsgewicht pro Stück (g)',
+    'form.averageItemGramsHint': 'Optional. Nur für die Rezeptkostenschätzung bei Stückangaben; Bestände bleiben unverändert.',
     'validation.normalizedUnavailable': 'Angebotsdaten sind noch nicht bestätigt. Bitte erneut versuchen.',
     'action.confirmPackageCorrection': 'Bestätige die Korrektur der Packungsgröße oder Einheit für alle aktuellen Bestände dieses Produkts. Packungsanzahl und bisher erfasste Preise bleiben erhalten. Nur korrigieren, wenn die vorhandenen Packungen tatsächlich diese Größe haben.',
     'validation.packageRemainder': 'Die Korrektur ist nicht möglich: Eine erfasste Restmenge passt nicht zur neuen Größe oder Einheit. Prüfe zuerst die geöffneten Packungen im Vorrat.',

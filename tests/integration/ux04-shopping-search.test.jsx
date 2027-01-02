@@ -32,6 +32,8 @@ describe('UX-04 shopping add and search', () => {
     click(screen.getByRole('button', { name: 'Suche zurücksetzen' }));
     expect(search().value).toBe('');
     expect(document.activeElement).toBe(search());
+    expect(checkbox('Fictional bread abhaken aufheben')).toBeNull();
+    click(screen.getByRole('button', { name: /^Erledigt \d+$/ }));
     expect(checkbox('Fictional bread abhaken aufheben')).toBeTruthy();
     type(search(), 'oats');
     fireEvent.keyDown(search(), { key: 'Escape' });

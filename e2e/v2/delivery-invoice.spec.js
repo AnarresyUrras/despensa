@@ -13,6 +13,8 @@ test('imports a signed, multipage PDF invoice privately, resumes review and prev
   const review=page.getByRole('dialog',{name:'Lieferrechnung prüfen',exact:true});
   const open=async()=>{await button(page,'Kassenbon scannen').click();await label(capture,'PDF-Rechnung importieren').setInputFiles(deliveryInvoicePdf());};
   await open();await expect(review.getByText(/2 Produkte erkannt/u)).toBeVisible({timeout:30000});
+  await expect(review.getByText('Positionen bereit: 2 · zu klären: 2')).toBeVisible();
+  await expect(button(review,'Einkauf prüfen')).toHaveCount(0);
   await expect(review.getByText(/REWE Bonus.*1,00.*Kreditkarte.*3,00/u)).toBeVisible();
   expect(await records(households,'purchase')).toEqual(before);expect(await records(households,'stock')).toEqual(stockBefore);
   const closeButtons=button(review,'Rechnung schließen');

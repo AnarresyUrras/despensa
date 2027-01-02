@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import { OffersView } from '../../src/features/catalog/OffersView.jsx';
-import { projectNormalizedOffers } from '../../src/features/catalog/normalizedOffers.js';
+import { normalizedOfferEdit, observeNormalizedOffer, projectNormalizedOffers } from '../../src/features/catalog/normalizedOffers.js';
 import { lastPrice, shopsOf, verdictFor } from '../../src/features/catalog/priceRules.js';
 import { NORMALIZED_KINDS } from '../../src/domain/normalizedHousehold.js';
 
@@ -46,15 +46,17 @@ test('v2 catalog waits for confirmed offer data and opens purchase review withou
 
 test('confirmed paid prices appear with unit reference, no invented targets, and hidden inventory can receive manual reference', () => {
   const paid = { id: 'product-paid', name: 'Paid beans', packSize: 500, packUnit: 'g', stockUnit: 'cans' };
-  const hidden = { ...paid, id: 'product-hidden', name: 'Unpriced carrots' };
+  const location={id:'loc-00000000-0000-4000-8000-000000000005',name:'Fixture cabinet',type:'custom'};
+  const hidden = { ...paid, id: 'product-00000000-0000-4000-8000-000000000004', name: 'Unpriced carrots',defaultLocationId:location.id };
   const timeline = [{ key: 'paid', productId: paid.id, date: '2026-03-16', retailer: { label: 'Fixture shop' },
     source: 'purchase', kind: 'unknown', amountCents: 199, packSize: 500, packUnit: 'g', packageCount: 1 }];
   const rows = projectNormalizedOffers([paid, hidden], new Map(), timeline);
   const startEdit = vi.fn();
-  const props = { catalogForm: {name: ''}, locations: [], catalogCount: 1,
+  const saveCatalog = vi.fn((id,draft)=>normalizedOfferEdit(observeNormalizedOffer(rows.find(row=>row.id===id)),draft,id,[location]));
+  const props = { catalogForm: {name: ''}, locations: [location], catalogCount: 1,
     catalogView: rows.filter(row => row.hasReferencePrice), untrackedProducts: rows.filter(row => !row.hasReferencePrice),
     searchBox: () => null, isEditing: () => false, shopsOf, lastPrice, offerStock: () => 1,
-    openHistory: {}, verdictFor, offerPrice: {}, startEdit, cancelEdit: vi.fn(),
+    openHistory: {}, verdictFor, offerPrice: {}, startEdit, saveCatalog, cancelEdit: vi.fn(),
     setCatalogForm: vi.fn(), normalizedData: { storageVersion: 2, householdId: 'fixture-household' } };
   const { rerender } = render(<OffersView {...props}/>);
   const list = screen.getByRole('group', { name: /Produkte/iu });
@@ -70,6 +72,13 @@ test('confirmed paid prices appear with unit reference, no invented targets, and
   expect(startEdit).toHaveBeenCalledWith(hidden.id);
   rerender(<OffersView {...props} isEditing={id => id === hidden.id}/>);
   expect(screen.getByDisplayValue(hidden.name)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Durchschnittsgewicht pro Stück (g)'),{target:{value:'125'}});
+  const saveButton=screen.getByRole('button',{name:'Speichern',exact:true});
+  expect(saveButton.disabled).toBe(false);
+  expect([...saveButton.closest('form').querySelectorAll('input,select')].filter(e=>!e.checkValidity()).map(e=>[e.value,e.validationMessage])).toEqual([]);
+  fireEvent.click(saveButton);
+  expect(saveCatalog.mock.results[0].value).toMatchObject({product:{id:hidden.id,averageItemGrams:125},offer:null});
+  expect(list.textContent).not.toContain('Unpriced carrots');
 });
 
 

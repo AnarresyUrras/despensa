@@ -9,11 +9,12 @@ const paddle={text:'NORMA\nReis 1,00 € A\nSumme 3,00 €',engine:'paddle-tiny'
 const tesseract={text:'NORMA\nBrot 1,00 € A\nMilch 2,00 € A\nSumme 3,00 €',confidence:90};
 function open(initialSnapshot={}){const photo=new File(['fictional'],'receipt.jpg',{type:'image/jpeg'}),submit=vi.fn(),snapshot=vi.fn();const view=render(<ReceiptPreparation photo={photo} initialSnapshot={initialSnapshot} onSnapshot={snapshot} onClose={vi.fn()} onRetake={vi.fn()} purchaseData={{storageVersion:2,retailers:[],locations:[],products:[]}} onNormalizedPurchase={submit}/>);return {...view,submit,snapshot};}
 beforeEach(()=>{vi.clearAllMocks();paddleReaderCompatible.mockReturnValue(true);paddleReaderAvailable.mockResolvedValue(true);readPaddleReceipt.mockResolvedValue(paddle);recognizeReceipt.mockResolvedValue(tesseract);});afterEach(cleanup);
+function openReaderOptions(){const summary=screen.getByText('Leser, Format und Wiederherstellung');if(!summary.parentElement.open)fireEvent.click(summary);}
 describe('Paddle default receipt reader',()=>{
  it('reads with Paddle exactly once even if unreconciled, and only tries Tesseract explicitly without replacing corrections',async()=>{
   const {submit}=open();await screen.findByText('Hauptleser: PaddleOCR');expect(readPaddleReceipt).toHaveBeenCalledTimes(1);expect(recognizeReceipt).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button',{name:'Einkauf prüfen'}));fireEvent.change(screen.getByLabelText('Datum'),{target:{value:'2026-03-16'}});
-  fireEvent.click(screen.getByRole('button',{name:'Tesseract ausprobieren'}));const preview=await screen.findByRole('region',{name:'Vorschau des alternativen Lesers (Tesseract)'});
+  fireEvent.change(screen.getByLabelText('Datum'),{target:{value:'2026-03-16'}});
+  openReaderOptions();fireEvent.click(screen.getByRole('button',{name:'Tesseract ausprobieren'}));const preview=await screen.findByRole('region',{name:'Vorschau des alternativen Lesers (Tesseract)'});
   expect(screen.getByLabelText('Datum').value).toBe('2026-03-16');expect(recognizeReceipt).toHaveBeenCalledTimes(1);
   fireEvent.click(within(preview).getByRole('button',{name:'Diese Lesung zur Prüfung verwenden'}));expect(screen.getByLabelText('Datum').value).toBe('');
   fireEvent.click(screen.getByRole('button',{name:'Vorherige Lesung und Änderungen wiederherstellen'}));expect(screen.getByLabelText('Datum').value).toBe('2026-03-16');expect(readPaddleReceipt).toHaveBeenCalledTimes(1);expect(submit).not.toHaveBeenCalled();
@@ -36,7 +37,7 @@ describe('Paddle default receipt reader',()=>{
   await screen.findByText('Leser: Tesseract');
   expect(screen.getByText(/Bei 1 Positionen fehlt eine sichere Bezeichnung/)).toBeTruthy();
   expect(screen.getByText(/Positionen: 12.*12,00/)).toBeTruthy();
-  fireEvent.click(screen.getByRole('button',{name:'Einkauf prüfen'}));
+
   const names=screen.getAllByLabelText('Beschreibung',{exact:true});
   expect(names).toHaveLength(12);expect(names[3].value).toBe('');expect(names[3].required).toBe(true);
   expect(screen.getAllByLabelText('Betrag (€)',{exact:true})[3].value).toBe('1.00');
@@ -44,16 +45,16 @@ describe('Paddle default receipt reader',()=>{
   expect(submit).not.toHaveBeenCalled();expect(recognizeReceipt).toHaveBeenCalledTimes(1);
  });
  it('restores a saved Paddle result and manually edited receipt without reading again',async()=>{
-  const initial=open({result:paddle});await screen.findByText('Hauptleser: PaddleOCR');fireEvent.click(screen.getByRole('button',{name:'Einkauf prüfen'}));fireEvent.change(screen.getByLabelText('Datum'),{target:{value:'2026-03-16'}});await waitFor(()=>expect(initial.snapshot.mock.calls.at(-1)[0].formDraft.date).toBe('2026-03-16'));const saved=initial.snapshot.mock.calls.at(-1)[0];initial.unmount();open(saved);expect(screen.getByLabelText('Datum').value).toBe('2026-03-16');expect(readPaddleReceipt).not.toHaveBeenCalled();expect(recognizeReceipt).not.toHaveBeenCalled();
+  const initial=open({result:paddle});await screen.findByText('Hauptleser: PaddleOCR');fireEvent.change(screen.getByLabelText('Datum'),{target:{value:'2026-03-16'}});await waitFor(()=>expect(initial.snapshot.mock.calls.at(-1)[0].formDraft.date).toBe('2026-03-16'));const saved=initial.snapshot.mock.calls.at(-1)[0];initial.unmount();open(saved);expect(screen.getByLabelText('Datum').value).toBe('2026-03-16');expect(readPaddleReceipt).not.toHaveBeenCalled();expect(recognizeReceipt).not.toHaveBeenCalled();
  });
  it('compares existing primary Paddle stages without launching either reader',async()=>{
-  open({result:{...paddle,alternatives:[{...paddle,stage:'detail',text:tesseract.text}]}});fireEvent.click(screen.getByRole('button',{name:'Andere PaddleOCR-Lesungen vergleichen'}));const preview=await screen.findByRole('region',{name:'Vorschau des alternativen Lesers (PaddleOCR)'});expect(within(preview).getByText(/Brot ·/u)).toBeTruthy();expect(readPaddleReceipt).not.toHaveBeenCalled();expect(recognizeReceipt).not.toHaveBeenCalled();
+  open({result:{...paddle,alternatives:[{...paddle,stage:'detail',text:tesseract.text}]}});openReaderOptions();fireEvent.click(screen.getByRole('button',{name:'Andere PaddleOCR-Lesungen vergleichen'}));const preview=await screen.findByRole('region',{name:'Vorschau des alternativen Lesers (PaddleOCR)'});expect(within(preview).getByText(/Brot ·/u)).toBeTruthy();expect(readPaddleReceipt).not.toHaveBeenCalled();expect(recognizeReceipt).not.toHaveBeenCalled();
  });
  it('reuses an explicitly read Tesseract candidate when comparing existing Paddle stages',async()=>{
   open({result:{...paddle,alternatives:[{...paddle,stage:'detail',text:'NORMA\nReis 3,00 € A\nSumme 3,00 €'}]}});
-  fireEvent.click(screen.getByRole('button',{name:'Tesseract ausprobieren'}));await screen.findByRole('region',{name:'Vorschau des alternativen Lesers (Tesseract)'});
-  fireEvent.click(screen.getByRole('button',{name:'Andere PaddleOCR-Lesungen vergleichen'}));await screen.findByRole('region',{name:'Vorschau des alternativen Lesers (PaddleOCR)'});
-  fireEvent.click(screen.getByRole('button',{name:'Tesseract ausprobieren'}));await screen.findByRole('region',{name:'Vorschau des alternativen Lesers (Tesseract)'});
+  openReaderOptions();fireEvent.click(screen.getByRole('button',{name:'Tesseract ausprobieren'}));await screen.findByRole('region',{name:'Vorschau des alternativen Lesers (Tesseract)'});
+  openReaderOptions();fireEvent.click(screen.getByRole('button',{name:'Andere PaddleOCR-Lesungen vergleichen'}));await screen.findByRole('region',{name:'Vorschau des alternativen Lesers (PaddleOCR)'});
+  openReaderOptions();fireEvent.click(screen.getByRole('button',{name:'Tesseract ausprobieren'}));await screen.findByRole('region',{name:'Vorschau des alternativen Lesers (Tesseract)'});
   expect(recognizeReceipt).toHaveBeenCalledTimes(1);expect(readPaddleReceipt).not.toHaveBeenCalled();
  });
  it('aborts primary read on unmount and never launches a fallback after cancellation',async()=>{
@@ -85,10 +86,10 @@ describe('bounded low-coverage reader recovery', () => {
     const {submit} = open();
     await screen.findByText('Hauptleser: PaddleOCR');
     expect(recognizeReceipt).toHaveBeenCalledTimes(2);
-    fireEvent.click(screen.getByRole('button', {name:'Einkauf prüfen'}));
+
     fireEvent.change(screen.getByLabelText('Datum'), {target:{value:'2026-03-16'}});
     recognizeReceipt.mockResolvedValueOnce(full);
-    fireEvent.click(screen.getByRole('button', {name:'Tesseract erneut versuchen'}));
+    openReaderOptions();fireEvent.click(screen.getByRole('button', {name:'Tesseract erneut versuchen'}));
     const preview = await screen.findByRole('region', {name:'Vorschau des alternativen Lesers (Tesseract)'});
     await waitFor(() => expect(within(preview).getAllByRole('listitem')).toHaveLength(4));
     expect(screen.getByLabelText('Datum').value).toBe('2026-03-16');
@@ -124,7 +125,23 @@ it('stops after two recoverable alternate failures and keeps the original editab
   await screen.findByText('Hauptleser: PaddleOCR');
   expect(recognizeReceipt).toHaveBeenCalledTimes(2);
   expect(screen.getByText(/Positionen: 1.*12,00/u)).toBeTruthy();
-  fireEvent.click(screen.getByRole('button',{name:'Einkauf prüfen'}));
+
   expect(screen.getByLabelText('Beschreibung').value).toBe('Brot');
+  expect(submit).not.toHaveBeenCalled();
+});
+
+it('does not re-run OCR or overwrite edits when the language changes',async()=>{
+  const {i18n,createLocaleFormatters}=await import('../../src/i18n/index.js');
+  const photo=new File(['fictional'],'receipt.jpg',{type:'image/jpeg'}),submit=vi.fn(),snapshot=vi.fn();
+  const props={photo,purchaseData:{storageVersion:2,retailers:[],locations:[],products:[]},onSnapshot:snapshot,
+    onNormalizedPurchase:submit,onClose:vi.fn(),onRetake:vi.fn()};
+  const view=render(<ReceiptPreparation {...props} t={i18n.forLocale('de').t} formats={createLocaleFormatters('de')}/>);
+  await screen.findByLabelText('Datum');
+  fireEvent.change(screen.getByLabelText('Datum'),{target:{value:'2027-01-02'}});
+  const id=snapshot.mock.calls.at(-1)[0].normalizedDraft.id;
+  view.rerender(<ReceiptPreparation {...props} t={i18n.forLocale('es').t} formats={createLocaleFormatters('es')}/>);
+  expect(screen.getByLabelText('Fecha').value).toBe('2027-01-02');
+  expect(snapshot.mock.calls.at(-1)[0].normalizedDraft.id).toBe(id);
+  expect(readPaddleReceipt).toHaveBeenCalledTimes(1);expect(recognizeReceipt).not.toHaveBeenCalled();
   expect(submit).not.toHaveBeenCalled();
 });

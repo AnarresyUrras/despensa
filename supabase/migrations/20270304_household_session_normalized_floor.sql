@@ -227,8 +227,8 @@ $anchor$)
  LOOP
    SELECT p.prosrc,p.proacl,p.prosecdef INTO STRICT before_source,previous_acl,is_definer
    FROM pg_proc p WHERE p.oid=target;
-   -- #363 can be installed before this cutoff. Only the exact reviewed
-   -- retailer-enabled catalog body is an alternative; all other routines
+   -- #363 and #373 can be installed before this cutoff. Only the exact
+   -- reviewed retailer and average-weight catalog bodies are alternatives; all other routines
    -- and arbitrary catalog changes retain the original fail-closed check.
    IF target='public.mutate_normalized_catalog_offer(uuid,uuid,jsonb)'::regprocedure THEN
      IF NOT has_function_privilege('authenticated',target,'EXECUTE')
@@ -240,6 +240,10 @@ $anchor$)
        '44136b89ea386f6e345025f4bedf438c62b755ca724f4497ed0660ca0ed32b8d' THEN
        before_hash:='44136b89ea386f6e345025f4bedf438c62b755ca724f4497ed0660ca0ed32b8d';
        after_hash:='293e685eb1bc50e84c3f6d8886eefcf2058e5c3186579fd6f4c298cadac738a2';
+     ELSIF encode(sha256(convert_to(before_source,'UTF8')),'hex') =
+       '411f698b98ab24682b16336ab574f52e65078506cfc1631c62788826f0c0cc1a' THEN
+       before_hash:='411f698b98ab24682b16336ab574f52e65078506cfc1631c62788826f0c0cc1a';
+       after_hash:='04c9b33ec6ef0e85466c711933dcfa2ffd3174ef3c10afb4af9d2e9a1ecd8897';
      END IF;
    END IF;
    IF NOT is_definer OR encode(sha256(convert_to(before_source,'UTF8')),'hex') IS DISTINCT FROM before_hash THEN

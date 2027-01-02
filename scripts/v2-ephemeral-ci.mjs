@@ -135,10 +135,20 @@ try {
   }
   console.log('Legacy workflow source fingerprints: '+legacyFingerprints);
 
+  // The staged catalog field and membership cutoff must converge to the
+  // same reviewed body, including the session guard, in the migrated stack.
+  const catalogFingerprint=sql("select encode(sha256(convert_to(prosrc,'UTF8')),'hex') from pg_proc " +
+    "where oid='public.mutate_normalized_catalog_offer(uuid,uuid,jsonb)'::regprocedure");
+  if (catalogFingerprint!=='04c9b33ec6ef0e85466c711933dcfa2ffd3174ef3c10afb4af9d2e9a1ecd8897') {
+    throw new Error('Membership/catalog average-weight source fingerprint mismatch.');
+  }
+  console.log('PASS: membership catalog average-weight source convergence.');
+
+
 
   // SQL regression scripts are destructive only to their own rolled-back
   // fixtures. Run before parallel browser workers while database is empty.
-  for (const name of ['normalized_due_meal_plan.sql', 'normalized_consumption_daily_job.sql', 'normalized_shopping_recommendations.sql', 'normalized_linked_recipe_shopping.sql', 'normalized_measured_cooking.sql', 'normalized_recipe_labels.sql', 'budget_classification.sql', 'active_promotions.sql', 'normalized_pantry_stock_transfer.sql', 'delivery_invoice_purchase.sql', 'catalog_package_correction.sql', 'historical_package_correction.sql', 'household_invitation_lifecycle.sql', 'household_ownership_transfer.sql', 'household_private_realtime.sql', 'household_membership_mutation_boundary.sql', 'household_membership_settings_boundary.sql', 'household_membership_notification_boundary.sql', 'household_membership_attachment_boundary.sql', 'household_membership_cutoff_prototype.sql', 'household_manual_shopping_boundary.sql', 'household_strict_stock_boundary.sql', 'household_strict_stock_transfer_boundary.sql', 'beta_admission_hook.sql', 'recipe_cost_exclusions.sql']) {
+  for (const name of ['normalized_due_meal_plan.sql', 'normalized_consumption_daily_job.sql', 'normalized_shopping_recommendations.sql', 'normalized_linked_recipe_shopping.sql', 'normalized_measured_cooking.sql', 'normalized_recipe_labels.sql', 'budget_classification.sql', 'active_promotions.sql', 'normalized_pantry_stock_transfer.sql', 'delivery_invoice_purchase.sql', 'catalog_package_correction.sql', 'historical_package_correction.sql', 'household_invitation_lifecycle.sql', 'household_ownership_transfer.sql', 'household_private_realtime.sql', 'household_membership_mutation_boundary.sql', 'household_membership_settings_boundary.sql', 'household_membership_notification_boundary.sql', 'household_membership_attachment_boundary.sql', 'household_membership_cutoff_prototype.sql', 'household_manual_shopping_boundary.sql', 'household_strict_stock_boundary.sql', 'household_strict_stock_transfer_boundary.sql', 'beta_admission_hook.sql', 'recipe_cost_exclusions.sql', 'catalog_average_item_weight.sql']) {
     const output = command('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', join(root, 'supabase/tests', name)], { env: pgEnv });
     if (!output.includes('PASS:')) throw new Error('SQL fixture failed: ' + name);
     console.log('PASS: ' + name);

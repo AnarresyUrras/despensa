@@ -1,3 +1,4 @@
+import { revealCompleted } from './shopping-disclosure.mjs';
 import { test, expect } from './local-fixtures.js';
 
 const demoKey = 'vorratsmanager:v2:demo';
@@ -130,6 +131,7 @@ test('checking a shopping item does not change stock and confirming the purchase
   const check = button(page, productName + ' abhaken');
   await expect(check).toHaveAttribute('aria-pressed', 'false');
   await check.click();
+  await revealCompleted(page);
   const checked = button(page, productName + ' abhaken aufheben');
   await expect(checked).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByText('Kauf noch nicht bestätigt.', { exact: true })).toBeVisible();
@@ -191,11 +193,33 @@ test('checking and unchecking distant shopping groups preserves the current view
   const before = await page.evaluate(() => window.scrollY);
   await target.click();
   const checked = button(page, 'Fictional scroll item 02 abhaken aufheben');
-  await expect(checked).toHaveAttribute('aria-pressed', 'true');
-  await expect(checked).toBeFocused();
+  await expect(checked).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Erledigt 31' })).toHaveAttribute('aria-expanded', 'false');
+  await expect(next).toBeFocused();
   await expect(next).toBeInViewport();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(before + 160);
-
+  const scanner = button(page, 'Kassenbon scannen');
+  await expect(scanner).toBeInViewport();
+  await expect(scanner).toHaveCount(1);
+  expect(await next.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+  })).toBe(true);
+  const entry = await page.locator('.shopping-receipt-entry').boundingBox();
+  const header = await page.getByRole('banner').boundingBox();
+  expect(entry.y).toBeGreaterThanOrEqual(Math.max(0, header.y + header.height) - 1);
+  expect(entry.height).toBeLessThan(112);
+  const beforeCapture = await readDemo(page);
+  await scanner.click();
+  const capture = page.getByRole('dialog', { name: 'Kassenbon scannen', exact: true });
+  await expect(capture).toBeVisible();
+  await expect(capture.getByLabel('Kassenbon aus Galerie auswählen')).toHaveCount(1);
+  await expect(capture.getByLabel('PDF-Rechnung importieren')).toHaveCount(0);
+  await button(capture, 'Abbrechen').click();
+  await expect(capture).toHaveCount(0);
+  expect(await readDemo(page)).toEqual(beforeCapture);
+  await revealCompleted(page);
+  await expect(checked).toHaveAttribute('aria-pressed', 'true');
   await checked.scrollIntoViewIfNeeded();
   await expect(checked).toBeInViewport();
   const completedPosition = await page.evaluate(() => window.scrollY);

@@ -134,3 +134,18 @@ test('unchecked client snapshot explicitly resets a possible concurrent cart che
   const {shopping}=linkedShoppingForRecipeEdit(data,original,changes);
   expect(shopping).toEqual([{id:before.id,expected:before,next:before}]);
 });
+
+test('cost-only exclusion preserves linked shopping omissions, checked rows and all quantities',()=>{
+  const data=initial();
+  const original={...data.freezerMeals[0], shoppingIntents:[{id:'recommendation',targetServings:2,omit:['legacy:1']}]};
+  data.freezerMeals=[original];
+  data.shopping=[...data.shopping,...linkedShoppingRows(data).map(row=>({...row,cartChecked:true}))];
+  const changed=original.recipeIngredients.map((item,index)=>index===0 ? {...item,ignoreCost:true}:item);
+  expect(linkedShoppingForRecipeEdit(data,original,{recipeIngredients:changed})).toEqual({
+    scope:linkedShoppingScope(data), shopping:[], intents:original.shoppingIntents
+  });
+  const changedQuantity=changed.map((item,index)=>index===0?{...item,qty:1200}:item);
+  const realEdit=linkedShoppingForRecipeEdit(data,original,{recipeIngredients:changedQuantity});
+  expect(realEdit.intents[0].omit).toBeUndefined();
+  expect(realEdit.shopping.length).toBeGreaterThan(0);
+});

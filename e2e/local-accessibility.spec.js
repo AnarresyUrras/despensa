@@ -131,6 +131,9 @@ test('keyboard opens and dismisses planning and mobile navigation, restores focu
   await expect(check).toHaveCount(1);
   await check.focus();
   await check.press('Space');
+  const completed = page.getByRole('button', { name: 'Erledigt 1' });
+  await expect(completed).toBeFocused();
+  await completed.press('Enter');
   await expect(btn(page, 'Fiktiver Tee abhaken aufheben')).toHaveAttribute('aria-pressed', 'true');
   expect((await readDemo(page)).shopping).toHaveLength(1);
   await navigate(page, 'Gefrierschrank');

@@ -44,6 +44,7 @@ describe('Einkaufsliste', () => {
         { id: 'b', name: 'Brot', done: false, qty: 1 }
       ]
     });
+    click(screen.getByRole('button', { name: /^Erledigt \d+$/ }));
     click(screen.getByText(/Erledigtes aufräumen \(1\)/));
     expect(state().shopping.map(x => x.name)).toEqual(['Brot']);
   });
@@ -81,6 +82,7 @@ describe('Einkaufsliste', () => {
     const row = screen.getByText('3\u00d7 Reis').closest('.item-row');
 
     click(row.querySelector('.check'));
+    click(screen.getByRole('button', { name: /^Erledigt \d+$/ }));
 
     expect(state().stock[0].closed).toBe(0);
     expect(state().freezerLog).toEqual([]);

@@ -23,10 +23,14 @@ export function createRecipeCostContext(data, { householdId, confirmed, voided, 
     .filter(product => Number.isSafeInteger(Math.round(product.usualPrice * 100)) && product.usualPrice > 0)
     .map(product => [product.id, { amountCents: Math.round(product.usualPrice * 100),
       packSize: product.normalizedProduct.packSize, packUnit: product.normalizedProduct.packUnit }]));
-  return { data, cutoff, usualPrices, index: recordedPriceIndex(purchases) };
+  const averageItemWeights = new Map((data.products ?? [])
+    .filter(product => product.packUnit === 'g' && Number.isFinite(product.averageItemGrams) &&
+      product.averageItemGrams > 0 && product.averageItemGrams <= Number.MAX_SAFE_INTEGER)
+    .map(product => [product.id, product.averageItemGrams]));
+  return { data, cutoff, usualPrices, averageItemWeights, index: recordedPriceIndex(purchases) };
 }
 
 export function estimateRecipeCost(meal, context, servings) {
   if (!context || !meal || isFreezerIngredient(meal)) return null;
-  return recipeEstimate(meal, context.data, context.index, context.cutoff, servings, context.usualPrices);
+  return recipeEstimate(meal, context.data, context.index, context.cutoff, servings, context.usualPrices, context.averageItemWeights);
 }

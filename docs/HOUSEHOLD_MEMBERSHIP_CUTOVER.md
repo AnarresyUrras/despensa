@@ -517,7 +517,7 @@ be enabled in a real household. No production data or retirement was changed.
 
 ### Read verification and catalog migration order
 
-The disposable Auth matrix additionally establishes nonempty legacy and normalized rows before retirement, verifies old and refreshed sessions cannot read the rejoined homes while their unrelated homes still work, and verifies fresh sessions and fixture cleanup. This is coverage, not an activation of retirement. The normalized offer source guard accepts only the two reviewed exact function bodies (before/after the usual-retailer migration), with unchanged ACLs; the independently reviewed local PG17 rehearsal verified both orderings converge and rejects all other source drift. Production retirement, legacy-channel retirement and already-issued Storage URL expiry still require a coordinated cutover.
+The disposable Auth matrix additionally establishes nonempty legacy and normalized rows before retirement, verifies old and refreshed sessions cannot read the rejoined homes while their unrelated homes still work, and verifies fresh sessions and fixture cleanup. This is coverage, not an activation of retirement. The normalized offer source guard accepts only the three reviewed exact function bodies (original, usual-retailer, and average-weight metadata), with unchanged ACLs; the independently reviewed local PG17 rehearsal verified both orderings converge and rejects all other source drift. Production retirement, legacy-channel retirement and already-issued Storage URL expiry still require a coordinated cutover.
 
 ### Strict stock placement extension (no activation)
 
@@ -544,3 +544,15 @@ These are prospective strict boundary checks, not authorization to activate
 retirement. Purchase, cooking and freezer-meal portion operations still need
 their own strict-write review; read/download paths, legacy-channel retirement,
 and already-issued Storage URL expiry still gate complete cutover.
+
+### Average-item-weight migration order
+
+The independent #373 catalog metadata migration accepts the already guarded #322
+body; the #322 normalized session floor accepts the exact #373-installed
+catalog-only body in the reverse order. Both orders converge to
+`04c9b33ec6ef0e85466c711933dcfa2ffd3174ef3c10afb4af9d2e9a1ecd8897`.
+The original session gate, fixed signature, definer mode and ACL checks remain
+unchanged; no other function gains an alternative source hash. The existing
+membership, strict stock and average-item-weight SQL contracts all run in the
+disposable CI stack. This does not activate a cutoff or require #373 to be
+reinstalled where it is already present.
