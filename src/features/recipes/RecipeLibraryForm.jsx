@@ -1,3 +1,4 @@
+import { alphabeticalLabels } from '../../utils/alphabetical.js';
 import { useState } from 'react';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { Button } from '../../components/ui/Button.jsx';
@@ -10,7 +11,7 @@ import { RecipePdfReview } from './import/RecipePdfReview.jsx';
 import { categoryLabel, recipeCategories } from './recipeLibrary.js';
 
 export function RecipeLibraryForm({ meal, meals, stock, connected, normalized, structured, importPdf, disabled, onSave, onCancel }) {
-  const { t } = useAppLocale();
+  const { t, locale } = useAppLocale();
   const [form, setForm] = useState(() => ({
     ...((normalized || !connected) ? { recipeToTry: meal?.recipeToTry === true, recipeFreezable: typeof meal?.recipeFreezable === 'boolean' ? meal.recipeFreezable : null } : {}),
     name: meal?.name ?? '', category: meal?.category ?? '', recipeUrl: meal?.recipeUrl ?? '',
@@ -52,7 +53,7 @@ export function RecipeLibraryForm({ meal, meals, stock, connected, normalized, s
           <label>{t('recipes.editor.name')}<input required maxLength={300} value={form.name} onChange={event => change({ name: event.target.value })}/></label>
           <label>{t('recipes.library.category')}<select value={form.category} onChange={event => change({ category: event.target.value })}>
             <option value="">{t('recipes.library.uncategorized')}</option>
-            {categories.map(category => <option key={category} value={category}>{categoryLabel(category, t)}</option>)}
+            {alphabeticalLabels(categories, locale, category => categoryLabel(category, t)).map(category => <option key={category} value={category}>{categoryLabel(category, t)}</option>)}
           </select></label>
           {(normalized || !connected) && <>
             <label className="recipe-library-check"><input type="checkbox" checked={form.recipeToTry === true}

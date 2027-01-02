@@ -1,3 +1,4 @@
+import { alphabeticalLabels } from '../../utils/alphabetical.js';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { useRef, useState } from 'react';
 import { Check, Pencil, X } from 'lucide-react';
@@ -6,7 +7,7 @@ import { FormField } from './FormField.jsx';
 import { LocationSelect } from './LocationSelect.jsx';
 
 export function EditForm({ fields, initial, onSave, onCancel, extra, busy, renderField, renderExtra, renderActions, t: translator }) {
-  const { t } = useAppLocale(translator);
+  const { t, formats } = useAppLocale(translator);
   const [f, setF] = useState(() =>
     Object.fromEntries(fields.map(([k]) => [k, initial[k] ?? '']))
   );
@@ -55,7 +56,7 @@ export function EditForm({ fields, initial, onSave, onCancel, extra, busy, rende
           if (type === 'select') {
             return (
               <FormField key={k} as="select" {...fieldProps}>
-                {[...new Set([f[k], ...opts])].map(o => (
+                {(k === 'usualRetailer' ? alphabeticalLabels(new Set([f[k], ...opts]), formats.locale) : [...new Set([f[k], ...opts])]).map(o => (
                   <option key={o} value={o}>{o || '–'}</option>
                 ))}
               </FormField>

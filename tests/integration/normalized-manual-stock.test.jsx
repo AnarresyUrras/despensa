@@ -1,9 +1,14 @@
 import { useState } from 'react';
 import { expect, test, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { InventoryView } from '../../src/features/inventory/InventoryView.jsx';
 import { createInventoryActions } from '../../src/features/inventory/inventoryActions.js';
 import { createFreezerLayout } from '../../src/features/freezer/freezerLayoutRules.js';
+import { IDBFactory } from 'fake-indexeddb';
+import { OutboxReview } from '../../src/features/sync/OutboxReview.jsx';
+import { createInventoryOutboxDraft, createOutboxScope } from '../../src/services/outbox/operationContract.js';
+import { openOutboxRepository } from '../../src/services/outbox/outboxRepository.js';
+import { createOutboxWorker } from '../../src/services/outbox/outboxWorker.js';
 import { STOCK_FREEZER_OPTION } from '../../src/domain/stockFreezerPlacement.js';
 
 const location = { id: 'loc-10000000-0000-4000-8000-000000000001', name: 'Vorrat' };
@@ -114,4 +119,53 @@ test.each([false, true])('manual kitchen selection preserves the draft and saves
     name: 'Fixture beans', locationId: secondLocation.id, freezerLayoutId: null, freezerBoxId: null,
     stockUnit: 'bags', closed: 2, opened: 0
   }), expect.any(Function));
+});
+
+test('a manual product save displays the actual safe conflict from the durable queue without altering the form or retrying', async () => {
+  const repository = await openOutboxRepository({ factory: new IDBFactory() });
+  const scope = createOutboxScope('https://fictional.example',
+    '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002');
+  const operationId = '00000000-0000-4000-8000-000000000003';
+  const rpc = vi.fn(async () => ({ status: 409, data: null, error: {
+    code: 'PT409', message: 'Product name or barcode already exists', details: 'private fictional server detail'
+  } }));
+  const worker = createOutboxWorker({
+    repository, context: { scope, client: { rpc }, isCurrent: () => true,
+      verifyAuthorization: async () => true, reconcileConfirmed: vi.fn() },
+    locks: { request: async (_name, _options, callback) => callback({ name: 'fictional-lock' }) }
+  });
+  const discard = vi.fn(), retry = vi.fn(), onStockSaved = vi.fn();
+  function AppHarness() {
+    const [version, setVersion] = useState(0);
+    async function run(workflow, payload) {
+      await repository.enqueue(createInventoryOutboxDraft(scope, {
+        confirmed: false, workflow, request: {
+          p_household_id: scope.householdId, p_operation_id: operationId, p_payload: payload
+        }
+      }, Date.now()));
+      await worker.processNext();
+      setVersion(value => value + 1);
+      return false;
+    }
+    return <><OutboxReview read={() => repository.list(scope)} version={version}
+      retry={retry} discard={discard}/><Harness run={run} onStockSaved={onStockSaved}/></>;
+  }
+  try {
+    render(<AppHarness/>);
+    fireEvent.click(screen.getByRole('button', { name: 'Manuell hinzufügen' }));
+    const form = within(screen.getByRole('form', { name: 'Produkt manuell hinzufügen' }));
+    fireEvent.change(form.getByLabelText('Produkt'), { target: { value: 'Fictional pepper' } });
+    fireEvent.click(form.getByRole('button', { name: 'Im Bestand speichern' }));
+    expect(await screen.findByText(/demselben Namen oder Barcode/)).toBeTruthy();
+    await waitFor(() => expect(rpc).toHaveBeenCalledTimes(1));
+    expect(form.getByLabelText('Produkt').value).toBe('Fictional pepper');
+    const saved = await repository.get(scope, operationId);
+    expect(saved.payload.request.p_payload.name).toBe('Fictional pepper');
+    expect(saved.failure).toEqual({ kind: 'conflict', code: 'MANUAL_STOCK_DUPLICATE' });
+    expect(saved.receipt).toBeNull();
+    expect(screen.queryByText('private fictional server detail')).toBeNull();
+    expect(onStockSaved).not.toHaveBeenCalled();
+    expect(retry).not.toHaveBeenCalled();
+    expect(discard).not.toHaveBeenCalled();
+  } finally { repository.close(); }
 });

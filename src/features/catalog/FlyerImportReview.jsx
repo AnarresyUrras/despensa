@@ -1,3 +1,4 @@
+import { alphabeticalLabels } from '../../utils/alphabetical.js';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/ui/Button.jsx';
 import { verifiedManualFlyerMetadata } from '../../domain/newsletterOffers.js';
@@ -192,7 +193,7 @@ export function FlyerImportReview({confirmed,timeline,today,referenceRevision=0,
       {reusedCount>0&&<p>{t('flyer.layout.reused',{count:reusedCount})}</p>}
       {layoutPrompt&&<LayoutCheck key={layoutPrompt.sample.page+':'+(layoutPrompt.sample.proposed?.currentId??'manual')} {...layoutPrompt} t={t} formats={formats} onDecision={decideLayout}/>}
       {!batch&&<form className="flyer-fields" onSubmit={start}>
-        <label>{t('promotions.retailer')}<select aria-label={t('promotions.retailer')} disabled={Boolean(progress)} value={metadata.retailer} onChange={update('retailer')}>{['Lidl','REWE','NORMA','Kaufland'].map(retailer=><option key={retailer}>{retailer}</option>)}</select></label>
+        <label>{t('promotions.retailer')}<select aria-label={t('promotions.retailer')} disabled={Boolean(progress)} value={metadata.retailer} onChange={update('retailer')}>{alphabeticalLabels(['Lidl','REWE','NORMA','Kaufland'], formats.locale).map(retailer=><option key={retailer}>{retailer}</option>)}</select></label>
         <label>{t('flyer.channel')}<select aria-label={t('flyer.channel')} disabled={Boolean(progress)} value={metadata.channel} onChange={update('channel')}><option value="store">{t('flyer.store')}</option>{metadata.retailer==='REWE'&&<option value="delivery">{t('flyer.delivery')}</option>}</select></label>
         <label>{t('flyer.region')}<input disabled={Boolean(progress)} maxLength={5} required value={metadata.region} onChange={update('region')} pattern="([0-9]{5}|DE)"/></label>
         <label>{t('promotions.validFrom')}<input disabled={Boolean(progress)} type="date" required value={metadata.validFrom} onChange={update('validFrom')}/></label>

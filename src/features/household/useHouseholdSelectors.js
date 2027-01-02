@@ -29,7 +29,7 @@ export function useHouseholdSelectors({
   mealStatus,
   todayStr,
   spendMonth,
-  scanLocationId, expenseVoids
+  scanLocationId, expenseVoids, locale
 }) {
   const q = search.toLowerCase();
   const normalized = data.storageVersion === 2;
@@ -41,8 +41,8 @@ export function useHouseholdSelectors({
     : data, [data, normalized, stock, locations, catalog]);
 
   const mealsView = useMemo(
-    () => selectMeals(data.freezerMeals, q, mealSort, mealCat, mealStatus),
-    [data.freezerMeals, q, mealSort, mealCat, mealStatus]
+    () => selectMeals(data.freezerMeals, q, mealSort, mealCat, mealStatus, locale),
+    [data.freezerMeals, q, mealSort, mealCat, mealStatus, locale]
   );
 
   const freezerLogAll = useMemo(
@@ -66,8 +66,8 @@ export function useHouseholdSelectors({
   );
 
   const catalogView = useMemo(
-    () => selectCatalog(catalog, q),
-    [catalog, q]
+    () => selectCatalog(catalog, q, locale),
+    [catalog, q, locale]
   );
 
   const expiring = useMemo(

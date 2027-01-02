@@ -1,3 +1,4 @@
+import { alphabeticalLabels } from '../../utils/alphabetical.js';
 import { useId, useRef, useState } from 'react';
 import { Button } from '../../components/ui/Button.jsx';
 import { CATALOG_UNITS } from '../../constants/units.js';
@@ -77,7 +78,7 @@ export function ContextualProductPriceEditor({product,fields={pack:true,weight:t
         <label>{t('catalog.field.usualPrice')}<input type="number" min="0.01" step="0.01" value={values.usualPrice} onChange={change('usualPrice')}/></label>
         <label>{t('catalog.field.usualRetailer')}<select value={values.usualRetailer} onChange={change('usualRetailer')}>
           <option value="">{t('catalog.form.unspecifiedRetailer')}</option>
-          {usualRetailerOptions(retailers,product.offerSnapshot?.usualRetailer).map(shop=><option key={shop} value={shop}>{shop}</option>)}
+          {alphabeticalLabels(usualRetailerOptions(retailers,product.offerSnapshot?.usualRetailer), formats.locale).map(shop=><option key={shop} value={shop}>{shop}</option>)}
         </select></label>
       </>}
       <Button pending={saving} onClick={save}>{t('common.actions.save')}</Button>

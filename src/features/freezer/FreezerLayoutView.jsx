@@ -1,3 +1,4 @@
+import { alphabetical } from '../../utils/alphabetical.js';
 import { freezerQuantity, useFreezerLocale } from './freezerLocale.js';
 import { useEffect, useId, useRef, useState } from 'react';
 import { CookingPot, Package, Pencil, Trash2 } from 'lucide-react';
@@ -265,8 +266,8 @@ function FreezerGrid({ layout, search, editing, onEdit, onRemove, onEditMeal, dr
               </div>
               {box.meals.length === 0 && !box.stock?.length ? <p className="muted freezer-plan-empty">{t('freezer.item.empty')}</p> :
                 <div className="freezer-plan-tiles">
-                  {box.stock?.map(product => <FrozenStockTile key={product.id} product={product} matched={matches(product)}/>)}
-                  {box.meals.map(meal => <MealTile key={meal.id} meal={meal} url={fileUrls[meal.photoPath]}
+                  {alphabetical(box.stock ?? [], local.formats.locale).map(product => <FrozenStockTile key={product.id} product={product} matched={matches(product)}/>)}
+                  {alphabetical(box.meals, local.formats.locale).map(meal => <MealTile key={meal.id} meal={meal} url={fileUrls[meal.photoPath]}
                     matches={matches(meal)} disabled={editing} onClick={() => {
                       setDeleteFeedback('');
                       onEditMeal(meal);
@@ -443,7 +444,7 @@ export function FreezerLayoutView({ layouts, meals, stock = [], update, onMutate
       <input value={search} onChange={e => setSearch(e.target.value)} placeholder={t('freezer.filter.searchMeal')}/>
     </label>
     {!freezers.length && <p className="muted">{t('freezer.location.notConfigured')}</p>}
-    {freezers.map(layout => <FreezerGrid key={layout.id} layout={layout} search={search} editing={busy} fileUrls={fileUrls}
+    {alphabetical(freezers, formats.locale).map(layout => <FreezerGrid key={layout.id} layout={layout} search={search} editing={busy} fileUrls={fileUrls}
       onEdit={() => startEdit(layouts.find(item => item.id === layout.id))}
       dragTarget={dragTarget}
       onRemove={() => remove(layouts.find(item => item.id === layout.id))} onEditMeal={startMove}/>)}
@@ -453,7 +454,7 @@ export function FreezerLayoutView({ layouts, meals, stock = [], update, onMutate
         <p className="muted">{t('freezer.layout.assignHint')}</p>}
       {unassigned.length === 0 ? <p>{t('freezer.layout.noneUnassigned')}</p> :
         <div className="freezer-plan-tiles">
-          {(search.trim() ? unassignedMatches : unassigned).map(meal => <MealTile key={`${meal.id}:${mealLocationKey(meal)}`} meal={meal}
+          {alphabetical(search.trim() ? unassignedMatches : unassigned, formats.locale).map(meal => <MealTile key={`${meal.id}:${mealLocationKey(meal)}`} meal={meal}
             url={fileUrls[meal.photoPath]} disabled={busy} matches={Boolean(search.trim())}
             onPointerTarget={setDragTarget} onPointerDrop={boxId => dropOnBox(meal, boxId)}
             onClick={() => startMove(meal)}/>)}
