@@ -63,8 +63,8 @@ export function DashboardView({
 
       <div className="dashboard-layout">
         <TodayMeal
-          date={todayDate} entry={planByDate[todayDate]} meals={meals} recipeCostContext={recipeCostContext}
-          fileUrls={fileUrls} disabled={actionsDisabled}
+          date={todayDate} entry={planByDate[todayDate]} planByDate={planByDate} meals={meals} recipeCostContext={recipeCostContext}
+          fileUrls={fileUrls} disabled={actionsDisabled} reservationsOnly={reservationsOnly}
           onPlan={setPickerDay} t={t} formats={formats}
         />
         <fieldset className="dashboard-content dashboard-cooking-zone" disabled={actionsDisabled} aria-label={t('recipes.weekly.heading')}>

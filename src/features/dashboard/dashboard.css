@@ -465,3 +465,74 @@
     padding: var(--space-2);
   }
 }
+
+/* A compact one-tap horizon inside the Today card. The full calendar below
+   still owns its existing detailed editing and removal actions. */
+.dashboard-quick-days {
+  grid-column: 1 / -1;
+  min-width: 0;
+  border-top: 1px solid var(--color-divider);
+  padding-top: var(--space-2);
+}
+.dashboard-quick-days-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-bottom: var(--space-1);
+}
+.dashboard-quick-days-heading > div {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.dashboard-quick-days-heading > div > b {
+  font-size: var(--text-supporting);
+  overflow-wrap: anywhere;
+}
+.dashboard-quick-days-heading small {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-primary);
+  font-size: .75rem;
+}
+.dashboard-quick-days-heading > .ui-button {
+  min-height: var(--touch-target);
+  max-width: 100%;
+  white-space: normal;
+  padding-inline: var(--space-2);
+}
+.dashboard-quick-days-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+  gap: 4px;
+}
+.dashboard-quick-days-grid .dashboard-quick-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 60px;
+  min-width: 44px;
+  padding: 4px 2px;
+  white-space: normal;
+  background: var(--color-surface);
+  color: var(--color-primary);
+  border-color: var(--color-control-border);
+}
+.dashboard-quick-day time {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  font-size: .76rem;
+}
+.dashboard-quick-day time small { font-size: .68rem; }
+.dashboard-quick-days-grid .dashboard-quick-day[data-planned='true'] {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.dashboard-quick-day svg { flex: none; }
