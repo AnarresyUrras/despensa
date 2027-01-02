@@ -518,3 +518,29 @@ be enabled in a real household. No production data or retirement was changed.
 ### Read verification and catalog migration order
 
 The disposable Auth matrix additionally establishes nonempty legacy and normalized rows before retirement, verifies old and refreshed sessions cannot read the rejoined homes while their unrelated homes still work, and verifies fresh sessions and fixture cleanup. This is coverage, not an activation of retirement. The normalized offer source guard accepts only the two reviewed exact function bodies (before/after the usual-retailer migration), with unchanged ACLs; the independently reviewed local PG17 rehearsal verified both orderings converge and rejects all other source drift. Production retirement, legacy-channel retirement and already-issued Storage URL expiry still require a coordinated cutover.
+
+### Strict stock placement extension (no activation)
+
+`20270310_household_strict_stock_transfer_cutoff.sql` expands the previously
+inactive stock scope by precisely two routes: pantry stock relocation and
+moving pantry stock into freezer storage. Existing marker tables must both
+be empty (locked before checking); the exact five-route constraint is
+replaced with the seven-route constraint. No new marker, public API, grant,
+or method to activate a real household is introduced. Exact SHA-256 source
+checks protect both placement definers, the existing guard, the fixed-case
+scope helper and the typed public facade; identities, privileges and function
+configuration are preserved. In a marked household the original direct
+RPCs refuse even correctly authorized fresh sessions before operation binding,
+receipt retrieval or business writes. The facade uses the existing bound
+scope and the original business functions. Unmarked homes retain compatibility.
+
+The rollback-only SQL fixture tests measured stock splitting, freezer box
+placement, quantities, operation receipts, direct rejection, invalid/stale
+requests and retry without persistent changes. The disposable real
+Auth/PostgREST fixture additionally covers retired and freshly re-admitted
+sessions, prior unscoped receipt rejection, peer replay denial, stale markers,
+private ACLs, both workflows in an unrelated unmarked home, and cleanup.
+These are prospective strict boundary checks, not authorization to activate
+retirement. Purchase, cooking and freezer-meal portion operations still need
+their own strict-write review; read/download paths, legacy-channel retirement,
+and already-issued Storage URL expiry still gate complete cutover.
