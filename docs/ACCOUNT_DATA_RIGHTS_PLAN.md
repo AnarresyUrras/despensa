@@ -114,7 +114,43 @@ A manual operator request workflow remains necessary for account rights
 outside the in-app export. The self-service feature is not a certification
 of legal compliance or a complete provider/support data inventory.
 
+### Stage A0 — dormant account-profile prototype
+
+The first narrow implementation adds an account-profile JSON download in
+Settings. The manifest has schema version 1 and scope
+`own_account_profile`: only the authenticated account's ID, email, email
+confirmation timestamp and account creation/update dates. It deliberately
+omits household data, personal household preferences, attachments, browser-only
+data, provider/support records and security secrets. No raw Auth or shared
+records are serialized. The browser validates the allowlisted response and
+current identity before initiating an explicitly requested download, uses a
+non-identifying filename and releases its temporary object URL.
+
+`export_own_account_profile()` accepts no account or household arguments.
+It reads only the server-authenticated user's profile, requiring a matching
+live `auth.sessions` row created within 15 minutes (not merely a refreshed
+JWT). The session must be unexpired and the account non-anonymous. See
+[Supabase Auth sessions](https://supabase.com/docs/guides/auth/sessions).
+A request that loses the active account or Settings component is not
+downloaded. A stale session asks the user to use normal sign-out/sign-in,
+rather than adding another password or token handling flow.
+
+**Not enabled:** migration `20270309_account_export.sql` installs the
+function with execution revoked from all client API roles; there is no
+production grant in this branch. `VITE_ACCOUNT_PROFILE_EXPORT` defaults
+to false. A disposable CI fixture tests only synthetic Auth accounts,
+temporarily grants execution within the isolated stack and revokes it
+before subsequent browser tests. Production activation would require a
+separate reviewed grant and explicit UI rollout after #322 and provider
+checks; this prototype does not fulfill the broader access/portability
+procedure, which still needs membership-specific personal fields,
+appropriate household exports and a support request workflow.
+
 ## Stage B — closure prerequisites and confirmation
+
+The draft [private operator handling and closure preflight](ACCOUNT_RIGHTS_OPERATOR_RUNBOOK.md)
+records the next read-only diagnostic and manual workflow; it does not
+activate any account or household export or deletion.
 
 Show a non-mutating checklist scoped to the requesting verified account.
 Display household names and the person's role, pending local work, shared

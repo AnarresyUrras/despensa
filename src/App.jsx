@@ -15,6 +15,8 @@ import { SearchBox, InventoryViewSwitch } from './components/ui/ViewControls.jsx
 import { AuthView } from './features/auth/AuthView.jsx';
 import { PasswordRecoveryView } from './features/auth/PasswordRecoveryView.jsx';
 import { AccountEmailSettings } from './features/auth/AccountEmailSettings.jsx';
+import { AccountProfileExport } from './features/auth/AccountProfileExport.jsx';
+import { accountProfileExportEnabled } from './features/auth/accountProfileExport.js';
 import { HouseholdSetup } from './features/household/HouseholdSetup.jsx';
 import { HouseholdSettings } from './features/household/HouseholdSettings.jsx';
 import { useOnboarding, isFirstLocalVisit } from './features/onboarding/useOnboarding.js';
@@ -1506,6 +1508,13 @@ function App({ localeCatalogs } = {}) {
             {supabase && session?.user?.email && <AccountEmailSettings
               key={session.user.id} currentEmail={session.user.email} disabled={navigationDisabled || busy}
               onRequestChange={requestEmailChange}/>}
+            {supabase && session?.user?.id && accountProfileExportEnabled(import.meta.env.VITE_ACCOUNT_PROFILE_EXPORT) &&
+              <AccountProfileExport key={session.user.id} client={supabase} disabled={navigationDisabled || busy}
+                getSessionScope={() => {
+                  const userId = session.user.id;
+                  const epoch = sessionEpochRef.current;
+                  return { userId, isCurrent: () => isCurrentSession(userId, epoch) };
+                }}/>}
           </>
         )}
 
