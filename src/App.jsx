@@ -75,6 +75,7 @@ import { useActivePromotions } from './features/catalog/useActivePromotions.js';
 import { promotionRows } from './features/catalog/activePromotions.js';
 import { consumptionCalendarDate } from './domain/inventory/consumptionRules.js';
 import { OffersView } from './features/catalog/OffersView.jsx';
+import { ContextualProductPriceEditor } from './features/catalog/ContextualProductPriceEditor.jsx';
 import { InventoryView } from './features/inventory/InventoryView.jsx';
 import { applyLocalKitchenAutoLocations, kitchenAutoLocationRequest } from './features/inventory/kitchenAutoLocations.js';
 import { replaceKitchenLayout } from './features/inventory/kitchenLayoutPersistence.js';
@@ -799,6 +800,7 @@ function App({ localeCatalogs } = {}) {
   const {
     addCatalog,
     saveCatalog,
+    saveContextualProductPrice,
     addToStock,
     savePrice,
     deletePrice,
@@ -1529,6 +1531,7 @@ function App({ localeCatalogs } = {}) {
             data={data} stock={displayStock} fileUrls={fileUrls} recipeCostContext={recipeCostContext}
             onAssignRecipeStock={recipeStockAssignmentEnabled ? saveRecipeStockAssignment : undefined}
             onIgnoreRecipeCost={recipeStockAssignmentEnabled && data.storageVersion === 2 ? saveRecipeCostExclusion : undefined}
+            onSaveProductPrice={data.storageVersion===2 && outboxEnabled && recipeCostContext && cloudReady ? saveContextualProductPrice : undefined}
             offers={data.storageVersion === 2 ? projectNormalizedOffers(catalogView, normalizedOfferRead.pricing) : offersForDisplay} day={todayStr} onAddRecommendedShortages={addRecommendedShortages}
             selectedId={selectedRecipeId} onSelect={setSelectedRecipeId}
             example={showRecipeDemo ? <OnboardingRecipeDemo disabled={guideDisabled}
@@ -1597,6 +1600,12 @@ function App({ localeCatalogs } = {}) {
                 () => setMessage(translateShell('inventory.transfer.saved'))) : undefined}
             stockCount={data.stock.length} search={search} searchBox={searchBox} addCategory={addCategory}
             stockGroups={stockGroups} deleteCategory={deleteCategory} renameLocation={renameLocation}
+            productDetail={{ products: allProjectedOffers, priceHistory, priceHistoryDate: todayStr,
+              busy: editingDisabled || mutationBusy || adjustmentPending,
+              renderPriceEditor: data.storageVersion === 2 && outboxEnabled && cloudReady ? product => product.normalizedProduct &&
+                <ContextualProductPriceEditor key={product.id} product={product} fields={{ pack: false, weight: true, price: true }}
+                  retailers={data.retailers} disabled={!normalizedOfferRead.ready || editingDisabled || mutationBusy || adjustmentPending}
+                  onSave={saveContextualProductPrice} t={translateShell} formats={formats}/> : undefined }}
             isEditing={id => isEditing('stock', id)}
             normalizedStockEdit={editing?.observed ? { ...editing.observed, packUnit: editing.observed.packUnit === 'pieces' ? 'Stk' : editing.observed.packUnit } : undefined}
             cancelEdit={cancelEdit} saveStock={saveStock} consumeStock={consumeStock}
@@ -1666,7 +1675,7 @@ function App({ localeCatalogs } = {}) {
               ? startNormalizedCatalogEdit(allProjectedOffers.find(product => product.id === id)) : startEdit('catalog', id)}
             normalizedData={data.storageVersion === 2 ? data : undefined}
             normalizedOffersReady={data.storageVersion !== 2 || normalizedOfferRead.ready}
-            priceHistory={priceHistory} priceHistoryDate={todayStr}
+            priceHistory={priceHistory} priceHistoryDate={todayStr} productStock={displayStock} productFreezerLayouts={data.freezerLayouts}
             flyerConfirmedData={priceHistory ? confirmedPromotionData : null}
             packageCorrection={data.storageVersion === 2 && cloudReady && expenseVoids.confirmed &&
               confirmedData?.householdId === household?.id ? {

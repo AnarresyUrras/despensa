@@ -262,6 +262,11 @@ export const es = {
     "category.offer": "Precio objetivo alcanzado"
   },
   recipeCost: {
+    "recipePackageMeasure": "Usa las cantidades por envase indicadas en la receta",
+    "approximatePackageMeasure": "Usa cantidades aproximadas por envase de la receta",
+    "editQuantity": "Corregir cantidad en la receta",
+    "editQuantityNamed": "Corregir cantidad en la receta: {name}",
+
     "averageItemWeight": "Incluye pesos medios por unidad",
     "associate": "Asociar producto de la despensa",
     "associateNamed": "Asociar producto de la despensa: {name}",
@@ -1836,6 +1841,21 @@ export const es = {
     'shortages.recipe': 'Receta: {name}'
   },
   catalog: {
+    'contextual.enterCountWeight': "Indicar peso medio ({unit})",
+    'contextual.averageCountWeight': "Peso medio de una unidad contada ({unit}), g",
+    'contextual.averageCountHint': "Introduce el peso de una unidad de la receta ({unit}), no el del envase ni el de una cabeza entera.",
+
+    'contextual.enterWeight': "Indicar peso medio",
+    'contextual.enterPrice': "Indicar precio habitual",
+    'contextual.actionNamed': "{action}: {name}",
+
+    'contextual.edit': "Completar datos del precio",
+    'contextual.currentPack': "Envase registrado: {size} {unit}",
+    'contextual.packageHint': "Introduce únicamente el contenido real del envase. No se modificarán las compras anteriores.",
+    'contextual.saveFailed': "No se confirmó el cambio. Revisa los datos e inténtalo de nuevo.",
+    'contextual.changed': "El producto ha cambiado. Cierra y abre de nuevo el editor.",
+    'contextual.changedOrInvalid': "El producto o sus datos han cambiado, o los valores no son válidos. Revisa antes de guardar.",
+
     'field.averageItemGrams': 'Peso medio por unidad (g)',
     'form.averageItemGramsHint': 'Opcional. Solo se usa al estimar el coste de recetas por unidades; no modifica existencias.',
     'validation.normalizedUnavailable': 'Los precios aún no están confirmados. Vuelve a intentarlo.',
@@ -1863,6 +1883,14 @@ export const es = {
     'detail.delete': 'Eliminar',
     'detail.edit': 'Editar',
     'detail.label': 'Detalles: {name}',
+    'detail.locations': 'Ubicaciones',
+    'detail.defaultLocation': 'Ubicación habitual: {name}',
+    'detail.noPlacements': 'No hay existencias vinculadas.',
+    'detail.placementCounts': '{closed} cerrados · {opened} abiertos · {unit}',
+    'detail.restockMinimum': 'Stock mínimo: {count}',
+    'detail.unknownLocation': 'Ubicación desconocida',
+    'detail.averageItemWeight': 'Peso medio: {weight} g/unidad',
+    'detail.unavailable': 'Este producto ya no está disponible.',
     'detail.packAndStock': '{pack} · Existencias: {count}',
     'detail.packSize': '{size} {unit}',
     'detail.referencePrice': 'Precio de referencia',

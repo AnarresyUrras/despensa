@@ -264,6 +264,11 @@ export const de = {
     "category.offer": "Zielpreis erreicht"
   },
   recipeCost: {
+    "recipePackageMeasure": "Verwendet Verpackungsmengen aus dem Rezept",
+    "approximatePackageMeasure": "Verwendet ungefähre Verpackungsmengen aus dem Rezept",
+    "editQuantity": "Menge im Rezept korrigieren",
+    "editQuantityNamed": "Menge im Rezept korrigieren: {name}",
+
     "averageItemWeight": "Enthält durchschnittliche Stückgewichte",
     "associate": "Vorratsprodukt zuordnen",
     "associateNamed": "Vorratsprodukt zuordnen: {name}",
@@ -1838,6 +1843,21 @@ export const de = {
     'shortages.recipe': 'Rezept: {name}'
   },
   catalog: {
+    'contextual.enterCountWeight': "Stückgewicht angeben ({unit})",
+    'contextual.averageCountWeight': "Durchschnittsgewicht der Zähleinheit ({unit}) in g",
+    'contextual.averageCountHint': "Das Gewicht einer einzelnen Zähleinheit des Rezepts ({unit}) angeben, nicht das Gewicht der Packung oder einer ganzen Knolle.",
+
+    'contextual.enterWeight': "Stückgewicht angeben",
+    'contextual.enterPrice': "Üblichen Preis angeben",
+    'contextual.actionNamed': "{action}: {name}",
+
+    'contextual.edit': "Preisdaten ergänzen",
+    'contextual.currentPack': "Erfasste Verpackung: {size} {unit}",
+    'contextual.packageHint': "Nur den tatsächlichen Verpackungsinhalt eingeben. Frühere Einkäufe bleiben unverändert.",
+    'contextual.saveFailed': "Die Änderung wurde nicht bestätigt. Bitte prüfen und erneut versuchen.",
+    'contextual.changed': "Das Produkt wurde geändert. Editor schließen und erneut öffnen.",
+    'contextual.changedOrInvalid': "Produktdaten wurden geändert oder die Werte sind ungültig. Bitte vor dem Speichern prüfen.",
+
     'field.averageItemGrams': 'Durchschnittsgewicht pro Stück (g)',
     'form.averageItemGramsHint': 'Optional. Nur für die Rezeptkostenschätzung bei Stückangaben; Bestände bleiben unverändert.',
     'validation.normalizedUnavailable': 'Angebotsdaten sind noch nicht bestätigt. Bitte erneut versuchen.',
@@ -1865,6 +1885,14 @@ export const de = {
     'detail.delete': 'Löschen',
     'detail.edit': 'Bearbeiten',
     'detail.label': 'Details: {name}',
+    'detail.locations': 'Lagerorte',
+    'detail.defaultLocation': 'Standardlagerort: {name}',
+    'detail.noPlacements': 'Keine zugeordneten Lagerbestände.',
+    'detail.placementCounts': '{closed} geschlossen · {opened} geöffnet · {unit}',
+    'detail.restockMinimum': 'Mindestbestand: {count}',
+    'detail.unknownLocation': 'Unbekannter Lagerort',
+    'detail.averageItemWeight': 'Durchschnittsgewicht: {weight} g/Stück',
+    'detail.unavailable': 'Dieses Produkt ist nicht mehr verfügbar.',
     'detail.packAndStock': '{pack} · Vorrat: {count}',
     'detail.packSize': '{size} {unit}',
     'detail.referencePrice': 'Referenzwert',
