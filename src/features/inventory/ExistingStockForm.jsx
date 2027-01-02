@@ -47,7 +47,7 @@ export function ExistingStockForm({ products, stock, locations, save, close, ini
       <label>{t('inventory.form.product')}
         <select required value={form.productId} onChange={event => change('productId', event.target.value)}>
           <option value="">{t('inventory.existing.selectProduct')}</option>
-          {alphabetical(products, formats.locale).map(item => <option key={item.id} value={item.id}>{item.ean ? item.name + ' (' + item.ean + ')' : item.name}</option>)}
+          {alphabetical(products, formats.locale).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
       </label>
       <label>{t('inventory.existing.destination')}

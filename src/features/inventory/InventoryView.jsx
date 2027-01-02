@@ -540,7 +540,7 @@ function InventoryContents({
                       onClick={() => {
                         setExistingDraft({ productId: product.id, locationId: stockForm.locationId });
                         setShowStockForm(false);
-                      }}>{t('inventory.entry.useExisting', { name: product.ean ? `${product.name} (${product.ean})` : product.name })}</button>)}
+                      }}>{t('inventory.entry.useExisting', { name: product.name })}</button>)}
                     {entryCandidates.some(product => !product.stockUnit) && <small className="muted">{t('inventory.entry.catalogOnly')}</small>}
                     {entryCandidates.length > 12 && <small className="muted">{t('inventory.entry.refineSearch')}</small>}
                     {entryQuery && !entryCandidates.length && <small role="status">{t('inventory.entry.noMatch')}</small>}
