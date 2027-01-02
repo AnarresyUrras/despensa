@@ -63,6 +63,6 @@ BEGIN
     OR (SELECT data->'closed' FROM public.household_items WHERE household_id=h AND id=sid) IS DISTINCT FROM '1'::jsonb
     OR (SELECT count(*) FROM public.household_items WHERE household_id=h AND kind='log' AND id LIKE 'consumption:%')<>2
     OR EXISTS(SELECT 1 FROM squiroo_mutation.stock_scopes) THEN RAISE EXCEPTION 'Server worker or scope changed'; END IF;
-  RAISE NOTICE 'PASS: strict client reconciliation scope, deduction, repeat, unmarked compatibility, unchanged owner worker';
 END $test$;
 ROLLBACK;
+SELECT 'PASS: strict client reconciliation scope, deduction, repeat, unmarked compatibility, unchanged owner worker' AS result;

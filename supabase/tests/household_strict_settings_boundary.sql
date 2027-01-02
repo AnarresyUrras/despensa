@@ -57,6 +57,6 @@ BEGIN
     OR (public.set_restock_email_preference(other,true)->>'enabled')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unmarked compatibility failed'; END IF;
   RESET ROLE;
   IF EXISTS(SELECT 1 FROM squiroo_mutation.stock_scopes) THEN RAISE EXCEPTION 'Unexpected settings marker'; END IF;
-  RAISE NOTICE 'PASS: strict settings generation, revision replay, legacy compatibility, private ACL and no marker';
 END $test$;
 ROLLBACK;
+SELECT 'PASS: strict settings generation, revision replay, legacy compatibility, private ACL and no marker' AS result;
