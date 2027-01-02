@@ -246,7 +246,7 @@ function App({ localeCatalogs } = {}) {
   } = useShoppingUi();
 
   const {
-    spendMonth, setSpendMonth, purchaseForm, setPurchaseForm,
+    spendingMode, setSpendingMode, spendMonth, setSpendMonth, purchaseForm, setPurchaseForm,
     resetSpendingUi
   } = useSpendingUi();
 
@@ -919,7 +919,7 @@ function App({ localeCatalogs } = {}) {
     locations, effectiveScanLocationId, needs, cookBySlot, stockGroups
   } = useHouseholdSelectors({
     data, search, mealSort, mealCat, mealStatus,
-    todayStr, spendMonth, scanLocationId, expenseVoids: expenseVoids.ids
+    todayStr, spendMonth, scanLocationId, expenseVoids: expenseVoids.ids, locale: locale.locale
   });
 
   const recipeCostContext = useMemo(() => data.storageVersion === 2 ? (createRecipeCostContext(confirmedData, {
@@ -1035,7 +1035,7 @@ function App({ localeCatalogs } = {}) {
       if (ingredients === meal.recipeIngredients) return true;
       if (supabase) {
         if (actionDataRef.current.storageVersion === 2) {
-          if (request.allocations || typeof request.reuseMapping === 'boolean' || meal.shoppingIntents?.length) {
+          if (request.productId !== undefined || request.allocations || typeof request.reuseMapping === 'boolean' || meal.shoppingIntents?.length) {
             const changes = { recipeIngredients: ingredients };
             const linkedShopping = linkedShoppingForRecipeEdit(actionDataRef.current,meal,changes);
             return runInventoryWorkflow('mutate_normalized_recipe', {
@@ -1267,6 +1267,7 @@ function App({ localeCatalogs } = {}) {
     onboarding.clearVisit();
     setDemoCookingScope(null);
     setTab(id);
+    if (id === 'spending') setSpendingMode('purchases');
     setNotificationTarget(null);
     setSearch('');
     setMessage('');
@@ -1561,16 +1562,16 @@ function App({ localeCatalogs } = {}) {
               if (next !== 'kitchen') setSearch('');
             }} logCount={stockLogAll.length} resetSearch={false} showKitchen/>}
             setStockView={setStockView}
-            onScan={() => {
+            onScan={locationId => {
               const eligible = data.storageVersion === 2 ? pantryBarcodeLocations(locations) : locations;
-              setScanLocationId(previous => effectiveLocationId(previous, eligible));
+              setScanLocationId(previous => effectiveLocationId(locationId ?? previous, eligible));
               setScanTarget('stock');
             }} showStockForm={showStockForm} setShowStockForm={setShowStockForm}
             effectiveScanLocationId={data.storageVersion === 2 ? scanLocationId : effectiveScanLocationId} setScanLocationId={setScanLocationId} locations={locations}
             scanned={scanned} saveScanned={saveScanned} scanQty={scanQty} setScanQty={setScanQty} setScanned={setScanned}
             stockForm={stockForm} setStockForm={setStockForm} addStock={addStock}
             existingPantryStock={supabase && data.storageVersion === 2 ? {
-              products: data.products.filter(product => product.stockUnit), stock: data.stock,
+              products: data.products.filter(product => product.stockUnit), catalogProducts: data.products, stock: data.stock,
               locations: locations.filter(location => data.locations.some(raw => raw.id === location.id &&
                 raw.customName?.trim().toLowerCase() !== 'gefrierschrank')),
               save: (payload, close) => runInventoryWorkflow('create_existing_normalized_stock', payload, () => {
@@ -1655,6 +1656,7 @@ function App({ localeCatalogs } = {}) {
           <OffersView
             key={supabase ? (session?.user?.id ?? 'none') + ':' + (household?.id ?? 'none') : 'local'}
             initialSelectedId={notificationTarget?.destination === 'offers' ? notificationTarget.entityId : undefined}
+            initialPromotionId={notificationTarget?.destination === 'offers' ? notificationTarget.promotionId : undefined}
             catalogForm={catalogForm} setCatalogForm={setCatalogForm} locations={displayLocations}
             addCatalog={addCatalog} onScan={() => setScanTarget('catalog')}
             catalogCount={trackedOffers.length} searchBox={searchBox} catalogView={offersForDisplay} untrackedProducts={untrackedOffers}
@@ -1694,7 +1696,7 @@ function App({ localeCatalogs } = {}) {
             retailers={data.retailers ?? []}
             onNormalizedPurchase={data.storageVersion === 2 && cloudReady ? coordinator.registerNormalizedPurchase : undefined}
             onScanReceipt={openReceipt} receiptDisabled={!canOpenReceipt}
-            spendMonth={spendMonth} setSpendMonth={setSpendMonth}
+            viewMode={spendingMode} onViewModeChange={setSpendingMode} spendMonth={spendMonth} setSpendMonth={setSpendMonth}
             spendTotal={spendTotal} saveTotal={saveTotal} monthPurchases={monthPurchases} purchases={effectivePurchases}
             last6={last6} maxMonth={maxMonth} legendShops={legendShops} spendByShop={spendByShop}
             purchaseForm={purchaseForm} setPurchaseForm={setPurchaseForm}
@@ -1727,7 +1729,7 @@ function App({ localeCatalogs } = {}) {
             registerReviewedShoppingPurchase={registerReviewedShoppingPurchase}
             stock={displayStock} locations={displayLocations} purchaseData={data}
             forecastData={forecastData} forecastContext={forecastContext} forecastItems={forecastItems}
-            forecastPurchases={forecastPurchases} onNavigateSpending={() => navigateTo('spending')}
+            forecastPurchases={forecastPurchases} onNavigateSpending={() => { if (navigateTo('spending')) setSpendingMode('analysis'); }}
             optimizerContext={data.storageVersion === 2 && supabase && household?.id ? {
               client: supabase, householdId: household.id, userId: session?.user?.id, enabled: cloudReady,
               pricing: normalizedOfferRead.pricing, pricingReady: normalizedOfferRead.ready,

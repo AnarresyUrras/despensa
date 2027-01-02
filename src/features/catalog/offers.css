@@ -117,3 +117,12 @@
 
 /* A usual reference is metadata, not a recorded price in the comparison. */
 .ux07-usual-retailer { display: block; color: var(--color-muted); font-weight: normal; overflow-wrap: anywhere; }
+
+/* Mode switching is visual only: hidden panels stay mounted and inaccessible
+   to sequential keyboard navigation until explicitly reopened. */
+.ux07-mode-panel[hidden], .ux07-actions[hidden] { display: none !important; }
+.ux07-mode-toolbar { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; justify-content: space-between; margin-bottom: var(--space-3); }
+.ux07-modes { flex: 1 1 320px; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-2); margin: 0; max-width: 580px; }
+.ux07-modes .ui-button { justify-content: center; min-height: var(--touch-target); text-align: center; white-space: normal; }
+.ux07-modes .ui-button[aria-pressed='true'] { background: var(--color-offers-surface); color: var(--color-text); border: 1px solid var(--color-offers); }
+.ux07-mode-explanation { color: var(--color-muted); margin: 0 0 var(--space-3); font-size: .88rem; line-height: 1.4; }

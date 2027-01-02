@@ -1,3 +1,4 @@
+import { alphabetical } from '../../utils/alphabetical.js';
 import { expiryStatus } from '../../utils/expiry.js';
 import { selectByName } from '../../domain/householdSelectors.js';
 
@@ -11,7 +12,7 @@ export function getInventoryProductStatus(product) {
 }
 
 // Keep the confirmed inventory untouched; this is only a presentation projection.
-export function filterInventoryGroups(groups, { search, location, status, isEditing }) {
+export function filterInventoryGroups(groups, { search, location, status, isEditing, locale }) {
   const query = search.toLowerCase();
   const filtering = Boolean(query) || status !== 'all';
   let matchCount = 0;
@@ -30,7 +31,18 @@ export function filterInventoryGroups(groups, { search, location, status, isEdit
     // Retain the same keyed editor even if a newly selected filter excludes it.
     const items = group.items.filter(product => matchIds.has(product.id) || isEditing(product.id));
     if (!items.length && (!locationMatches || filtering)) return [];
-    return [{ ...group, items, matchCount: matches.length }];
+    return [{ ...group, items: alphabetical(items, locale), matchCount: matches.length }];
   });
   return { visibleGroups, matchCount };
+}
+
+// The cabinet search is local to the selected location; keep any open editor
+// visible and preserve exact stock identity. Accent-insensitive name matching.
+export function filterCabinetProducts(items, query, isEditing, locale) {
+  const nameKey = value => String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
+  const needle = nameKey(query);
+  const matches = items.filter(item => nameKey(item.name).includes(needle));
+  const ids = new Set(matches.map(item => item.id));
+  const visible = alphabetical(items.filter(item => ids.has(item.id) || isEditing(item.id)), locale);
+  return { items: visible, matchCount: matches.length };
 }

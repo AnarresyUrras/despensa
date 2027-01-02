@@ -106,3 +106,14 @@ describe('Einkaufsliste', () => {
     )).toBe(false);
   });
 });
+
+test('sorts each shopping-status group by product name without changing the saved record order', () => {
+  const names = ['Zucker','Äpfel 10','Apfel 2'];
+  open({ stock:[], shopping: names.map((name,index)=>({id:'alpha'+index,name,qty:1,done:false})) });
+  const buttonNames = () => [...document.querySelectorAll('.shopping-row:not(.completed) .check')].map(button=>button.getAttribute('aria-label'));
+  expect(buttonNames()).toEqual(['Apfel 2 abhaken','Äpfel 10 abhaken','Zucker abhaken']);
+  expect(state().shopping.map(item=>item.name)).toEqual(names);
+  click(screen.getByRole('button',{name:'Äpfel 10 abhaken'}));
+  expect(buttonNames()).toEqual(['Apfel 2 abhaken','Zucker abhaken']);
+  expect(state().shopping.find(item=>item.id==='alpha1').done).toBe(true);
+});

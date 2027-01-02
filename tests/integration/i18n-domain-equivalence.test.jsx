@@ -23,7 +23,7 @@ function exercise(locale) {
   const page = render(<App localeCatalogs={catalogs}/>);
   const nav = () => within(screen.getByRole('navigation', { name: 'Hauptnavigation' }));
   const go = name => fireEvent.click(nav().getByRole('button', { name, exact: true }));
-  expect(screen.getByRole('heading', { name: spanish ? 'Cocina de la semana' : 'Kochen diese Woche' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: spanish ? 'Cocina de la semana' : 'Kochplan für die Woche' })).toBeTruthy();
   const planner = within(screen.getByRole('region', { name: spanish ? 'Plan de comidas' : 'Essensplan' }));
   fireEvent.click(planner.getByText(spanish ? 'Planificar comida' : 'Essen planen'));
   fireEvent.click(screen.getByText('Linsen', { selector: 'b' }).closest('button'));

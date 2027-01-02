@@ -1,3 +1,4 @@
+import { alphabetical } from '../../utils/alphabetical.js';
 import { useAppLocale } from '../../i18n/appLocale.js';
 import { receiptValidationMessage } from '../receipts/receiptValidationMessage.js';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -253,7 +254,7 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
     <fieldset disabled={busy}>
       <label>{t('spending.field.date')}<input required type="date" value={date} onChange={event => setDate(event.target.value)}/></label>
       <label>{t('spending.field.shop')}<input required={compactReceipt} value={store} onChange={event => { setStore(event.target.value); setConfirmed(false); setSelectedRetailerId(''); }}/></label>
-      <label>{t('spending.field.matchRetailer')}<select value={selectedRetailerId} onChange={event => { setSelectedRetailerId(event.target.value); setConfirmed(false); }}><option value="">{t('spending.form.automaticRetailer')}</option>{data.retailers.map(retailer => <option key={retailer.id} value={retailer.id}>{retailer.name}</option>)}</select></label>
+      <label>{t('spending.field.matchRetailer')}<select value={selectedRetailerId} onChange={event => { setSelectedRetailerId(event.target.value); setConfirmed(false); }}><option value="">{t('spending.form.automaticRetailer')}</option>{alphabetical(data.retailers, formats.locale).map(retailer => <option key={retailer.id} value={retailer.id}>{retailer.name}</option>)}</select></label>
       <label><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)}/> {t('spending.form.confirmRetailer')}</label>
       {initialDraft && <label>{t('spending.field.expectedTotal')}<input readOnly={Boolean(invoice)} required inputMode="decimal" value={expectedTotal} onChange={event => setExpectedTotal(event.target.value)}/></label>}
       {invoice && <p className="notice">{t('receipts.invoice.paymentSplit',{bonus:formats.formatEur(invoice.bonusCents/100),card:formats.formatEur(invoice.cardCents/100)})}</p>}
@@ -284,10 +285,10 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
         {line.destination === 'existing' && <label>{t('spending.field.product')}<select required value={line.productId} onChange={event => {
           const product = data.products.find(record => record.id === event.target.value);
           change(line.id, product && compactReceipt ? { ...receiptProductAssignment(line, product, data), suggestedProductId: null } : { productId: event.target.value, locationId: product?.defaultLocationId ?? '', ...existingPackageMetadata(line, product), suggestedProductId: null });
-        }}><option value="">{t('spending.form.select')}</option>{data.products.map(product => <option key={product.id} value={product.id}>{product.name}</option>)}</select></label>}
+        }}><option value="">{t('spending.form.select')}</option>{alphabetical(data.products, formats.locale).map(product => <option key={product.id} value={product.id}>{product.name}</option>)}</select></label>}
         {line.destination === 'new' && compactReceipt && candidates(line).length > 0 &&
           <div className="notice"><p>{t('spending.quick.possibleDuplicate')}</p>
-            {candidates(line).map(product => <Button key={product.id} type="button" variant="outline" onClick={() => linkExisting(line, product)}>{t('spending.quick.useExisting', { name: product.name })}</Button>)}
+            {alphabetical(candidates(line), formats.locale).map(product => <Button key={product.id} type="button" variant="outline" onClick={() => linkExisting(line, product)}>{t('spending.quick.useExisting', { name: product.name })}</Button>)}
             <label><input type="checkbox" required checked={Boolean(line.allowNewVariant)} onChange={event => change(line.id, { allowNewVariant: event.target.checked })}/>{t('spending.quick.confirmVariant')}</label>
           </div>}
         {['new','existing'].includes(line.destination) && <>
@@ -336,7 +337,7 @@ export function NormalizedPurchaseForm({ data, initialDraft, resumeDraft, onDraf
               {!isCurrentReceiptSuggestion(line, store, data) && <Button type="button" variant="outline" onClick={() => change(line.id, { suggestedProductId: null })}>{t('spending.quick.confirmChangedMatch')}</Button>}
               {line.suggestedProductId && !line.packageCount && <Button type="button" variant="outline" onClick={() => change(line.id, { packageCount: '1' })}>{t('spending.quick.onePackage')}</Button>}
             </div>}
-            {line.destination === '' && candidates(line).map(product => <Button key={product.id} type="button" variant="outline" onClick={() => linkExisting(line, product)}>{t('spending.quick.useExisting', { name: product.name })}</Button>)}
+            {line.destination === '' && alphabetical(candidates(line), formats.locale).map(product => <Button key={product.id} type="button" variant="outline" onClick={() => linkExisting(line, product)}>{t('spending.quick.useExisting', { name: product.name })}</Button>)}
             {line.destination === '' && <Button type="button" variant="outline" onClick={event => assign(line, 'new', event.currentTarget)}>{t('spending.form.newProduct')}</Button>}
             {!needsReview && line.destination!=='existing' && <small>{t(line.destination==='expense'?'spending.form.expenseOnly':'spending.form.newProduct')}</small>}
             <ReceiptLineDetails issues={issues} summary={t('receipts.prepare.editLine')}>

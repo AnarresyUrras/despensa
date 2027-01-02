@@ -1173,3 +1173,69 @@
   min-width: 0;
   width: 100%;
 }
+
+/* The selected kitchen cabinet is a compact name list. Details stay in the
+   existing stock card, with the same placement identity and actions. */
+.inventory-location .inventory-product-layout--compact-cabinet {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+}
+.kitchen-cabinet-search { display: grid; gap: var(--space-1); margin: var(--space-2) 0; min-width: 0; }
+.kitchen-cabinet-search-field { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.kitchen-cabinet-search-field input { flex: 1; min-width: 0; width: 100%; min-height: var(--touch-target); }
+.kitchen-cabinet-search-field svg { flex-shrink: 0; }
+.kitchen-cabinet-search p { margin: 0; }
+.kitchen-stock-item { min-width: 0; border: 1px solid var(--color-divider); border-radius: var(--radius-control); }
+.kitchen-stock-toggle { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); width: 100%; min-height: var(--touch-target); padding: var(--space-2); border: 0; text-align: start; color: var(--color-text); background: var(--color-surface); border-radius: var(--radius-control); }
+.kitchen-stock-toggle:hover { background: var(--color-hover); }
+.kitchen-stock-toggle b { min-width: 0; overflow-wrap: anywhere; }
+.kitchen-stock-toggle svg { flex-shrink: 0; }
+.kitchen-stock-content[hidden] { display: none; }
+.kitchen-stock-content:not([hidden]) { padding: var(--space-1); border-top: 1px solid var(--color-divider); }
+/* Read-only placement counts: the unfolded card keeps the existing counters
+   and controls. The name can wrap independently of the count badges. */
+.kitchen-stock-toggle > .sc-name { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.kitchen-stock-counts { display: flex; flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); min-width: 0; max-width: 55%; }
+.kitchen-stock-count { display: inline-flex; align-items: center; gap: 2px; min-width: 0; padding: 2px 4px; border-radius: var(--radius-control); font-variant-numeric: tabular-nums; font-size: .8125rem; }
+.kitchen-stock-count > span { min-width: 0; overflow-wrap: anywhere; }
+.kitchen-stock-count--closed { color: var(--color-pantry); background: var(--color-pantry-surface); }
+.kitchen-stock-count--opened { color: var(--color-shopping); background: var(--color-shopping-surface); }
+.kitchen-stock-count-label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0; }
+
+.inventory-entry-matches {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  align-content: start;
+}
+.inventory-entry-matches button {
+  min-height: var(--touch-target);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+/* The selected mapped cabinet has a single direct Add action in its header.
+   Keep the existing overflow controls (rename/delete) beside it on mobile. */
+@media (max-width: 767px) {
+  .inventory-location-header:has(.inventory-location-add) {
+    grid-template-columns: var(--touch-target) minmax(0, 1fr) var(--touch-target) var(--touch-target);
+  }
+  .inventory-location-menu .inventory-location-add {
+    grid-column: 3;
+    grid-row: 1;
+    color: var(--color-pantry);
+    background: transparent;
+  }
+  .inventory-location-header:has(.inventory-location-add) .inventory-location-menu-trigger {
+    grid-column: 4;
+  }
+}
+
+/* Desktop kitchen intentionally hides the pantry-entry card. Keep its scanner
+   directly available in the workspace header; the cabinet owns Add. */
+.inventory-kitchen-scan {
+  min-height: var(--touch-target);
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

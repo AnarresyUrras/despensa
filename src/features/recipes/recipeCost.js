@@ -2,7 +2,7 @@ import { recordedPriceIndex, recipeEstimate } from '../spending/budgetAnalytics.
 import { productPriceTimeline } from '../../domain/productPriceTimeline.js';
 import { projectNormalizedOffers } from '../catalog/normalizedOffers.js';
 import { normalizePackageMetadata } from '../../domain/stockPackageRules.js';
-import { explicitRecipePackageMeasure, isRecipeAverageCountUnit, explicitAverageCountLabel } from './recipePackageMeasure.js';
+import { explicitRecipePackageMeasure, isRecipeAverageCountUnit, explicitAverageCountLabel, recipePieceQuantity } from './recipePackageMeasure.js';
 import { parseQuantity } from './ingredientConversion.js';
 import { isFreezerIngredient } from '../../domain/freezerItemType.js';
 
@@ -52,10 +52,12 @@ export function recipeProductPricePlan(ingredient,context,line){
   const sourceUnit=String(ingredient.unit??'').trim().toLowerCase();
   const byCount=isRecipeAverageCountUnit(sourceUnit);
   const packageMeasure=explicitRecipePackageMeasure(ingredient);
+  const pieceQuantity=recipePieceQuantity(ingredient,raw);
   const physical=packageMeasure ? {packSize:packageMeasure.quantity,packUnit:packageMeasure.unit} :
+    pieceQuantity!==null ? {packSize:pieceQuantity,packUnit:'Stk'} :
     normalizePackageMetadata({packSize:amount,packUnit:sourceUnit==='pieces'?'Stk':sourceUnit});
-  // Blank count units only become grams after an entered average mass;
-  // an existing piece package still needs an explicit recipe unit.
+  // Blank count units can use an existing measured piece package; grams
+  // still require an explicit average mass. Unknown packs aren't inferred.
   const unknownPack=raw.packSize===null && raw.packUnit===null;
   const weight=byCount && (raw.packUnit==='g' || unknownPack);
   const comparable=weight || (physical.packSize!==null &&

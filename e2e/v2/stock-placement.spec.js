@@ -51,9 +51,15 @@ test('reuses one product in a second pantry location and clears the obsolete ope
   await rpc(households, 'manage_normalized_pantry_location', { mode: 'create', name: target }, op);
   await signIn(page, households.a);
   await nav(page, 'Vorrat');
-  await button(page, 'Vorhandenes Produkt hinzufügen').click();
+  const before = await items(households, 'stock');
+  await button(page, 'Produkt hinzufügen').click();
+  const entry = page.getByRole('form', { name: 'Produkt manuell hinzufügen' });
+  await field(entry, 'Produkt').fill(name);
+  await expect(button(entry, 'Neues Produkt im Bestand speichern')).toBeDisabled();
+  await button(entry, 'Vorhandenes Produkt verwenden: ' + name).click();
+  expect(await items(households, 'stock')).toEqual(before);
   const form = page.getByRole('form', { name: 'Bestand für ein vorhandenes Produkt' });
-  await form.getByRole('combobox', { name: 'Produkt', exact: true }).selectOption(source.productId);
+  await expect(form.getByRole('combobox', { name: 'Produkt', exact: true })).toHaveValue(source.productId);
   await form.getByRole('combobox', { name: 'Zielort', exact: true }).selectOption('loc-' + op);
   await field(form, 'Geschlossene Packungen').fill('2');
   await field(form, 'Geöffnete Packungen').fill('1');
@@ -181,6 +187,7 @@ test('moves an opened product from the selected kitchen cabinet to another cabin
   await openKitchen();
   await cabinet('Source cabinet').click();
   await expect(products.getByText(name, { exact: true })).toBeVisible();
+  await button(products, 'Produkt ein- oder ausklappen: ' + name).click();
   await button(products, name + ' umlagern').click();
   const destination = products.getByRole('combobox', { name: 'Ziel-Lagerort', exact: true });
   await expect(destination.getByRole('option', { name: wallName + ' – Target cabinet', exact: true })).toHaveAttribute('value', targetId);

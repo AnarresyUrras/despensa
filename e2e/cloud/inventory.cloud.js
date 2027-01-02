@@ -25,7 +25,7 @@ async function openInventory(page, user) {
   await page.getByLabel('Passwort', { exact: true }).fill(user.password);
   await button(page, 'Anmelden').click();
   await expect(page.getByText('Synchronisiert', { exact: true })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole('heading', { name: 'Was haben wir zu Hause?' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('heading', { level: 1, name: 'Heute', exact: true })).toBeVisible({ timeout: 15_000 });
   await navigateInventory(page);
 }
 

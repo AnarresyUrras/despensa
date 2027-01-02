@@ -1,3 +1,4 @@
+import { alphabetical, alphabeticalLabels } from '../../utils/alphabetical.js';
 import { useState } from 'react';
 import { Button } from '../../components/ui/Button.jsx';
 import { catalogCents } from './normalizedOffers.js';
@@ -93,7 +94,7 @@ export function ActivePromotions({ promotions, rows, products, categories, today
   const [filter,setFilter] = useState('current');
   const [retailer,setRetailer] = useState('');
   const [category,setCategory] = useState('');
-  const sorted = [...products].sort((a,b)=>a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  const sorted = alphabetical(products, formats.locale);
   const display = catalogPresentation(t, formats);
   const selectedRetailer = rows.some(row=>row.shop===retailer) ? retailer : '';
   const selectedCategory = categories.some(c=>c.id===category) || category==='unclassified' ? category : '';
@@ -119,9 +120,9 @@ export function ActivePromotions({ promotions, rows, products, categories, today
         {['current','needed','target','past'].map(value=><option key={value} value={value}>{t('promotions.filters.'+value)}</option>)}
       </select></label>
       <label>{t('promotions.retailer')}<select value={selectedRetailer} onChange={e=>setRetailer(e.target.value)}><option value="">{t('promotions.all')}</option>
-        {[...new Set(rows.map(r=>r.shop))].sort().map(shop=><option key={shop}>{shop}</option>)}</select></label>
+        {alphabeticalLabels(new Set(rows.map(r=>r.shop)), formats.locale).map(shop=><option key={shop}>{shop}</option>)}</select></label>
       <label>{t('promotions.category')}<select value={selectedCategory} onChange={e=>setCategory(e.target.value)}><option value="">{t('promotions.all')}</option>
-        <option value="unclassified">{t('promotions.unclassified')}</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+        <option value="unclassified">{t('promotions.unclassified')}</option>{alphabetical(categories, formats.locale).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
     </div>
     {promotions.ready && !visible.length && <p role="status">{t('promotions.empty')}</p>}
     {promotions.ready && <ul className="promotion-list">{visible.map(row=><PromotionCard key={row.id+':'+row.revision} row={row} onEdit={p=>setDraft(fromRow(p))} save={save} onAdd={onAdd} busy={busy||promotions.saving} t={t} formats={formats} display={display}/>)}</ul>}

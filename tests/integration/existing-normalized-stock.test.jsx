@@ -41,3 +41,12 @@ describe('the existing product pantry form', () => {
     expect(save).not.toHaveBeenCalled();
   });
 });
+
+it('sorts existing products by visible name while preserving selected identity', () => {
+  const products = Object.freeze([{ ...product, id: 'z', name: 'Zucker' }, { ...product, id: 'b', name: 'Äpfel 10' }, { ...product, id: 'a', name: 'Apfel 2' }]);
+  render(<ExistingStockForm products={products} stock={[]} locations={places} close={vi.fn()} save={vi.fn()} initialProductId="b"/>);
+  const [picker] = screen.getAllByRole('combobox');
+  expect(within(picker).getAllByRole('option').map(option => option.value)).toEqual(['','a','b','z']);
+  expect(picker.value).toBe('b');
+  expect(products.map(item => item.id)).toEqual(['z','b','a']);
+});

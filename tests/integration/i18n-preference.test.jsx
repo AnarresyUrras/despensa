@@ -62,7 +62,7 @@ test('switches settings and overview with test resources, then restores Spanish 
     unmount();
     render(<App/>);
     const spanishNav = within(screen.getByRole('navigation', { name: 'Navegación principal' }));
-    expect(screen.getByRole('heading', { name: '¿Qué tenemos en casa?' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Hoy', exact: true })).toBeTruthy();
     fireEvent.click(spanishNav.getByRole('button', { name: 'Ajustes' }));
     expect(screen.getByRole('combobox', { name: 'Idioma' }).value).toBe('es');
     expect(document.documentElement.lang).toBe('es');

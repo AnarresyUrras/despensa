@@ -1,3 +1,4 @@
+import { alphabeticalLabels } from '../../utils/alphabetical.js';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDownAZ, ArrowLeft, ArrowUpAZ, BookOpen, CalendarPlus, ChefHat, ChevronRight, CookingPot, ExternalLink, FileText, FileUp, Fish, ListFilter, Pencil, Plus, Search, Soup, Trash2, UsersRound, Utensils } from 'lucide-react';
 import { Button } from '../../components/ui/Button.jsx';
@@ -38,7 +39,7 @@ function safeRecipeLink(value) {
   } catch { return null; }
 }
 
-function RecipeDetail({ meal, fileUrls, onBack, onCook, onPlan, onEdit, onDelete, mutable, deletable, deletionSupported, cookingDisabled, disabled, detailRef, planningPanel, recommendationPanel, recipeCostContext, stock, equivalences, onAssignRecipeStock, onIgnoreRecipeCost, onSaveProductPrice }) {
+function RecipeDetail({ meal, fileUrls, onBack, onCook, onPlan, onEdit, onDelete, mutable, deletable, deletionSupported, cookingDisabled, disabled, detailRef, planningPanel, recommendationPanel, recipeCostContext, equivalences, onAssignRecipeStock, onIgnoreRecipeCost, onSaveProductPrice }) {
   const { t, formats } = useAppLocale();
   const structured = meal.recipeIngredients?.length > 0;
   const ingredients = structured ? meal.recipeIngredients : meal.ingredients ?? [];
@@ -56,7 +57,7 @@ function RecipeDetail({ meal, fileUrls, onBack, onCook, onPlan, onEdit, onDelete
       <Button variant="secondary" disabled={disabled || cookingDisabled} onClick={onPlan}><CalendarPlus size={18}/>{t('recipes.library.plan')}</Button>
       <Button variant="outline" disabled={!mutable || disabled} onClick={onEdit}><Pencil size={17}/>{t('recipes.library.edit')}</Button>
     </div>
-    <RecipeCost meal={meal} context={recipeCostContext} showBatch diagnostics assignmentStock={stock} equivalences={equivalences} assignmentDisabled={disabled} onAssignRecipeStock={mutable ? onAssignRecipeStock : undefined} onIgnoreRecipeCost={mutable ? onIgnoreRecipeCost : undefined} onSaveProductPrice={mutable ? onSaveProductPrice : undefined} onEditRecipeQuantity={mutable ? onEdit : undefined}/>
+    <RecipeCost meal={meal} context={recipeCostContext} showBatch diagnostics equivalences={equivalences} assignmentDisabled={disabled} onAssignRecipeStock={mutable ? onAssignRecipeStock : undefined} onIgnoreRecipeCost={mutable ? onIgnoreRecipeCost : undefined} onSaveProductPrice={mutable ? onSaveProductPrice : undefined} onEditRecipeQuantity={mutable ? onEdit : undefined}/>
     {planningPanel}
     {recommendationPanel}
     <section className="recipe-library-section">
@@ -100,12 +101,11 @@ export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCre
   const [planningBusy, setPlanningBusy] = useState(false);
   const detailRef = useRef(null);
   const planRef = useRef(null);
-  useEffect(() => {
-    if (selectedId && window.matchMedia?.('(width < 768px)').matches) detailRef.current?.focus();
-  }, [selectedId]);
+  const [selectionRequest,setSelectionRequest]=useState(null);
+  const handledSelection=useRef(null);
   useEffect(() => { if (planning) planRef.current?.focus(); }, [planning]);
   const recipes = libraryRecipes(data.freezerMeals, '', '', 'asc', locale);
-  const categories = [...new Set(recipes.map(meal => meal.category).filter(Boolean))].sort((a, b) => categoryLabel(a, t).localeCompare(categoryLabel(b, t), locale));
+  const categories = alphabeticalLabels(new Set(recipes.map(meal => meal.category).filter(Boolean)), locale, category => categoryLabel(category, t));
   const matching = libraryRecipes(recipes, query, category, sort, locale);
   const servings = recipeServingCount(recommendationSettings.servings);
   const validServings = !recommendationSettings.servings || servings !== null;
@@ -115,6 +115,16 @@ export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCre
   const visible = recommendationsOpen ? recommendations.map(entry => entry.meal) : matching;
   const selected = visible.find(meal => meal.id === selectedId) ?? visible[0];
   const detailOpen = Boolean(selected && selected.id === selectedId);
+  useEffect(()=>{
+    // Only an explicit row selection requests a scroll. Automatic initial
+    // selection, filtering, edits and background refresh must not jump.
+    if(!selectionRequest || handledSelection.current===selectionRequest)return;
+    handledSelection.current=selectionRequest;
+    if(!detailOpen || selectedId!==selectionRequest.id || !detailRef.current)return;
+    const heading=detailRef.current;
+    heading.focus({preventScroll:true});
+    heading.closest('.recipe-library-detail')?.scrollIntoView?.({block:'start',inline:'nearest',behavior:'auto'});
+  },[selectionRequest,selectedId,detailOpen]);
   const selectedRecommendation = recommendations.find(entry => entry.meal.id === selected?.id);
   const selectedForEdit = editor?.original;
   const canWrite = mutable && !disabled;
@@ -122,6 +132,7 @@ export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCre
   const currentCooks = selected ? activeCooks.filter(entry => entry.mealId === selected.id) : [];
 
   function choose(meal) {
+    setSelectionRequest({id:meal.id});
     onSelect(meal.id);
     setPlanning(null);
   }
@@ -206,7 +217,7 @@ export function RecipesView({ data, stock, fileUrls, selectedId, onSelect, onCre
             </button>)}</div>}
         </section>
         {selected && <div className="recipe-library-side">
-          <RecipeDetail meal={selected} stock={stock} equivalences={collectRecipeEquivalences(data.freezerMeals)} onAssignRecipeStock={onAssignRecipeStock} onIgnoreRecipeCost={onIgnoreRecipeCost} onSaveProductPrice={onSaveProductPrice} recipeCostContext={recipeCostContext} fileUrls={fileUrls} onBack={() => { onSelect(null); setPlanning(null); }} onCook={cook}
+          <RecipeDetail meal={selected} equivalences={collectRecipeEquivalences(data.freezerMeals)} onAssignRecipeStock={onAssignRecipeStock} onIgnoreRecipeCost={onIgnoreRecipeCost} onSaveProductPrice={onSaveProductPrice} recipeCostContext={recipeCostContext} fileUrls={fileUrls} onBack={() => { onSelect(null); setPlanning(null); }} onCook={cook}
             onPlan={() => setPlanning({ mealId: selected.id, cook: false })} onEdit={() => setEditor({ mode: 'edit', original: structuredClone(selected) })}
             onDelete={remove} mutable={mutable} deletionSupported={canDelete} deletable={canDelete && canDeleteRecipe(data, selected)}
             disabled={disabled} cookingDisabled={cookingDisabled} detailRef={detailRef}

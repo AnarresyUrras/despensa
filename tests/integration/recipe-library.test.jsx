@@ -64,7 +64,7 @@ describe('RECIPE-04 standalone library', () => {
   test('plans an existing zero-portion recipe and enters the same cooking mode', async () => {
     renderApp({ freezerMeals: [soup] }, 'Rezepte');
     const before = state();
-    click(button('Einplanen'));
+    click(button('Kochen planen'));
     click(button('Kochsitzung 1 – frei'));
     await waitFor(() => expect(state().cooks[0]?.mealId).toBe(soup.id));
     expect(state().stock).toEqual(before.stock);
@@ -90,4 +90,29 @@ test('shows unknown legacy status and edits recipe labels without changing physi
   await waitFor(()=>expect(state().freezerMeals.find(meal=>meal.id===frozen.id)).toMatchObject({recipeToTry:true,recipeFreezable:false}));
   expect(state().freezerMeals.find(meal=>meal.id===frozen.id)).toMatchObject({...original,recipeToTry:true,recipeFreezable:false});
   expect(within(screen.getByRole('article',{name:'Rezeptdetails'})).getByText('Nicht einfrierbar')).toBeTruthy();
+});
+
+test('only explicit recipe selection scrolls the detail into view, and selecting it again intentionally scrolls again',()=>{
+  const scroll=vi.fn();
+  const original=HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView=scroll;
+  try{
+    renderApp({freezerMeals:[soup,frozen]},'Rezepte');
+    expect(scroll).not.toHaveBeenCalled();
+    const row=screen.getByRole('button',{name:/Fictional soup/});
+    click(row);
+    expect(scroll).toHaveBeenCalledExactlyOnceWith({block:'start',inline:'nearest',behavior:'auto'});
+    expect(scroll.mock.instances[0]).toBe(screen.getByRole('article',{name:'Rezeptdetails'}));
+    expect(document.activeElement).toBe(screen.getByRole('heading',{name:'Fictional soup'}));
+    click(row);
+    expect(scroll).toHaveBeenCalledTimes(2);
+    type(screen.getByRole('textbox',{name:'Rezept suchen…'}),'frozen');
+    expect(scroll).toHaveBeenCalledTimes(2);
+    click(screen.getByRole('button',{name:/Fictional frozen recipe/}));
+    expect(scroll).toHaveBeenCalledTimes(3);
+    click(button('Rezept bearbeiten'));
+    expect(scroll).toHaveBeenCalledTimes(3);
+  }finally{
+    if(original)HTMLElement.prototype.scrollIntoView=original;else delete HTMLElement.prototype.scrollIntoView;
+  }
 });

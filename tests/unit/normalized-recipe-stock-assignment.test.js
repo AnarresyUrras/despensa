@@ -67,3 +67,45 @@ test('price-detail assignment uses recurring reference without a quantity or ava
   expect(changed.ingredients[0].reuseMapping).toBe(false);
   expect(()=>planRecipeStockAssignment(next,{...request,expectedIngredients:expected,reuseMapping:true})).toThrow(/geändert/u);
 });
+
+test('catalog-only association saves the real product identity and leaves availability short, preserving the seasoning variant', async () => {
+  const { recipeAvailability } = await import('../../src/features/recipes/recipeAvailability.js');
+  const fresh = { id:'product-fresh', name:'Paprika', ean:'1234567890123', packSize:500, packUnit:'g' };
+  const dry = { id:'product-spice', name:'Paprika – edelsüß', packSize:100, packUnit:'g' };
+  const input = {
+    ...data, products:[fresh,dry],
+    freezerMeals:[{...recipe, recipeIngredients:[{ name:'Paprika',qty:200,unit:'g',ignoreCost:false }, ingredients[1]]}],
+    stock:[{id:'spice-stock',productId:dry.id,name:dry.name,packSize:100,packUnit:'g',closed:5,opened:0}]
+  };
+  const original=structuredClone(input);
+  const expected=input.freezerMeals[0].recipeIngredients;
+  const command={mealId:recipe.id,index:0,expectedIngredients:expected,productId:fresh.id,reuseMapping:true};
+  const {ingredients:assigned}=planRecipeStockAssignment(input,command);
+  expect(assigned[0]).toEqual({...expected[0],productId:fresh.id,productEan:fresh.ean,reuseMapping:true});
+  expect(assigned[0]).not.toHaveProperty('stockId');
+  expect(assigned[1]).toBe(expected[1]);
+  expect(input).toEqual(original);
+  const next={...recipe,recipeIngredients:assigned};
+  expect(recipeAvailability([next],input.stock)[0]).toMatchObject({available:0,missing:200,status:'short'});
+  const future={id:'fresh-stock',productId:fresh.id,name:fresh.name,ean:fresh.ean,packSize:500,packUnit:'g',closed:1,opened:0};
+  expect(recipeAvailability([next],[...input.stock,future])[0]).toMatchObject({available:500,missing:0,status:'available'});
+  const zero={...future,closed:0};
+  expect(recipeAvailability([next],[...input.stock,zero])[0]).toMatchObject({available:0,missing:200,status:'short'});
+  expect(()=>planRecipeStockAssignment({...input,products:[dry]},command)).toThrow(/nicht mehr/);
+  expect(()=>planRecipeStockAssignment({...input,storageVersion:1},command)).toThrow(/Invalid catalog/);
+  expect(()=>planRecipeStockAssignment(input,{...command,stockId:'spice-stock'})).toThrow(/Invalid catalog/);
+  expect(()=>planRecipeStockAssignment(input,{...command,allocations:[]})).toThrow(/Invalid catalog/);
+  expect(()=>planRecipeStockAssignment(input,{...command,expectedIngredients:[]})).toThrow(/geändert/);
+
+  const linked={...input,freezerMeals:[next]};
+  expect(planRecipeStockAssignment(linked,{...command,expectedIngredients:assigned}).ingredients).toBe(assigned);
+});
+
+test('reselecting the same canonical product preserves a prior physical assignment; changing products removes that placement', () => {
+  const first=planRecipeStockAssignment(data,{...request,reuseMapping:true}).ingredients;
+  const next={...data,freezerMeals:[{...recipe,recipeIngredients:first}]};
+  const same=planRecipeStockAssignment(next,{mealId:recipe.id,index:0,expectedIngredients:first,productId:'product-a',reuseMapping:false});
+  expect(same.ingredients[0]).toMatchObject({stockId:'frozen',productId:'product-a',productEan:'0001234',reuseMapping:false});
+  const changed=planRecipeStockAssignment(next,{mealId:recipe.id,index:0,expectedIngredients:first,productId:'product-b',reuseMapping:true});
+  expect(changed.ingredients[0]).toEqual({...ingredients[0],productId:'product-b',reuseMapping:true});
+});
