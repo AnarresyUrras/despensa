@@ -19,7 +19,7 @@ BEGIN
   END LOOP;
   SELECT pg_get_constraintdef(oid) INTO STRICT c FROM pg_constraint
     WHERE conrelid='squiroo_mutation.stock_scopes'::regclass AND conname='stock_scopes_workflow_check' AND convalidated;
-  IF c IS DISTINCT FROM $check$CHECK ((workflow = ANY (ARRAY['create_normalized_manual_stock'::text, 'create_existing_normalized_stock'::text, 'edit_normalized_stock'::text, 'delete_normalized_stock'::text, 'adjust_normalized_closed_stock'::text, 'move_normalized_pantry_stock'::text, 'move_normalized_stock_to_freezer'::text, 'assign_normalized_recipe_stock'::text, 'mutate_normalized_recipe'::text, 'mutate_normalized_catalog_offer'::text])))$check$ THEN
+  IF c IS DISTINCT FROM $check$CHECK ((workflow = ANY (ARRAY['create_normalized_manual_stock'::text, 'create_existing_normalized_stock'::text, 'edit_normalized_stock'::text, 'delete_normalized_stock'::text, 'adjust_normalized_closed_stock'::text, 'move_normalized_pantry_stock'::text, 'move_normalized_stock_to_freezer'::text, 'assign_normalized_recipe_stock'::text, 'mutate_normalized_recipe'::text, 'mutate_normalized_catalog_offer'::text, 'register_normalized_purchase'::text, 'confirm_normalized_recipe_purchase'::text, 'correct_normalized_purchase_packages'::text, 'void_normalized_expense'::text])))$check$ THEN
     RAISE EXCEPTION 'Unexpected transfer scope constraint';
   END IF;
   FOREACH f IN ARRAY ARRAY['move_normalized_pantry_stock','move_normalized_stock_to_freezer'] LOOP

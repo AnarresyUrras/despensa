@@ -301,3 +301,28 @@ bearer link drain; explicit old queue recovery policy; retirement transaction
 and account closure coordination. The user's requirement for a fresh login
 after rejoin remains enforced by the session floor; it is not a claim that
 downloaded/cached data can be erased remotely.
+
+### Strict purchase and accounting extension (staged, inactive)
+
+Migration `20270315_household_strict_purchase_cutoff.sql` expands the same
+private, dormant typed scope from ten to fourteen routes, covering receipt and
+delivery-invoice purchase registration, recipe-shortage purchase confirmation,
+historical package correction, and accounting-only or stock-adjusting expense
+void. No business calculation, receipt format, historical values, privileges,
+or public signature are changed. Registration deliberately retains its original
+`p_purchase` argument and exact replay receipt shape (no synthetic replay flag).
+The other three routes preserve their existing replay flag.
+
+Exact source fingerprints, security definer status, ownership, configuration,
+ACLs and single lock anchors are checked, as are the previous ten-route constraint
+and both gateway definitions. The migration locks both empty scope registries;
+it refuses to expand an active marker or adopt any old operation. Nothing
+activates strict mode. Unmarked households continue the original transport.
+The prior unscoped receipt cannot be claimed even through the typed gateway.
+
+Disposable SQL and real Auth CI fixtures cover all four routes, paid amount and
+physical stock invariants, package correction and stale snapshot rejection,
+cart reconciliation, exact receipt replay, accounting void preservation, foreign
+membership and retired-session rejection, isolated unmarked home compatibility,
+and zero fixture residue. Physical-device operation and production activation
+are not tested or authorized by this staging work.
