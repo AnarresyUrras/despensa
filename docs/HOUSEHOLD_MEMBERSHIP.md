@@ -349,3 +349,34 @@ covers five actual writes, creation direct denial and scoped input validation;
 the complete batch creation uses the shared helper available in full CI.
 The cooking lifecycle still has separate shared aliases, plans, and write paths
 and must not be regarded as a complete strict revocation boundary yet.
+
+### Strict cooking and meal-plan extension (staged, inactive)
+
+Migration `20270317_household_strict_cooking_cutoff.sql` expands the same
+twenty-route private typed scope to twenty-six: set cooking slot, complete cooking,
+recook, dated meal plan reservation, due-plan completion, and old completed
+history cleanup. The two public cooking wrappers are fingerprinted unchanged;
+their shared private INVOKER helper verifies the exact route-specific marker
+after the original household lock and before opening the V2 transaction. Its
+two existing action names map only to their corresponding normalized route names.
+The original session, payload validation, receipts, paid/stock records,
+ownership/configuration/function privileges and unmarked home compatibility
+are preserved. The other four exact definer bodies receive the same guard.
+
+No registry activation, new grants, or data writes. Migration requires both
+registries dormant and verifies all prior fingerprints. Legacy cooking aliases
+still require the independently private V2 transaction marker to mutate the
+normalized storage; the hosted real Auth test rejects a forged opt-in flag.
+Legacy `complete_meal_plan` similarly relies on V2 row-write authorization
+for quantity and movement changes; legacy read surfaces and other settings,
+location, recommendation and notification paths are separate remaining scope.
+The existing private gateway continues rejecting receipt adoption.
+
+Disposable SQL covers measured cooking, recook, eligible due deduction, and
+all six scoped receipts/replays, including stale plan rollback. The partial local
+PostgreSQL stack verifies the exact migration, four actual plan mutations
+(including due completion), both shared-helper wrappers rejecting unscoped
+valid requests and scoped payload validation; it lacks the full cooking
+business helper, so the two actual measured cooking writes are reserved
+for full isolated CI. Real Auth test additionally covers fresh/old session,
+foreign households, future plan no-op, history cleanup, and marker privacy.
