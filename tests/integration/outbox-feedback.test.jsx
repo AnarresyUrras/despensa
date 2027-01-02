@@ -65,6 +65,16 @@ test('requires a localized confirmation before discarding a conflicted operation
   }
 });
 
+test('shows only a quarantined count, without exposing, retrying or discarding old operations', async () => {
+  const retry = vi.fn(), discard = vi.fn();
+  render(<OutboxReview t={i18n.forLocale('en').t} read={async () => []} readQuarantined={async () => 2} retry={retry} discard={discard} version={1}/>);
+  const region = await screen.findByRole('region', { name: 'Synchronization' });
+  expect(region.textContent).toContain('2 local actions from a previous or unidentified membership');
+  expect(within(region).queryByRole('button')).toBeNull();
+  expect(retry).not.toHaveBeenCalled();
+  expect(discard).not.toHaveBeenCalled();
+});
+
 const manualConflict = (code, extra = {}) => ({
   ...record('conflict'), revision: 2, attempts: 1,
   payload: { rpc: 'create_normalized_manual_stock', request: { name: 'Fictional pepper' } },

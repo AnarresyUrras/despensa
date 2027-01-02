@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {test,expect,signIn,nav} from './fixture.mjs';
-import {v2ApiUrl} from './environment.mjs';
+import {workflowEndpoint,matchesWorkflowRequest} from './workflow-request.mjs';
 import {prepareFlyerForm,syntheticFlyer,confirmFlyerLayout} from '../fixtures/flyer.mjs';
 const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
 test('authenticated V2 compares a reviewed flyer against corrected paid history, invalidating stale evidence without flyer writes',async({page,ownerHousehold:{a,shared},request})=>{
@@ -48,11 +48,12 @@ test('authenticated V2 compares a reviewed flyer against corrected paid history,
  await form.getByLabel('Korrigierte Packungsgröße',{exact:true}).fill('500');
  await expect(form.getByText(/1,98/u)).toBeVisible();
  // Hold the real mutation temporarily to prove the old reference is unavailable in flight.
- const endpoint=new URL('/rest/v1/rpc/correct_normalized_purchase_packages',v2ApiUrl()).href;
+ const workflow='correct_normalized_purchase_packages';
+ const endpoint=workflowEndpoint(workflow);
  let release,seen=false,heldPayloadMatches=false;
  const held=new Promise(resolve=>{release=resolve;});
  const hold=async route=>{
-   if(route.request().method()==='POST'&&!seen){
+   if(matchesWorkflowRequest(route.request(),workflow)&&!seen){
      const payload=route.request().postDataJSON();
      heldPayloadMatches=payload.p_household_id===shared.id&&payload.p_payload?.purchases?.length===1&&
        payload.p_payload.purchases[0].expected.id===purchaseId&&payload.p_payload.purchases[0].changes?.length===1&&

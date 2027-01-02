@@ -91,3 +91,12 @@ test('rejects invalid timer data and handles disabled persistence',()=>{
   expect(startCookingDraft(null,'a',meal,[],null)).toBe(false);
   expect(restoreCookingDraft(null,[meal],[])).toBeNull();
 });
+
+test('cooking drafts cannot follow a user into a different membership instance', () => {
+  const old = cookingDraftScope('project', 'user', 'home', '00000000-0000-4000-8000-000000000101');
+  const next = cookingDraftScope('project', 'user', 'home', '00000000-0000-4000-8000-000000000102');
+  expect(startCookingDraft(old, 'prior', meal, [cook], null, 1)).toBe(true);
+  expect(restoreCookingDraft(next, [meal], [cook])).toBeNull();
+  expect(restoreCookingDraft(old, [meal], [cook])?.id).toBe('prior');
+  expect(cookingDraftScope('project', 'user', 'home', 'invalid')).toBeNull();
+});

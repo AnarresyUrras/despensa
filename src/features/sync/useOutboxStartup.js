@@ -18,6 +18,7 @@ export function useOutboxStartup({
   cloudReady,
   userId,
   householdId,
+  membershipId,
   resume,
   inspect,
   wakeVersion,
@@ -51,7 +52,8 @@ export function useOutboxStartup({
     const scope = createOutboxScope(
       projectUrl,
       userId,
-      householdId
+      householdId,
+      membershipId
     );
 
     const unsubscribe = subscribeOutboxChanges(
@@ -91,6 +93,7 @@ export function useOutboxStartup({
     cloudReady,
     userId,
     householdId,
+    membershipId,
     projectUrl
   ]);
 
@@ -164,6 +167,7 @@ export function useOutboxStartup({
     cloudReady,
     userId,
     householdId,
+    membershipId,
     wakeVersion,
     blocked
   ]);

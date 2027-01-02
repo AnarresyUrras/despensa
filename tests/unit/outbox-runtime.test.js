@@ -369,6 +369,21 @@ describe('DB-02: Authenticated outbox runtime', () => {
     expect(client.rpc).not.toHaveBeenCalled();
   });
 
+  test('does not dispatch when the currently pinned membership instance was replaced', async () => {
+    const original = createOutboxScope(scope.projectScope, USER, HOUSEHOLD, '00000000-0000-4000-8000-000000000101');
+    runtime = createOutboxRuntime({ ...dependencies, scope: original });
+    await enqueue();
+    membership.mockResolvedValue({ data: { household_id: HOUSEHOLD, user_id: USER, membership_id: '00000000-0000-4000-8000-000000000102' }, error: null });
+    expect((await runtime.processNext()).outcome).toBe('authorization_required');
+    expect(client.rpc).not.toHaveBeenCalled();
+    expect((await repository.list(original)).length).toBe(1);
+    const rejoined = createOutboxScope(scope.projectScope, USER, HOUSEHOLD, '00000000-0000-4000-8000-000000000102');
+    const afterRestart = createOutboxRuntime({ ...dependencies, scope: rejoined });
+    expect((await afterRestart.processNext()).outcome).toBe('idle');
+    expect(client.rpc).not.toHaveBeenCalled();
+    expect((await repository.list(original)).length).toBe(1);
+  });
+
   test('does not dispatch an expired access token', async () => {
     await enqueue();
 

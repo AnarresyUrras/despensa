@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, signIn, nav } from './fixture.mjs';
-import { v2ApiUrl } from './environment.mjs';
+import { workflowEndpoint, matchesWorkflowRequest } from './workflow-request.mjs';
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 
@@ -17,7 +17,8 @@ async function editor(page, name) {
 
 test('two browser stock editors cannot overwrite a confirmed peer edit with a stale outbox write', async ({ page, browser, contextOptions, pairedHousehold: households }) => {
   const { a, b, shared } = households;
-  const endpoint = new URL('/rest/v1/rpc/edit_normalized_stock', v2ApiUrl()).href;
+  const workflow = 'edit_normalized_stock';
+  const endpoint = workflowEndpoint(workflow);
   const name = 'Fixture concurrent stock';
   const peerContext = await browser.newContext({ ...contextOptions, baseURL: test.info().project.use.baseURL });
   let release;
@@ -50,7 +51,7 @@ test('two browser stock editors cannot overwrite a confirmed peer edit with a st
 
     let staleRequest;
     await page.route(endpoint, async route => {
-      if (route.request().method() !== 'POST' || staleRequest) return route.fallback();
+      if (!matchesWorkflowRequest(route.request(), workflow) || staleRequest) return route.fallback();
       staleRequest = route.request().postDataJSON();
       await held;
       return route.fallback();
@@ -61,13 +62,12 @@ test('two browser stock editors cannot overwrite a confirmed peer edit with a st
     expect(staleRequest.p_payload.expected.closed).toBe(2);
 
     await theirs.fill('4');
-    const response = peer.waitForResponse(reply => reply.url() === endpoint && reply.request().method() === 'POST');
+    const response = peer.waitForResponse(reply => matchesWorkflowRequest(reply.request(), workflow));
     await button(peerEditor, 'Speichern').click();
     expect((await response).ok()).toBe(true);
     await expect(theirs).toHaveCount(0);
 
-    const rejected = page.waitForResponse(reply => reply.url() === endpoint &&
-      reply.request().method() === 'POST' && reply.request().postDataJSON().p_operation_id === staleRequest.p_operation_id);
+    const rejected = page.waitForResponse(reply => matchesWorkflowRequest(reply.request(), workflow) && reply.request().postDataJSON().p_operation_id === staleRequest.p_operation_id);
     release();
     expect(await (await rejected).json()).toMatchObject({ code: 'PT409' });
     const outbox = page.getByRole('region', { name: 'Synchronisierung', exact: true });
@@ -111,7 +111,8 @@ test('a concurrent recipe edit conflicts rather than replacing peer metadata, an
     name: original, ingredients: [], recipeServings: 2, recipeSteps: ['Mix.']
   } }, id);
   await rpc(households, 'set_normalized_cooking_slot', { slot: 1, mealId: id, expected: null });
-  const endpoint = new URL('/rest/v1/rpc/mutate_normalized_recipe', v2ApiUrl()).href;
+  const workflow = 'mutate_normalized_recipe';
+  const endpoint = workflowEndpoint(workflow);
   const peerContext = await browser.newContext({ ...contextOptions, baseURL: test.info().project.use.baseURL });
   let release;
   const held = new Promise(resolve => { release = resolve; });
@@ -129,7 +130,7 @@ test('a concurrent recipe edit conflicts rather than replacing peer metadata, an
     await open(peer, b);
     let stale;
     await page.route(endpoint, async route => {
-      if (route.request().method() !== 'POST' || stale) return route.fallback();
+      if (!matchesWorkflowRequest(route.request(), workflow) || stale) return route.fallback();
       stale = route.request().postDataJSON();
       await held;
       return route.fallback();
@@ -139,11 +140,11 @@ test('a concurrent recipe edit conflicts rather than replacing peer metadata, an
     await expect.poll(() => Boolean(stale), { timeout: 15000 }).toBe(true);
     expect(stale.p_payload.expected.name).toBe(original);
     await peer.getByLabel('Name des Rezepts', { exact: true }).fill('Fixture winning recipe');
-    const peerResponse = peer.waitForResponse(r => r.url() === endpoint && r.request().method() === 'POST');
+    const peerResponse = peer.waitForResponse(r => matchesWorkflowRequest(r.request(), workflow));
     await button(peer, 'Speichern').click();
     expect((await peerResponse).ok()).toBe(true);
     await expect.poll(() => readItem(households, 'meal', id)).toMatchObject({ name: 'Fixture winning recipe' });
-    const rejected = page.waitForResponse(r => r.url() === endpoint && r.request().method() === 'POST' &&
+    const rejected = page.waitForResponse(r => matchesWorkflowRequest(r.request(), workflow) &&
       r.request().postDataJSON().p_operation_id === stale.p_operation_id);
     release();
     expect(await (await rejected).json()).toMatchObject({ code: 'PT409' });

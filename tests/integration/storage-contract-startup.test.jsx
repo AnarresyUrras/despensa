@@ -5,7 +5,7 @@ import { defaultCategories, emptyData, fromRows, KINDS, KEY_BY_KIND, normalize, 
 import { i18n } from '../../src/i18n/index.js';
 import { getHouseholdCacheKey } from '../../src/services/localCache.js';
 
-const { client } = vi.hoisted(() => ({ client: { rpc: vi.fn(), from: vi.fn(), channel: vi.fn(), removeChannel: vi.fn() } }));
+const { client } = vi.hoisted(() => ({ client: { auth: { getUser: vi.fn() }, rpc: vi.fn(), from: vi.fn(), channel: vi.fn(), removeChannel: vi.fn() } }));
 vi.mock('../../src/services/supabaseClient.js', () => ({ supabase: client, initialAuthCallback: null, markAuthCallbackHandled: vi.fn() }));
 const householdId = 'fictional-household';
 const userId = 'fictional-user';
@@ -24,9 +24,11 @@ const v2Rows = [
   { id: 'stock-v2', kind: 'stock', data: { id: 'stock-v2', productId: product, locationId: loc,
     closed: 3, opened: 1, openedRemaining: 150, min: 2 }, seq: 3 }
 ].map(row => ({ ...row, household_id: otherHousehold }));
-let pageRead, itemUpsert, legacyUpsert, legacyRead, shoppingRead, callbacks, statusCallback;
+const instanceId = '00000000-0000-4000-8000-000000000101';
+const newInstanceId = '00000000-0000-4000-8000-000000000102';
+let pageRead, itemUpsert, legacyUpsert, legacyRead, shoppingRead, membershipRead, callbacks, statusCallback;
 
-function setup(gate = true, normalizedStorageEnabled = false, mixedStorageEnabled = false, translator) {
+function setup(gate = true, normalizedStorageEnabled = false, mixedStorageEnabled = false, translator, privateRealtimeEnabled = false) {
   const ref = current => ({ current });
   const deps = {
     activeUserRef: ref(userId), sessionEpochRef: ref(1),
@@ -34,7 +36,7 @@ function setup(gate = true, normalizedStorageEnabled = false, mixedStorageEnable
     cacheKeyRef: ref(null), dataRef: ref(emptyData()), adjustmentReadRef: ref(null),
     resetHouseholdUi: vi.fn(), setMessage: vi.fn(),
     normalize, emptyData, defaultCategories, toRows, fromRows, KINDS, KEY_BY_KIND, CLIENT_ID: 'fictional-client',
-    storageContractGateEnabled: gate, normalizedStorageEnabled, mixedStorageEnabled, t: translator,
+    storageContractGateEnabled: gate, normalizedStorageEnabled, mixedStorageEnabled, t: translator, privateRealtimeEnabled,
     canReloadOutbox: vi.fn(() => true),
     commit: vi.fn(data => { deps.dataRef.current = data; return true; })
   };
@@ -46,6 +48,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   client.rpc.mockReset().mockResolvedValue(ready);
+  client.auth.getUser.mockResolvedValue({ data: { user: { id: userId } }, error: null });
+  membershipRead = vi.fn(async hid => ({ data: { household_id: hid, user_id: userId, membership_id: instanceId }, error: null }));
   pageRead = vi.fn(async cursor => ({
     data: categories.map((data, i) => ({ id: data.id, kind: 'cat', data, seq: i + 1 }))
       .filter(row => !cursor || row.id > cursor).sort((a,b) => a.id < b.id ? -1 : 1),
@@ -64,12 +68,12 @@ beforeEach(() => {
       abortSignal: () => query,
       select: () => query, eq: (key, value) => {
         if (key === 'kind') shopping = value === 'shopping';
-        else hid = value;
+        else if (key !== 'user_id') hid = value;
         return query;
       }, gt: (_key, value) => { cursor = value; return query; },
       limit: () => query, order: () => query,
       then: (resolve, reject) => (shopping ? shoppingRead(hid) : pageRead(cursor, hid)).then(resolve, reject),
-      maybeSingle: legacyRead,
+      maybeSingle: () => table === 'household_members' ? membershipRead(hid) : legacyRead(),
       upsert: table === 'household_items' ? itemUpsert : legacyUpsert
     };
     return query;
@@ -537,5 +541,76 @@ describe('v2 shopping recovery without a realtime notification', () => {
       visibility.mockRestore();
       online.mockRestore();
     }
+  });
+});
+
+
+describe('private membership-instance V2 transport', () => {
+  async function privateLoad() {
+    client.rpc.mockResolvedValue(upgraded);
+    pageRead.mockImplementation(async cursor => ({ data: cursor ? [] : v2Rows, error: null }));
+    const hook = setup(true, true, false, undefined, true);
+    await hook.load(otherHousehold);
+    expect(hook.result.current.cloudReady).toBe(true);
+    expect(hook.result.current.captureScope().membershipId).toBe(instanceId);
+    expect(client.channel).toHaveBeenCalledExactlyOnceWith('household-sync:' + instanceId, { config: { private: true } });
+    expect(Object.keys(callbacks)).toEqual(['invalidate']);
+    return hook;
+  }
+
+  test('only subscribes to the private membership topic; an invalidation reloads RLS rows, never applies its payload', async () => {
+    const { result, deps } = await privateLoad();
+    const scope = result.current.captureScope();
+    const changed = { ...v2Rows[2], data: { ...v2Rows[2].data, closed: 7 } };
+    pageRead.mockImplementation(async cursor => ({ data: cursor ? [] : [...v2Rows.slice(0, 2), changed], error: null }));
+    await act(async () => callbacks.invalidate({ payload: { closed: 999, household_id: 'other' } }));
+    await waitFor(() => expect(deps.dataRef.current.stock).toEqual([changed.data]));
+    expect(result.current.isCurrentScope(scope)).toBe(true);
+    expect(client.channel).toHaveBeenCalledTimes(1);
+  });
+
+  test('foreground rechecks even while the coordinator is busy and clears revoked household data', async () => {
+    const { result, deps } = await privateLoad();
+    const scope = result.current.captureScope();
+    deps.canReloadOutbox.mockReturnValue(false);
+    membershipRead.mockResolvedValue({ data: null, error: null });
+    await act(async () => window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(result.current.cloudReady).toBe(false));
+    expect(result.current.isOutboxScope(scope)).toBe(false);
+    expect(deps.dataRef.current.stock).toEqual([]);
+    expect(deps.resetHouseholdUi).toHaveBeenLastCalledWith({ preserveTab: true });
+    expect(client.removeChannel).toHaveBeenCalledTimes(1);
+  });
+
+  test('a rejoined membership cannot reopen the prior in-memory scope on reconnect or manual reload', async () => {
+    const { result, deps, load } = await privateLoad();
+    const old = result.current.captureScope();
+    await act(async () => statusCallback('CHANNEL_ERROR'));
+    membershipRead.mockResolvedValue({ data: { household_id: otherHousehold, user_id: userId, membership_id: newInstanceId }, error: null });
+    await act(async () => statusCallback('SUBSCRIBED'));
+    await waitFor(() => expect(deps.dataRef.current.stock).toEqual([]));
+    expect(result.current.cloudReady).toBe(false);
+    await load(otherHousehold);
+    expect(result.current.isCurrentScope(old)).toBe(false);
+    expect(result.current.cloudReady).toBe(false);
+    expect(client.channel).not.toHaveBeenCalledWith('household-sync:' + newInstanceId, expect.anything());
+  });
+
+  test.each([{ data: null, error: null }, { data: { household_id: otherHousehold, user_id: userId }, error: null }, { data: null, error: { code: 'network' } }])('never falls back to public changes when membership identity is missing or unconfirmed', async response => {
+    client.rpc.mockResolvedValue(upgraded);
+    membershipRead.mockResolvedValue(response);
+    const { result, load } = setup(true, true, false, undefined, true);
+    await load(otherHousehold);
+    expect(result.current.cloudReady).toBe(false);
+    expect(client.channel).not.toHaveBeenCalled();
+    expect(pageRead).not.toHaveBeenCalled();
+  });
+
+  test('legacy mode keeps existing subscription even when the flag is enabled', async () => {
+    const { result, load } = setup(true, false, true, undefined, true);
+    await load();
+    expect(result.current.cloudReady).toBe(true);
+    expect(client.channel).toHaveBeenCalledExactlyOnceWith('items-' + householdId);
+    expect(membershipRead).not.toHaveBeenCalled();
   });
 });

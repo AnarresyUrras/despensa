@@ -18,7 +18,8 @@ const retryableKinds = new Set([
 const authCodes = new Set([
   'PGRST301',
   'PGRST302',
-  'PGRST303'
+  'PGRST303',
+  'MEMBERSHIP_SCOPE_UNCONFIRMED'
 ]);
 
 const transientCodes = new Set([

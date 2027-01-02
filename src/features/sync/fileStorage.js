@@ -96,6 +96,7 @@ export function createFileStorage({
       return prepareDurableFiles({
         draft,
         householdId: action.scope.hid,
+        membershipId: action.scope.membershipId,
         isCurrent: () => currentFileAction(action),
         originalPhoto,
         originalPdf

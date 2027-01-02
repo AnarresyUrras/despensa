@@ -1,9 +1,9 @@
 import { test, expect, signIn, nav } from './fixture.mjs';
-import { v2ApiUrl } from './environment.mjs';
+import { workflowEndpoint, matchesWorkflowRequest } from './workflow-request.mjs';
 
 const workflow = 'add_normalized_manual_shopping_item';
 const itemName = 'Fictional reconnect oats';
-const endpoint = new URL('/rest/v1/rpc/' + workflow, v2ApiUrl()).href;
+const endpoint = workflowEndpoint(workflow);
 
 test('a committed shopping write with a lost reply is replayed exactly once after reconnect', async ({ page, browser, context, contextOptions, pairedHousehold: households }) => {
   const { a, b, shared } = households;
@@ -24,7 +24,7 @@ test('a committed shopping write with a lost reply is replayed exactly once afte
 
     await page.route(endpoint, async route => {
       const request = route.request();
-      if (request.method() !== 'POST') return route.fallback();
+      if (!matchesWorkflowRequest(request, workflow)) return route.fallback();
       const payload = request.postDataJSON();
       requests.push(payload?.p_operation_id);
       if (requests.length !== 1) return route.fallback();
@@ -65,8 +65,7 @@ test('a committed shopping write with a lost reply is replayed exactly once afte
     await expect(page.locator('[data-sync-state]')).not.toHaveText('Synchronisiert');
     expect(requests).toEqual([committed.operationId]);
 
-    const replayResponse = page.waitForResponse(response => response.url() === endpoint &&
-      response.request().method() === 'POST' && response.request().postDataJSON()?.p_operation_id === committed.operationId,
+    const replayResponse = page.waitForResponse(response => matchesWorkflowRequest(response.request(), workflow) && response.request().postDataJSON()?.p_operation_id === committed.operationId,
     { timeout: 30000 });
     await context.setOffline(false);
     const replay = await replayResponse;

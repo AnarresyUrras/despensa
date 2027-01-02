@@ -40,13 +40,16 @@ test('the setup keeps the entered invitation code literal and invokes the origin
   expect(join).toHaveBeenCalledOnce();
 });
 
-test('household settings preserve the invitation reveal guard and user-entered name', () => {
+test('household settings preserve the invitation reveal guard and user-entered name', async () => {
   const home = Object.freeze({ id: 'fictional-home', name: 'User home {name}', join_code: 'FICTIONAL-123' });
-  render(<HouseholdSettings t={t} cloudEnabled signedIn household={home}/>);
+  const client = { rpc: vi.fn(async name => ({ data: name === 'get_household_invitation'
+    ? { role: 'owner', code: home.join_code, revision: '00000000-0000-4000-8000-000000000001' }
+    : { enabled: false, verified: true } })) };
+  render(<HouseholdSettings t={t} cloudEnabled signedIn household={home} client={client}/>);
   expect(screen.getByRole('heading', { name: 'Ajustes' })).toBeTruthy();
   expect(screen.getByText(home.name)).toBeTruthy();
   expect(screen.queryByText(home.join_code)).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Mostrar código' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Mostrar código' }));
   expect(screen.getByText(home.join_code)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Einladungscode verbergen' }));
   expect(screen.queryByText(home.join_code)).toBeNull();

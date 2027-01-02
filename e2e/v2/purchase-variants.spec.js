@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, signIn, nav } from './fixture.mjs';
-import { v2ApiUrl } from './environment.mjs';
+import { workflowEndpoint, matchesWorkflowRequest } from './workflow-request.mjs';
 
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const label = (scope, name) => scope.getByLabel(name, { exact: true });
@@ -226,7 +226,8 @@ test('two accounts cannot both void the same purchase and overwrite the confirme
     await expect(card.getByRole('spinbutton')).toHaveCount(1);
     return card;
   };
-  const endpoint = new URL('/rest/v1/rpc/void_normalized_expense', v2ApiUrl()).href;
+  const workflow = 'void_normalized_expense';
+  const endpoint = workflowEndpoint(workflow);
   const peerContext = await browser.newContext({ ...contextOptions, baseURL: test.info().project.use.baseURL });
   let release;
   const held = new Promise(resolve => { release = resolve; });
@@ -238,7 +239,7 @@ test('two accounts cannot both void the same purchase and overwrite the confirme
     const theirs = await correction(peer);
     let stale;
     await page.route(endpoint, async route => {
-      if (route.request().method() !== 'POST' || stale) return route.fallback();
+      if (!matchesWorkflowRequest(route.request(), workflow) || stale) return route.fallback();
       stale = route.request().postDataJSON();
       await held;
       return route.fallback();
@@ -248,11 +249,11 @@ test('two accounts cannot both void the same purchase and overwrite the confirme
     await expect.poll(() => Boolean(stale), { timeout: 15000 }).toBe(true);
     expect(stale.p_payload.stockAdjustments[0].expected.closed).toBe(5);
     await theirs.getByRole('spinbutton').fill('4');
-    const confirmed = peer.waitForResponse(r => r.url() === endpoint && r.request().method() === 'POST');
+    const confirmed = peer.waitForResponse(r => matchesWorkflowRequest(r.request(), workflow));
     await button(theirs, 'Ausgabe stornieren und Bestand korrigieren').click();
     expect((await confirmed).ok()).toBe(true);
     await expect(history(peer).getByRole('status')).toHaveText('Storniert');
-    const rejected = page.waitForResponse(r => r.url() === endpoint && r.request().method() === 'POST' &&
+    const rejected = page.waitForResponse(r => matchesWorkflowRequest(r.request(), workflow) &&
       r.request().postDataJSON().p_operation_id === stale.p_operation_id);
     release();
     expect(await (await rejected).json()).toMatchObject({ code: 'PT409' });

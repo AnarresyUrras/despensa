@@ -33,7 +33,8 @@ export function createOperationAdmission({
   const owner = createOutboxScope(
     scope.projectScope,
     scope.userId,
-    scope.householdId
+    scope.householdId,
+    scope.membershipId
   );
 
   const scopeKey = outboxScopeKey(owner);

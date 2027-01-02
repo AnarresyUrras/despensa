@@ -71,6 +71,7 @@ function RecipeDraft({record,t}){
 
 export function OutboxReview({
   read,
+  readQuarantined,
   retry,
   discard,
   version,
@@ -80,21 +81,23 @@ export function OutboxReview({
 }) {
   const { t } = useAppLocale(translator);
   const [records, setRecords] = useState([]);
+  const [quarantined, setQuarantined] = useState(0);
   const [unavailable, setUnavailable] = useState(false);
   const [readRevision, setReadRevision] = useState(0);
 
-  const readLatest = useEffectEvent(() => read());
+  const readLatest = useEffectEvent(() => Promise.all([read(), readQuarantined?.() ?? 0]));
 
   useEffect(() => {
     let active = true;
 
     async function inspect() {
       try {
-        const result = await readLatest();
+        const [result, count] = await readLatest();
 
         if (!active) return;
 
         setRecords(unfinishedOperations(result));
+        setQuarantined(count);
         setUnavailable(false);
       } catch {
         if (active) setUnavailable(true);
@@ -117,7 +120,8 @@ export function OutboxReview({
     );
   }
 
-  if (!records.length) return null;
+  const quarantineNotice = quarantined > 0 ? <p role="status">{t('sync.review.quarantined', { count: quarantined })}</p> : null;
+  if (!records.length) return quarantineNotice ? <section className="notice outbox-review" id={panelId} tabIndex={panelId?-1:undefined} aria-label={t('sync.review.heading')}>{quarantineNotice}</section> : null;
 
   const head = records[0];
   const conflictKey = conflictMessageKey(head);
@@ -149,6 +153,7 @@ export function OutboxReview({
 
   return (
     <section className="notice outbox-review" id={panelId} tabIndex={panelId?-1:undefined} aria-label={t('sync.review.heading')}>
+      {quarantineNotice}
       <p role="status">
         <strong>{t('sync.pendingOperations', { count: records.length })}</strong>
       </p>

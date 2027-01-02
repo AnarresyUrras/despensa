@@ -13,6 +13,7 @@ import {
 import { getHouseholdCacheKey, readCache } from '../../services/localCache.js';
 import { loadHouseholdPages, shoppingNeedsRefresh, waitForCloudSubscription } from '../../services/cloudPagination.js';
 import { fetchHouseholdStorageContract } from '../../services/storageContract.js';
+import { privateMembershipChannel, readMembershipInstance } from '../../services/membershipInstance.js';
 import { readStorageSnapshot } from '../../domain/storageSnapshot.js';
 import { isNormalizedStorageRow } from '../../domain/normalizedHousehold.js';
 
@@ -43,6 +44,7 @@ export function useCloudSync({
   storageContractGateEnabled: gateRequested = false,
   mixedStorageEnabled = false,
   normalizedStorageEnabled = false,
+  privateRealtimeEnabled = false,
   canReloadOutbox = () => true,
   reconnectVersion = 0
 }) {
@@ -55,6 +57,12 @@ export function useCloudSync({
   const cancelLoadSubscriptionRef = useRef(null);
   const cancelNormalizedRefreshRef = useRef(null);
   const readyRef = useRef(false);
+  const privateMembershipRef = useRef(null);
+  const [privateMembershipId, setPrivateMembershipId] = useState(null);
+  // Pin across household reloads, including automatic reconnect. This is an
+  // in-memory guard only, not a durable outbox migration. The option must stay
+  // disabled in production until the following persistent-scope cutover.
+  const membershipPinsRef = useRef(new Map());
   const offlineSnapshotRef = useRef(null);
   const gatedOfflineScopeRef = useRef(null);
   const gatedReconnectTimerRef = useRef(null);
@@ -107,7 +115,8 @@ export function useCloudSync({
       userId: activeUserRef.current,
       hid: hidRef.current,
       epoch: sessionEpochRef.current,
-      loadEpoch: loadEpochRef.current
+      loadEpoch: loadEpochRef.current,
+      ...(privateMembershipRef.current ? { membershipId: privateMembershipRef.current } : {})
     };
   }
 
@@ -116,11 +125,14 @@ export function useCloudSync({
       !!scope.userId && !!scope.hid && readyRef.current &&
       (!storageContractGateEnabled || navigator.onLine !== false) &&
       isCurrentSession(scope.userId, scope.epoch) &&
-      hidRef.current === scope.hid && loadEpochRef.current === scope.loadEpoch
+      hidRef.current === scope.hid && loadEpochRef.current === scope.loadEpoch &&
+      (scope.membershipId ?? null) === privateMembershipRef.current
     );
   }
 
   function removeRealtimeChannel() {
+    privateMembershipRef.current = null;
+    setPrivateMembershipId(null);
     offlineSnapshotRef.current = null;
     gatedOfflineScopeRef.current = null;
     clearTimeout(gatedReconnectTimerRef.current);
@@ -136,6 +148,21 @@ export function useCloudSync({
     const channel = channelRef.current;
     channelRef.current = null;
     if (channel) supabase?.removeChannel(channel);
+  }
+
+  function closePrivateAccess(scope, message) {
+    if (!scope.membershipId || !isCurrentSession(scope.userId, scope.epoch) ||
+        hidRef.current !== scope.hid || loadEpochRef.current !== scope.loadEpoch ||
+        privateMembershipRef.current !== scope.membershipId) return;
+    readyRef.current = false;
+    cacheKeyRef.current = null;
+    ++loadEpochRef.current;
+    removeRealtimeChannel();
+    resetHouseholdUi({ preserveTab: true });
+    commit(emptyData());
+    setCloudReady(false);
+    setCloudLoading(false);
+    setMessage(message);
   }
 
   function suspendLegacySync(message) {
@@ -276,6 +303,23 @@ export function useCloudSync({
     const key = getHouseholdCacheKey(userId, hid);
 
     let verifiedStorageVersion = null;
+    const pinKey = JSON.stringify([userId, hid]);
+    async function verifyPrivateMembership(stillCurrent = isCurrentLoad) {
+      if (!privateRealtimeEnabled || verifiedStorageVersion !== 2) return stillCurrent();
+      const verified = await readMembershipInstance(supabase, hid, userId);
+      if (!stillCurrent()) return false;
+      if (verified.status !== 'ready') {
+        throw new Error(t(verified.status === 'lost' ? 'sync.cloud.membershipLost' : 'sync.cloud.accessUnconfirmed'));
+      }
+      const previous = membershipPinsRef.current.get(pinKey);
+      if (previous && previous !== verified.membershipId) {
+        throw new Error(t('sync.cloud.membershipLost'));
+      }
+      membershipPinsRef.current.set(pinKey, verified.membershipId);
+      privateMembershipRef.current = verified.membershipId;
+      setPrivateMembershipId(verified.membershipId);
+      return true;
+    }
     async function verifyStorageContract() {
       if (!storageContractGateEnabled) {
         if (normalizedStorageEnabled) throw new Error('Normalized storage requires the contract gate');
@@ -288,7 +332,7 @@ export function useCloudSync({
           throw new Error(t('sync.cloud.contractDuringLoad'));
         }
         verifiedStorageVersion = contract.version;
-        return true;
+        return verifyPrivateMembership();
       }
       if (contract.status === 'paused') throw new Error(t('sync.cloud.maintenance'));
       if (contract.status === 'unsupported') throw new Error(t('sync.cloud.unsupported'));
@@ -427,6 +471,7 @@ export function useCloudSync({
         before.householdId === hid;
       try {
         if (!stillCurrent()) return;
+        if (!await verifyPrivateMembership(stillCurrent)) return;
         const contract = await fetchHouseholdStorageContract(supabase, hid, [2]);
         if (!stillCurrent()) return;
         if (contract.status !== 'ready') {
@@ -440,7 +485,7 @@ export function useCloudSync({
         if (!rows || !stillCurrent()) return;
         const next = readStorageSnapshot(rows, hid, 2);
         const confirmed = await fetchHouseholdStorageContract(supabase, hid, [2]);
-        if (!stillCurrent()) return;
+        if (!stillCurrent() || !await verifyPrivateMembership(stillCurrent)) return;
         if (confirmed.status !== 'ready' || commit(next, { replaceRows: rows }) !== true) {
           void loadCloud(hid, userId, { preserveTab: true });
         }
@@ -460,8 +505,13 @@ export function useCloudSync({
     };
 
     try {
-      const channel = supabase
-        .channel('items-' + hid)
+      const channel = privateRealtimeEnabled && useNormalizedStorage
+        ? privateMembershipChannel(supabase, privateMembershipRef.current, () => {
+          if (!isCurrentLoad()) return;
+          advanceRevision();
+          if (readyRef.current) queueNormalizedRefresh();
+        })
+        : supabase.channel('items-' + hid)
         .on('postgres_changes', {
           event: '*', schema: 'public', table: 'household_items', filter: `household_id=eq.${hid}`
         }, p => {
@@ -633,6 +683,38 @@ export function useCloudSync({
     }
   }
 
+  const verifyForegroundMembership = useEffectEvent(async () => {
+    const scope = captureScope();
+    if (!scope.membershipId || !isCurrentScope(scope) || navigator.onLine === false ||
+        document.visibilityState !== 'visible') return;
+    const result = await readMembershipInstance(supabase, scope.hid, scope.userId);
+    if (!isCurrentScope(scope)) return;
+    if (result.status !== 'ready' || result.membershipId !== scope.membershipId) {
+      closePrivateAccess(scope, t(result.status === 'unavailable' ? 'sync.cloud.accessUnconfirmed' : 'sync.cloud.membershipLost'));
+    }
+  });
+
+  // A retired instance will not receive future notifications. Probes cannot
+  // depend on a message from that channel, or on an idle write coordinator.
+  useEffect(() => {
+    if (!supabase || !privateRealtimeEnabled || !cloudReady) return;
+    let checking = false;
+    async function check() {
+      if (checking) return;
+      checking = true;
+      try { await verifyForegroundMembership(); }
+      finally { checking = false; }
+    }
+    const timer = window.setInterval(check, SHOPPING_REFRESH_INTERVAL_MS);
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [privateRealtimeEnabled, cloudReady]);
+
   const refreshShopping = useEffectEvent(async signal => {
     const scope = captureScope();
     const before = dataRef.current;
@@ -655,6 +737,14 @@ export function useCloudSync({
 
       const next = readStorageSnapshot(rows, scope.hid, 2);
       const confirmed = await fetchHouseholdStorageContract(supabase, scope.hid, [2], { signal });
+      if (scope.membershipId && stillCurrent()) {
+        const membership = await readMembershipInstance(supabase, scope.hid, scope.userId);
+        if (!stillCurrent()) return;
+        if (membership.status !== 'ready' || membership.membershipId !== scope.membershipId) {
+          closePrivateAccess(scope, t(membership.status === 'unavailable' ? 'sync.cloud.accessUnconfirmed' : 'sync.cloud.membershipLost'));
+          return;
+        }
+      }
       if (confirmed.status === 'ready' && stillCurrent()) commit(next, { replaceRows: rows });
     } catch {
       // Keep the last confirmed state on a failed background read. Another
@@ -803,6 +893,7 @@ export function useCloudSync({
     cloudReady,
     setCloudReady,
     realtimeConfirmed,
+    privateMembershipId,
     cloudLoading,
     setCloudLoading,
     captureScope,

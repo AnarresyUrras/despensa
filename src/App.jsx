@@ -5,6 +5,7 @@ import { observePantryTransfer } from './domain/pantryStockTransfer.js';
 import { withKitchenLocationNames, withKitchenStockLocationNames } from './domain/kitchenLocationPresentation.js';
 import { isFreezerIngredient } from './domain/freezerItemType.js';
 import { supabase } from './services/supabaseClient.js';
+import { membershipSettingsClient } from './services/membershipSettingsClient.js';
 import { useAuthSession } from './features/auth/useAuthSession.js';
 import { useLogout } from './features/auth/useLogout.js';
 import { canCreateNormalizedHouseholds, useHousehold } from './features/household/useHousehold.js';
@@ -364,6 +365,10 @@ function App({ localeCatalogs } = {}) {
   const mixedStorageRequested = import.meta.env.VITE_MIXED_STORAGE_ENABLED === 'true';
   const normalizedStorageRequested = import.meta.env.VITE_NORMALIZED_STORAGE_ENABLED === 'true';
   const mixedStorageEnabled = OUTBOX_ENABLED && mixedStorageRequested;
+  // Experimental transport only for the disposable loopback test stack. A
+  // durable membership-scoped outbox and coordinated rollout are still needed.
+  const privateTransportTestEnabled = import.meta.env.VITE_PRIVATE_REALTIME_ENABLED === 'true' &&
+    import.meta.env.VITE_SUPABASE_URL === 'http://127.0.0.1:54321';
   const {
     hidRef,
     loadEpochRef,
@@ -371,6 +376,7 @@ function App({ localeCatalogs } = {}) {
     cloudReady,
     setCloudReady,
     realtimeConfirmed,
+    privateMembershipId,
     cloudLoading,
     setCloudLoading,
     captureScope,
@@ -383,6 +389,7 @@ function App({ localeCatalogs } = {}) {
     loadCloud
   } = useCloudSync({
     mixedStorageEnabled,
+    privateRealtimeEnabled: privateTransportTestEnabled,
     normalizedStorageEnabled: OUTBOX_ENABLED && normalizedStorageRequested,
     offlineSnapshotsEnabled: OUTBOX_ENABLED && (!normalizedStorageRequested || mixedStorageEnabled),
     storageContractGateEnabled: import.meta.env.VITE_STORAGE_CONTRACT_GATE_ENABLED === 'true' ||
@@ -456,7 +463,7 @@ function App({ localeCatalogs } = {}) {
     t: translateShell,
     activeUserRef, sessionEpochRef, isCurrentSession, queueRef, fileActionRef, processingRef,
     hasDurablePending: async () => {
-      if (!OUTBOX_ENABLED) return false;
+      if (!OUTBOX_ENABLED || (privateTransportTestEnabled && !privateMembershipId && !cloudReady && !offlineReady)) return false;
 
       const records = await readPendingOutbox(
         import.meta.env.VITE_SUPABASE_URL,
@@ -480,8 +487,9 @@ function App({ localeCatalogs } = {}) {
         shoppingName.trim() || purchaseForm.amount.trim() || purchaseForm.note.trim() || editing || cookPicker || pickerDay
     ),
     onSignedOut: async () => {
-      clearCookingDraft(cookingDraftScope(import.meta.env.VITE_SUPABASE_URL, session?.user?.id, household?.id));
-      try { await clearReceiptDraft(receiptDraftScope(session?.user?.id, household?.id)); } catch { /* Session still ends; local draft is scoped and expires. */ }
+      if (privateTransportTestEnabled && !privateMembershipId && !cloudReady && !offlineReady) return;
+      clearCookingDraft(cookingDraftScope(import.meta.env.VITE_SUPABASE_URL, session?.user?.id, household?.id, privateMembershipId));
+      try { await clearReceiptDraft(receiptDraftScope(session?.user?.id, household?.id, privateMembershipId)); } catch { /* Session still ends; local draft is scoped and expires. */ }
     },
     resetSessionState, setSession, setBusy, setMessage
   });
@@ -575,6 +583,7 @@ function App({ localeCatalogs } = {}) {
     cloudReady: cloudReady || offlineReady,
     userId: session?.user?.id,
     householdId: household?.id,
+    membershipId: privateMembershipId,
     projectUrl: import.meta.env.VITE_SUPABASE_URL,
     requestRefresh: coordinator.requestOutboxRefresh,
     resume: coordinator.resumeOutbox,
@@ -948,7 +957,15 @@ function App({ localeCatalogs } = {}) {
   const offersForDisplay = data.storageVersion === 2
     ? catalogView.map(product => projectedOffersById.get(product.id)).filter(Boolean) : catalogView;
 
-  const promotionRead = useActivePromotions(supabase, household?.id, session?.user?.id, data.storageVersion === 2 && cloudReady);
+  // Only the disposable private v2 client uses these guarded settings RPCs.
+  // Never turn a lost pin into an unguarded legacy client.
+  const scopedSettingsEnabled = privateTransportTestEnabled && (!cloudReady || data.storageVersion === 2 || Boolean(privateMembershipId));
+  const settingsMembership = scopedSettingsEnabled ? (cloudReady ? privateMembershipId ?? null : null) : undefined;
+  const settingsKey = JSON.stringify([session?.user?.id ?? 'local', household?.id ?? 'none', scopedSettingsEnabled ? settingsMembership : 'legacy']);
+  const settingsClient = useMemo(() => membershipSettingsClient(supabase, {
+    enabled: scopedSettingsEnabled, householdId: household?.id, membershipId: settingsMembership
+  }), [scopedSettingsEnabled, household?.id, settingsMembership]);
+  const promotionRead = useActivePromotions(settingsClient, household?.id, session?.user?.id, data.storageVersion === 2 && cloudReady);
   const confirmedPromotionData = cloudReady && confirmedData?.householdId === household?.id && confirmedData?.storageVersion === 2 && normalizedOfferRead.ready ? confirmedData : null;
   const promotionProducts = confirmedPromotionData ? projectNormalizedOffers(confirmedPromotionData.products, normalizedOfferRead.pricing) : [];
   const promotionStock = confirmedPromotionData ? selectResolvedStock(confirmedPromotionData) : [];
@@ -958,7 +975,7 @@ function App({ localeCatalogs } = {}) {
   const currentPromotions = promotionRead.ready && confirmedPromotionData
     ? promotionRows(promotionRead.items, promotionProducts, promotionStock, promotionShopping, promotionToday) : [];
   const center = useNotificationCenter({
-    client: supabase, householdId: household?.id, userId: session?.user?.id, ready: cloudReady,
+    client: supabase, consumptionClient: settingsClient, householdId: household?.id, userId: session?.user?.id, membershipId: settingsMembership, ready: cloudReady,
     enabled: tab === 'notifications', stock: displayStock, inventoryVersion: data.stock, meals: data.freezerMeals,
     activePromotions: data.storageVersion === 2 ? currentPromotions : undefined,
     offers: data.storageVersion === 2 ? (normalizedOfferRead.ready ? projectNormalizedOffers(data.products, normalizedOfferRead.pricing) : []) : data.catalog
@@ -989,7 +1006,7 @@ function App({ localeCatalogs } = {}) {
   const forecastData = confirmedPromotionData && expenseVoids.confirmed && promotionRead.ready
     ? confirmedPromotionData : null;
   const forecastContext = data.storageVersion === 2 && supabase && household?.id ? {
-    client: supabase, householdId: household.id, userId: session?.user?.id,
+    client: settingsClient, householdId: household.id, userId: session?.user?.id,
     enabled: Boolean(forecastData), pricingReady: normalizedOfferRead.ready,
     voidsReady: expenseVoids.confirmed, promotionReady: promotionRead.ready,
     pricing: normalizedOfferRead.pricing, voided: expenseVoids.ids,
@@ -1100,7 +1117,7 @@ function App({ localeCatalogs } = {}) {
   const canOpenReceipt = !receiptOpen && !cookingCompletion && !cookingDestination && !editingDisabled && !adjustmentPending &&
     (!supabase || household) && !scanTarget && !pickerDay && !cookPicker;
 
-  const receiptScope = !supabase ? 'local-demo' : receiptDraftScope(session?.user?.id, household?.id);
+  const receiptScope = !supabase ? 'local-demo' : privateTransportTestEnabled && !privateMembershipId && !cloudReady && !offlineReady ? null : receiptDraftScope(session?.user?.id, household?.id, privateMembershipId);
   useEffect(() => {
     if (!receiptScope || !canOpenReceipt || receiptResumeCheckedRef.current === receiptScope || !globalThis.indexedDB) return undefined;
     let active = true;
@@ -1123,8 +1140,8 @@ function App({ localeCatalogs } = {}) {
   const preparedFreezerMeals = data.freezerMeals.filter(meal => !isFreezerIngredient(meal));
 
   const cookingScope = !supabase ? 'local' : session?.user?.id && household?.id && (cloudReady || offlineReady)
-    ? JSON.stringify([session.user.id, household.id, sessionVersion]) : null;
-  const cookingPersistenceScope = !supabase ? 'local-demo' : cookingDraftScope(import.meta.env.VITE_SUPABASE_URL, session?.user?.id, household?.id);
+    ? JSON.stringify([session.user.id, household.id, sessionVersion, ...(privateMembershipId ? [privateMembershipId] : [])]) : null;
+  const cookingPersistenceScope = !supabase ? 'local-demo' : privateTransportTestEnabled && !privateMembershipId && !cloudReady && !offlineReady ? null : cookingDraftScope(import.meta.env.VITE_SUPABASE_URL, session?.user?.id, household?.id, privateMembershipId);
   const activeCookingMeal = cookingScope && cookingSelection?.scope === cookingScope
     ? data.freezerMeals.find(meal => meal.id === cookingSelection.mealId) : null;
 
@@ -1447,11 +1464,12 @@ function App({ localeCatalogs } = {}) {
           reloadCloud={() => loadCloud(household.id, activeUserRef.current)}
           retryInventoryAdjustment={retryInventoryAdjustment} outboxReviewAvailable={outboxEnabled && !(pendingAdjustmentRef.current?.draft && !pendingAdjustmentRef.current.accepted)}
         />
-        {outboxEnabled && household && session?.user?.id && (
+        {outboxEnabled && household && session?.user?.id && (!privateTransportTestEnabled || cloudReady || offlineReady) && (
           <OutboxReview
             panelId="sync-recovery-panel"
-            key={session.user.id + ':' + household.id}
+            key={session.user.id + ':' + household.id + ':' + (privateMembershipId ?? '')}
             read={coordinator.readReviewRecords}
+            readQuarantined={coordinator.readQuarantinedCount}
             retry={retryInventoryAdjustment}
             discard={coordinator.discardConflict}
             version={outboxWakeVersion}
@@ -1489,7 +1507,7 @@ function App({ localeCatalogs } = {}) {
           />
         )}
 
-        {tab === 'notifications' && <NotificationCenter key={JSON.stringify([session?.user?.id, household?.id])}
+        {tab === 'notifications' && <NotificationCenter key={settingsKey}
           center={center} onNavigate={openNotification} actionsDisabled={navigationDisabled || editingDisabled}
           isRestockListed={product => hasRestockShoppingItem(shoppingItems, product)}
           onAddRestock={supabase && cloudReady ? (product, rule) => runInventoryWorkflow(
@@ -1501,9 +1519,9 @@ function App({ localeCatalogs } = {}) {
         {tab === 'settings' && (
           <>
             <HouseholdSettings
-              key={`${session?.user?.id ?? 'local'}:${household?.id ?? 'none'}`}
+              key={settingsKey}
               cloudEnabled={!!supabase} signedIn={!!session}
-              household={household} disabled={navigationDisabled} client={supabase}
+              household={household} disabled={navigationDisabled || (scopedSettingsEnabled && !settingsMembership)} client={settingsClient}
             />
             {supabase && session?.user?.email && <AccountEmailSettings
               key={session.user.id} currentEmail={session.user.email} disabled={navigationDisabled || busy}
@@ -1559,7 +1577,7 @@ function App({ localeCatalogs } = {}) {
         {/* VORRAT */}
         {tab === 'stock' && (
           <InventoryView
-            key={supabase ? `${session?.user?.id ?? 'none'}:${household?.id ?? 'none'}` : 'local'}
+            key={settingsKey}
             initialProductView={onboarding.step === 'kitchen' ? 'kitchen' : 'products'}
             onManualFormOpened={onboarding.step === 'firstProduct' ? () => focusGuide('[data-onboarding-product-name]') : undefined}
             stockView={stockView} viewControl={viewSwitch(stockView, setStockView, stockLogAll.length)}
@@ -1617,7 +1635,7 @@ function App({ localeCatalogs } = {}) {
               () => setMessage(translateShell('inventory.consumption.addedToShopping'))
             )}
             consumptionConnection={supabase && household?.id ? {
-              client: supabase, householdId: household.id, inventoryVersion: data.stock,
+              client: settingsClient, householdId: household.id, inventoryVersion: data.stock,
               available: cloudReady && !adjustmentPending && !mutationBusy && !editingDisabled
             } : undefined}
           />
@@ -1716,7 +1734,7 @@ function App({ localeCatalogs } = {}) {
             voidedExpenses={expenseVoids.ids}
             confirmedSpendingData={cloudReady && confirmedData?.storageVersion === 2 &&
               confirmedData.householdId === household?.id ? confirmedData : null}
-            budgetClient={cloudReady ? supabase : null} budgetScope={session?.user?.id && household?.id ? session.user.id + ":" + household.id : null}
+            budgetClient={cloudReady ? settingsClient : null} budgetScope={session?.user?.id && household?.id ? settingsKey : null}
             expensesConfirmed={expenseVoids.confirmed}
             priceHistory={priceHistory} recipeCostContext={recipeCostContext}
             forecastData={forecastData} forecastContext={forecastContext} forecastItems={forecastItems}

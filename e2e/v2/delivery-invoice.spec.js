@@ -1,4 +1,4 @@
-import { test,expect,signIn,nav } from './fixture.mjs';
+import { test,expect,signIn,nav,fixtureReceiptDraftScope } from './fixture.mjs';
 import { deliveryInvoicePdf } from '../fixtures/delivery-invoice.mjs';
 const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
 const label=(scope,name)=>scope.getByLabel(name,{exact:true});
@@ -34,10 +34,11 @@ test('imports a signed, multipage PDF invoice privately, resumes review and prev
   }
   await expect(lines.nth(2)).toContainText(/-0,50\s*€/u);
   await expect(select(lines.nth(2),'Zuordnung')).toHaveCount(0);
+  const expectedDraftScope=await fixtureReceiptDraftScope(households);
   const stored=()=>page.evaluate(scope=>new Promise((resolve,reject)=>{
     const open=indexedDB.open('squiroo-receipt-drafts-v1',1);open.onerror=()=>reject(open.error);open.onsuccess=()=>{const db=open.result;
       const tx=db.transaction('drafts','readonly');const read=tx.objectStore('drafts').get(scope);read.onsuccess=()=>resolve(read.result??null);tx.oncomplete=()=>db.close();};
-  }),JSON.stringify([households.a.id,households.shared.id]));
+  }),expectedDraftScope);
   await expect.poll(async()=> (await stored())?.draft?.invoiceForm?.lines?.[1]?.locationId).toBe(location.id);
   const savedDraft=await stored();expect(savedDraft.draft.photo).toBeUndefined();expect(JSON.stringify(savedDraft)).not.toMatch(/PRIVATE FIXTURE|FIXTURE-TEST-1|fictional-delivery-invoice/);
   const id=savedDraft.draft.invoiceDraft.id;

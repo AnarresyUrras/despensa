@@ -712,3 +712,42 @@ describe('DB-02: Binary recipe attachments', () => {
       .toBe('fictional-image');
   });
 });
+
+describe('Membership-scoped binary attachment identities', () => {
+  const instance = '00000000-0000-4000-8000-000000000004';
+  const peer = '00000000-0000-4000-8000-000000000005';
+  const pin = createOutboxScope('https://fictional.example', USER, HOUSEHOLD, instance);
+  async function prepareScoped(draft = fileDraft(), membershipId = instance) {
+    return prepareDurableFiles({ draft, householdId: HOUSEHOLD, membershipId, isCurrent: () => true });
+  }
+  function draftFor(files, membership = pin) {
+    return createInventoryOutboxDraft(membership, {
+      confirmed: false, workflow:'create_normalized_freezer_batch',
+      request: { p_household_id:HOUSEHOLD, p_operation_id:OPERATION, p_payload: {
+        meal:{id:OPERATION, ingredients:[], portions:1, small:0, photoPath:files.photoPath, pdfPath:files.pdfPath}
+      }}
+    }, NOW);
+  }
+  test('pins the file path at preparation and rejects reuse under another instance', async () => {
+    const draft = fileDraft();
+    const files = await prepareScoped(draft);
+    expect(files.photoPath).toMatch(new RegExp('^'+HOUSEHOLD+'/recipes/member-'+instance+'-[0-9a-f-]+[.]png$','u'));
+    expect((await prepareScoped(draft)).attachments).toBe(files.attachments);
+    await expect(prepareScoped(draft,peer)).rejects.toThrow('scope mismatch');
+    await expect(prepare(draft)).rejects.toThrow('scope mismatch');
+    expect(()=>attachFilesToDraft(draftFor(files,scope),files.attachments)).toThrow('Invalid attachment identity');
+    expect(attachFilesToDraft(draftFor(files),files.attachments).membershipId).toBe(instance);
+  });
+  test('does not silently retarget a pre-bound old-path draft or upload from a stale context', async () => {
+    const legacy = await prepare();
+    expect(()=>attachFilesToDraft(draftFor(legacy),legacy.attachments)).toThrow('path or recipe reference mismatch');
+    const files = await prepareScoped();
+    const draft = attachFilesToDraft(draftFor(files),files.attachments);
+    const f = uploadFixture();
+    await expect(uploadOutboxAttachments(f.context,draft)).rejects.toThrow('scope mismatch');
+    expect(f.bucket.upload).not.toHaveBeenCalled();
+    await uploadOutboxAttachments({...f.context,scope:pin},draft);
+    expect(f.bucket.upload).toHaveBeenCalledWith(files.photoPath,expect.any(Blob),{contentType:'image/png',upsert:false});
+    expect(f.bucket.upload).toHaveBeenCalledTimes(2);
+  });
+});

@@ -29,7 +29,7 @@ reviewed retailer-enabled catalog function bodies and retains original owner,
 ACL, configuration and security mode. It is additive, performs no data writes,
 and supports #322's guarded body when #322 is installed before #373. If #373 is
 installed first, the #322 migration `20270304_household_session_normalized_floor.sql`
-must include the following additional **catalog-only** branch in its reviewed
+includes the following additional **catalog-only** branch in its reviewed
 hash allowlist:
 ```sql
      ELSIF encode(sha256(convert_to(before_source,'UTF8')),'hex') =

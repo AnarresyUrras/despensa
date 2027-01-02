@@ -60,7 +60,8 @@ const client = {
     onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: vi.fn() } } })),
     signOut: vi.fn(async () => ({ error: null }))
   },
-  rpc: vi.fn(async () => ({ data: household.id, error: null })),
+  rpc: vi.fn(async name => ({ data: name === 'get_household_invitation'
+    ? { role: 'owner', code: household.join_code, revision: '00000000-0000-4000-8000-000000000001' } : household.id, error: null })),
   from: vi.fn(table => {
     let cursor = null;
     let limit = 1000;
@@ -232,7 +233,7 @@ export function registerHouseholdCloudInitialization() {
       expect(screen.queryByText(household.join_code)).toBeNull();
       fireEvent.click(navigationButton('Einstellungen'));
       expect(screen.queryByText(household.join_code)).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: 'Einladungscode anzeigen' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Einladungscode anzeigen' }));
       expect(screen.getByText(household.join_code)).toBeTruthy();
       fireEvent.click(navigationButton('Übersicht'));
       expect(screen.queryByText(household.join_code)).toBeNull();

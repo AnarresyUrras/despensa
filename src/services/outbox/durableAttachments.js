@@ -68,14 +68,23 @@ async function sha256(blob) {
   ).join('');
 }
 
+function attachmentPrefix(householdId, membershipId) {
+  if (membershipId != null && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(membershipId)) {
+    throw new TypeError('Invalid attachment membership instance');
+  }
+  return householdId + '/recipes/' + (membershipId ? 'member-' + membershipId + '-' : '');
+}
+
 export async function prepareDurableFiles({
   draft,
   householdId,
+  membershipId,
   isCurrent,
   originalPhoto = '',
   originalPdf = ''
 }) {
   requireCurrent(isCurrent);
+  const prefix = attachmentPrefix(householdId, membershipId);
 
   if (draft.photo) validateFile(draft.photo, 'photo');
   if (draft.pdf) validateFile(draft.pdf, 'pdf');
@@ -100,8 +109,7 @@ export async function prepareDurableFiles({
       prepared.push(Object.freeze({
         kind,
         path:
-          householdId +
-          '/recipes/' +
+          prefix +
           crypto.randomUUID() +
           '.' +
           extensions[file.type],
@@ -116,6 +124,13 @@ export async function prepareDurableFiles({
     requireCurrent(isCurrent);
 
     draft.attachments = Object.freeze(prepared);
+  }
+
+  // A prepared edit belongs to its original instance; never retarget a
+  // stored path or regenerate an operation's attachment identity.
+  if (draft.attachments.some(file => !file.path.startsWith(prefix) ||
+      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(jpg|png|webp|pdf)$/u.test(file.path.slice(prefix.length)))) {
+    throw new TypeError('Attachment membership scope mismatch');
   }
 
   return {
@@ -174,8 +189,7 @@ function validateMetadata(draft, metadata) {
   const references = referencedPaths(draft);
   const kinds = new Set();
 
-  const prefix =
-    draft.householdId + '/recipes/';
+  const prefix = attachmentPrefix(draft.householdId, draft.membershipId);
 
   for (const file of metadata) {
     if (
@@ -429,6 +443,9 @@ export async function uploadOutboxAttachments(
   context,
   record
 ) {
+  if ((record.membershipId ?? null) !== (context.scope?.membershipId ?? null)) {
+    throw new TypeError('Attachment membership scope mismatch');
+  }
   const files = await readStoredFiles(record);
 
   for (const file of files) {

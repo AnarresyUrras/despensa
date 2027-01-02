@@ -5,6 +5,22 @@ import { join } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import { readV2Environment } from '../e2e/v2/environment.mjs';
 import { parseStatus } from '../e2e/v2/ephemeral-status.mjs';
+import { testMembershipSessions } from './membership-session-prototype.mjs';
+import { testWorkflowCutoff } from './membership-workflow-cutoff-prototype.mjs';
+import { testManualShoppingBoundary } from './membership-manual-shopping-boundary.mjs';
+import { testStockBoundary } from './membership-stock-boundary.mjs';
+import { testStockTransferBoundary } from './membership-stock-transfer-boundary.mjs';
+import { testRecipeCatalogBoundary } from './membership-recipe-catalog-boundary.mjs';
+import { testPurchaseBoundary } from './membership-purchase-boundary.mjs';
+import { testFreezerBoundary } from './membership-freezer-boundary.mjs';
+import { testCookingBoundary } from './membership-cooking-boundary.mjs';
+import { testShoppingBoundary } from './membership-shopping-boundary.mjs';
+import { testKitchenBoundary } from './membership-kitchen-boundary.mjs';
+import { testClientReconciliationBoundary } from './membership-client-reconciliation-cutoff.mjs';
+import { testSettingsBoundary } from './membership-settings-cutoff.mjs';
+import { testNotificationBoundary } from './membership-notification-cutoff.mjs';
+import { testLifecycleLockOrder } from './membership-lifecycle-lock-order.mjs';
+import { testMembershipReadMatrix } from './membership-read-matrix.mjs';
 import { ephemeralArguments } from '../e2e/v2/ephemeral-arguments.mjs';
 import { testAccountProfileExport } from './account-profile-export-ephemeral.mjs';
 
@@ -113,12 +129,42 @@ try {
   sql("notify pgrst, 'reload schema'");
   console.log('Applied ' + migrations.length + ' migrations and created private fixture bucket (' + ((Date.now()-start)/1000).toFixed(1) + 's).');
 
+  // Exercise the read-only membership cutoff inventory against the exact
+  // fully migrated provider schema. Do not publish raw metadata rows.
+  command('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f',
+    join(root, 'scripts/audit-membership-cutover.sql')], { env: pgEnv });
+  console.log('PASS: membership cutoff metadata inventory (read-only).');
+  // The two oldest shared workflow bodies have multiple reviewed historical
+  // migration-time patches. Fingerprint actual disposable catalog source
+  // (not rows, function text, or credentials) for the next exact guard.
+  const legacyFingerprints=sql("select string_agg(p.proname||'='||encode(sha256(convert_to(p.prosrc,'UTF8')),'hex'),',' order by case when p.proname='_apply_inventory_workflow' then 0 else 1 end) " +
+    "from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.oid in " +
+    "('public._apply_inventory_workflow(uuid,uuid,text,jsonb)'::regprocedure,'public.adjust_inventory_quantity(uuid,uuid,text,text,integer)'::regprocedure)");
+  if (!/^_apply_inventory_workflow=[a-f0-9]{64},adjust_inventory_quantity=[a-f0-9]{64}$/u.test(legacyFingerprints)) {
+    throw new Error('Legacy workflow source fingerprint inventory incomplete.');
+  }
+  console.log('Legacy workflow source fingerprints: '+legacyFingerprints);
+
+  // The staged catalog field and membership cutoff must converge to the
+  // same reviewed body, including the session guard, in the migrated stack.
+  const catalogFingerprint=sql("select encode(sha256(convert_to(prosrc,'UTF8')),'hex') from pg_proc " +
+    "where oid='public.mutate_normalized_catalog_offer(uuid,uuid,jsonb)'::regprocedure");
+  if (catalogFingerprint!=='d2503fc3f4729c12f6fdf7820ba66c35c55ce15654c6dc188312083876d68a3d') {
+    throw new Error('Membership/catalog full-editor strict-scope source fingerprint mismatch.');
+  }
+  console.log('PASS: membership catalog full-editor source convergence.');
+
+
+
   // SQL regression scripts are destructive only to their own rolled-back
   // fixtures. Run before parallel browser workers while database is empty.
-  for (const name of ['normalized_due_meal_plan.sql', 'normalized_consumption_daily_job.sql', 'normalized_shopping_recommendations.sql', 'normalized_linked_recipe_shopping.sql', 'normalized_measured_cooking.sql', 'normalized_recipe_labels.sql', 'budget_classification.sql', 'active_promotions.sql', 'normalized_pantry_stock_transfer.sql', 'delivery_invoice_purchase.sql', 'catalog_package_correction.sql', 'historical_package_correction.sql', 'beta_admission_hook.sql', 'account_profile_export.sql', 'account_closure_preflight.sql', 'recipe_cost_exclusions.sql', 'catalog_average_item_weight.sql', 'catalog_prepared_yield.sql','catalog_full_product_editor.sql','catalog_recipe_spoon_grams.sql']) {
+  for (const name of ['normalized_due_meal_plan.sql', 'normalized_consumption_daily_job.sql', 'normalized_shopping_recommendations.sql', 'normalized_linked_recipe_shopping.sql', 'normalized_measured_cooking.sql', 'normalized_recipe_labels.sql', 'budget_classification.sql', 'active_promotions.sql', 'normalized_pantry_stock_transfer.sql', 'delivery_invoice_purchase.sql', 'catalog_package_correction.sql', 'historical_package_correction.sql', 'household_invitation_lifecycle.sql', 'household_ownership_transfer.sql', 'household_private_realtime.sql', 'household_membership_mutation_boundary.sql', 'household_membership_settings_boundary.sql', 'household_membership_notification_boundary.sql', 'household_membership_attachment_boundary.sql', 'household_membership_cutoff_prototype.sql', 'household_manual_shopping_boundary.sql', 'household_strict_stock_boundary.sql', 'household_strict_stock_transfer_boundary.sql', 'beta_admission_hook.sql', 'account_profile_export.sql', 'account_closure_preflight.sql', 'recipe_cost_exclusions.sql', 'catalog_average_item_weight.sql', 'catalog_prepared_yield.sql', 'catalog_full_product_editor.sql', 'catalog_recipe_spoon_grams.sql', 'household_strict_recipe_catalog_boundary.sql', 'household_strict_purchase_boundary.sql', 'household_strict_freezer_boundary.sql', 'household_strict_cooking_boundary.sql', 'household_strict_shopping_boundary.sql', 'household_strict_kitchen_boundary.sql', 'household_strict_notification_boundary.sql', 'household_strict_settings_boundary.sql', 'household_strict_client_reconciliation_boundary.sql']) {
     const output = command('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', join(root, 'supabase/tests', name)], { env: pgEnv });
     if (!output.includes('PASS:')) throw new Error('SQL fixture failed: ' + name);
     console.log('PASS: ' + name);
+  }
+  if (sql("select (to_regnamespace('squiroo_cutoff_test') is null)::text") !== 'true') {
+    throw new Error('Membership cutoff prototype DDL survived rollback.');
   }
   const kitchenResult = command('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', join(root, 'supabase/tests', 'kitchen_storage_objects.sql')], { env: pgEnv });
   if (!kitchenResult.includes('PASS:')) throw new Error('Kitchen storage object SQL fixture failed.');
@@ -126,8 +172,173 @@ try {
   const kitchenAutoResult = command('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-f', join(root, 'supabase/tests', 'kitchen_auto_locations.sql')], { env: pgEnv });
   if (!kitchenAutoResult.includes('PASS:')) throw new Error('Kitchen auto location SQL fixture failed.');
   console.log('PASS: kitchen_auto_locations.sql');
-  if (sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0' || sql('select count(*) from squiroo_beta.admission') !== '0') throw new Error('SQL regression left fixture rows behind.');
+  if (sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0' || sql('select count(*) from public.household_issued_invites') !== '0' || sql('select count(*) from squiroo_mutation.operation_memberships') !== '0' || sql('select count(*) from squiroo_mutation.membership_retirements') !== '0' || sql('select count(*) from public.notification_preferences') !== '0' || sql('select count(*) from public.notification_personal_state') !== '0' || sql('select count(*) from squiroo_beta.admission') !== '0') throw new Error('SQL regression left fixture rows behind.');
   await testAccountProfileExport({target,admin,sql,runId});
+  // Real Auth sessions and actual PostgREST authorization, scoped to the
+  // disposable stack. The prototype is NOT a migration; remove all test
+  // policies/schema before the ordinary browser matrix, even on failure.
+  try {
+    command('psql', ['-X','-q','-v','ON_ERROR_STOP=1','-f',
+      join(root,'supabase/tests/household_membership_session_prototype_setup.sql')], { env:pgEnv });
+    await testMembershipSessions({ target,sql,admin,runId });
+    if (sql('select count(*) from auth.users') !== '0' ||
+        sql('select count(*) from public.households') !== '0' ||
+        sql('select count(*) from auth.sessions') !== '0' ||
+        sql('select count(*) from squiroo_session_test.retirements') !== '0') {
+      throw new Error('Membership session prototype left fixtures behind.');
+    }
+    console.log('PASS: membership session prototype (real Auth/PostgREST, fresh login, old refresh, sign-out, other household and cleanup).');
+  } finally {
+    sql("drop function if exists public.test_session_write_notification_preferences(uuid,uuid,integer,integer,integer,boolean,boolean,boolean,boolean,boolean); drop function if exists public.test_session_write_notification_state(uuid,uuid,text,text,timestamptz,timestamptz); drop policy if exists session_prototype_preferences on public.notification_preferences; drop policy if exists session_prototype_state on public.notification_personal_state; drop schema if exists squiroo_session_test cascade; notify pgrst, 'reload schema';");
+  }
+  if (sql("select (to_regnamespace('squiroo_session_test') is null and to_regprocedure('public.test_session_write_notification_preferences(uuid,uuid,integer,integer,integer,boolean,boolean,boolean,boolean,boolean)') is null and to_regprocedure('public.test_session_write_notification_state(uuid,uuid,text,text,timestamptz,timestamptz)') is null)::text") !== 'true') {
+    throw new Error('Membership session prototype DDL survived teardown.');
+  }
+  // Repeat the same real Auth journey against the additive migration's
+  // actual membership/join/scope/Storage boundaries, with no test RLS.
+  await testMembershipSessions({ target,sql,admin,runId,boundary:true });
+  if (sql('select count(*) from auth.users') !== '0' ||
+      sql('select count(*) from public.households') !== '0' ||
+      sql('select count(*) from auth.sessions') !== '0' ||
+      sql('select count(*) from storage.objects') !== '0' ||
+      sql('select count(*) from squiroo_mutation.membership_retirements') !== '0') {
+    throw new Error('Membership session boundary left fixtures behind.');
+  }
+  console.log('PASS: membership session boundary (real Auth, invitation, direct membership, scoped API, Storage and cleanup).');
+  // The actual representative legacy definer body is temporarily guarded.
+  // Restore exact source and remove all test-only endpoints before the matrix.
+  try {
+    command('psql',['-X','-q','-v','ON_ERROR_STOP=1','-f',
+      join(root,'supabase/tests/household_membership_workflow_cutoff_setup.sql')],{env:pgEnv});
+    await testWorkflowCutoff({target,sql,admin,runId});
+    if (sql('select count(*) from public.households') !== '0' ||
+        sql('select count(*) from auth.users') !== '0' ||
+        sql('select count(*) from squiroo_workflow_test.markers') !== '0' ||
+        sql('select count(*) from squiroo_mutation.operation_memberships') !== '0') {
+      throw new Error('Membership workflow cutoff left fixtures behind.');
+    }
+    console.log('PASS: membership workflow cutoff (actual definer, exact pooled backend reuse, receipt replay, rollback, legacy home and cleanup).');
+  } finally {
+    command('psql',['-X','-q','-v','ON_ERROR_STOP=1','-f',
+      join(root,'supabase/tests/household_membership_workflow_cutoff_teardown.sql')],{env:pgEnv});
+  }
+  if (sql("select (to_regnamespace('squiroo_workflow_test') is null and to_regprocedure('public.test_scoped_shopping_cutoff(uuid,uuid,uuid,jsonb)') is null and to_regprocedure('public.test_unscoped_shopping_cutoff(uuid,uuid,jsonb)') is null)::text") !== 'true') {
+    throw new Error('Membership workflow cutoff prototype survived teardown.');
+  }
+  await testManualShoppingBoundary({target,sql,admin,runId});
+  if (sql('select count(*) from public.households') !== '0' ||
+      sql('select count(*) from auth.users') !== '0' ||
+      sql('select count(*) from squiroo_mutation.operation_memberships') !== '0' ||
+      sql('select count(*) from squiroo_mutation.manual_shopping_scopes') !== '0' ||
+      sql('select count(*) from squiroo_mutation.strict_manual_shopping_homes') !== '0') {
+    throw new Error('Membership manual shopping boundary left fixtures behind.');
+  }
+  console.log('PASS: membership manual shopping boundary (five real Auth workflows, direct denial, replay, other home and cleanup).');
+  await testStockBoundary({target,sql,admin,runId});
+  if (sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0' ||
+      sql('select count(*) from auth.sessions') !== '0' || sql('select count(*) from squiroo_mutation.operation_memberships') !== '0' ||
+      sql('select count(*) from squiroo_mutation.membership_retirements') !== '0' ||
+      sql('select count(*) from squiroo_mutation.stock_scopes') !== '0' || sql('select count(*) from squiroo_mutation.strict_stock_homes') !== '0') {
+    throw new Error('Membership strict stock boundary left fixtures behind.');
+  }
+  console.log('PASS: membership strict stock boundary (five real Auth workflows, fresh/old direct denial, replay, other home and cleanup).');
+  await testStockTransferBoundary({target,sql,admin,runId});
+  if (sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0' ||
+      sql('select count(*) from auth.sessions') !== '0' || sql('select count(*) from squiroo_mutation.operation_memberships') !== '0' ||
+      sql('select count(*) from squiroo_mutation.membership_retirements') !== '0' ||
+      sql('select count(*) from public.inventory_operations') !== '0' || sql('select count(*) from public.household_storage_v2_transactions') !== '0' ||
+      sql('select count(*) from squiroo_mutation.stock_scopes') !== '0' || sql('select count(*) from squiroo_mutation.strict_stock_homes') !== '0') {
+    throw new Error('Membership strict transfer boundary left fixtures behind.');
+  }
+  console.log('PASS: membership strict stock transfer boundary (real Auth pantry and freezer placement, fresh/old direct denial, replay, rollback, other home and cleanup).');
+  await testRecipeCatalogBoundary({target,sql,admin,runId});
+  if (sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0' ||
+      sql('select count(*) from auth.sessions') !== '0' || sql('select count(*) from squiroo_mutation.operation_memberships') !== '0' ||
+      sql('select count(*) from squiroo_mutation.membership_retirements') !== '0' || sql('select count(*) from public.inventory_operations') !== '0' ||
+      sql('select count(*) from public.household_storage_v2_transactions') !== '0' || sql('select count(*) from squiroo_mutation.stock_scopes') !== '0' ||
+      sql('select count(*) from squiroo_mutation.strict_stock_homes') !== '0') {
+    throw new Error('Membership strict recipe/catalog boundary left fixtures behind.');
+  }
+  console.log('PASS: membership strict recipe/catalog boundary (real Auth fresh/old denial, recipe edit, assignment, product metadata, replay and cleanup).');
+  await testPurchaseBoundary({target,sql,admin,runId});
+  if (sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0' ||
+      sql('select count(*) from auth.sessions') !== '0' || sql('select count(*) from squiroo_mutation.operation_memberships') !== '0' ||
+      sql('select count(*) from squiroo_mutation.membership_retirements') !== '0' || sql('select count(*) from public.inventory_operations') !== '0' ||
+      sql('select count(*) from public.household_storage_v2_transactions') !== '0' || sql('select count(*) from squiroo_mutation.stock_scopes') !== '0' ||
+      sql('select count(*) from squiroo_mutation.strict_stock_homes') !== '0') {
+    throw new Error('Membership strict purchase/expense boundary left fixtures behind.');
+  }
+  console.log('PASS: membership strict purchase/expense boundary (real Auth fresh/old denial, registration, cart confirmation, correction, void, replay and cleanup).');
+  await testFreezerBoundary({target,sql,admin,runId});
+  if (sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0' ||
+      sql('select count(*) from auth.sessions') !== '0' || sql('select count(*) from squiroo_mutation.operation_memberships') !== '0' ||
+      sql('select count(*) from squiroo_mutation.membership_retirements') !== '0' || sql('select count(*) from public.inventory_operations') !== '0' ||
+      sql('select count(*) from public.household_storage_v2_transactions') !== '0' || sql('select count(*) from squiroo_mutation.stock_scopes') !== '0' ||
+      sql('select count(*) from squiroo_mutation.strict_stock_homes') !== '0') {
+    throw new Error('Membership strict freezer boundary left fixtures behind.');
+  }
+  console.log('PASS: membership strict freezer boundary (real Auth fresh/old denial, layout, creation, adjustment, relocation, ingredient edit, clear, replay and cleanup).');
+  await testCookingBoundary({target,sql,admin,runId});
+  if (sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0' ||
+      sql('select count(*) from auth.sessions') !== '0' || sql('select count(*) from squiroo_mutation.operation_memberships') !== '0' ||
+      sql('select count(*) from squiroo_mutation.membership_retirements') !== '0' || sql('select count(*) from public.inventory_operations') !== '0' ||
+      sql('select count(*) from public.household_storage_v2_transactions') !== '0' || sql('select count(*) from squiroo_mutation.stock_scopes') !== '0' ||
+      sql('select count(*) from squiroo_mutation.strict_stock_homes') !== '0') {
+    throw new Error('Membership strict cooking boundary left fixtures behind.');
+  }
+  console.log('PASS: membership strict cooking boundary (real Auth fresh/old denial, slot, cooking, recook, dated plan, future no-op, history, replay and cleanup).');
+  await testShoppingBoundary({target,sql,admin,runId});
+  if (sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0' ||
+      sql('select count(*) from auth.sessions') !== '0' || sql('select count(*) from squiroo_mutation.operation_memberships') !== '0' ||
+      sql('select count(*) from squiroo_mutation.membership_retirements') !== '0' || sql('select count(*) from public.inventory_operations') !== '0' ||
+      sql('select count(*) from public.household_storage_v2_transactions') !== '0' || sql('select count(*) from squiroo_mutation.stock_scopes') !== '0' ||
+      sql('select count(*) from squiroo_mutation.strict_stock_homes') !== '0') {
+    throw new Error('Membership strict shopping boundary left fixtures behind.');
+  }
+  console.log('PASS: membership strict shopping boundary (real Auth fresh/old denial, shortages, promotion, recommendations, visibility, restock alias and check, replay and cleanup).');
+  await testKitchenBoundary({target,sql,admin,runId});
+  if (sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0' ||
+      sql('select count(*) from auth.sessions') !== '0' || sql('select count(*) from squiroo_mutation.operation_memberships') !== '0' ||
+      sql('select count(*) from squiroo_mutation.membership_retirements') !== '0' || sql('select count(*) from public.inventory_operations') !== '0' ||
+      sql('select count(*) from public.household_storage_v2_transactions') !== '0' || sql('select count(*) from squiroo_mutation.stock_scopes') !== '0' ||
+      sql('select count(*) from squiroo_mutation.strict_stock_homes') !== '0') {
+    throw new Error('Membership strict kitchen boundary left fixtures behind.');
+  }
+  console.log('PASS: membership strict kitchen boundary (real Auth fresh/old denial, location, rename, plain layout, nested auto locations, child receipt non-adoption, replay and cleanup).');
+  await testNotificationBoundary({target,sql,admin,runId});
+  if (sql('select count(*) from public.notification_preferences')!=='0'||sql('select count(*) from public.notification_personal_state')!=='0'||sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0' ||
+      sql('select count(*) from auth.sessions') !== '0' || sql('select count(*) from squiroo_mutation.operation_memberships') !== '0' ||
+      sql('select count(*) from squiroo_mutation.membership_retirements') !== '0' || sql('select count(*) from public.inventory_operations') !== '0' ||
+      sql('select count(*) from public.household_storage_v2_transactions') !== '0' || sql('select count(*) from squiroo_mutation.stock_scopes') !== '0' ||
+      sql('select count(*) from squiroo_mutation.strict_stock_homes') !== '0') {
+    throw new Error('Membership strict notification boundary left fixtures behind.');
+  }
+  console.log('PASS: membership strict notification boundary (real Auth fresh/old denial, direct table writes, typed preferences/state, cascade and privacy, replay and cleanup).');
+  await testSettingsBoundary({target,sql,admin,runId});
+  for (const table of ['public.household_food_budget','public.active_promotions','public.inventory_restock_email_preferences','auth.users','auth.sessions','public.households','public.household_members','squiroo_mutation.membership_retirements','squiroo_mutation.stock_scopes','squiroo_mutation.strict_stock_homes']) {
+    if (sql('select count(*) from '+table)!=='0') throw new Error('Membership strict settings boundary left fixtures behind: '+table);
+  }
+  console.log('PASS: membership strict settings boundary (real Auth fresh/old denial, budget, promotion, personal email preferences, revision replay and cleanup).');
+  await testClientReconciliationBoundary({target,sql,admin,runId});
+  for (const table of ['public.inventory_consumption_rules','public.inventory_restock_episodes','public.inventory_consumption_daily_runs','public.household_storage_v2_transactions','auth.users','auth.sessions','public.households','public.household_members','squiroo_mutation.membership_retirements','squiroo_mutation.stock_scopes','squiroo_mutation.strict_stock_homes']) {
+    if (sql('select count(*) from '+table)!=='0') throw new Error('Membership strict client reconciliation boundary left fixtures behind: '+table);
+  }
+  console.log('PASS: membership strict client reconciliation boundary (real Auth fresh/old denial, actual deduction and repeat, unrelated compatibility, worker ACL and cleanup).');
+  await testLifecycleLockOrder({target,sql,admin,runId,pgEnv});
+  if (sql('select count(*) from public.households') !== '0' || sql('select count(*) from auth.users') !== '0' ||
+      sql('select count(*) from auth.sessions') !== '0' || sql('select count(*) from public.household_members') !== '0') {
+    throw new Error('Membership lifecycle lock order left fixtures behind.');
+  }
+  console.log('PASS: membership lifecycle lock order (retire-first and transfer-first real blocked calls, owner FK and cleanup).');
+  await testMembershipReadMatrix({target,sql,admin,runId});
+  for (const table of ['auth.users','auth.sessions','public.households','public.household_members',
+    'squiroo_mutation.membership_retirements','public.household_items','public.household_food_budget',
+    'public.active_promotions','public.inventory_consumption_rules','public.normalized_catalog_offers',
+    'public.normalized_shopping_recommendations','public.normalized_expense_voids','public.inventory_restock_episodes',
+    'public.household_data']) {
+    if (sql('select count(*) from '+table) !== '0') throw new Error('Membership read matrix left fixtures behind: '+table);
+  }
+  console.log('PASS: membership read matrix (nonempty real V2/V1 data; old and refreshed sessions denied after readmission, fresh/other-home reads and cleanup).');
   const testEnv = {
     ...env, E2E_V2_TARGET: 'ephemeral-ci', E2E_V2_LOCAL_RUN_ID: runId,
     E2E_V2_LOCAL_PACING_FILE: join(process.env.RUNNER_TEMP, runId + '.auth-pacing'),
@@ -147,7 +358,8 @@ try {
   if (tests.error || tests.status !== 0) throw new Error('Ephemeral authenticated validation failed.');
   if (sql('select count(*) from public.households') !== '0' ||
       sql('select count(*) from auth.users') !== '0' ||
-      sql('select count(*) from storage.objects') !== '0') throw new Error('Fixture teardown did not remove all synthetic records.');
+      sql('select count(*) from storage.objects') !== '0' ||
+      sql('select count(*) from public.household_issued_invites') !== '0' || sql('select count(*) from squiroo_mutation.operation_memberships') !== '0' || sql('select count(*) from squiroo_mutation.membership_retirements') !== '0' || sql('select count(*) from public.notification_preferences') !== '0' || sql('select count(*) from public.notification_personal_state') !== '0') throw new Error('Fixture teardown did not remove all synthetic records.');
   console.log('PASS: all v2 fixtures cleaned from ephemeral stack.');
   console.log('Ephemeral setup + SQL + browser wall time (s): ' + ((Date.now()-start)/1000).toFixed(1));
 } finally {

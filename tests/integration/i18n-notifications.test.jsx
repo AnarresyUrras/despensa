@@ -23,7 +23,8 @@ test('localized email controls and retry preserve the household ID and boolean o
     .mockResolvedValueOnce({ data: { enabled: false, verified: true }, error: null })
     .mockRejectedValueOnce(new Error('Lost response'))
     .mockResolvedValueOnce({ data: { enabled: true, verified: true }, error: null });
-  const client = { rpc };
+  const client = { rpc: (name, args) => name === 'get_household_invitation'
+    ? Promise.resolve({ data: { role: 'member', code: null, revision: '00000000-0000-4000-8000-000000000001' } }) : rpc(name, args) };
   const page = t => <HouseholdSettings cloudEnabled signedIn household={household} client={client} t={t}/>;
   const { rerender } = render(page(spanish));
   const section = within(screen.getByRole('region', { name: 'Avisos de reposición por correo' }));

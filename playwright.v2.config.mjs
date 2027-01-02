@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 import { readV2Environment } from './e2e/v2/environment.mjs';
 import { v2WorkerCount } from './e2e/v2/fixture-session.mjs';
 
-const { url, key } = readV2Environment(process.env);
+const { url, key, ephemeral } = readV2Environment(process.env);
 const baseURL = 'http://127.0.0.1:4197';
 const executablePath = process.env.E2E_V2_CHROMIUM_PATH;
 const launchOptions = executablePath ? { executablePath } : undefined;
@@ -33,6 +33,7 @@ export default defineConfig({
     env: { VITE_SUPABASE_URL: url, VITE_SUPABASE_ANON_KEY: key, VITE_OUTBOX_ENABLED: 'true',
       VITE_MIXED_STORAGE_ENABLED: 'true', VITE_NORMALIZED_STORAGE_ENABLED: 'true',
       VITE_STORAGE_CONTRACT_GATE_ENABLED: 'true', VITE_NEW_HOUSEHOLDS_V2: 'true',
-      VITE_STRUCTURED_RECIPE_EDITING: 'true' }
+      VITE_STRUCTURED_RECIPE_EDITING: 'true',
+      VITE_PRIVATE_REALTIME_ENABLED: ephemeral ? 'true' : 'false' }
   }
 });
