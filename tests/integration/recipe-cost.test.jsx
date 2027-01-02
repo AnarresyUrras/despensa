@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within, waitFor } from '@testing-library/rea
 import { expect,test,vi } from 'vitest';
 import { useState } from 'react';
 import { planRecipeStockAssignment } from '../../src/features/recipes/recipeStockAssignment.js';
+import { planRecipeCostExclusion } from '../../src/features/recipes/recipeCostExclusions.js';
 import { RecipeCost } from '../../src/features/recipes/RecipeCost.jsx';
 import { MealPlanView } from '../../src/features/meal-planning/MealPlanView.jsx';
 import { TodayMeal } from '../../src/features/dashboard/TodayMeal.jsx';
@@ -81,6 +82,16 @@ test('recipe detail displays a known serving price immediately, without a calcul
   expect(screen.queryByText('Calcular precio por ración')).toBeNull();
 });
 
+test('shows a live recipe estimate with the average-item-weight disclosure',()=>{
+  const produce={...data,products:[{id:'rice',packUnit:'g',packSize:750,averageItemGrams:100}],purchases:[]};
+  const weightedContext=createRecipeCostContext(produce,{householdId:'home',confirmed:true,voided:new Set(),cutoff:date,
+    pricing:new Map([['rice',{usualCents:179,targetCents:0,observations:[]}]])});
+  const byItem={...meal,recipeIngredients:[{name:'Zwiebel',qty:1,unit:'',productId:'rice'}]};
+  render(<RecipeCost meal={byItem} context={weightedContext} diagnostics {...locale('es')}/>);
+  expect(screen.getByText('Incluye pesos medios por unidad')).toBeTruthy();
+  expect(screen.getByText(/Estimación: 0,06\s*€ por porción/u)).toBeTruthy();
+  expect(screen.queryByText('Calcular precio por ración')).toBeNull();
+});
 
 test('direct cost assignment uses the original ingredient index, defaults to recurring, and recalculates without leaving detail',async()=>{
   const unlinked={...meal,recipeIngredients:[{name:'Salz',qty:'nach Geschmack',unit:''},{name:'Rice',qty:500,unit:'g'}]};
@@ -109,4 +120,62 @@ test('direct cost assignment uses the original ingredient index, defaults to rec
   await waitFor(()=>expect(container.querySelector('.recipe-cost')).not.toBeNull());
   expect(screen.queryByText('Calcular precio por ración')).toBeNull();
   expect(stock[0].closed).toBe(0);
+});
+
+test('ignores a missing ingredient directly in recipe detail with one click, keeps other data and recalculates',async()=>{
+  const incomplete={...meal,recipeIngredients:[{name:'Salz',qty:'nach Geschmack',unit:''},...meal.recipeIngredients,{name:'Butter',qty:1,unit:'EL'}]};
+  const observed=vi.fn();
+  function Harness(){
+    const [current,setCurrent]=useState(incomplete);
+    return <RecipeCost meal={current} context={context} diagnostics
+      onIgnoreRecipeCost={async request=>{
+        observed(request);
+        const {ingredients}=planRecipeCostExclusion({freezerMeals:[current]},request);
+        setCurrent({...current,recipeIngredients:ingredients});return true;
+      }} {...locale('es')}/>;
+  }
+  const {container}=render(<Harness/>);
+  fireEvent.click(screen.getByText('Calcular precio por ración'));
+  fireEvent.click(screen.getByRole('button',{name:'Ignorar ingrediente 3 para el cálculo del precio: Butter'}));
+  await waitFor(()=>expect(observed).toHaveBeenCalledExactlyOnceWith({mealId:meal.id,index:2,expectedIngredients:incomplete.recipeIngredients,ignoreCost:true}));
+  await waitFor(()=>expect(container.querySelector('.recipe-cost')).not.toBeNull());
+  expect(screen.getByText('Ingredientes excluidos: 2')).toBeTruthy();
+  expect(screen.queryByText('Calcular precio por ración')).toBeNull();
+  expect(incomplete.recipeIngredients[2]).toEqual({name:'Butter',qty:1,unit:'EL'});
+});
+test('failed direct ignore leaves the ingredient visible, permits retry, and disables actions during sync',async()=>{
+  const incomplete={...meal,recipeIngredients:[...meal.recipeIngredients,{name:'Butter',qty:1,unit:'EL'}]};
+  const save=vi.fn().mockResolvedValue(false);
+  const props={meal:incomplete,context,diagnostics:true,onIgnoreRecipeCost:save,...locale('es')};
+  const {rerender}=render(<RecipeCost {...props}/>);
+  fireEvent.click(screen.getByText('Calcular precio por ración'));
+  const button=screen.getByRole('button',{name:'Ignorar ingrediente 2 para el cálculo del precio: Butter'});
+  fireEvent.click(button);
+  await waitFor(()=>expect(screen.getByRole('alert')).toBeTruthy());
+  expect(button.disabled).toBe(false);
+  fireEvent.click(button);
+  await waitFor(()=>expect(save).toHaveBeenCalledTimes(2));
+  rerender(<RecipeCost {...props} assignmentDisabled/>);
+  expect(button.disabled).toBe(true);
+});
+test('direct cost exclusion rejects stale ingredient snapshots and preserves recipe fields',()=>{
+  const before={...meal,recipeIngredients:[...meal.recipeIngredients,{name:'Butter',qty:1,unit:'EL'}]};
+  const data={freezerMeals:[before]};
+  expect(()=>planRecipeCostExclusion(data,{mealId:meal.id,index:0,expectedIngredients:meal.recipeIngredients,ignoreCost:true})).toThrow();
+  expect(planRecipeCostExclusion(data,{mealId:meal.id,index:1,expectedIngredients:before.recipeIngredients,ignoreCost:true}).ingredients)
+    .toEqual([before.recipeIngredients[0],{...before.recipeIngredients[1],ignoreCost:true}]);
+});
+
+test('multiple unresolved rows retain distinct assignment and ignore controls during rerender',()=>{
+  const incomplete={...meal,recipeIngredients:[{name:'Salz',qty:'nach Geschmack',unit:''},{name:'Rice',qty:500,unit:'g'},{name:'Oil',qty:10,unit:'ml'}]};
+  const props={meal:incomplete,context,diagnostics:true,onAssignRecipeStock:vi.fn(),onIgnoreRecipeCost:vi.fn(),...locale('es')};
+  const {rerender}=render(<RecipeCost {...props}/>);
+  fireEvent.click(screen.getByText('Calcular precio por ración'));
+  for(const disabled of [true,false,true,false]){
+    rerender(<RecipeCost {...props} assignmentDisabled={disabled}/>);
+    for(const [index,name] of [[2,'Rice'],[3,'Oil']]){
+      expect(screen.getAllByRole('button',{name:'Asociar producto de la despensa: '+name,exact:true})).toHaveLength(1);
+      expect(screen.getAllByRole('button',{name:'Ignorar ingrediente '+index+' para el cálculo del precio: '+name,exact:true})).toHaveLength(1);
+    }
+  }
 });

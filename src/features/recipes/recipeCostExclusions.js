@@ -23,3 +23,15 @@ export function excludesRecipeCost(ingredient) {
 export function costExclusionPreference(ingredient) {
   return typeof ingredient?.ignoreCost === 'boolean' ? {ignoreCost: ingredient.ignoreCost} : {};
 }
+
+// Apply exactly one price preference to the current recipe snapshot.
+export function planRecipeCostExclusion(data, {mealId,index,expectedIngredients,ignoreCost}) {
+  const meal = data.freezerMeals.find(item => item.id === mealId);
+  const ingredients = meal?.recipeIngredients;
+  if (typeof ignoreCost !== 'boolean' || !Number.isInteger(index) || index < 0 ||
+      !ingredients?.[index] || JSON.stringify(ingredients) !== JSON.stringify(expectedIngredients)) {
+    throw new Error('Recipe changed; reopen the recipe');
+  }
+  if (excludesRecipeCost(ingredients[index]) === ignoreCost) return {meal,ingredients};
+  return {meal,ingredients:ingredients.map((item,i)=>i===index ? {...item,ignoreCost} : item)};
+}

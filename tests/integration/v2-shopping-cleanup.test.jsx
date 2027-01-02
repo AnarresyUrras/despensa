@@ -17,6 +17,10 @@ it('offers clearing only eligible completions and explains why purchases are kep
     items={items} purchaseData={{ storageVersion: 2, shopping: items }}
     shoppingName="" isEditing={() => false} doneCount={items.filter(item => item.done).length} clearDone={clearDone}/>;
   const r = render(view([pending, completed, bought]));
+  expect(screen.getByRole('button', { name: 'Completados 2' }).getAttribute('aria-expanded')).toBe('false');
+  expect(screen.getByText(t('shopping.cleanup.protected')).hidden).toBe(false);
+  expect(screen.queryByRole('button', { name: 'Quitar los completados (1)', exact: true })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /^Completados \d+$/ }));
   const button = screen.getByRole('button', { name: 'Quitar los completados (1)', exact: true });
   expect(screen.queryByRole('button', { name: 'Quitar los completados (2)', exact: true })).toBeNull();
   expect(screen.getByText(t('shopping.cleanup.protected'))).toBeTruthy();

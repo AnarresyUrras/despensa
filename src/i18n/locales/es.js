@@ -262,6 +262,7 @@ export const es = {
     "category.offer": "Precio objetivo alcanzado"
   },
   recipeCost: {
+    "averageItemWeight": "Incluye pesos medios por unidad",
     "associate": "Asociar producto de la despensa",
     "associateNamed": "Asociar producto de la despensa: {name}",
     "ignoreIngredient": "Ignorar ingrediente para el cálculo del precio",
@@ -1208,6 +1209,22 @@ export const es = {
     'wake.unsupported': 'Este dispositivo no permite mantener la pantalla encendida'
   },
   receipts: {
+    'prepare.discardReview': "Se descartarán la revisión y tus cambios. ¿Quieres cerrar?",
+    'prepare.readerOptions': "Lectores, formato y recuperación",
+    'prepare.retakeReview': "Se descartarán la revisión y tus cambios. ¿Volver a hacer la foto?",
+    'prepare.reviewOverview': "Resumen de la revisión",
+    'prepare.reviewProgress': "Líneas listas: {ready} · por resolver: {remaining}",
+    'prepare.balanceUnknown': "Aún no se puede conciliar el total",
+    'prepare.discountPending': "Descuentos por resolver: {count}",
+    'prepare.assignedProduct': "Asociado: {name}",
+    'prepare.issue.description': "Falta descripción",
+    'prepare.issue.amount': "Revisar importe",
+    'prepare.issue.destination': "Falta destino",
+    'prepare.issue.product': "Revisar asociación del producto",
+    'prepare.issue.location': "Revisar ubicación",
+    'prepare.issue.quantity': "Revisar cantidad",
+    'prepare.issue.package': "Revisar contenido del envase",
+
     "invoice.close": "Cerrar factura",
     "invoice.open": "Importar factura PDF",
     "invoice.heading": "Revisar factura de entrega",
@@ -1724,6 +1741,10 @@ export const es = {
     'cleanup.saved': 'Artículos quitados de la lista: {count}.',
     'cleanup.protected': 'Las compras registradas y los artículos vinculados o automáticos no se quitan aquí.',
     'group.clear': 'Quitar los completados ({count})',
+    'plan.heading': 'Planificar compra',
+    'receipt.photo': 'Foto o galería',
+    'receipt.formats': 'Foto o PDF',
+    'group.checkedNotBought': 'Marcar no confirma la compra.',
     'group.completed': 'Completados',
     'group.noMatchingOpen': 'Ningún producto pendiente coincide con la búsqueda.',
     'group.noOpen': 'No queda ningún producto por comprar.',
@@ -1815,6 +1836,8 @@ export const es = {
     'shortages.recipe': 'Receta: {name}'
   },
   catalog: {
+    'field.averageItemGrams': 'Peso medio por unidad (g)',
+    'form.averageItemGramsHint': 'Opcional. Solo se usa al estimar el coste de recetas por unidades; no modifica existencias.',
     'validation.normalizedUnavailable': 'Los precios aún no están confirmados. Vuelve a intentarlo.',
     'action.confirmPackageCorrection': 'Confirma la corrección del contenido o de la unidad para todas las existencias actuales de este producto. Se conservan el número de envases y los precios ya registrados. Corrígelo solo si los envases existentes tienen realmente ese contenido.',
     'validation.packageRemainder': 'No se puede hacer esta corrección: una cantidad restante registrada no es compatible con el nuevo contenido o unidad. Revisa antes los envases abiertos en existencias.',

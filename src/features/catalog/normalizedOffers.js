@@ -97,6 +97,10 @@ export function normalizedOfferEdit(observed, draft, id, locations, retailers = 
   const sizeText = String(draft.packSize ?? '').trim();
   const packSize = sizeText ? Number(sizeText.replace(',', '.')) : null;
   const packUnit = packSize === null ? null : unitToWire[draft.unit];
+  const weightText = Object.hasOwn(draft, 'averageItemGrams') ? String(draft.averageItemGrams ?? '').trim() : null;
+  const weight = weightText === null || weightText === '' ? null :
+    /^\d+(?:[.,]\d+)?$/u.test(weightText) ? Number(weightText.replace(',', '.')) : NaN;
+  if (weight !== null && (!Number.isFinite(weight) || weight <= 0 || weight > Number.MAX_SAFE_INTEGER)) return null;
   const usualText = String(draft.usualPrice ?? '').trim();
   const usualCents = catalogCents(usualText);
   const explicitRetailer = Object.hasOwn(draft, 'usualRetailer');
@@ -120,6 +124,9 @@ export function normalizedOfferEdit(observed, draft, id, locations, retailers = 
   if (!old && !/^\d{0,80}$/u.test(ean)) return null;
   const product = { ...(old ?? { id, categoryId: null, stockUnit: 'packages' }), name, ean,
     stockUnit: old?.stockUnit ?? 'packages', defaultLocationId, packSize, packUnit };
+  if (weightText !== null && (weight !== null || Object.hasOwn(old ?? {}, 'averageItemGrams'))) {
+    product.averageItemGrams = weight;
+  }
   const nextOffer = { ...offer, usualCents, targetCents };
   if (usualRetailer) nextOffer.usualRetailer = usualRetailer;
   else if (Object.hasOwn(offer, 'usualRetailer')) nextOffer.usualRetailer = null;
@@ -213,7 +220,10 @@ export function isNormalizedCatalogOfferMutation(value) {
   if (!value || !keys.every(key => Object.hasOwn(value, key)) ||
       Object.keys(value).some(key => !keys.includes(key) && key !== 'expectedStocks') ||
       !productPattern.test(value.id) ||
-      [value.expectedProduct, value.product].some(product => product !== null && product?.id !== value.id)) return false;
+      [value.expectedProduct, value.product].some(product => product !== null &&
+        (product?.id !== value.id || (Object.hasOwn(product, 'averageItemGrams') &&
+          product.averageItemGrams !== null && (!Number.isFinite(product.averageItemGrams) ||
+            product.averageItemGrams <= 0 || product.averageItemGrams > Number.MAX_SAFE_INTEGER))))) return false;
   if (Object.hasOwn(value, 'expectedStocks') && (!catalogPackageChanged(value) || !Array.isArray(value.expectedStocks) ||
       value.expectedStocks.some(stock => !stock || typeof stock.id !== 'string' || stock.productId !== value.id) ||
       new Set(value.expectedStocks.map(stock => stock.id)).size !== value.expectedStocks.length)) return false;

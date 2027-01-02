@@ -34,6 +34,7 @@ describe('UX-04 shopping origins and hidden requirements', () => {
   it('distinguishes a checked stock requirement from a confirmed purchase', () => {
     renderApp({ stock: [stock] }, 'Einkaufsliste');
     click(button(stock.name + ' abhaken'));
+    click(screen.getByRole('button', { name: /^Erledigt \d+$/ }));
     expect(within(row(stock.name)).getByText('Kauf noch nicht bestätigt.')).toBeTruthy();
     expect(state().stock[0].closed).toBe(0);
     click(button('Kauf erfassen'));
